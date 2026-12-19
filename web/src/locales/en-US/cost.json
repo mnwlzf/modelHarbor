@@ -1,6 +1,43 @@
 {
   "subtitle": "Upstream-ledger actual spend: business and probe spend are reported separately, pending rows are never counted as 0, and unknown values show —.",
   "updatedAt": "Updated at {{time}}",
+  "scope": {
+    "label": "Billing scope", "singleDay": "{{date}} · {{timeZone}}", "window": "{{start}} to {{end}} · {{days}} days · {{timeZone}}",
+    "button": "Filter ledger", "active": "Filter ledger ({{count}})", "chip": "{{label}}: {{value}}",
+    "hint": "Filters apply to the summary and every ledger view. Submit the model search to apply it."
+  },
+  "statement": {
+    "label": "Upstream billing summary", "currency": "USD", "business": "Business spend",
+    "coverageValue": "Coverage {{value}}", "reconciled": "{{matched}} of {{denominator}} rows reconciled",
+    "unpriced": "{{count}} unpriced probe calls excluded"
+  },
+  "sources": {
+    "sites": "Spend by site", "accounts": "Spend by account", "tokens": "Spend by upstream key", "models": "Top models",
+    "hint": "By actual spend · Select a source to drill down", "modelHint": "By actual spend · Select a model to filter",
+    "viewAll": "View all", "empty": "No groups in this scope", "openToken": "View ledger entries for {{name}}",
+    "split": "Business {{business}} · Probes {{probe}}", "coverageHint": "{{pending}} pending · {{unknown}} unmatched · {{unpriced}} unpriced probes",
+    "tab": "Upstream sources",
+    "scope": "Scope",
+    "allSites": "All sites",
+    "gaps": "Pending / unknown amounts",
+    "keyScope": "This scope is limited to the selected upstream key. Open its business reconciliation records."
+  },
+  "schedule": {
+    "title": "Billing collection settings",
+    "scope": "These settings apply to all upstream billing collection tasks. Existing schedules stay unchanged.",
+    "timing": "Each first read, next page, and new round independently adds a random wait of 0 seconds up to the jitter limit.",
+    "firstRead": "First read delay",
+    "pageInterval": "Page interval",
+    "jitter": "Jitter limit",
+    "roundInterval": "Round interval",
+    "accountBudget": "Per-account read budget",
+    "originBudget": "Per-origin read budget",
+    "readsPerHour": "reads/hour",
+    "integerRange": "Enter an integer between {{min}} and {{max}}",
+    "loadFailed": "Failed to load billing collection settings",
+    "saveFailed": "Failed to save billing collection settings",
+    "saved": "Billing collection settings saved"
+  },
   "error": {
     "report": "Failed to load amounts & consumption",
     "triage": "Open the request log"
@@ -10,7 +47,6 @@
     "pending": "Pending reconciliation",
     "paused": "Collection paused",
     "unknown": "Reconciliation status unknown",
-    "clickHint": "Open reconciliation & collection",
     "pausedTitle": "Collection is paused; amounts for this period may be incomplete",
     "pausedDescription": "Pause reason: {{reasons}}. The background collector backfills automatically after recovery; open the reconciliation & collection tab to inspect or resume.",
     "pausedFallback": "reason unknown",
@@ -19,38 +55,23 @@
   "card": {
     "actual": "Actual spend",
     "actualHint": "Business actual + probe spend (combinedActualUsd). An unknown side does not join the sum; when one side is unknown the known side is shown and labelled.",
-    "actualNote": "Business {{business}} + probe {{probe}}",
-    "actualNotePartial": "Business {{business}} + probe {{probe}}; {{unpriced}} probe calls were unpriced and are not included",
     "probe": "Probe spend",
-    "probeHint": "Amount actually charged for probe calls. Probes with tokens but no amount are not counted as 0 and the unpriced count is shown on the card.",
+    "probeHint": "Amount actually charged for probe calls. Probes without an amount are not counted as zero.",
     "probeNote": "{{calls}} calls · {{unpriced}} unpriced; input {{input}} · output {{output}} · cache read {{cacheRead}} · cache write {{cacheCreation}}",
-    "probeShareLabel": "Probe share",
-    "listed": "Listed cost",
-    "listedHint": "Business listed + probe listed (combinedListedUsd); pre-rate amounts for comparison only.",
-    "listedNote": "Business {{business}} + probe {{probe}}",
-    "requests": "Downstream requests",
-    "requestsHint": "Distinct downstream requests behind the reconciled business rows; one upstream attempt is one row and probes are excluded.",
-    "requestsNote": "Reconciled {{matched}} rows · pending {{pending}} · unmatched {{unknown}} · not applicable {{notApplicable}} · quota-derived {{quotaDerived}}",
+    "listed": "Upstream listed cost",
+    "listedHint": "Business pre-rate cost from upstream billing. No estimated local quota or price is used. Probes have no listed cost source.",
+    "requests": "Covered requests",
+    "requestsHint": "Distinct downstream requests linked to a known business amount. Each upstream attempt is a row; probes are excluded.",
     "coverage": "Data coverage",
     "coverageHint": "Reconciled rows ÷ (reconciled + pending + unmatched), truncated down; not-applicable rows stay out of the denominator; a zero denominator shows —.",
-    "coverageNote": "{{matched}} ÷ {{denominator}}",
     "coverageEmpty": "Nothing to reconcile yet"
   },
   "tab": {
-    "label": "View",
     "trend": "Daily trend",
     "mix": "Cost breakdown",
     "fresh": "Reconciliation & collection",
     "dims": "By dimension",
     "records": "Ledger detail"
-  },
-  "toolbar": {
-    "count": "Requests {{count}}",
-    "countHint": "Downstream requests in this window: distinct requests behind the reconciled business rows, probes excluded."
-  },
-  "filters": {
-    "more": "More filters",
-    "moreActive": "More filters ({{count}})"
   },
   "footer": {
     "summary": "Rows {{start}}–{{end}} of {{total}}",
@@ -84,7 +105,6 @@
     "pickDay": "Show this day only",
     "totalRow": "Window total (backend basis)",
     "empty": "No ledger or probe records in this window.",
-    "error": "Failed to load the daily trend",
     "dayState": {
       "settled": "Settled",
       "partial": "Pending reconciliation",
@@ -105,7 +125,7 @@
     "cacheCreation": "Cache write",
     "totalRow": "Business listed total",
     "shareUnknown": "No share is shown while any segment cost or the listed total is unknown.",
-    "probeNote": "Probe spend joins the actual/listed totals and the actual-spend card, never the four-segment split.",
+    "probeNote": "Priced probes contribute to actual spend, not the four business segments. Missing probe listed costs show —.",
     "businessActual": "Business actual cost",
     "businessListed": "Business listed cost",
     "probeActual": "Probe actual cost",
@@ -256,7 +276,7 @@
     "money": "Actual spend = business actual + probe spend (combinedActualUsd). Business amounts come only from the upstream usage ledger; listed cost is pre-rate, the four segments (input/output/cache read/cache write) sum to business listed cost, and listed cost × rate = business actual cost.",
     "probe": "Probe spend joins the combined totals, but a distribution-key filter excludes the whole probe section (probes belong to no distribution key); probes with tokens but no amount are not counted as 0 and the page names the unpriced count.",
     "states": "Daily states: today = current business day; partial = pending or unmatched rows exist; empty = no business rows and no probe calls; settled = everything else. A day with probe spend only is not empty.",
-    "window": "Windows follow natural days in the business time zone (default Asia/Shanghai) while storage stays UTC; default is the last 7 days, at most 31 days, never after today and never before today minus 30 days.",
+    "window": "Windows follow natural days in the business time zone (default Asia/Shanghai) while storage stays UTC; default is today, at most 31 days, never after today and never before today minus 30 days.",
     "delay": "Reconciliation target: one account/model/business day is completed within 5 minutes; shared hourly read budgets and upstream rate limits can make peaks slower. The page reports freshness truthfully instead of promising a fixed delay.",
     "freshness": "Reconciliation state: collection paused = at least one paused account; pending reconciliation = pending rows exist; otherwise healthy. Resuming only clears the pause flag and keeps cooldowns and the hourly budget.",
     "quota": "Local quota (micro units) and the upstream USD ledger are two separate ledgers: never converted or netted; quota-derived rows are labelled separately and do not pose as reported amounts.",

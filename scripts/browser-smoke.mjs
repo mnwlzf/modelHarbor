@@ -39,10 +39,11 @@ for (const language of readdirSync(localesRoot)) {
   }
 }
 const dottedLeafKeys = [...localeLeafKeys].filter((key) => key.includes('.') && key.length >= 6);
+const rawI18nLeafKeys = new Set(dottedLeafKeys);
 
 function assertNoRawI18nKeys(text, context) {
   const lines = text.split('\n').map((line) => line.trim()).filter(Boolean);
-  const rawLines = lines.filter((line) => localeLeafKeys.has(line));
+  const rawLines = lines.filter((line) => rawI18nLeafKeys.has(line));
   if (rawLines.length > 0) {
     throw new Error(`${context} rendered raw i18n keys: ${rawLines.slice(0, 5).join(', ')}`);
   }
@@ -134,7 +135,7 @@ function emit(method, params) {
     try {
       const parsed = new URL(url);
       if (parsed.origin === baseUrl.origin && parsed.pathname.startsWith('/api/')) {
-        apiResponses.push({ path: parsed.pathname, status: params.response.status });
+        apiResponses.push({ path: parsed.pathname, search: parsed.search, status: params.response.status });
         if (params.response.status >= 400) {
           apiFailures.push(`${params.response.status} ${parsed.pathname}${parsed.search}`);
         }
@@ -263,7 +264,7 @@ async function openPage(name, path, options = {}) {
     return node ? node.innerText : '';
   })()`);
   assertNoRawI18nKeys(body, path);
-  if (heading.trim() && localeLeafKeys.has(heading.trim())) {
+  if (heading.trim() && rawI18nLeafKeys.has(heading.trim())) {
     throw new Error(`${path} heading is a raw i18n key: ${heading}`);
   }
   for (const expected of options.mustContain ?? []) {
@@ -271,21 +272,22 @@ async function openPage(name, path, options = {}) {
       throw new Error(`${path} did not show seeded data: ${expected}`);
     }
   }
-  // FR-UX-019: data pages start flush with the shell header, but keep a symmetric 16px
-  // gutter on both sides so cards and tables never render straight into the window edge.
+  // FR-UX-019: check the responsive gutter independently of the CSS variable.
   const gutter = await evaluate(`(() => {
     const content = document.querySelector('.ant-layout-content');
-    const page = content?.querySelector('.mh-dp-page, .mh-log-page');
+    const page = content?.querySelector('.mh-dp-page, .mh-log-page, .mh-cost-page');
     if (!content || !page) return null;
     const outer = content.getBoundingClientRect();
     const inner = page.getBoundingClientRect();
     return {
       left: Math.round(inner.left - outer.left),
       right: Math.round(outer.right - inner.right),
+      expected: Math.round(Math.max(16, Math.min(40,
+        /^\\/upstream\\/?$/.test(location.pathname) ? (outer.width - 1204) / 2 : innerWidth / 40))),
       top: Math.round(inner.top - outer.top),
     };
   })()`);
-  if (gutter && (gutter.left !== 16 || gutter.right !== 16 || gutter.top !== 0)) {
+  if (gutter && (gutter.left !== gutter.expected || gutter.right !== gutter.expected || gutter.top !== 0)) {
     throw new Error(`${path} data-page gutter drifted: ${JSON.stringify(gutter)}`);
   }
   const report = {
@@ -311,7 +313,7 @@ async function clickTabAndWait(label, paths) {
       ...document.querySelectorAll('[role="tab"]'),
       ...document.querySelectorAll('.ant-layout-content .mh-dp-chip'),
     ];
-    const tab = candidates.find((element) => element.innerText.trim() === ${JSON.stringify(label)});
+    const tab = candidates.find((element) => (element.getAttribute('aria-label') || element.innerText.trim()) === ${JSON.stringify(label)});
     if (!tab) return false;
     tab.click();
     return true;
@@ -374,7 +376,7 @@ try {
   const initialHeading = await evaluate('document.querySelector("h2,h3")?.innerText || ""');
   if (!initialHeading) throw new Error('login page did not render');
   assertNoRawI18nKeys(await pageText(), '/login');
-  if (localeLeafKeys.has(initialHeading.trim())) {
+  if (rawI18nLeafKeys.has(initialHeading.trim())) {
     throw new Error(`login heading is a raw i18n key: ${initialHeading}`);
   }
 
@@ -422,18 +424,21 @@ try {
   const billingChecks = [];
 
   const zhPages = [
+    ['/reports', 'reports', true, ['用量与费用报表', '流量去向', '每日活动', '用量构成', '账单对账'], { waitApi: ['/api/v1/admin/consumption', '/api/v1/admin/cache'] }],
     ['/', 'overview', true, [], { waitApi: ['/api/v1/admin/consumption'] }],
     ['/upstream', 'upstream', true, ['Demo Site'], {}],
     ['/routing', 'routing', true, ['deepseek-v4-pro'], {}],
     ['/keys', 'keys', true, ['demo-key'], {}],
     ['/requests', 'requests', true, ['deepseek-v4-pro'], {}],
     [
-      '/runtime',
+      '/runtime?view=matrix',
       'runtime',
       true,
-      ['deepseek-v4-pro', '转换探测'],
-      { waitApi: ['/api/v1/admin/probe-flow/overview'] },
+      ['deepseek-v4-pro', '仅看失败或重试'],
+      { waitApi: ['/api/v1/admin/probe-flow/matrix'] },
     ],
+    ['/runtime', 'runtime-overview', true, ['转换探测', '调查近期事件'], { waitApi: ['/api/v1/admin/probe-flow/overview'] }],
+    ['/runtime?view=timeline&kind=event', 'runtime-timeline', true, ['deepseek-v4-pro', '事件队列'], { waitApi: ['/api/v1/admin/probe-flow/timeline'] }],
     ['/settings', 'settings', true, [], {}],
     [
       '/settings?tab=probe',
@@ -473,7 +478,6 @@ try {
       {
         waitApi: [
           '/api/v1/admin/cache',
-          '/api/v1/admin/cache/trend',
           '/api/v1/admin/key-sources',
           '/api/v1/admin/downstream-keys',
         ],
@@ -487,6 +491,296 @@ try {
       ...options,
     });
   }
+  const zhProfitSettings = await openPage('zh-settings-profit', '/settings?tab=profit', {
+    mustContain: ['收益数据源与统计范围', '主机', '端口', '数据库名', '用户名', '密码', 'SSL 模式', '连接超时（秒）'],
+    waitApi: ['/api/v1/admin/profit/settings'],
+    screenshot: 'zh-settings-profit.png',
+  });
+  if (zhProfitSettings.body.includes('Sub2API PostgreSQL 连接字符串')) {
+    throw new Error('profit settings still ask for a complete PostgreSQL connection string');
+  }
+
+  // FR-UI-027: the downstream PostgreSQL connection is entered as key fields.
+  const setProfitInput = (id, value) => evaluate(`(() => {
+    const input = document.querySelector(${JSON.stringify('#' + id)});
+    if (!input) return false;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    setter.call(input, ${JSON.stringify(value)});
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  })()`);
+  const clickProfitSave = () => evaluate(`(() => {
+    const form = document.querySelector('#host')?.closest('form');
+    const button = form?.querySelector('button[type="submit"]');
+    if (!button) return false;
+    button.click();
+    return true;
+  })()`);
+  const readProfitSettings = async () => {
+    const response = await fetch(new URL('/api/v1/admin/profit/settings', baseUrl), {
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+    });
+    if (!response.ok) throw new Error(`profit settings read returned HTTP ${response.status}`);
+    return response.json();
+  };
+  for (const [id, value] of [
+    ['host', '127.0.0.1'], ['database', 'sub2api'], ['username', 'read'], ['password', 'smoke-secret'],
+  ]) {
+    if (!(await setProfitInput(id, value))) throw new Error(`profit connection field #${id} was not rendered`);
+  }
+  await sleep(100);
+  if (!(await clickProfitSave())) throw new Error('profit connection save button was not found');
+  const savedProfitSettings = await poll('structured profit connection saved', async () => {
+    const value = await readProfitSettings();
+    return value.configured && value.connection?.host === '127.0.0.1' ? value : false;
+  });
+  if (savedProfitSettings.connection.database !== 'sub2api' || savedProfitSettings.connection.username !== 'read' ||
+      savedProfitSettings.connection.passwordSet !== true || JSON.stringify(savedProfitSettings).includes('smoke-secret')) {
+    throw new Error(`structured profit connection response is wrong: ${JSON.stringify(savedProfitSettings)}`);
+  }
+  await poll('profit password field cleared after save', async () =>
+    (await evaluate("document.querySelector('#password')?.value === ''")) === true);
+  const savedPasswordPlaceholder = await evaluate("document.querySelector('#password')?.placeholder || ''");
+  if (!savedPasswordPlaceholder.includes('已保存密码')) throw new Error('saved-password placeholder was not shown');
+
+  // Changing a key field with an empty password must keep the saved password.
+  if (!(await setProfitInput('host', 'db.example'))) throw new Error('profit host field disappeared');
+  await sleep(100);
+  if (!(await clickProfitSave())) throw new Error('profit connection save button disappeared');
+  await poll('profit connection password retained', async () => {
+    const value = await readProfitSettings();
+    return value.connection?.host === 'db.example' && value.connection?.passwordSet === true;
+  });
+
+  // Clearing the saved connection still uses the explicit confirmation.
+  await poll('profit clear checkbox enabled', async () => await evaluate(`(() => {
+    const label = [...document.querySelectorAll('.ant-checkbox-wrapper')]
+      .find((node) => node.innerText.includes('清除已保存的连接'));
+    const input = label?.querySelector('input[type="checkbox"]');
+    return Boolean(input && !input.disabled);
+  })()`));
+  const checkedClear = await evaluate(`(() => {
+    const label = [...document.querySelectorAll('.ant-checkbox-wrapper')]
+      .find((node) => node.innerText.includes('清除已保存的连接'));
+    const input = label?.querySelector('input[type="checkbox"]');
+    if (!input) return false;
+    input.click();
+    return true;
+  })()`);
+  if (!checkedClear) throw new Error('clear saved connection checkbox was not rendered');
+  await poll('profit clear checkbox checked', async () => await evaluate(`(() => {
+    const label = [...document.querySelectorAll('.ant-checkbox-wrapper')]
+      .find((node) => node.innerText.includes('清除已保存的连接'));
+    return Boolean(label?.querySelector('input[type="checkbox"]')?.checked);
+  })()`));
+  if (!(await clickProfitSave())) throw new Error('profit connection clear submit was not found');
+  await poll('profit clear confirmation', async () => (await evaluate("Boolean(document.querySelector('.ant-modal-confirm'))")) === true);
+  const confirmedClear = await evaluate(`(() => {
+    const button = document.querySelector('.ant-modal-confirm .ant-btn-primary');
+    if (!button) return false;
+    button.click();
+    return true;
+  })()`);
+  if (!confirmedClear) throw new Error('profit clear confirmation button was not found');
+  await poll('profit connection cleared', async () => {
+    const value = await readProfitSettings();
+    return value.configured === false && value.connection === null;
+  });
+  await poll('profit connection fields reset', async () =>
+    (await evaluate("document.querySelector('#host')?.value === ''")) === true);
+  billingChecks.push('profit-structured-connection');
+
+  // FR-UI-015: /requests defaults to today's business day. "All" is explicit in the URL
+  // (time=all) because a missing time no longer means unbounded history; the default and
+  // "all" choices never show a time tag, while clearing a non-default window returns to today.
+  const requestsTimeChecks = [];
+  const statusResponse = await fetch(new URL('/api/v1/admin/status', baseUrl), {
+    headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+  });
+  const businessTimeZone = (await statusResponse.json())?.timeZone || 'Asia/Shanghai';
+  const businessDay = (offsetDays = 0) => {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: businessTimeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+    }).formatToParts(new Date());
+    const pick = (type) => parts.find((part) => part.type === type)?.value ?? '';
+    const date = new Date(`${pick('year')}-${pick('month')}-${pick('day')}T00:00:00Z`);
+    date.setUTCDate(date.getUTCDate() + offsetDays);
+    return date.toISOString().slice(0, 10);
+  };
+  const requestsTimeState = async () => evaluate(`(() => {
+    const selected = document.querySelector('.mh-log-time-seg .ant-segmented-item-selected')?.innerText.trim() ?? '';
+    const tags = [...document.querySelectorAll('.mh-log-filter-tag')].map((item) => item.innerText.trim());
+    const params = new URLSearchParams(location.search);
+    return {
+      selected,
+      tags,
+      time: params.get('time'),
+      from: params.get('from'),
+      to: params.get('to'),
+      body: document.querySelector('.mh-log-table-panel')?.innerText ?? '',
+    };
+  })()`);
+  const expectRequestsTime = async (description, check) => {
+    const state = await poll(description, async () => {
+      const current = await requestsTimeState();
+      return check(current) ? current : false;
+    });
+    return state;
+  };
+  const clickRequestsTime = async (label) => {
+    const clicked = await evaluate(`(() => {
+      const item = [...document.querySelectorAll('.mh-log-time-seg .ant-segmented-item')]
+        .find((element) => element.innerText.trim() === ${JSON.stringify(label)});
+      if (!item) return false;
+      item.click();
+      return true;
+    })()`);
+    if (!clicked) throw new Error(`/requests time preset not found: ${label}`);
+  };
+  const expectRequestsWindow = (paths, mark, expectedFrom, expectedTo) => {
+    for (const apiPath of paths) {
+      const call = apiResponses.slice(mark).find((item) => item.path === apiPath);
+      if (!call) throw new Error(`/requests did not query ${apiPath}`);
+      const callParams = new URLSearchParams(call.search ?? '');
+      const from = callParams.get('from');
+      const to = callParams.get('to');
+      if (expectedFrom === null) {
+        if (from !== null || to !== null) {
+          throw new Error(`/requests all-time ${apiPath} still sent a time window: ${call.search}`);
+        }
+        continue;
+      }
+      if (!from?.startsWith(`${expectedFrom}T00:00:00`) || !to?.startsWith(`${expectedTo}T00:00:00`)) {
+        throw new Error(`/requests ${apiPath} did not use the business-day window ${expectedFrom}..${expectedTo}: ${call.search}`);
+      }
+    }
+  };
+  const requestPaths = ['/api/v1/admin/requests', '/api/v1/admin/requests/summary'];
+
+  const defaultRequestsMark = apiResponses.length;
+  await openPage('zh-requests-time', '/requests', { mustContain: ['deepseek-v4-pro'] });
+  const defaultRequests = await expectRequestsTime('requests default today', (state) =>
+    state.selected === '今日' &&
+    state.time === null &&
+    state.from === null &&
+    state.to === null &&
+    state.body.includes('deepseek-v4-pro'),
+  );
+  if (defaultRequests.tags.some((tag) => tag.startsWith('时间范围'))) {
+    throw new Error(`/requests default window should not render a time tag: ${JSON.stringify(defaultRequests.tags)}`);
+  }
+  expectRequestsWindow(requestPaths, defaultRequestsMark, businessDay(0), businessDay(1));
+  requestsTimeChecks.push('requests-default-today');
+
+  const allRequestsMark = apiResponses.length;
+  await clickRequestsTime('全部');
+  const allRequests = await expectRequestsTime('requests all time explicit', (state) =>
+    state.selected === '全部' &&
+    state.time === 'all' &&
+    state.from === null &&
+    state.to === null &&
+    state.body.includes('deepseek-v4-pro'),
+  );
+  if (allRequests.tags.some((tag) => tag.startsWith('时间范围'))) {
+    throw new Error(`/requests all-time should not render a time tag: ${JSON.stringify(allRequests.tags)}`);
+  }
+  expectRequestsWindow(requestPaths, allRequestsMark, null, null);
+  requestsTimeChecks.push('requests-all-explicit');
+
+  await clickRequestsTime('昨天');
+  const yesterdayRequests = await expectRequestsTime('requests yesterday excludes today rows', (state) =>
+    state.selected === '昨天' &&
+    state.time === 'yesterday' &&
+    !state.body.includes('deepseek-v4-pro') &&
+    state.body.includes('没有匹配的记录'),
+  );
+  if (!yesterdayRequests.tags.some((tag) => tag.startsWith('时间范围: 昨天'))) {
+    throw new Error(`/requests yesterday should render a time tag: ${JSON.stringify(yesterdayRequests.tags)}`);
+  }
+  requestsTimeChecks.push('requests-yesterday-tag');
+
+  const clearRequestsTime = await evaluate(`(() => {
+    const button = [...document.querySelectorAll('.mh-log-toolbar-chips button')]
+      .find((item) => item.innerText.trim() === '清除筛选');
+    if (!button) return false;
+    button.click();
+    return true;
+  })()`);
+  if (!clearRequestsTime) throw new Error('/requests clear filters action not found');
+  const restoredRequests = await expectRequestsTime('requests clear filters restores today', (state) =>
+    state.selected === '今日' &&
+    state.time === null &&
+    state.from === null &&
+    state.to === null &&
+    state.body.includes('deepseek-v4-pro'),
+  );
+  if (restoredRequests.tags.some((tag) => tag.startsWith('时间范围'))) {
+    throw new Error(`/requests restored default should not render a time tag: ${JSON.stringify(restoredRequests.tags)}`);
+  }
+  requestsTimeChecks.push('requests-clear-restores-today');
+
+  await navigate('/runtime?view=matrix', { expectedPath: '/runtime' });
+  await poll('matrix investigation action', () => evaluate(`(() => {
+    const row = [...document.querySelectorAll('tr')].find((item) => item.innerText.includes('deepseek-v4-pro'));
+    const button = row?.querySelector('button');
+    if (!button) return false;
+    button.click();
+    return true;
+  })()`));
+  await poll('matrix context carried into investigation', () => evaluate(`(() => {
+    const params = new URLSearchParams(location.search);
+    return params.get('view') === 'timeline' && params.get('kind') === 'event' && params.get('timelineModel') === 'deepseek-v4-pro' && Boolean(params.get('timelineProtocol'));
+  })()`));
+  // A matrix row can exist without a corresponding event in the bounded history.
+  await navigate('/runtime?view=timeline&kind=event', { expectedPath: '/runtime' });
+  await poll('open recent event', () => evaluate(`(() => {
+    const record = document.querySelector('main button[data-probe-record]');
+    if (!record) return false;
+    record.click();
+    return true;
+  })()`));
+  await poll('record diagnostics visible', () => evaluate(`document.body.innerText.includes('诊断信息') && document.body.innerText.includes('耗时（毫秒）')`));
+
+  // FR-UI-014 / FR-DK-033: check the real drawer and preview API without issuing a key.
+  await navigate('/keys', { expectedPath: '/keys' });
+  const previewPath = '/api/v1/admin/downstream-keys/preview';
+  const previewMark = apiResponses.length;
+  const openEditor = await poll('issue key button', async () => evaluate(`(() => {
+    const button = Array.from(document.querySelectorAll('button')).find((item) => item.innerText.trim() === '新建 Key');
+    if (!button) return false;
+    button.click();
+    return true;
+  })()`));
+  if (!openEditor) throw new Error('key editor did not open');
+  await waitForApiPaths('initial key draft preview', [previewPath], previewMark);
+  await poll('preview model and two-column layout', async () => evaluate(`(() => {
+    const drawer = document.querySelector('.ant-drawer-open');
+    const formInput = drawer?.querySelector('input[placeholder="例如：Claude Code 工作项目"]');
+    const panel = drawer?.querySelector('section[aria-label="模型实时预览"]');
+    if (!panel?.innerText.includes('deepseek-v4-pro') || !formInput) return false;
+    const left = formInput.getBoundingClientRect();
+    const right = panel.getBoundingClientRect();
+    const submit = drawer.querySelector('button[type="submit"]').getBoundingClientRect();
+    return left.right < right.left && right.top < innerHeight / 2 && submit.bottom <= innerHeight;
+  })()`));
+  const filterMark = apiResponses.length;
+  const searched = await evaluate(`(() => {
+    const search = document.querySelector('input[aria-label="在预览中搜索模型"]');
+    if (!search) return false;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(search, 'browser-smoke-no-match');
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  })()`);
+  if (!searched) throw new Error('model preview search not found');
+  await poll('model preview search filters locally', async () => evaluate(`(() => {
+    const panel = document.querySelector('section[aria-label="模型实时预览"]');
+    return !!panel?.querySelector('.ant-empty') && !panel.innerText.includes('deepseek-v4-pro');
+  })()`));
+  if (apiResponses.slice(filterMark).some(({ path }) => path === previewPath)) {
+    throw new Error('local preview search unexpectedly requested the API');
+  }
+  await closeDrawer();
 
   // /upstream/sites/{id}: the site detail is a page (DEC-019), with keys grouped by account.
   const siteListResponse = await fetch(new URL('/api/v1/admin/sites', baseUrl), {
@@ -502,24 +796,67 @@ try {
 
   // /cost: methodology drawer, reconciliation tab (billing-sync) and ledger detail tab
   // (consumption/records). Empty data is fine; no amount is required.
-  // The methodology notes are a collapsed <details> block (MH-SPEC-15 FR-UX-023), not a
-  // drawer: the 2026-12-18 data-page layout replaced the old drawer entry point.
   await openPage('zh-cost-interactions', '/cost', {
     waitApi: ['/api/v1/admin/consumption', '/api/v1/admin/key-sources', '/api/v1/admin/downstream-keys'],
   });
   const notesOpened = await evaluate(`(() => {
-    const summary = [...document.querySelectorAll('.ant-layout-content details.mh-dp-notes > summary')]
-      .find((element) => element.innerText.trim() === '数据口径');
-    if (!summary) return false;
-    summary.click();
+    const sourceTab = [...document.querySelectorAll('.mh-cost-views [role="tab"]')]
+      .find((element) => element.innerText.trim() === '上游来源');
+    const notes = document.querySelector('.mh-cost-scope button[aria-label="数据口径"]');
+    if (sourceTab?.getAttribute('aria-selected') !== 'true' || !notes) return false;
+    notes.click();
     return true;
   })()`);
   if (!notesOpened) throw new Error('/cost methodology notes not found');
   await poll('cost methodology notes', async () =>
-    evaluate("Boolean(document.querySelector('.ant-layout-content details.mh-dp-notes[open]'))"));
+    evaluate("Boolean(document.querySelector('.ant-drawer-open [role=dialog]'))"));
   await sleep(300);
   await screenshot('zh-cost-notes.png');
-  billingChecks.push('cost-notes-details');
+  await closeDrawer();
+  billingChecks.push('cost-default-sources-and-notes');
+
+  const scheduleMark = apiResponses.length;
+  const scheduleOpened = await evaluate(`(() => {
+    const button = document.querySelector('.mh-cost-scope button[aria-label="账单采集设置"]');
+    if (!button) return false;
+    button.click();
+    return true;
+  })()`);
+  if (!scheduleOpened) throw new Error('/cost collection settings button not found');
+  await waitForApiPaths('billing collection settings', ['/api/v1/admin/billing/schedule'], scheduleMark);
+  await poll('all six billing schedule fields', async () =>
+    evaluate('document.querySelectorAll("#billing-schedule input[role=spinbutton]").length === 6'));
+  await evaluate('document.querySelector(".ant-modal-close")?.click()');
+  await poll('billing schedule close', async () => !await evaluate('Boolean(document.querySelector(".ant-modal"))'));
+  billingChecks.push('cost-billing-schedule');
+
+  // Drill through the full source drawer rather than assuming that the fixture has billed amounts.
+  for (const [name, param] of [['Demo Site', 'costSiteId'], ['Main Account', 'costAccountId'], ['Primary Key', 'costTokenId']]) {
+    const opened = await evaluate(`(() => {
+      const button = document.querySelector('.mh-cost-rankings .ant-card-extra button');
+      if (!button) return false;
+      button.click();
+      return true;
+    })()`);
+    if (!opened) throw new Error(`source drawer unavailable before picking ${name}`);
+    await poll(`source drawer lists ${name}`, async () => evaluate(`(() => {
+      const drawer = document.querySelector('.ant-drawer-open');
+      const row = [...(drawer?.querySelectorAll('tbody button') ?? [])]
+        .find((button) => button.innerText.trim() === ${JSON.stringify(name)});
+      if (!row) return false;
+      row.click();
+      return true;
+    })()`));
+    await poll(`source filter ${param}`, async () => evaluate(`new URLSearchParams(location.search).has(${JSON.stringify(param)})`));
+  }
+  await poll('upstream key selects ledger detail', async () =>
+    evaluate('new URLSearchParams(location.search).get("costTab") === "records"'));
+  await evaluate('document.querySelector("[aria-label=统计范围] button")?.click()');
+  await poll('return to all upstreams', async () => evaluate(`(() => {
+    const params = new URLSearchParams(location.search);
+    return ['costSiteId', 'costAccountId', 'costTokenId', 'costTab'].every((key) => !params.has(key));
+  })()`));
+  billingChecks.push('cost-source-drawer-drilldown');
 
   await clickTabAndWait('费用构成', []);
   billingChecks.push('cost-mix-tab');
@@ -574,7 +911,6 @@ try {
   await openPage('zh-cache-interactions', '/cache', {
     waitApi: [
       '/api/v1/admin/cache',
-      '/api/v1/admin/cache/trend',
       '/api/v1/admin/key-sources',
       '/api/v1/admin/downstream-keys',
     ],
@@ -592,6 +928,11 @@ try {
     throw new Error(`/cache dimension tab did not write cacheDim: ${cacheDimSearch}`);
   }
   billingChecks.push('cache-dim-tab');
+  await clickTabAndWait('每日趋势', []);
+  await poll('cache trend view', async () => (await evaluate('location.search')).includes('cacheView=trend'));
+  await clickTabAndWait('方向与费用', []);
+  await poll('cache composition view', async () => (await evaluate('location.search')).includes('cacheView=compose'));
+  billingChecks.push('cache-analysis-views');
 
   // Tailwind preflight must not erase antd component styling (DEC-003 risk).
   await navigate('/upstream');
@@ -652,18 +993,20 @@ try {
   await sleep(400);
   await evaluate("localStorage.setItem('mh.language', 'en-US')");
   const enPages = [
+    ['/reports', 'reports', true, ['Usage and cost report', 'Traffic breakdown', 'Daily activity', 'Token composition', 'Billing reconciliation'], { waitApi: ['/api/v1/admin/consumption', '/api/v1/admin/cache'] }],
     ['/', 'overview', true, [], { waitApi: ['/api/v1/admin/consumption'] }],
     ['/upstream', 'upstream', true, ['Demo Site'], {}],
     ['/routing', 'routing', true, ['deepseek-v4-pro'], {}],
     ['/keys', 'keys', true, ['demo-key'], {}],
     ['/requests', 'requests', true, ['deepseek-v4-pro'], {}],
     [
-      '/runtime',
+      '/runtime?view=matrix',
       'runtime',
       true,
-      ['deepseek-v4-pro', 'Conversion probes'],
-      { waitApi: ['/api/v1/admin/probe-flow/overview'] },
+      ['deepseek-v4-pro', 'Failed or retrying only'],
+      { waitApi: ['/api/v1/admin/probe-flow/matrix'] },
     ],
+    ['/runtime', 'runtime-overview', true, ['Conversion probes'], { waitApi: ['/api/v1/admin/probe-flow/overview'] }],
     ['/settings', 'settings', true, [], {}],
     [
       '/settings?tab=probe',
@@ -703,7 +1046,6 @@ try {
       {
         waitApi: [
           '/api/v1/admin/cache',
-          '/api/v1/admin/cache/trend',
           '/api/v1/admin/key-sources',
           '/api/v1/admin/downstream-keys',
         ],
@@ -721,6 +1063,18 @@ try {
     if (cjk) {
       throw new Error(`English page ${path} contains CJK text: ${cjk.slice(0, 5).join(', ')}`);
     }
+  }
+  const enProfitSettings = await openPage('en-settings-profit', '/settings?tab=profit', {
+    lang: 'en-US',
+    mustContain: [
+      'Revenue source and scope', 'Host', 'Port', 'Database', 'Username', 'Password', 'SSL mode',
+      'Connection timeout (seconds)',
+    ],
+    waitApi: ['/api/v1/admin/profit/settings'],
+    screenshot: 'en-settings-profit.png',
+  });
+  if (enProfitSettings.body.includes('PostgreSQL connection string')) {
+    throw new Error('profit settings still ask for a complete PostgreSQL connection string');
   }
   const htmlLang = await evaluate('document.documentElement.lang');
   if (htmlLang !== 'en-US') throw new Error(`html lang is ${htmlLang}, expected en-US`);
@@ -740,6 +1094,7 @@ try {
     loginHeading,
     pages: pageReports,
     billingChecks,
+    requestsTimeChecks,
     darkTheme,
     htmlLang,
     externalRequests: [...new Set(externalRequests)],

@@ -1104,7 +1104,7 @@ func TestCheckpointHitAndAdvance(t *testing.T) {
 	if !out.Task.CheckpointHit {
 		t.Fatal("checkpoint hit must be recorded")
 	}
-	if out.Task.Page != 3 || out.Task.Total != total || out.Task.ScanCount != 1 || !out.Task.Lookback {
+	if out.Task.Page != 3 || out.Task.Total != total || out.Task.ScanCount != 1 || !out.Task.Lookback || out.Task.CheckpointID != 1025 {
 		t.Fatalf("round2 should schedule lookback page: %+v", out.Task)
 	}
 	if got := out.Task.NextAt.Sub(now.Add(7 * time.Minute)); got != time.Minute {
@@ -1123,10 +1123,10 @@ func TestCheckpointHitAndAdvance(t *testing.T) {
 		t.Fatalf("next_at after round = +%s, want +5m", got)
 	}
 	if out.Task.CheckpointID != 2020 {
-		t.Fatalf("checkpoint must advance to new frozen head 2020, got %d", out.Task.CheckpointID)
+		t.Fatalf("checkpoint must advance to frozen head 2020 after lookback, got %d", out.Task.CheckpointID)
 	}
 	if !out.Task.CheckpointTime.Equal(usageTime(t, newRows[0])) {
-		t.Fatalf("checkpoint time = %s, want %s", out.Task.CheckpointTime, usageTime(t, newRows[0]))
+		t.Fatalf("checkpoint time = %s, want new head time %s", out.Task.CheckpointTime, usageTime(t, newRows[0]))
 	}
 	if out.Task.HeadID != 0 {
 		t.Fatalf("head must reset, got %d", out.Task.HeadID)
@@ -1230,6 +1230,10 @@ func TestWholePageOverlapPersistsTailAndContinues(t *testing.T) {
 	now := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
 	base := now.Add(-2 * time.Hour)
 	f.seedProbeTask(t, "deepseek-v4-pro", base, "probe-overlap")
+	missingCheckpointAt := billingTime(base.Add(-time.Hour))
+	if _, err := f.store.db.ExecContext(f.ctx, `UPDATE billing_tasks SET checkpoint_time=?,checkpoint_id=1 WHERE account_id=? AND model=? AND day=?`, missingCheckpointAt, f.account.ID, "deepseek-v4-pro", "2026-12-15"); err != nil {
+		t.Fatal(err)
+	}
 	task, _ := f.store.GetBillingTask(f.ctx, f.account.ID, "deepseek-v4-pro", "2026-12-15")
 
 	rows := paginatedUsageRows(5001, base.Add(40*time.Minute), 40, "deepseek-v4-pro")
@@ -1277,36 +1281,23 @@ func TestWholePageOverlapPersistsTailAndContinues(t *testing.T) {
 	if out.Task.Page != 3 || out.Task.TailID != rows[39].ID {
 		t.Fatalf("page did not resume after passing tail: %+v", out.Task)
 	}
-	// 越过旧 tail 的页在新 total 下刚好成为末页，不能因为这次读数减少
-	// 而丢掉已冻结的扫描头；它应完成未完成扫描并保留旧 checkpoint。
-	checkpoint := out.Task.CheckpointID
-	task, _ = f.store.GetBillingTask(f.ctx, f.account.ID, "deepseek-v4-pro", "2026-12-15")
-	olderRows := paginatedUsageRows(4901, base.Add(10*time.Minute), 20, "deepseek-v4-pro")
-	out, err = f.store.ApplyBillingPage(f.ctx, task, olderRows, 60, now.Add(3*time.Minute), testTiming())
-	if err != nil {
-		t.Fatalf("page3: %v", err)
-	}
-	if out.Task.Page != 1 || out.Task.Total != -1 || out.Task.ScanCount != 0 || out.Task.CheckpointID != checkpoint || out.Task.LastError != "checkpoint_missing" || !out.Task.Approximate {
-		t.Fatalf("round ending without boundary hit was incorrectly certified: %+v", out.Task)
-	}
-
 	// 正常推进的下一页（更旧的行）不标 approximate，tail 随之向旧位置推进。
 	f2 := newBillingFixture(t)
 	f2.seedProbeTask(t, "deepseek-v4-pro", base, "probe-progress")
 	task2, _ := f2.store.GetBillingTask(f2.ctx, f2.account.ID, "deepseek-v4-pro", "2026-12-15")
-	out2, err := f2.store.ApplyBillingPage(f2.ctx, task2, rows[:20], 60, now, testTiming())
+	out2, err := f2.store.ApplyBillingPage(f2.ctx, task2, rows[:20], 100, now, testTiming())
 	if err != nil {
 		t.Fatalf("progress page1: %v", err)
 	}
 	task2, _ = f2.store.GetBillingTask(f2.ctx, f2.account.ID, "deepseek-v4-pro", "2026-12-15")
-	out2, err = f2.store.ApplyBillingPage(f2.ctx, task2, rows[20:], 60, now.Add(time.Minute), testTiming())
+	out2, err = f2.store.ApplyBillingPage(f2.ctx, task2, rows[20:], 100, now.Add(time.Minute), testTiming())
 	if err != nil {
 		t.Fatalf("progress page2: %v", err)
 	}
 	if out2.Task.Approximate {
 		t.Fatal("normal progress must not be marked approximate")
 	}
-	if out2.Task.Page != 3 || out2.Task.Total != 60 || out2.Task.LastError != "" {
+	if out2.Task.Page != 3 || out2.Task.Total != 100 || out2.Task.LastError != "" {
 		t.Fatalf("normal progress page2 = %+v", out2.Task)
 	}
 	if out2.Task.TailID != rows[39].ID || !out2.Task.TailTime.Equal(usageTime(t, rows[39])) {
@@ -1316,7 +1307,7 @@ func TestWholePageOverlapPersistsTailAndContinues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out2, err = f2.store.ApplyBillingPage(f2.ctx, reloaded, rows[20:], 60, now.Add(2*time.Minute), testTiming())
+	out2, err = f2.store.ApplyBillingPage(f2.ctx, reloaded, rows[20:], 100, now.Add(2*time.Minute), testTiming())
 	if err != nil {
 		t.Fatalf("reloaded overlap page: %v", err)
 	}

@@ -84,8 +84,8 @@ try {
     # The walkthrough never requires amounts: an empty billing state still passes.
     $env:MODELHARBOR_BILLING_TICK_SECONDS = '1'
     $env:MODELHARBOR_BILLING_FIRST_READ_DELAY_SECONDS = '0'
-    $env:MODELHARBOR_BILLING_PAGE_INTERVAL_SECONDS = '0'
-    $env:MODELHARBOR_BILLING_PAGE_JITTER_SECONDS = '0'
+    $env:MODELHARBOR_BILLING_PAGE_INTERVAL_SECONDS = '1'
+    $env:MODELHARBOR_BILLING_PAGE_JITTER_SECONDS = '1'
     $env:MODELHARBOR_BILLING_ROUND_INTERVAL_SECONDS = '1'
     $appProc = Start-Process -FilePath (Join-Path $root 'bin\harbormaster.exe') `
         -PassThru -WindowStyle Hidden -RedirectStandardOutput (Join-Path $data 'app.out.log') `

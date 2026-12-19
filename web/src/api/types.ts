@@ -770,6 +770,8 @@ export interface Decision {
 
 export interface AttemptData {
   siteId?: number;
+  upstreamSent?: boolean;
+  groupRate?: number | null;
   accountId?: number;
   upstreamModel?: string;
   clientProtocol?: string;
@@ -965,6 +967,54 @@ export interface ReportQuery {
 export interface ReportPageQuery extends ReportQuery {
   page?: number;
   pageSize?: number;
+}
+
+export interface ProfitConnectionInput {
+  host: string;
+  port: number;
+  database: string;
+  username: string;
+  password?: string;
+  sslMode: string;
+  connectTimeoutSeconds: number;
+}
+
+export interface ProfitConnectionSettings {
+  host: string;
+  port: number;
+  database: string;
+  username: string;
+  sslMode: string;
+  connectTimeoutSeconds: number;
+  passwordSet: boolean;
+}
+
+export interface ProfitSettingsInput {
+  connection?: ProfitConnectionInput;
+  clearConnection?: boolean;
+  groupIds: string[];
+  excludedGroupIds: string[];
+  excludedUsers: { groupId: string; userId: string }[];
+}
+
+export interface ProfitSettings extends Omit<ProfitSettingsInput, 'connection' | 'clearConnection'> {
+  configured: boolean;
+  connection: ProfitConnectionSettings | null;
+}
+
+export interface ProfitAmounts {
+  revenueUsd: string | null;
+  costUsd: string | null;
+  profitUsd: string | null;
+}
+
+export interface ProfitReport extends ProfitAmounts {
+  status: 'unconfigured' | 'scope_required' | 'unavailable' | 'ok';
+  window: { start: string; end: string; timeZone: string };
+  excludedByGroupUsd: string | null;
+  excludedByUserUsd: string | null;
+  days: (ProfitAmounts & { day: string })[];
+  groups: { groupId: string; groupName: string; revenueUsd: string | null; excluded: boolean }[];
 }
 
 export interface ConsumptionFreshness {

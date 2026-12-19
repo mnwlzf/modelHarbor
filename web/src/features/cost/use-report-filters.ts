@@ -19,7 +19,7 @@ import {
   type ResolvedRange,
 } from './report-range';
 
-export type ReportPrefix = 'cost' | 'price' | 'cache';
+export type ReportPrefix = 'cost' | 'price' | 'cache' | 'report';
 
 export interface ReportGroupFields {
   name: string;
@@ -36,6 +36,7 @@ export interface ReportFilterOptions {
 
 export function useReportFilters(prefix: ReportPrefix, options: ReportFilterOptions = {}) {
   const includeKey = options.includeKey !== false;
+  const defaultPreset: 'today' | typeof DEFAULT_REPORT_PRESET = prefix === 'cost' ? 'today' : DEFAULT_REPORT_PRESET;
   const { timeZone } = useRuntime();
   const [searchParams, setSearchParams] = useSearchParams();
   const [now, setNow] = useState(() => Date.now());
@@ -56,8 +57,9 @@ export function useReportFilters(prefix: ReportPrefix, options: ReportFilterOpti
         searchParams.get(`${prefix}Start`),
         searchParams.get(`${prefix}End`),
         today,
+        defaultPreset,
       ),
-    [searchParams, prefix, today],
+    [searchParams, prefix, today, defaultPreset],
   );
   const filters: ReportFilters = useMemo(() => readReportFilters(searchParams, prefix), [searchParams, prefix]);
   const page = readReportPage(searchParams, prefix);
@@ -68,7 +70,7 @@ export function useReportFilters(prefix: ReportPrefix, options: ReportFilterOpti
   const hasEntityFilters = hasReportFilters(filters, { includeKey });
   // FR-UX-008: a non-default window is a filter too. Otherwise an empty custom
   // range is mislabeled as "no data yet" and offers no way back.
-  const hasWindowFilter = range.preset !== DEFAULT_REPORT_PRESET;
+  const hasWindowFilter = range.preset !== defaultPreset;
   const hasFilters = hasEntityFilters || hasWindowFilter;
 
   const update = (mutate: (next: URLSearchParams) => void) => {
@@ -130,8 +132,9 @@ export function useReportFilters(prefix: ReportPrefix, options: ReportFilterOpti
     setValues({ Model: model?.trim() || undefined });
   };
 
-  const clearFilters = () => {
+  const clearFiltersWith = (extra?: Record<string, string | undefined>) => {
     setValues({
+      ...extra,
       Preset: undefined,
       Start: undefined,
       End: undefined,
@@ -142,19 +145,21 @@ export function useReportFilters(prefix: ReportPrefix, options: ReportFilterOpti
       Model: undefined,
     });
   };
+  const clearFilters = () => clearFiltersWith();
 
   // Dimension tables drill down into the same filters; entity ids of 0 mean "not set".
-  const selectGroup = (kind: ReportGroupKind, group: ReportGroupFields) => {
+  const selectGroup = (kind: ReportGroupKind, group: ReportGroupFields, extra: Record<string, string | undefined> = {}) => {
     switch (kind) {
       case 'model':
-        if (group.name) setValues({ Model: group.name });
+        if (group.name) setValues({ ...extra, Model: group.name });
         break;
       case 'site':
-        if (group.siteId > 0) setValues({ SiteId: String(group.siteId), AccountId: undefined, TokenId: undefined });
+        if (group.siteId > 0) setValues({ ...extra, SiteId: String(group.siteId), AccountId: undefined, TokenId: undefined });
         break;
       case 'account':
         if (group.accountId > 0) {
           setValues({
+            ...extra,
             SiteId: group.siteId > 0 ? String(group.siteId) : undefined,
             AccountId: String(group.accountId),
             TokenId: undefined,
@@ -162,10 +167,10 @@ export function useReportFilters(prefix: ReportPrefix, options: ReportFilterOpti
         }
         break;
       case 'token':
-        if (group.tokenId > 0) setValues({ TokenId: String(group.tokenId) });
+        if (group.tokenId > 0) setValues({ ...extra, TokenId: String(group.tokenId) });
         break;
       case 'key':
-        if (group.keyId > 0) setValues({ KeyId: String(group.keyId) });
+        if (group.keyId > 0) setValues({ ...extra, KeyId: String(group.keyId) });
         break;
       default:
         break;
@@ -192,6 +197,7 @@ export function useReportFilters(prefix: ReportPrefix, options: ReportFilterOpti
     prefix,
     includeKey,
     today,
+    defaultPreset,
     timeZone,
     range,
     filters,
@@ -208,6 +214,7 @@ export function useReportFilters(prefix: ReportPrefix, options: ReportFilterOpti
     selectKey,
     setModel,
     clearFilters,
+    clearFiltersWith,
     selectGroup,
     setPage,
     getExtra,

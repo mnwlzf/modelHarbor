@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
 import { Alert, Button, Empty, Flex, Progress, Table, Tooltip } from 'antd';
 import type { TableColumnsType } from 'antd';
 import type { ConsumptionDay } from '@/api/types';
@@ -13,7 +12,6 @@ import {
   formatNumber,
   formatUsd,
 } from '@/lib/format';
-import { ReportError } from './report-parts';
 import { labelOrRaw } from './report-labels';
 import { useColumnSettings } from '@/components/useColumnSettings';
 
@@ -36,9 +34,7 @@ interface CostTrendProps {
   days: ConsumptionDay[];
   windowCombined: string | null;
   loading: boolean;
-  error: unknown;
-  retrying: boolean;
-  onRetry: () => void;
+  hasError: boolean;
   onPickDay: (day: string) => void;
   onClearFilters: () => void;
   hasFilters: boolean;
@@ -51,9 +47,7 @@ export default function CostTrend({
   days,
   windowCombined,
   loading,
-  error,
-  retrying,
-  onRetry,
+  hasError,
   onPickDay,
   onClearFilters,
   hasFilters,
@@ -188,7 +182,7 @@ export default function CostTrend({
   // shifting the backend total into the wrong column.
   const allColumnsVisible = trendColumns.columns.length === columns.length;
 
-  const emptyText = error ? (
+  const emptyText = hasError ? (
     <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('common:state.errorTitle')} />
   ) : (
     <Empty
@@ -208,16 +202,7 @@ export default function CostTrend({
 
   return (
     <>
-      {error ? (
-        <ReportError
-          title={t('trend.error')}
-          error={error}
-          onRetry={onRetry}
-          retrying={retrying}
-          triage={<Link to="/requests">{t('error.triage')}</Link>}
-        />
-      ) : null}
-      {allEmpty && !error ? <Alert type="info" showIcon message={t('trend.empty')} /> : null}
+      {allEmpty && !hasError ? <Alert type="info" showIcon message={t('trend.empty')} /> : null}
       <div className="mh-dp-quickfilters">
         <div className="mh-dp-quickgroup">
           <Tooltip title={t('trend.hint')}>
