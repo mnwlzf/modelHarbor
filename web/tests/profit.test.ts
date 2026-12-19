@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseProfitIds, parseProfitUserExclusions } from '../src/features/profit/profit-utils.ts';
+import {
+  buildProfitConnection, parseProfitIds, parseProfitUserExclusions, PROFIT_CONNECTION_DEFAULTS,
+} from '../src/features/profit/profit-utils.ts';
 import { DASH, formatExactUsd } from '../src/lib/format.ts';
 
 test('profit scopes preserve signed bigint IDs and deduplicate equivalent entries', () => {
@@ -26,4 +28,26 @@ test('profit formatting distinguishes unknown, zero, and tiny negative amounts w
   assert.equal(formatExactUsd('0', 'zh-CN'), '$0.00');
   assert.equal(formatExactUsd('-0.000000000012345678901', 'en-US'), '-$0.000000000012345678901');
   assert.equal(formatExactUsd('9007199254740993.12345678901', 'en-US'), '$9,007,199,254,740,993.12345678901');
+});
+
+test('profit connection input collects key fields and never sends an empty password', () => {
+  assert.equal(buildProfitConnection({}), undefined);
+  assert.deepEqual(buildProfitConnection({
+    host: ' db.example ', database: ' sub2api ', username: ' read ', password: '',
+  }), {
+    host: 'db.example', database: 'sub2api', username: 'read',
+    port: PROFIT_CONNECTION_DEFAULTS.port,
+    sslMode: PROFIT_CONNECTION_DEFAULTS.sslMode,
+    connectTimeoutSeconds: PROFIT_CONNECTION_DEFAULTS.connectTimeoutSeconds,
+  });
+  const edited = buildProfitConnection({
+    host: 'db.example', port: 5433, database: 'sub2api', username: 'read',
+    password: 'p@ss word', sslMode: 'require', connectTimeoutSeconds: 2,
+  });
+  assert.deepEqual(edited, {
+    host: 'db.example', port: 5433, database: 'sub2api', username: 'read',
+    password: 'p@ss word', sslMode: 'require', connectTimeoutSeconds: 2,
+  });
+  const kept = buildProfitConnection({ host: 'db.example', database: 'sub2api', username: 'read' });
+  assert.equal(kept !== undefined && 'password' in kept, false, 'blank password must keep the saved one');
 });

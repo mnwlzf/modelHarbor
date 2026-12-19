@@ -38,6 +38,89 @@ func TestValidateDSN(t *testing.T) {
 	}
 }
 
+func TestBuildDSNFromStructuredFields(t *testing.T) {
+	parts := ConnectionParts{
+		Host: "db.example", Port: 5433, Database: "sub2api",
+		Username: "report", Password: "p@ss:/?# 字",
+		SSLMode: "require", ConnectTimeoutSeconds: 2,
+	}
+	dsn, err := BuildDSN(parts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ValidateDSN(dsn) {
+		t.Fatalf("built DSN is not valid: %s", dsn)
+	}
+	if strings.Contains(dsn, "p@ss") || !strings.Contains(dsn, "sslmode=require") {
+		t.Fatalf("unexpected built DSN: %s", dsn)
+	}
+	got, ok := ConnectionPartsFromDSN(dsn)
+	if !ok || got != parts {
+		t.Fatalf("round trip = %+v, %v; want %+v", got, ok, parts)
+	}
+
+	// Defaults match the connection defaults applied when the DSN is opened.
+	dsn, err = BuildDSN(ConnectionParts{Host: "db", Database: "sub2api", Username: "report"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{":5432/", "sslmode=verify-full", "connect_timeout=5"} {
+		if !strings.Contains(dsn, want) {
+			t.Fatalf("defaults missing %q from %s", want, dsn)
+		}
+	}
+	got, ok = ConnectionPartsFromDSN(dsn)
+	if !ok || got.Port != 5432 || got.SSLMode != "verify-full" || got.ConnectTimeoutSeconds != 5 {
+		t.Fatalf("defaults did not decode: %+v", got)
+	}
+}
+
+func TestBuildDSNRejectsInvalidFields(t *testing.T) {
+	base := ConnectionParts{Host: "db.example", Database: "sub2api", Username: "report"}
+	cases := []ConnectionParts{
+		{Host: "", Database: "sub2api", Username: "report"},
+		{Host: "db.example", Database: "", Username: "report"},
+		{Host: "db.example", Database: "sub2api", Username: ""},
+		{Host: "db example", Database: "sub2api", Username: "report"},
+		{Host: "db.example", Database: "a/b", Username: "report"},
+	}
+	for i, c := range cases {
+		if _, err := BuildDSN(c); err == nil {
+			t.Errorf("case %d accepted invalid fields: %+v", i, c)
+		}
+	}
+	for _, modify := range []func(*ConnectionParts){
+		func(p *ConnectionParts) { p.Port = -1 },
+		func(p *ConnectionParts) { p.Port = 65536 },
+		func(p *ConnectionParts) { p.ConnectTimeoutSeconds = 11 },
+		func(p *ConnectionParts) { p.SSLMode = "prefer" },
+	} {
+		c := base
+		modify(&c)
+		if _, err := BuildDSN(c); err == nil {
+			t.Errorf("accepted invalid field: %+v", c)
+		}
+	}
+}
+
+func TestConnectionPartsFromLegacyDSN(t *testing.T) {
+	parts, ok := ConnectionPartsFromDSN("postgresql://report:p%40ss@[::1]:5433/sub2api?sslmode=disable&connect_timeout=2")
+	if !ok {
+		t.Fatal("valid DSN was not decoded")
+	}
+	want := ConnectionParts{
+		Host: "::1", Port: 5433, Database: "sub2api", Username: "report",
+		Password: "p@ss", SSLMode: "disable", ConnectTimeoutSeconds: 2,
+	}
+	if parts != want {
+		t.Fatalf("decoded = %+v, want %+v", parts, want)
+	}
+	parts, ok = ConnectionPartsFromDSN("postgres://report@db/sub2api")
+	if !ok || parts.Port != 5432 || parts.SSLMode != "verify-full" || parts.ConnectTimeoutSeconds != 5 {
+		t.Fatalf("previous defaults not shown: %+v", parts)
+	}
+}
+
 func TestRevenueConnectionDoesNotInheritOverrides(t *testing.T) {
 	t.Setenv("PGSERVICE", "")
 	t.Setenv("PGHOST", "other")

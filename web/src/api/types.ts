@@ -969,15 +969,37 @@ export interface ReportPageQuery extends ReportQuery {
   pageSize?: number;
 }
 
+export interface ProfitConnectionInput {
+  host: string;
+  port: number;
+  database: string;
+  username: string;
+  password?: string;
+  sslMode: string;
+  connectTimeoutSeconds: number;
+}
+
+export interface ProfitConnectionSettings {
+  host: string;
+  port: number;
+  database: string;
+  username: string;
+  sslMode: string;
+  connectTimeoutSeconds: number;
+  passwordSet: boolean;
+}
+
 export interface ProfitSettingsInput {
-  dsn?: string;
+  connection?: ProfitConnectionInput;
+  clearConnection?: boolean;
   groupIds: string[];
   excludedGroupIds: string[];
   excludedUsers: { groupId: string; userId: string }[];
 }
 
-export interface ProfitSettings extends Omit<ProfitSettingsInput, 'dsn'> {
+export interface ProfitSettings extends Omit<ProfitSettingsInput, 'connection' | 'clearConnection'> {
   configured: boolean;
+  connection: ProfitConnectionSettings | null;
 }
 
 export interface ProfitAmounts {

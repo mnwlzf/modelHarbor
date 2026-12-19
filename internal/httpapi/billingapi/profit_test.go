@@ -80,17 +80,23 @@ func TestProfitUnconfiguredCostAndSettings(t *testing.T) {
 
 	var settings domain.ProfitSettings
 	decode(f.do(mux, "GET", path+"/settings", ""), &settings)
-	if settings.Configured || settings.GroupIDs == nil {
+	if settings.Configured || settings.Connection != nil || settings.GroupIDs == nil {
 		t.Fatalf("empty settings: %+v", settings)
 	}
-	const dsn = "postgres://read:example-secret@127.0.0.1/sub2api"
-	put := f.do(mux, "PUT", path+"/settings", `{"dsn":"`+dsn+`","excludedGroupIds":["02","2"]}`)
+	put := f.do(mux, "PUT", path+"/settings", `{"connection":{"host":"127.0.0.1","database":"sub2api","username":"read","password":"example-secret"},"excludedGroupIds":["02","2"]}`)
 	if strings.Contains(put.Body.String(), "example-secret") {
-		t.Fatal("DSN exposed in response")
+		t.Fatal("password exposed in response")
 	}
 	decode(put, &settings)
-	if !settings.Configured || len(settings.ExcludedGroupIDs) != 1 || settings.ExcludedGroupIDs[0] != "2" {
+	if !settings.Configured || settings.Connection == nil || settings.Connection.Host != "127.0.0.1" ||
+		settings.Connection.Port != 5432 || settings.Connection.Database != "sub2api" ||
+		settings.Connection.Username != "read" || settings.Connection.SSLMode != "verify-full" ||
+		settings.Connection.ConnectTimeoutSeconds != 5 || !settings.Connection.PasswordSet ||
+		len(settings.ExcludedGroupIDs) != 1 || settings.ExcludedGroupIDs[0] != "2" {
 		t.Fatalf("saved: %+v", settings)
+	}
+	if got := f.do(mux, "GET", path+"/settings", ""); strings.Contains(got.Body.String(), "example-secret") {
+		t.Fatal("password exposed by settings read")
 	}
 	var stored string
 	if err := f.raw.QueryRow(`SELECT value FROM gateway_settings WHERE name='profit.dsn'`).Scan(&stored); err != nil || stored == "" || strings.Contains(stored, "example-secret") {
@@ -104,9 +110,44 @@ func TestProfitUnconfiguredCostAndSettings(t *testing.T) {
 	if !settings.Configured || len(settings.ExcludedUsers) != 1 || settings.ExcludedUsers[0].UserID != "9007199254740993" {
 		t.Fatalf("updated: %+v", settings)
 	}
+	// Editing key fields without a password keeps the saved password.
+	decode(f.do(mux, "PUT", path+"/settings", `{"connection":{"host":"db.example","port":5433,"database":"sub2api","username":"read","sslMode":"require","connectTimeoutSeconds":3}}`), &settings)
+	if settings.Connection == nil || settings.Connection.Host != "db.example" || settings.Connection.Port != 5433 ||
+		settings.Connection.SSLMode != "require" || settings.Connection.ConnectTimeoutSeconds != 3 ||
+		!settings.Connection.PasswordSet || strings.Contains(settings.Connection.Host, "example-secret") {
+		t.Fatalf("connection edit: %+v", settings)
+	}
+	_, cipher, err := f.store.ProfitSettings(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dsn, err := f.store.OpenProfitDSN(cipher)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parts, ok := profit.ConnectionPartsFromDSN(dsn)
+	if !ok || parts.Password != "example-secret" || parts.Host != "db.example" || parts.Port != 5433 {
+		t.Fatalf("password was not retained: %+v", parts)
+	}
+	if bad := f.do(mux, "PUT", path+"/settings", `{"connection":{"host":"db.example","port":0,"database":"sub2api","username":"read"}}`); bad.Code != 400 {
+		t.Fatalf("invalid connection was saved: %d %s", bad.Code, bad.Body)
+	}
+	// The legacy raw DSN remains accepted for existing scripts and old clients.
+	decode(f.do(mux, "PUT", path+"/settings", `{"dsn":"postgres://read:example-secret@127.0.0.1/sub2api"}`), &settings)
+	if !settings.Configured || settings.Connection == nil || settings.Connection.PasswordSet != true {
+		t.Fatalf("legacy DSN not accepted: %+v", settings)
+	}
 	decode(f.do(mux, "PUT", path+"/settings", `{"dsn":""}`), &settings)
 	if settings.Configured {
 		t.Fatal("clear did not remove configuration")
+	}
+	decode(f.do(mux, "PUT", path+"/settings", `{"connection":{"host":"db.example","database":"sub2api","username":"read","password":"again"}}`), &settings)
+	if !settings.Configured || settings.Connection == nil {
+		t.Fatal("structured connection was not restored")
+	}
+	decode(f.do(mux, "PUT", path+"/settings", `{"clearConnection":true}`), &settings)
+	if settings.Configured || settings.Connection != nil {
+		t.Fatalf("clearConnection did not remove configuration: %+v", settings)
 	}
 }
 

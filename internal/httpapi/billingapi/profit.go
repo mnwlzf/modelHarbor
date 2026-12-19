@@ -20,7 +20,7 @@ func (h *handlers) handleProfitSettings(w http.ResponseWriter, r *http.Request) 
 	if !h.storageReady(w) {
 		return
 	}
-	view, _, err := h.store.ProfitSettings(r.Context())
+	view, err := h.readProfitSettings(r.Context())
 	if err != nil {
 		h.writeFailure(w, r, "management.profit_settings_failed", err)
 		return
@@ -28,12 +28,111 @@ func (h *handlers) handleProfitSettings(w http.ResponseWriter, r *http.Request) 
 	h.writeJSON(w, view)
 }
 
+type profitConnectionInput struct {
+	Host                  string  `json:"host"`
+	Port                  *int    `json:"port"`
+	Database              string  `json:"database"`
+	Username              string  `json:"username"`
+	Password              *string `json:"password"`
+	SSLMode               *string `json:"sslMode"`
+	ConnectTimeoutSeconds *int    `json:"connectTimeoutSeconds"`
+}
+
+// FR-BILL-036: split the saved DSN into the non-secret fields the settings
+// form edits. The password is never part of this view.
+func profitConnectionView(store *persistence.Store, cipher string) *domain.ProfitConnection {
+	if cipher == "" {
+		return nil
+	}
+	dsn, err := store.OpenProfitDSN(cipher)
+	if err != nil {
+		return nil
+	}
+	parts, ok := profit.ConnectionPartsFromDSN(dsn)
+	if !ok {
+		return nil
+	}
+	return &domain.ProfitConnection{
+		Host:                  parts.Host,
+		Port:                  parts.Port,
+		Database:              parts.Database,
+		Username:              parts.Username,
+		SSLMode:               parts.SSLMode,
+		ConnectTimeoutSeconds: parts.ConnectTimeoutSeconds,
+		PasswordSet:           parts.Password != "",
+	}
+}
+
+func (h *handlers) readProfitSettings(ctx context.Context) (domain.ProfitSettings, error) {
+	view, cipher, err := h.store.ProfitSettings(ctx)
+	if err != nil {
+		return view, err
+	}
+	view.Connection = profitConnectionView(h.store, cipher)
+	return view, nil
+}
+
+// buildProfitConnection assembles the DSN from the form fields. An omitted
+// password keeps the saved one, so editing the host or database does not force
+// the admin to retype (or resubmit) the secret.
+func (h *handlers) buildProfitConnection(ctx context.Context, in profitConnectionInput) (string, bool) {
+	parts := profit.ConnectionParts{
+		Host:                  in.Host,
+		Port:                  profit.DefaultConnectionPort,
+		Database:              in.Database,
+		Username:              in.Username,
+		SSLMode:               profit.DefaultConnectionSSLMode,
+		ConnectTimeoutSeconds: profit.DefaultConnectionTimeout,
+	}
+	if in.Port != nil {
+		if *in.Port < 1 || *in.Port > 65535 {
+			return "", false
+		}
+		parts.Port = *in.Port
+	}
+	if in.SSLMode != nil {
+		parts.SSLMode = *in.SSLMode
+	}
+	if in.ConnectTimeoutSeconds != nil {
+		if *in.ConnectTimeoutSeconds < 1 || *in.ConnectTimeoutSeconds > 10 {
+			return "", false
+		}
+		parts.ConnectTimeoutSeconds = *in.ConnectTimeoutSeconds
+	}
+	if in.Password != nil {
+		parts.Password = *in.Password
+	} else {
+		_, cipher, err := h.store.ProfitSettings(ctx)
+		if err != nil {
+			return "", false
+		}
+		if cipher != "" {
+			dsn, err := h.store.OpenProfitDSN(cipher)
+			if err != nil {
+				return "", false
+			}
+			old, ok := profit.ConnectionPartsFromDSN(dsn)
+			if !ok {
+				return "", false
+			}
+			parts.Password = old.Password
+		}
+	}
+	dsn, err := profit.BuildDSN(parts)
+	if err != nil {
+		return "", false
+	}
+	return dsn, true
+}
+
 func (h *handlers) handlePutProfitSettings(w http.ResponseWriter, r *http.Request) {
 	if !h.storageReady(w) {
 		return
 	}
 	var in struct {
-		DSN *string `json:"dsn"`
+		DSN             *string                `json:"dsn"`
+		Connection      *profitConnectionInput `json:"connection"`
+		ClearConnection bool                   `json:"clearConnection"`
 		domain.ProfitRules
 	}
 	if err := httpx.Decode(w, r, &in, 128<<10); err != nil {
@@ -41,16 +140,40 @@ func (h *handlers) handlePutProfitSettings(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	rules, ok := normalizeProfitRules(in.ProfitRules)
-	if in.DSN != nil {
-		*in.DSN = strings.TrimSpace(*in.DSN)
+	var dsn *string
+	switch {
+	case in.ClearConnection && (in.Connection != nil || in.DSN != nil):
+		ok = false
+	case in.ClearConnection:
+		empty := ""
+		dsn = &empty
+	case in.Connection != nil && in.DSN != nil:
+		ok = false
+	case in.Connection != nil:
+		if built, valid := h.buildProfitConnection(r.Context(), *in.Connection); valid {
+			dsn = &built
+		} else {
+			ok = false
+		}
+	case in.DSN != nil:
+		trimmed := strings.TrimSpace(*in.DSN)
+		if trimmed != "" && !profit.ValidateDSN(trimmed) {
+			ok = false
+		} else {
+			dsn = &trimmed
+		}
 	}
-	if !ok || (in.DSN != nil && *in.DSN != "" && !profit.ValidateDSN(*in.DSN)) {
+	if !ok {
 		httpx.WriteError(w, http.StatusBadRequest, domain.CodeInvalidFilter, "下游连接或分组/用户 ID 无效")
 		return
 	}
-	view, err := h.store.PutProfitSettings(r.Context(), rules, in.DSN)
-	if err != nil {
+	if _, err := h.store.PutProfitSettings(r.Context(), rules, dsn); err != nil {
 		h.writeFailure(w, r, "management.profit_settings_write_failed", err)
+		return
+	}
+	view, err := h.readProfitSettings(r.Context())
+	if err != nil {
+		h.writeFailure(w, r, "management.profit_settings_failed", err)
 		return
 	}
 	h.writeJSON(w, view)
