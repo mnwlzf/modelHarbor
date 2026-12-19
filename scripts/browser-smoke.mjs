@@ -491,10 +491,105 @@ try {
       ...options,
     });
   }
-  await openPage('zh-settings-profit', '/settings?tab=profit', {
-    mustContain: ['收益数据源与统计范围'],
+  const zhProfitSettings = await openPage('zh-settings-profit', '/settings?tab=profit', {
+    mustContain: ['收益数据源与统计范围', '主机', '端口', '数据库名', '用户名', '密码', 'SSL 模式', '连接超时（秒）'],
     waitApi: ['/api/v1/admin/profit/settings'],
+    screenshot: 'zh-settings-profit.png',
   });
+  if (zhProfitSettings.body.includes('Sub2API PostgreSQL 连接字符串')) {
+    throw new Error('profit settings still ask for a complete PostgreSQL connection string');
+  }
+
+  // FR-UI-027: the downstream PostgreSQL connection is entered as key fields.
+  const setProfitInput = (id, value) => evaluate(`(() => {
+    const input = document.querySelector(${JSON.stringify('#' + id)});
+    if (!input) return false;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    setter.call(input, ${JSON.stringify(value)});
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  })()`);
+  const clickProfitSave = () => evaluate(`(() => {
+    const form = document.querySelector('#host')?.closest('form');
+    const button = form?.querySelector('button[type="submit"]');
+    if (!button) return false;
+    button.click();
+    return true;
+  })()`);
+  const readProfitSettings = async () => {
+    const response = await fetch(new URL('/api/v1/admin/profit/settings', baseUrl), {
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+    });
+    if (!response.ok) throw new Error(`profit settings read returned HTTP ${response.status}`);
+    return response.json();
+  };
+  for (const [id, value] of [
+    ['host', '127.0.0.1'], ['database', 'sub2api'], ['username', 'read'], ['password', 'smoke-secret'],
+  ]) {
+    if (!(await setProfitInput(id, value))) throw new Error(`profit connection field #${id} was not rendered`);
+  }
+  await sleep(100);
+  if (!(await clickProfitSave())) throw new Error('profit connection save button was not found');
+  const savedProfitSettings = await poll('structured profit connection saved', async () => {
+    const value = await readProfitSettings();
+    return value.configured && value.connection?.host === '127.0.0.1' ? value : false;
+  });
+  if (savedProfitSettings.connection.database !== 'sub2api' || savedProfitSettings.connection.username !== 'read' ||
+      savedProfitSettings.connection.passwordSet !== true || JSON.stringify(savedProfitSettings).includes('smoke-secret')) {
+    throw new Error(`structured profit connection response is wrong: ${JSON.stringify(savedProfitSettings)}`);
+  }
+  await poll('profit password field cleared after save', async () =>
+    (await evaluate("document.querySelector('#password')?.value === ''")) === true);
+  const savedPasswordPlaceholder = await evaluate("document.querySelector('#password')?.placeholder || ''");
+  if (!savedPasswordPlaceholder.includes('已保存密码')) throw new Error('saved-password placeholder was not shown');
+
+  // Changing a key field with an empty password must keep the saved password.
+  if (!(await setProfitInput('host', 'db.example'))) throw new Error('profit host field disappeared');
+  await sleep(100);
+  if (!(await clickProfitSave())) throw new Error('profit connection save button disappeared');
+  await poll('profit connection password retained', async () => {
+    const value = await readProfitSettings();
+    return value.connection?.host === 'db.example' && value.connection?.passwordSet === true;
+  });
+
+  // Clearing the saved connection still uses the explicit confirmation.
+  await poll('profit clear checkbox enabled', async () => await evaluate(`(() => {
+    const label = [...document.querySelectorAll('.ant-checkbox-wrapper')]
+      .find((node) => node.innerText.includes('清除已保存的连接'));
+    const input = label?.querySelector('input[type="checkbox"]');
+    return Boolean(input && !input.disabled);
+  })()`));
+  const checkedClear = await evaluate(`(() => {
+    const label = [...document.querySelectorAll('.ant-checkbox-wrapper')]
+      .find((node) => node.innerText.includes('清除已保存的连接'));
+    const input = label?.querySelector('input[type="checkbox"]');
+    if (!input) return false;
+    input.click();
+    return true;
+  })()`);
+  if (!checkedClear) throw new Error('clear saved connection checkbox was not rendered');
+  await poll('profit clear checkbox checked', async () => await evaluate(`(() => {
+    const label = [...document.querySelectorAll('.ant-checkbox-wrapper')]
+      .find((node) => node.innerText.includes('清除已保存的连接'));
+    return Boolean(label?.querySelector('input[type="checkbox"]')?.checked);
+  })()`));
+  if (!(await clickProfitSave())) throw new Error('profit connection clear submit was not found');
+  await poll('profit clear confirmation', async () => (await evaluate("Boolean(document.querySelector('.ant-modal-confirm'))")) === true);
+  const confirmedClear = await evaluate(`(() => {
+    const button = document.querySelector('.ant-modal-confirm .ant-btn-primary');
+    if (!button) return false;
+    button.click();
+    return true;
+  })()`);
+  if (!confirmedClear) throw new Error('profit clear confirmation button was not found');
+  await poll('profit connection cleared', async () => {
+    const value = await readProfitSettings();
+    return value.configured === false && value.connection === null;
+  });
+  await poll('profit connection fields reset', async () =>
+    (await evaluate("document.querySelector('#host')?.value === ''")) === true);
+  billingChecks.push('profit-structured-connection');
 
   // FR-UI-015: /requests defaults to today's business day. "All" is explicit in the URL
   // (time=all) because a missing time no longer means unbounded history; the default and
@@ -969,11 +1064,18 @@ try {
       throw new Error(`English page ${path} contains CJK text: ${cjk.slice(0, 5).join(', ')}`);
     }
   }
-  await openPage('en-settings-profit', '/settings?tab=profit', {
+  const enProfitSettings = await openPage('en-settings-profit', '/settings?tab=profit', {
     lang: 'en-US',
-    mustContain: ['Revenue source and scope'],
+    mustContain: [
+      'Revenue source and scope', 'Host', 'Port', 'Database', 'Username', 'Password', 'SSL mode',
+      'Connection timeout (seconds)',
+    ],
     waitApi: ['/api/v1/admin/profit/settings'],
+    screenshot: 'en-settings-profit.png',
   });
+  if (enProfitSettings.body.includes('PostgreSQL connection string')) {
+    throw new Error('profit settings still ask for a complete PostgreSQL connection string');
+  }
   const htmlLang = await evaluate('document.documentElement.lang');
   if (htmlLang !== 'en-US') throw new Error(`html lang is ${htmlLang}, expected en-US`);
 

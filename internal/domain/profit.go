@@ -14,7 +14,20 @@ type ProfitGroupUser struct {
 
 type ProfitSettings struct {
 	Configured bool `json:"configured"`
+	// Connection carries only the editable, non-secret fields. FR-BILL-036:
+	// the password (and the assembled DSN) never leave the server.
+	Connection *ProfitConnection `json:"connection"`
 	ProfitRules
+}
+
+type ProfitConnection struct {
+	Host                  string `json:"host"`
+	Port                  int    `json:"port"`
+	Database              string `json:"database"`
+	Username              string `json:"username"`
+	SSLMode               string `json:"sslMode"`
+	ConnectTimeoutSeconds int    `json:"connectTimeoutSeconds"`
+	PasswordSet           bool   `json:"passwordSet"`
 }
 
 type ProfitAmounts struct {

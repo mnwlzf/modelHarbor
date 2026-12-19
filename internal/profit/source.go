@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"net"
 	"net/netip"
 	"net/url"
 	"os"
@@ -99,6 +100,101 @@ func LoadRevenue(ctx context.Context, dsn string, start, endExclusive time.Time,
 func ValidateDSN(dsn string) bool {
 	_, ok := parseRevenueURL(dsn)
 	return ok
+}
+
+// ConnectionParts is the structured, editable form of the downstream
+// PostgreSQL connection. FR-BILL-036: the settings UI collects these fields
+// instead of asking for a complete connection string.
+type ConnectionParts struct {
+	Host                  string
+	Port                  int
+	Database              string
+	Username              string
+	Password              string
+	SSLMode               string
+	ConnectTimeoutSeconds int
+}
+
+const (
+	DefaultConnectionPort    = 5432
+	DefaultConnectionTimeout = 5
+	DefaultConnectionSSLMode = "verify-full"
+)
+
+// BuildDSN assembles the URL from the structured fields and validates it with
+// the same parser used when the connection is opened. Credentials never get
+// echoed back; the stored value stays the encrypted DSN.
+func BuildDSN(parts ConnectionParts) (string, error) {
+	if parts.Port == 0 {
+		parts.Port = DefaultConnectionPort
+	}
+	if parts.SSLMode == "" {
+		parts.SSLMode = DefaultConnectionSSLMode
+	}
+	if parts.ConnectTimeoutSeconds == 0 {
+		parts.ConnectTimeoutSeconds = DefaultConnectionTimeout
+	}
+	if parts.Port < 1 || parts.Port > 65535 ||
+		parts.ConnectTimeoutSeconds < 1 || parts.ConnectTimeoutSeconds > 10 {
+		return "", errRevenueDSN
+	}
+	host := strings.TrimSpace(parts.Host)
+	username := strings.TrimSpace(parts.Username)
+	sslMode := strings.TrimSpace(parts.SSLMode)
+	if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
+		host = host[1 : len(host)-1]
+	}
+	u := &url.URL{
+		Scheme: "postgres",
+		User:   url.UserPassword(username, parts.Password),
+		Host:   net.JoinHostPort(host, strconv.Itoa(parts.Port)),
+		Path:   "/" + parts.Database,
+	}
+	query := url.Values{}
+	query.Set("sslmode", sslMode)
+	query.Set("connect_timeout", strconv.Itoa(parts.ConnectTimeoutSeconds))
+	u.RawQuery = query.Encode()
+	dsn := u.String()
+	if _, ok := parseRevenueURL(dsn); !ok {
+		return "", errRevenueDSN
+	}
+	return dsn, nil
+}
+
+// ConnectionPartsFromDSN decodes a validated DSN for the settings view. It is
+// also what lets a saved connection survive the switch to structured fields.
+func ConnectionPartsFromDSN(dsn string) (ConnectionParts, bool) {
+	u, ok := parseRevenueURL(dsn)
+	if !ok {
+		return ConnectionParts{}, false
+	}
+	query := u.Query()
+	port := DefaultConnectionPort
+	if text := u.Port(); text != "" {
+		if parsed, err := strconv.Atoi(text); err == nil {
+			port = parsed
+		}
+	}
+	timeout := DefaultConnectionTimeout
+	if text := query.Get("connect_timeout"); text != "" {
+		if parsed, err := strconv.Atoi(text); err == nil {
+			timeout = parsed
+		}
+	}
+	sslMode := query.Get("sslmode")
+	if sslMode == "" {
+		sslMode = DefaultConnectionSSLMode
+	}
+	password, _ := u.User.Password()
+	return ConnectionParts{
+		Host:                  u.Hostname(),
+		Port:                  port,
+		Database:              strings.TrimPrefix(u.Path, "/"),
+		Username:              u.User.Username(),
+		Password:              password,
+		SSLMode:               sslMode,
+		ConnectTimeoutSeconds: timeout,
+	}, true
 }
 
 func parseRevenueURL(dsn string) (*url.URL, bool) {

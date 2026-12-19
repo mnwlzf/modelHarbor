@@ -106,7 +106,7 @@ ent 迁移（GAP-28）、11 维能力矩阵（GAP-04）、账号级并发/RPM �
 会自动回退）；Node.js 24+ 用于规格守卫与前端构建（前端脚本通过 Node 类型剥离直接运行
 TypeScript，CI 使用 Node 24；`scripts/build.ps1` 会先构建 `web/`）。
 
-使用「盈亏分析」时，可在「设置 → 盈亏分析」填写下游 Sub2API PostgreSQL 只读连接，并录入归属分组、整组排除和组内用户排除。下游账号只需读取 `usage_logs`、`groups`。连接未设置时仍可查看可用的本地成本；连接串只保存在服务端，默认验证 PostgreSQL TLS 证书与主机名。
+使用「盈亏分析」时，可在「设置 → 盈亏分析」填写下游 Sub2API PostgreSQL 的主机、端口、数据库名、用户名、密码、SSL 模式和连接超时，并录入归属分组、整组排除和组内用户排除。下游账号只需读取 `usage_logs`、`groups`。连接未设置时仍可查看可用的本地成本；连接串由服务端组装并只保存在服务端，密码不回显，默认验证 PostgreSQL TLS 证书与主机名。
 
 ```powershell
 .\scripts\build.ps1

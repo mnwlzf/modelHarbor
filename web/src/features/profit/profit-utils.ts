@@ -1,8 +1,45 @@
-import type { ProfitSettingsInput } from '@/api/types';
+import type { ProfitConnectionInput, ProfitSettingsInput } from '@/api/types';
 
 export const PROFIT_SETTINGS_QUERY_KEY = ['profit-settings'] as const;
 export const PROFIT_REPORT_QUERY_KEY = ['profit-report'] as const;
 export const PROFIT_SETTINGS_PATH = '/settings?tab=profit';
+
+export const PROFIT_CONNECTION_DEFAULTS = {
+  port: 5432,
+  sslMode: 'verify-full',
+  connectTimeoutSeconds: 5,
+} as const;
+
+export const PROFIT_SSL_MODES = ['verify-full', 'verify-ca', 'require', 'disable'] as const;
+
+export interface ProfitConnectionDraft {
+  host?: string;
+  port?: number | null;
+  database?: string;
+  username?: string;
+  password?: string;
+  sslMode?: string;
+  connectTimeoutSeconds?: number | null;
+}
+
+// FR-BILL-036: 设置页只收集主机、端口、库名、账号、密码等关键数据，
+// 连接字符串由服务端组装。密码留空表示沿用已保存密码。
+export function buildProfitConnection(draft: ProfitConnectionDraft): ProfitConnectionInput | undefined {
+  const host = (draft.host ?? '').trim();
+  const database = (draft.database ?? '').trim();
+  const username = (draft.username ?? '').trim();
+  if (!host && !database && !username) return undefined;
+  const connection: ProfitConnectionInput = {
+    host,
+    port: draft.port ?? PROFIT_CONNECTION_DEFAULTS.port,
+    database,
+    username,
+    sslMode: draft.sslMode ?? PROFIT_CONNECTION_DEFAULTS.sslMode,
+    connectTimeoutSeconds: draft.connectTimeoutSeconds ?? PROFIT_CONNECTION_DEFAULTS.connectTimeoutSeconds,
+  };
+  if (draft.password) connection.password = draft.password;
+  return connection;
+}
 
 const ID_PATTERN = /^\d+$/;
 const MAX_ID = '9223372036854775807';
