@@ -11,6 +11,7 @@ import {
   formatPercentChange,
   formatRateString,
   formatRatioX,
+  formatSpendShare,
   formatUsd,
   sharePercentValue,
 } from '../src/lib/format.ts';
@@ -26,6 +27,7 @@ import {
   readReportPage,
   resolveReportRange,
 } from '../src/features/cost/report-range.ts';
+import { COST_VIEWS, costViewParam, resolveCostView } from '../src/features/cost/cost-views.ts';
 import {
   compareDecimalStrings,
   filterPriceChanges,
@@ -86,6 +88,28 @@ test('shares are computed exactly from decimal strings and integer counts', () =
   assert.equal(sharePercentValue(9996, 10000), 99);
   assert.equal(sharePercentValue(5n, 5n), 100);
   assert.equal(sharePercentValue(null, 5), null);
+});
+
+test('FR-UI-016: the source explorer is the default and explicit billing links round-trip', () => {
+  assert.equal(resolveCostView(null), 'sources');
+  assert.equal(resolveCostView('invalid'), 'sources');
+  assert.equal(costViewParam('sources'), undefined);
+  assert.equal(costViewParam('trend'), 'trend');
+  assert.deepEqual(COST_VIEWS, ['sources', 'trend', 'mix', 'fresh', 'dims', 'records']);
+  for (const view of COST_VIEWS) assert.equal(resolveCostView(costViewParam(view) ?? null), view);
+});
+
+test('FR-UI-016: tiny probe and source shares never read as a real zero', () => {
+  assert.equal(formatSpendShare('0.048741', '8.191511', 'zh-CN'), '0.59%');
+  assert.equal(decimalSharePercentValue('0.048741', '8.191511', 2), 0.59);
+  assert.equal(formatSpendShare('0.000000000000000001', '1', 'en-US'), '<0.01%');
+  assert.equal(formatSpendShare('0.0000', '1', 'zh-CN'), '0%');
+  assert.equal(formatSpendShare('1', '0', 'en-US'), DASH);
+  assert.equal(formatSpendShare(null, '1', 'en-US'), DASH);
+  assert.equal(decimalSharePercentValue(null, '1', 2), null);
+  assert.equal(decimalSharePercentValue('-1', '1', 2), null);
+  assert.equal(sharePercentValue(1157, 1480, 1), 78.1);
+  assert.equal(sharePercentValue(0, 0, 1), null);
 });
 
 test('coverage counts cached unpriced rows as uncovered and treats an empty denominator as unknown', () => {

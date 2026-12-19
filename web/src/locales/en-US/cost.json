@@ -1,6 +1,22 @@
 {
   "subtitle": "Upstream-ledger actual spend: business and probe spend are reported separately, pending rows are never counted as 0, and unknown values show —.",
   "updatedAt": "Updated at {{time}}",
+  "scope": {
+    "label": "Billing scope", "singleDay": "{{date}} · {{timeZone}}", "window": "{{start}} to {{end}} · {{days}} days · {{timeZone}}",
+    "button": "Filter ledger", "active": "Filter ledger ({{count}})", "chip": "{{label}}: {{value}}",
+    "hint": "Filters apply to the summary and every ledger view. Submit the model search to apply it."
+  },
+  "statement": {
+    "label": "Upstream billing summary", "currency": "USD", "business": "Business spend",
+    "coverageValue": "Coverage {{value}}", "reconciled": "{{matched}} of {{denominator}} rows reconciled",
+    "unpriced": "{{count}} unpriced probe calls excluded"
+  },
+  "sources": {
+    "sites": "Spend by site", "accounts": "Spend by account", "tokens": "Spend by upstream key", "models": "Top models",
+    "hint": "By actual spend · Select a source to drill down", "modelHint": "By actual spend · Select a model to filter",
+    "viewAll": "View all", "empty": "No groups in this scope", "openToken": "View ledger entries for {{name}}",
+    "split": "Business {{business}} · Probes {{probe}}", "coverageHint": "{{pending}} pending · {{unknown}} unmatched · {{unpriced}} unpriced probes"
+  },
   "error": {
     "report": "Failed to load amounts & consumption",
     "triage": "Open the request log"
@@ -10,7 +26,6 @@
     "pending": "Pending reconciliation",
     "paused": "Collection paused",
     "unknown": "Reconciliation status unknown",
-    "clickHint": "Open reconciliation & collection",
     "pausedTitle": "Collection is paused; amounts for this period may be incomplete",
     "pausedDescription": "Pause reason: {{reasons}}. The background collector backfills automatically after recovery; open the reconciliation & collection tab to inspect or resume.",
     "pausedFallback": "reason unknown",
@@ -19,38 +34,24 @@
   "card": {
     "actual": "Actual spend",
     "actualHint": "Business actual + probe spend (combinedActualUsd). An unknown side does not join the sum; when one side is unknown the known side is shown and labelled.",
-    "actualNote": "Business {{business}} + probe {{probe}}",
-    "actualNotePartial": "Business {{business}} + probe {{probe}}; {{unpriced}} probe calls were unpriced and are not included",
     "probe": "Probe spend",
-    "probeHint": "Amount actually charged for probe calls. Probes with tokens but no amount are not counted as 0 and the unpriced count is shown on the card.",
+    "probeHint": "Amount actually charged for probe calls. Probes without an amount are not counted as zero.",
     "probeNote": "{{calls}} calls · {{unpriced}} unpriced; input {{input}} · output {{output}} · cache read {{cacheRead}} · cache write {{cacheCreation}}",
-    "probeShareLabel": "Probe share",
     "listed": "Listed cost",
     "listedHint": "Business listed + probe listed (combinedListedUsd); pre-rate amounts for comparison only.",
-    "listedNote": "Business {{business}} + probe {{probe}}",
     "requests": "Downstream requests",
     "requestsHint": "Distinct downstream requests behind the reconciled business rows; one upstream attempt is one row and probes are excluded.",
-    "requestsNote": "Reconciled {{matched}} rows · pending {{pending}} · unmatched {{unknown}} · not applicable {{notApplicable}} · quota-derived {{quotaDerived}}",
     "coverage": "Data coverage",
     "coverageHint": "Reconciled rows ÷ (reconciled + pending + unmatched), truncated down; not-applicable rows stay out of the denominator; a zero denominator shows —.",
-    "coverageNote": "{{matched}} ÷ {{denominator}}",
     "coverageEmpty": "Nothing to reconcile yet"
   },
   "tab": {
-    "label": "View",
+    "sources": "Upstream sources",
     "trend": "Daily trend",
     "mix": "Cost breakdown",
     "fresh": "Reconciliation & collection",
     "dims": "By dimension",
     "records": "Ledger detail"
-  },
-  "toolbar": {
-    "count": "Requests {{count}}",
-    "countHint": "Downstream requests in this window: distinct requests behind the reconciled business rows, probes excluded."
-  },
-  "filters": {
-    "more": "More filters",
-    "moreActive": "More filters ({{count}})"
   },
   "footer": {
     "summary": "Rows {{start}}–{{end}} of {{total}}",
@@ -66,6 +67,7 @@
     "pageIndicator": "Page {{page}} / {{pages}}"
   },
   "actions": {
+    "collection": "Collection settings",
     "notes": "Methodology"
   },
   "trend": {
@@ -84,7 +86,6 @@
     "pickDay": "Show this day only",
     "totalRow": "Window total (backend basis)",
     "empty": "No ledger or probe records in this window.",
-    "error": "Failed to load the daily trend",
     "dayState": {
       "settled": "Settled",
       "partial": "Pending reconciliation",
@@ -105,7 +106,7 @@
     "cacheCreation": "Cache write",
     "totalRow": "Business listed total",
     "shareUnknown": "No share is shown while any segment cost or the listed total is unknown.",
-    "probeNote": "Probe spend joins the actual/listed totals and the actual-spend card, never the four-segment split.",
+    "probeNote": "Probe spend is included in the actual and listed totals, never the four-segment split.",
     "businessActual": "Business actual cost",
     "businessListed": "Business listed cost",
     "probeActual": "Probe actual cost",

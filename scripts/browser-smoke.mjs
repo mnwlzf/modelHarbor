@@ -275,7 +275,7 @@ async function openPage(name, path, options = {}) {
   // gutter on both sides so cards and tables never render straight into the window edge.
   const gutter = await evaluate(`(() => {
     const content = document.querySelector('.ant-layout-content');
-    const page = content?.querySelector('.mh-dp-page, .mh-log-page');
+    const page = content?.querySelector('.mh-dp-page, .mh-log-page, .mh-cost-page');
     if (!content || !page) return null;
     const outer = content.getBoundingClientRect();
     const inner = page.getBoundingClientRect();
@@ -502,24 +502,24 @@ try {
 
   // /cost: methodology drawer, reconciliation tab (billing-sync) and ledger detail tab
   // (consumption/records). Empty data is fine; no amount is required.
-  // The methodology notes are a collapsed <details> block (MH-SPEC-15 FR-UX-023), not a
-  // drawer: the 2026-12-18 data-page layout replaced the old drawer entry point.
   await openPage('zh-cost-interactions', '/cost', {
     waitApi: ['/api/v1/admin/consumption', '/api/v1/admin/key-sources', '/api/v1/admin/downstream-keys'],
   });
   const notesOpened = await evaluate(`(() => {
-    const summary = [...document.querySelectorAll('.ant-layout-content details.mh-dp-notes > summary')]
-      .find((element) => element.innerText.trim() === '数据口径');
-    if (!summary) return false;
-    summary.click();
+    const sourceTab = [...document.querySelectorAll('.mh-cost-views [role="tab"]')]
+      .find((element) => element.innerText.trim() === '上游来源');
+    const notes = document.querySelector('.mh-cost-scope button[aria-label="数据口径"]');
+    if (sourceTab?.getAttribute('aria-selected') !== 'true' || !notes) return false;
+    notes.click();
     return true;
   })()`);
   if (!notesOpened) throw new Error('/cost methodology notes not found');
   await poll('cost methodology notes', async () =>
-    evaluate("Boolean(document.querySelector('.ant-layout-content details.mh-dp-notes[open]'))"));
+    evaluate("Boolean(document.querySelector('.ant-drawer-open [role=dialog]'))"));
   await sleep(300);
   await screenshot('zh-cost-notes.png');
-  billingChecks.push('cost-notes-details');
+  await closeDrawer();
+  billingChecks.push('cost-default-sources-and-notes');
 
   await clickTabAndWait('费用构成', []);
   billingChecks.push('cost-mix-tab');
