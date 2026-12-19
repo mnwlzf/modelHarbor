@@ -363,28 +363,36 @@ export function decimalSharePercent(
   return formatPercentFloor(a, b, locale, fractionDigits);
 }
 
-/** Truncated integer percentage (0..100) for a bar geometry; null when unknown. */
+/** Display a small nonzero spend share as a bound, never as a real zero. */
+export function formatSpendShare(part: string | null | undefined, total: string | null | undefined, locale: string): string {
+  const ratio = decimalSharePercent(part, total, locale, 2);
+  return ratio === '0%' && part && /[1-9]/.test(part) ? `<${formatPercentFloor(1, 10000, locale, 2)}` : ratio;
+}
+
+/** Truncated percentage for bar geometry; only the bounded ratio is converted to Number. */
 export function decimalSharePercentValue(
   part: string | null | undefined,
   total: string | null | undefined,
+  precision: 0 | 1 | 2 = 0,
 ): number | null {
   const a = scaleDecimal(part, 18);
   const b = scaleDecimal(total, 18);
   if (a === null || b === null || b <= 0n || a < 0n) return null;
-  const pct = (a * 100n) / b;
-  return pct >= 100n ? 100 : Number(pct);
+  return sharePercentValue(a, b, precision);
 }
 
-/** Truncated integer percentage (0..100) for a bar geometry; null when unknown. */
+/** Truncated percentage (0..100) for a bar geometry; null when unknown. */
 export function sharePercentValue(
   numerator: number | bigint | null | undefined,
   denominator: number | bigint | null | undefined,
+  precision: 0 | 1 | 2 = 0,
 ): number | null {
   const n = toBigInt(numerator);
   const d = toBigInt(denominator);
   if (n === null || d === null || d <= 0n || n < 0n) return null;
-  const pct = (n * 100n) / d;
-  return pct >= 100n ? 100 : Number(pct);
+  const scale = 10n ** BigInt(precision);
+  const pct = (n * 100n * scale) / d;
+  return pct >= 100n * scale ? 100 : Number(pct) / Number(scale);
 }
 
 export interface CoverageCounts {

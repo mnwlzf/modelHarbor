@@ -275,7 +275,7 @@ async function openPage(name, path, options = {}) {
   // FR-UX-019: check the responsive gutter independently of the CSS variable.
   const gutter = await evaluate(`(() => {
     const content = document.querySelector('.ant-layout-content');
-    const page = content?.querySelector('.mh-dp-page, .mh-log-page');
+    const page = content?.querySelector('.mh-dp-page, .mh-log-page, .mh-cost-page');
     if (!content || !page) return null;
     const outer = content.getBoundingClientRect();
     const inner = page.getBoundingClientRect();
@@ -701,24 +701,67 @@ try {
 
   // /cost: methodology drawer, reconciliation tab (billing-sync) and ledger detail tab
   // (consumption/records). Empty data is fine; no amount is required.
-  // The methodology notes are a collapsed <details> block (MH-SPEC-15 FR-UX-023), not a
-  // drawer: the 2026-12-18 data-page layout replaced the old drawer entry point.
   await openPage('zh-cost-interactions', '/cost', {
     waitApi: ['/api/v1/admin/consumption', '/api/v1/admin/key-sources', '/api/v1/admin/downstream-keys'],
   });
   const notesOpened = await evaluate(`(() => {
-    const summary = [...document.querySelectorAll('.ant-layout-content details.mh-dp-notes > summary')]
-      .find((element) => element.innerText.trim() === '数据口径');
-    if (!summary) return false;
-    summary.click();
+    const sourceTab = [...document.querySelectorAll('.mh-cost-views [role="tab"]')]
+      .find((element) => element.innerText.trim() === '上游来源');
+    const notes = document.querySelector('.mh-cost-scope button[aria-label="数据口径"]');
+    if (sourceTab?.getAttribute('aria-selected') !== 'true' || !notes) return false;
+    notes.click();
     return true;
   })()`);
   if (!notesOpened) throw new Error('/cost methodology notes not found');
   await poll('cost methodology notes', async () =>
-    evaluate("Boolean(document.querySelector('.ant-layout-content details.mh-dp-notes[open]'))"));
+    evaluate("Boolean(document.querySelector('.ant-drawer-open [role=dialog]'))"));
   await sleep(300);
   await screenshot('zh-cost-notes.png');
-  billingChecks.push('cost-notes-details');
+  await closeDrawer();
+  billingChecks.push('cost-default-sources-and-notes');
+
+  const scheduleMark = apiResponses.length;
+  const scheduleOpened = await evaluate(`(() => {
+    const button = document.querySelector('.mh-cost-scope button[aria-label="账单采集设置"]');
+    if (!button) return false;
+    button.click();
+    return true;
+  })()`);
+  if (!scheduleOpened) throw new Error('/cost collection settings button not found');
+  await waitForApiPaths('billing collection settings', ['/api/v1/admin/billing/schedule'], scheduleMark);
+  await poll('all six billing schedule fields', async () =>
+    evaluate('document.querySelectorAll("#billing-schedule input[role=spinbutton]").length === 6'));
+  await evaluate('document.querySelector(".ant-modal-close")?.click()');
+  await poll('billing schedule close', async () => !await evaluate('Boolean(document.querySelector(".ant-modal"))'));
+  billingChecks.push('cost-billing-schedule');
+
+  // Drill through the full source drawer rather than assuming that the fixture has billed amounts.
+  for (const [name, param] of [['Demo Site', 'costSiteId'], ['Main Account', 'costAccountId'], ['Primary Key', 'costTokenId']]) {
+    const opened = await evaluate(`(() => {
+      const button = document.querySelector('.mh-cost-rankings .ant-card-extra button');
+      if (!button) return false;
+      button.click();
+      return true;
+    })()`);
+    if (!opened) throw new Error(`source drawer unavailable before picking ${name}`);
+    await poll(`source drawer lists ${name}`, async () => evaluate(`(() => {
+      const drawer = document.querySelector('.ant-drawer-open');
+      const row = [...(drawer?.querySelectorAll('tbody button') ?? [])]
+        .find((button) => button.innerText.trim() === ${JSON.stringify(name)});
+      if (!row) return false;
+      row.click();
+      return true;
+    })()`));
+    await poll(`source filter ${param}`, async () => evaluate(`new URLSearchParams(location.search).has(${JSON.stringify(param)})`));
+  }
+  await poll('upstream key selects ledger detail', async () =>
+    evaluate('new URLSearchParams(location.search).get("costTab") === "records"'));
+  await evaluate('document.querySelector("[aria-label=统计范围] button")?.click()');
+  await poll('return to all upstreams', async () => evaluate(`(() => {
+    const params = new URLSearchParams(location.search);
+    return ['costSiteId', 'costAccountId', 'costTokenId', 'costTab'].every((key) => !params.has(key));
+  })()`));
+  billingChecks.push('cost-source-drawer-drilldown');
 
   await clickTabAndWait('费用构成', []);
   billingChecks.push('cost-mix-tab');

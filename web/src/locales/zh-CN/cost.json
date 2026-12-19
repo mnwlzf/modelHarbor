@@ -1,13 +1,26 @@
 {
   "subtitle": "上游账单级实际消费：业务与探测分列，待补账不按 0 计，未知显示 —。",
   "updatedAt": "更新于 {{time}}",
+  "scope": {
+    "label": "账单查询范围", "singleDay": "{{date}} · {{timeZone}}", "window": "{{start}} 至 {{end}} · {{days}} 天 · {{timeZone}}",
+    "button": "筛选账单", "active": "筛选账单（{{count}}）", "chip": "{{label}}：{{value}}",
+    "hint": "筛选同时应用于消费总览和各个账单视图。模型名称搜索后生效。"
+  },
+  "statement": {
+    "label": "上游账单摘要", "currency": "USD", "business": "业务实际",
+    "coverageValue": "覆盖 {{value}}", "reconciled": "{{matched}} / {{denominator}} 行已对账",
+    "unpriced": "{{count}} 次探测未计价，未计入合计"
+  },
   "sources": {
+    "sites": "站点消费", "accounts": "账号消费", "tokens": "上游 Key 消费", "models": "模型排行",
+    "hint": "按实际消费排序 · 点击名称逐级查看", "modelHint": "按实际消费排序 · 点击模型筛选",
+    "viewAll": "看全部", "empty": "当前范围暂无分组记录", "openToken": "查看 {{name}} 的账单明细",
+    "split": "业务 {{business}} · 探测 {{probe}}", "coverageHint": "待补账 {{pending}} 行 · 无法对账 {{unknown}} 行 · 探测未计价 {{unpriced}} 次",
     "tab": "上游来源",
     "scope": "统计范围",
     "allSites": "全部站点",
     "gaps": "待补账 / 金额未知",
-    "keyScope": "当前统计范围为此上游 Key。可查看该 Key 的业务对账明细。",
-    "empty": "此范围没有可查看的上游来源。"
+    "keyScope": "当前统计范围为此上游 Key。可查看该 Key 的业务对账明细。"
   },
   "schedule": {
     "title": "账单采集设置",
@@ -34,7 +47,6 @@
     "pending": "存在待补账",
     "paused": "采集暂停",
     "unknown": "补账状态未知",
-    "clickHint": "查看补账与采集",
     "pausedTitle": "采集已暂停，这段时间的金额可能不完整",
     "pausedDescription": "暂停原因：{{reasons}}。恢复后后台会自动补账；可在「补账与采集」页签查看或恢复。",
     "pausedFallback": "原因未知",
@@ -43,38 +55,23 @@
   "card": {
     "actual": "实际消费",
     "actualHint": "业务实际 + 探测消耗（combinedActualUsd）；未知侧不参与合计，任一侧未知时按已知值展示并标注。",
-    "actualNote": "业务 {{business}} + 探测 {{probe}}",
-    "actualNotePartial": "业务 {{business}} + 探测 {{probe}}；另有 {{unpriced}} 次探测未计价，未计入金额",
     "probe": "其中探测消耗",
-    "probeHint": "探测调用实际被扣的费用；只有 token 没有金额的探测不按 0 计，并在卡片上标注未计价次数。",
+    "probeHint": "探测调用实际被扣的费用；没有金额的探测不按 0 计。",
     "probeNote": "{{calls}} 次调用 · {{unpriced}} 次未计价；输入 {{input}} · 输出 {{output}} · 缓存读 {{cacheRead}} · 缓存写 {{cacheCreation}}",
-    "probeShareLabel": "探测占比",
     "listed": "上游标准费用",
     "listedHint": "上游账单提供的业务倍率前金额，不使用本地额度或单价估算。探测没有标准费用来源。",
-    "listedNote": "仅业务 · 上游倍率前 {{business}}",
     "requests": "覆盖请求",
     "requestsHint": "有已知业务金额的下游请求，按请求 ID 去重。一次上游尝试算一行，探测不计入。",
-    "requestsNote": "已对账 {{matched}} 行 · 待补账 {{pending}} · 无法对账 {{unknown}} · 无需对账 {{notApplicable}} · 额度换算 {{quotaDerived}}",
     "coverage": "数据覆盖",
     "coverageHint": "已对账行 ÷（已对账 + 待补账 + 无法对账），向下截断；无需对账不进分母；分母为 0 显示 —。",
-    "coverageNote": "{{matched}} ÷ {{denominator}}",
     "coverageEmpty": "暂无需要对账的记录"
   },
   "tab": {
-    "label": "视图",
     "trend": "每日趋势",
     "mix": "费用构成",
     "fresh": "补账与采集",
     "dims": "维度拆分",
     "records": "账单明细"
-  },
-  "toolbar": {
-    "count": "请求 {{count}}",
-    "countHint": "当前窗口内的下游请求数：已对账业务行去重后的请求数，探测不计入。"
-  },
-  "filters": {
-    "more": "更多筛选",
-    "moreActive": "更多筛选（{{count}}）"
   },
   "footer": {
     "summary": "第 {{start}}–{{end}} 条 / 共 {{total}} 条",
@@ -108,7 +105,6 @@
     "pickDay": "只看这一天",
     "totalRow": "窗口合计（后端口径）",
     "empty": "窗口内没有账单或探测记录。",
-    "error": "每日趋势加载失败",
     "dayState": {
       "settled": "已结清",
       "partial": "存在待补账",
@@ -129,7 +125,7 @@
     "cacheCreation": "缓存写",
     "totalRow": "业务标准费用合计",
     "shareUnknown": "任一段费用或标准费用未知时不给占比。",
-    "probeNote": "探测只并入实际/标准费用合计与「实际消费」卡，不参与四段拆分。",
+    "probeNote": "已计价探测并入实际费用，不参与业务四段拆分；没有探测标准费用时显示 —。",
     "businessActual": "业务实际费用",
     "businessListed": "业务标准费用",
     "probeActual": "探测实际费用",
@@ -280,7 +276,7 @@
     "money": "实际消费 = 业务实际 + 探测消耗（combinedActualUsd）。业务金额只来自上游 usage 账单；标准费用是倍率前金额，四段（输入/输出/缓存读/缓存写）之和 = 业务标准费用，标准费用 × 倍率 = 业务实际费用。",
     "probe": "探测金额并入合计，但按分发 Key 筛选时探测整段不参与（探测不属于任何分发 Key）；探测只有 token、没有金额时不按 0 计，页面会标注未计价次数。",
     "states": "每日状态：today = 业务今日；partial = 存在待补账或无法对账；empty = 既无业务行也无探测；settled = 其余。只有探测花费的一天不算 empty。",
-    "window": "窗口按业务时区自然日切分（默认 Asia/Shanghai），存储为 UTC；默认近 7 天，最长 31 天，不晚于今日、不早于今日前 30 天。",
+    "window": "窗口按业务时区自然日切分（默认 Asia/Shanghai），存储为 UTC；默认今日，最长 31 天，不晚于今日、不早于今日前 30 天。",
     "delay": "补账目标：单个账号/模型/业务日 ≤ 5 分钟补全；受同源小时预算与上游限流约束，高峰期可能更慢。页面如实展示新鲜度，不承诺固定延迟。",
     "freshness": "补账状态：采集暂停 = 存在暂停账号；存在待补账 = 有 pending 行；否则补账正常。恢复只清暂停，保留冷却与小时预算。",
     "quota": "本地额度（微单位）与上游美元账单是两套账：不换算、不冲抵；额度换算行单独标注，不冒充实报金额。",
