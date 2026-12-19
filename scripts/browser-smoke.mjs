@@ -39,10 +39,11 @@ for (const language of readdirSync(localesRoot)) {
   }
 }
 const dottedLeafKeys = [...localeLeafKeys].filter((key) => key.includes('.') && key.length >= 6);
+const rawI18nLeafKeys = new Set(dottedLeafKeys);
 
 function assertNoRawI18nKeys(text, context) {
   const lines = text.split('\n').map((line) => line.trim()).filter(Boolean);
-  const rawLines = lines.filter((line) => localeLeafKeys.has(line));
+  const rawLines = lines.filter((line) => rawI18nLeafKeys.has(line));
   if (rawLines.length > 0) {
     throw new Error(`${context} rendered raw i18n keys: ${rawLines.slice(0, 5).join(', ')}`);
   }
@@ -263,7 +264,7 @@ async function openPage(name, path, options = {}) {
     return node ? node.innerText : '';
   })()`);
   assertNoRawI18nKeys(body, path);
-  if (heading.trim() && localeLeafKeys.has(heading.trim())) {
+  if (heading.trim() && rawI18nLeafKeys.has(heading.trim())) {
     throw new Error(`${path} heading is a raw i18n key: ${heading}`);
   }
   for (const expected of options.mustContain ?? []) {
@@ -274,7 +275,7 @@ async function openPage(name, path, options = {}) {
   // FR-UX-019: check the responsive gutter independently of the CSS variable.
   const gutter = await evaluate(`(() => {
     const content = document.querySelector('.ant-layout-content');
-    const page = content?.querySelector('.mh-dp-page, .mh-log-page');
+    const page = content?.querySelector('.mh-dp-page, .mh-log-page, .mh-cost-page');
     if (!content || !page) return null;
     const outer = content.getBoundingClientRect();
     const inner = page.getBoundingClientRect();
@@ -313,7 +314,7 @@ async function clickTabAndWait(label, paths) {
       ...document.querySelectorAll('.ant-layout-content .mh-dp-chip'),
       ...document.querySelectorAll('.cache-explore .ant-segmented-item'),
     ];
-    const tab = candidates.find((element) => element.innerText.trim() === ${JSON.stringify(label)});
+    const tab = candidates.find((element) => (element.getAttribute('aria-label') || element.innerText.trim()) === ${JSON.stringify(label)});
     if (!tab) return false;
     tab.click();
     return true;
@@ -376,7 +377,7 @@ try {
   const initialHeading = await evaluate('document.querySelector("h2,h3")?.innerText || ""');
   if (!initialHeading) throw new Error('login page did not render');
   assertNoRawI18nKeys(await pageText(), '/login');
-  if (localeLeafKeys.has(initialHeading.trim())) {
+  if (rawI18nLeafKeys.has(initialHeading.trim())) {
     throw new Error(`login heading is a raw i18n key: ${initialHeading}`);
   }
 
@@ -491,6 +492,105 @@ try {
       ...options,
     });
   }
+  const zhProfitSettings = await openPage('zh-settings-profit', '/settings?tab=profit', {
+    mustContain: ['收益数据源与统计范围', '主机', '端口', '数据库名', '用户名', '密码', 'SSL 模式', '连接超时（秒）'],
+    waitApi: ['/api/v1/admin/profit/settings'],
+    screenshot: 'zh-settings-profit.png',
+  });
+  if (zhProfitSettings.body.includes('Sub2API PostgreSQL 连接字符串')) {
+    throw new Error('profit settings still ask for a complete PostgreSQL connection string');
+  }
+
+  // FR-UI-027: the downstream PostgreSQL connection is entered as key fields.
+  const setProfitInput = (id, value) => evaluate(`(() => {
+    const input = document.querySelector(${JSON.stringify('#' + id)});
+    if (!input) return false;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    setter.call(input, ${JSON.stringify(value)});
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  })()`);
+  const clickProfitSave = () => evaluate(`(() => {
+    const form = document.querySelector('#host')?.closest('form');
+    const button = form?.querySelector('button[type="submit"]');
+    if (!button) return false;
+    button.click();
+    return true;
+  })()`);
+  const readProfitSettings = async () => {
+    const response = await fetch(new URL('/api/v1/admin/profit/settings', baseUrl), {
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+    });
+    if (!response.ok) throw new Error(`profit settings read returned HTTP ${response.status}`);
+    return response.json();
+  };
+  for (const [id, value] of [
+    ['host', '127.0.0.1'], ['database', 'sub2api'], ['username', 'read'], ['password', 'smoke-secret'],
+  ]) {
+    if (!(await setProfitInput(id, value))) throw new Error(`profit connection field #${id} was not rendered`);
+  }
+  await sleep(100);
+  if (!(await clickProfitSave())) throw new Error('profit connection save button was not found');
+  const savedProfitSettings = await poll('structured profit connection saved', async () => {
+    const value = await readProfitSettings();
+    return value.configured && value.connection?.host === '127.0.0.1' ? value : false;
+  });
+  if (savedProfitSettings.connection.database !== 'sub2api' || savedProfitSettings.connection.username !== 'read' ||
+      savedProfitSettings.connection.passwordSet !== true || JSON.stringify(savedProfitSettings).includes('smoke-secret')) {
+    throw new Error(`structured profit connection response is wrong: ${JSON.stringify(savedProfitSettings)}`);
+  }
+  await poll('profit password field cleared after save', async () =>
+    (await evaluate("document.querySelector('#password')?.value === ''")) === true);
+  const savedPasswordPlaceholder = await evaluate("document.querySelector('#password')?.placeholder || ''");
+  if (!savedPasswordPlaceholder.includes('已保存密码')) throw new Error('saved-password placeholder was not shown');
+
+  // Changing a key field with an empty password must keep the saved password.
+  if (!(await setProfitInput('host', 'db.example'))) throw new Error('profit host field disappeared');
+  await sleep(100);
+  if (!(await clickProfitSave())) throw new Error('profit connection save button disappeared');
+  await poll('profit connection password retained', async () => {
+    const value = await readProfitSettings();
+    return value.connection?.host === 'db.example' && value.connection?.passwordSet === true;
+  });
+
+  // Clearing the saved connection still uses the explicit confirmation.
+  await poll('profit clear checkbox enabled', async () => await evaluate(`(() => {
+    const label = [...document.querySelectorAll('.ant-checkbox-wrapper')]
+      .find((node) => node.innerText.includes('清除已保存的连接'));
+    const input = label?.querySelector('input[type="checkbox"]');
+    return Boolean(input && !input.disabled);
+  })()`));
+  const checkedClear = await evaluate(`(() => {
+    const label = [...document.querySelectorAll('.ant-checkbox-wrapper')]
+      .find((node) => node.innerText.includes('清除已保存的连接'));
+    const input = label?.querySelector('input[type="checkbox"]');
+    if (!input) return false;
+    input.click();
+    return true;
+  })()`);
+  if (!checkedClear) throw new Error('clear saved connection checkbox was not rendered');
+  await poll('profit clear checkbox checked', async () => await evaluate(`(() => {
+    const label = [...document.querySelectorAll('.ant-checkbox-wrapper')]
+      .find((node) => node.innerText.includes('清除已保存的连接'));
+    return Boolean(label?.querySelector('input[type="checkbox"]')?.checked);
+  })()`));
+  if (!(await clickProfitSave())) throw new Error('profit connection clear submit was not found');
+  await poll('profit clear confirmation', async () => (await evaluate("Boolean(document.querySelector('.ant-modal-confirm'))")) === true);
+  const confirmedClear = await evaluate(`(() => {
+    const button = document.querySelector('.ant-modal-confirm .ant-btn-primary');
+    if (!button) return false;
+    button.click();
+    return true;
+  })()`);
+  if (!confirmedClear) throw new Error('profit clear confirmation button was not found');
+  await poll('profit connection cleared', async () => {
+    const value = await readProfitSettings();
+    return value.configured === false && value.connection === null;
+  });
+  await poll('profit connection fields reset', async () =>
+    (await evaluate("document.querySelector('#host')?.value === ''")) === true);
+  billingChecks.push('profit-structured-connection');
 
   // FR-UI-015: /requests defaults to today's business day. "All" is explicit in the URL
   // (time=all) because a missing time no longer means unbounded history; the default and
@@ -697,24 +797,67 @@ try {
 
   // /cost: methodology drawer, reconciliation tab (billing-sync) and ledger detail tab
   // (consumption/records). Empty data is fine; no amount is required.
-  // The methodology notes are a collapsed <details> block (MH-SPEC-15 FR-UX-023), not a
-  // drawer: the 2026-12-18 data-page layout replaced the old drawer entry point.
   await openPage('zh-cost-interactions', '/cost', {
     waitApi: ['/api/v1/admin/consumption', '/api/v1/admin/key-sources', '/api/v1/admin/downstream-keys'],
   });
   const notesOpened = await evaluate(`(() => {
-    const summary = [...document.querySelectorAll('.ant-layout-content details.mh-dp-notes > summary')]
-      .find((element) => element.innerText.trim() === '数据口径');
-    if (!summary) return false;
-    summary.click();
+    const sourceTab = [...document.querySelectorAll('.mh-cost-views [role="tab"]')]
+      .find((element) => element.innerText.trim() === '上游来源');
+    const notes = document.querySelector('.mh-cost-scope button[aria-label="数据口径"]');
+    if (sourceTab?.getAttribute('aria-selected') !== 'true' || !notes) return false;
+    notes.click();
     return true;
   })()`);
   if (!notesOpened) throw new Error('/cost methodology notes not found');
   await poll('cost methodology notes', async () =>
-    evaluate("Boolean(document.querySelector('.ant-layout-content details.mh-dp-notes[open]'))"));
+    evaluate("Boolean(document.querySelector('.ant-drawer-open [role=dialog]'))"));
   await sleep(300);
   await screenshot('zh-cost-notes.png');
-  billingChecks.push('cost-notes-details');
+  await closeDrawer();
+  billingChecks.push('cost-default-sources-and-notes');
+
+  const scheduleMark = apiResponses.length;
+  const scheduleOpened = await evaluate(`(() => {
+    const button = document.querySelector('.mh-cost-scope button[aria-label="账单采集设置"]');
+    if (!button) return false;
+    button.click();
+    return true;
+  })()`);
+  if (!scheduleOpened) throw new Error('/cost collection settings button not found');
+  await waitForApiPaths('billing collection settings', ['/api/v1/admin/billing/schedule'], scheduleMark);
+  await poll('all six billing schedule fields', async () =>
+    evaluate('document.querySelectorAll("#billing-schedule input[role=spinbutton]").length === 6'));
+  await evaluate('document.querySelector(".ant-modal-close")?.click()');
+  await poll('billing schedule close', async () => !await evaluate('Boolean(document.querySelector(".ant-modal"))'));
+  billingChecks.push('cost-billing-schedule');
+
+  // Drill through the full source drawer rather than assuming that the fixture has billed amounts.
+  for (const [name, param] of [['Demo Site', 'costSiteId'], ['Main Account', 'costAccountId'], ['Primary Key', 'costTokenId']]) {
+    const opened = await evaluate(`(() => {
+      const button = document.querySelector('.mh-cost-rankings .ant-card-extra button');
+      if (!button) return false;
+      button.click();
+      return true;
+    })()`);
+    if (!opened) throw new Error(`source drawer unavailable before picking ${name}`);
+    await poll(`source drawer lists ${name}`, async () => evaluate(`(() => {
+      const drawer = document.querySelector('.ant-drawer-open');
+      const row = [...(drawer?.querySelectorAll('tbody button') ?? [])]
+        .find((button) => button.innerText.trim() === ${JSON.stringify(name)});
+      if (!row) return false;
+      row.click();
+      return true;
+    })()`));
+    await poll(`source filter ${param}`, async () => evaluate(`new URLSearchParams(location.search).has(${JSON.stringify(param)})`));
+  }
+  await poll('upstream key selects ledger detail', async () =>
+    evaluate('new URLSearchParams(location.search).get("costTab") === "records"'));
+  await evaluate('document.querySelector("[aria-label=统计范围] button")?.click()');
+  await poll('return to all upstreams', async () => evaluate(`(() => {
+    const params = new URLSearchParams(location.search);
+    return ['costSiteId', 'costAccountId', 'costTokenId', 'costTab'].every((key) => !params.has(key));
+  })()`));
+  billingChecks.push('cost-source-drawer-drilldown');
 
   await clickTabAndWait('费用构成', []);
   billingChecks.push('cost-mix-tab');
@@ -789,6 +932,15 @@ try {
     throw new Error('/cache missing default model × site grouping or trend panels');
   }
   billingChecks.push('cache-dimensions');
+  await openPage('zh-cache-ledger', '/cache?cacheView=dims', { waitApi: ['/api/v1/admin/cache'] });
+  await clickTabAndWait('分发 Key', []);
+  await poll('cache key dimension', async () => (await evaluate('location.search')).includes('cacheDim=keys'));
+  billingChecks.push('cache-dim-tab');
+  await clickTabAndWait('每日趋势', []);
+  await poll('cache trend view', async () => (await evaluate('location.search')).includes('cacheView=trend'));
+  await clickTabAndWait('方向与费用', []);
+  await poll('cache composition view', async () => (await evaluate('location.search')).includes('cacheView=compose'));
+  billingChecks.push('cache-analysis-views');
 
   // Tailwind preflight must not erase antd component styling (DEC-003 risk).
   await navigate('/upstream');
@@ -919,6 +1071,18 @@ try {
     if (cjk) {
       throw new Error(`English page ${path} contains CJK text: ${cjk.slice(0, 5).join(', ')}`);
     }
+  }
+  const enProfitSettings = await openPage('en-settings-profit', '/settings?tab=profit', {
+    lang: 'en-US',
+    mustContain: [
+      'Revenue source and scope', 'Host', 'Port', 'Database', 'Username', 'Password', 'SSL mode',
+      'Connection timeout (seconds)',
+    ],
+    waitApi: ['/api/v1/admin/profit/settings'],
+    screenshot: 'en-settings-profit.png',
+  });
+  if (enProfitSettings.body.includes('PostgreSQL connection string')) {
+    throw new Error('profit settings still ask for a complete PostgreSQL connection string');
   }
   const htmlLang = await evaluate('document.documentElement.lang');
   if (htmlLang !== 'en-US') throw new Error(`html lang is ${htmlLang}, expected en-US`);

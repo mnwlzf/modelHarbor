@@ -1,4 +1,4 @@
-import type { ConsumptionReport, KeySourcesSite } from '../../api/types.ts';
+import type { ConsumptionGroup, ConsumptionReport, KeySourcesSite } from '../../api/types.ts';
 import type { ReportFilters } from './report-range.ts';
 
 export type CostScope = Pick<ReportFilters, 'siteId' | 'accountId' | 'tokenId'>;
@@ -28,4 +28,31 @@ export function costScopeParams(scope: CostScope, tab?: 'records') {
     SiteId: scope.siteId?.toString(), AccountId: scope.accountId?.toString(), TokenId: scope.tokenId?.toString(),
     Tab: tab,
   };
+}
+
+// FR-UI-016: keep the report's order and historical sources; append catalog-only
+// entities so a missing bill never hides a drill-down target or implies zero spend.
+export function costSourceRows(scope: CostScope, sites: KeySourcesSite[], report?: ConsumptionReport) {
+  const { siteId, accountId } = scope;
+  const level: 'sites' | 'accounts' | 'tokens' = scope.tokenId !== undefined || accountId !== undefined
+    ? 'tokens' : siteId !== undefined ? 'accounts' : 'sites';
+  const site = sites.find((item) => item.id === siteId);
+  const account = site?.accounts.find((item) => item.id === accountId);
+  const catalog = level === 'tokens' ? account?.tokens : level === 'accounts' ? site?.accounts : sites;
+  const target = (id: number): CostScope => level === 'tokens' ? { siteId, accountId, tokenId: id }
+    : level === 'accounts' ? { siteId, accountId: id } : { siteId: id };
+  const rows = new Map<number, { id: number; name: string; scope: CostScope; totals?: ConsumptionGroup }>();
+  for (const group of report?.[level] ?? []) {
+    if (group.id <= 0) continue;
+    const next = target(group.id);
+    const rowScope = level === 'sites' ? next : {
+      ...next, siteId: group.siteId || siteId,
+      ...(level === 'tokens' ? { accountId: group.accountId || accountId } : {}),
+    };
+    rows.set(group.id, { id: group.id, name: group.name, scope: rowScope, totals: group });
+  }
+  for (const { id, name } of catalog ?? []) {
+    if (!rows.has(id)) rows.set(id, { id, name, scope: target(id) });
+  }
+  return { level, rows: [...rows.values()] };
 }

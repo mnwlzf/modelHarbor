@@ -1,88 +1,149 @@
-import { RightOutlined } from '@ant-design/icons';
-import { Button, Empty, Flex, Table, Typography } from 'antd';
-import type { TableColumnsType } from 'antd';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { ConsumptionReport, ConsumptionTotals, KeySourcesSite } from '@/api/types';
-import { formatCoverage, formatNumber, formatUsd, DASH } from '@/lib/format';
-import type { CostScope } from './cost-scope';
+import { ArrowRightOutlined, ApartmentOutlined, AppstoreOutlined, RightOutlined } from '@ant-design/icons';
+import { Button, Card, Col, Drawer, Empty, Flex, Progress, Row, Skeleton, Table, Tooltip, type TableColumnsType } from 'antd';
+import type { ConsumptionGroup, ConsumptionReport, KeySourcesSite } from '@/api/types';
+import { DASH, decimalSharePercentValue, formatCoverage, formatNumber, formatSpendShare, formatUsd } from '@/lib/format';
+import type { ReportFilterController } from './use-report-filters';
+import { costSourceRows, type CostScope } from './cost-scope';
 
-type SourceRow = { id: number; name: string; scope: CostScope; totals?: ConsumptionTotals };
+const PREVIEW_SIZE = 5;
+const LEVEL_LABELS = { sites: 'sources.sites', accounts: 'sources.accounts', tokens: 'sources.tokens' } as const;
 
-export function CostScopePath({ scope, label, onPick }: {
-  scope: CostScope;
-  label: (kind: 'site' | 'account' | 'token', id: number) => string;
-  onPick: (scope: CostScope) => void;
-}) {
-  const { t } = useTranslation('cost');
-  const { siteId, accountId, tokenId } = scope;
-  const path = [
-    { name: t('sources.allSites'), scope: {} },
-    ...(siteId === undefined ? [] : [{ name: label('site', siteId), scope: { siteId } }]),
-    ...(accountId === undefined ? [] : [{ name: label('account', accountId), scope: { siteId, accountId } }]),
-    ...(tokenId === undefined ? [] : [{ name: label('token', tokenId), scope }]),
-  ];
-  return (
-    <Flex wrap align="center" gap={6} className="mh-dp-quickfilters" aria-label={t('sources.scope')}>
-      <Typography.Text type="secondary">{t('sources.scope')}</Typography.Text>
-      {path.map((step, index) => (
-        <Flex key={index} align="center" gap={6}>
-          {index > 0 && <RightOutlined aria-hidden />}
-          <Button size="small" type={index === path.length - 1 ? 'default' : 'text'}
-            aria-current={index === path.length - 1 ? 'location' : undefined} onClick={() => onPick(step.scope)}>
-            {step.name}
-          </Button>
-        </Flex>
-      ))}
-    </Flex>
-  );
-}
-
-// FR-UI-016: catalog gives the hierarchy, report groups give amounts. An entity
-// with no report group stays navigable, without manufacturing zero money.
-export default function CostSources({ scope, sites, report, loading, onPick, onRecords }: {
-  scope: CostScope;
-  sites: KeySourcesSite[];
+interface Props {
   report?: ConsumptionReport;
   loading: boolean;
-  onPick: (scope: CostScope) => void;
-  onRecords: () => void;
-}) {
+  hasError: boolean;
+  controller: ReportFilterController;
+  scope: CostScope;
+  sites: KeySourcesSite[];
+  onPick: (scope: CostScope, tab?: 'records') => void;
+}
+
+// FR-UI-016: use the already ranked report groups, including probe-only groups. A click
+// updates the URL scope atomically; no client-side monetary totals or extra report queries.
+export default function CostSources({ report, loading, hasError, controller, scope, sites, onPick }: Props) {
   const { t, i18n } = useTranslation(['cost', 'common']);
   const locale = i18n.resolvedLanguage?.startsWith('en') ? 'en-US' : 'zh-CN';
-  const { siteId, accountId, tokenId } = scope;
-  const kind = accountId !== undefined ? 'tokens' : siteId !== undefined ? 'accounts' : 'sites';
-  const site = sites.find((item) => item.id === siteId);
-  const account = site?.accounts.find((item) => item.id === accountId);
-  const entities = kind === 'tokens' ? account?.tokens : kind === 'accounts' ? site?.accounts : sites;
-  const rows = new Map<number, SourceRow>();
-  const scopeFor = (id: number): CostScope => kind === 'tokens' ? { siteId, accountId, tokenId: id }
-    : kind === 'accounts' ? { siteId, accountId: id } : { siteId: id };
-  for (const group of report?.[kind] ?? []) {
-    if (group.id > 0) rows.set(group.id, { id: group.id, name: group.name, scope: scopeFor(group.id), totals: group });
-  }
-  for (const entity of entities ?? []) {
-    if (!rows.has(entity.id)) rows.set(entity.id, { ...entity, scope: scopeFor(entity.id) });
-  }
-  const columns: TableColumnsType<SourceRow> = [
-    { title: t(`dims.${kind}`), key: 'source', render: (_, row) => (
-      <Button type="link" onClick={() => onPick(row.scope)}>{row.name || `#${row.id}`} <RightOutlined /></Button>
+  const [showAll, setShowAll] = useState(false);
+  const { level, rows } = costSourceRows(scope, sites, report);
+  const sourceGroups = report?.[level] ?? [];
+  const models = report?.models ?? [];
+  const money = (value?: string | null) => formatUsd(value, locale);
+  const drillSource = (next: CostScope) => {
+    setShowAll(false);
+    onPick(next, next.tokenId !== undefined ? 'records' : undefined);
+  };
+  const columns: TableColumnsType<(typeof rows)[number]> = [
+    { title: t(`dims.${level}`), key: 'source', render: (_, row) => (
+      <Button type="link" onClick={() => drillSource(row.scope)}>{row.name || `#${row.id}`} <RightOutlined /></Button>
     ) },
-    { title: t('dims.combined'), key: 'combined', align: 'right', render: (_, row) => <strong>{formatUsd(row.totals?.combinedActualUsd, locale)}</strong> },
-    { title: t('dims.actual'), key: 'business', align: 'right', render: (_, row) => formatUsd(row.totals?.actualUsd, locale) },
-    { title: t('dims.probe'), key: 'probe', align: 'right', render: (_, row) => formatUsd(row.totals?.probe.actualUsd, locale) },
+    { title: t('dims.combined'), key: 'combined', align: 'right', render: (_, row) => <strong>{money(row.totals?.combinedActualUsd)}</strong> },
+    { title: t('dims.actual'), key: 'business', align: 'right', render: (_, row) => money(row.totals?.actualUsd) },
+    { title: t('dims.probe'), key: 'probe', align: 'right', render: (_, row) => money(row.totals?.probe.actualUsd) },
     { title: t('dims.coverage'), key: 'coverage', align: 'right', render: (_, row) => row.totals ? formatCoverage(row.totals, locale) : DASH },
     { title: t('sources.gaps'), key: 'gaps', align: 'right', render: (_, row) => row.totals ? `${formatNumber(row.totals.pending, locale)} / ${formatNumber(row.totals.unknown, locale)}` : DASH },
   ];
-  return tokenId !== undefined ? (
-    <Flex wrap align="center" justify="space-between" gap="middle" className="mh-dp-quickfilters">
-      <Typography.Text type="secondary">{t('sources.keyScope')}</Typography.Text>
-      <Button type="primary" onClick={onRecords}>{t('tab.records')} <RightOutlined /></Button>
-    </Flex>
-  ) : (
-    <div className="mh-dp-table-scroll is-scrollable">
-      <Table className="mh-dp-table" rowKey="id" columns={columns} dataSource={[...rows.values()]}
-        loading={loading} pagination={false} scroll={{ x: 760 }} sticky
-        locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('sources.empty')} /> }} />
+
+  const ranking = (groups: ConsumptionGroup[], isModel: boolean) => {
+    if (loading) return <Skeleton active paragraph={{ rows: 4 }} />;
+    if (groups.length === 0) return (
+      <Empty image={Empty.PRESENTED_IMAGE_SIMPLE}
+        description={hasError && !report ? t('common:state.errorTitle') : t('sources.empty')} />
+    );
+    const total = report?.totals.combinedActualUsd;
+    return (
+      <ol className="mh-cost-ranking">
+        {groups.slice(0, PREVIEW_SIZE).map((group, index) => {
+          const label = group.name || DASH;
+          const width = decimalSharePercentValue(group.combinedActualUsd, total, 2);
+          const filterable = isModel ? Boolean(group.name) :
+            group.kind === 'site' ? group.siteId > 0 : group.kind === 'account' ? group.accountId > 0 : group.tokenId > 0;
+          const filterLabel = group.kind === 'token' ? t('sources.openToken', { name: label })
+            : t('dims.filterHint', { name: label });
+          const incomplete = group.pending > 0 || group.unknown > 0 || group.probe.unpriced > 0;
+          return (
+            <li key={`${group.kind}:${group.id}:${group.name}`}>
+              <Flex align="center" gap={10}>
+                <span className="mh-cost-rank" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
+                {filterable ? (
+                  <Tooltip title={label === DASH ? filterLabel : label}>
+                    <Button size="small" type="link" className="mh-cost-source-name"
+                      aria-label={filterLabel} onClick={() => {
+                        if (isModel) controller.selectGroup('model', group);
+                        else if (group.kind === 'site') drillSource({ siteId: group.siteId });
+                        else if (group.kind === 'account') drillSource({ siteId: group.siteId || scope.siteId, accountId: group.accountId });
+                        else drillSource({ siteId: group.siteId || scope.siteId, accountId: group.accountId || scope.accountId, tokenId: group.tokenId });
+                      }}>
+                      <span className="mh-cost-ellipsis">{label}</span><RightOutlined />
+                    </Button>
+                  </Tooltip>
+                ) : <span className="mh-cost-ellipsis mh-cost-source-name" title={label}>{label}</span>}
+                <strong className="mh-cost-source-amount">{money(group.combinedActualUsd)}</strong>
+                <span className="mh-cost-share">{width !== null ? formatSpendShare(group.combinedActualUsd, total, locale) : DASH}</span>
+              </Flex>
+              <div className="mh-cost-ranking-track">
+                {width !== null ? (
+                  <div aria-hidden="true" className="mh-cost-progress">
+                    <Progress percent={width} showInfo={false} size={['100%', 4]}
+                      strokeColor={isModel ? 'var(--mh-chart-3)' : 'var(--mh-chart-1)'} />
+                  </div>
+                ) : <div className="mh-cost-rule" />}
+                {!isModel ? (
+                  <Flex gap={8} justify="space-between" wrap="wrap" className="mh-cost-ranking-note">
+                    <span>{t('sources.split', { business: money(group.actualUsd), probe: money(group.probe.actualUsd) })}</span>
+                    <Tooltip title={t('sources.coverageHint', {
+                      pending: formatNumber(group.pending, locale), unknown: formatNumber(group.unknown, locale),
+                      unpriced: formatNumber(group.probe.unpriced, locale),
+                    })}>
+                      <span tabIndex={incomplete ? 0 : undefined}>{t('statement.coverageValue', { value: formatCoverage(group, locale) })}</span>
+                    </Tooltip>
+                  </Flex>
+                ) : null}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    );
+  };
+
+  return (
+    <div className="mh-cost-rankings">
+      <Row gutter={[12, 12]}>
+        <Col xs={24} lg={15}>
+          <Card className="mh-cost-ranking-card" size="small"
+            title={<h2><ApartmentOutlined /> {t(LEVEL_LABELS[level])}</h2>}
+            extra={scope.tokenId === undefined ? (
+              <Button type="link" size="small" onClick={() => setShowAll(true)}>{t('sources.viewAll')} <ArrowRightOutlined /></Button>
+            ) : null}>
+            {scope.tokenId !== undefined ? (
+              <Flex vertical gap="middle" align="start">
+                <p className="mh-cost-muted">{t('sources.keyScope')}</p>
+                <Button type="primary" onClick={() => onPick(scope, 'records')}>{t('tab.records')} <RightOutlined /></Button>
+              </Flex>
+            ) : (
+              <>
+                <p className="mh-cost-muted">{t('sources.hint')}</p>
+                {ranking(sourceGroups, false)}
+              </>
+            )}
+          </Card>
+        </Col>
+        <Col xs={24} lg={9}>
+          <Card className="mh-cost-ranking-card" size="small"
+            title={<h2><AppstoreOutlined /> {t('sources.models')}</h2>}
+            extra={<Button type="link" size="small" onClick={() => controller.setMany({ Tab: 'dims', Dim: undefined })}>{t('sources.viewAll')} <ArrowRightOutlined /></Button>}>
+            <p className="mh-cost-muted">{t('sources.modelHint')}</p>
+            {ranking(models, true)}
+          </Card>
+        </Col>
+      </Row>
+      <Drawer title={t(LEVEL_LABELS[level])} open={showAll} width="min(1050px, 100vw)" onClose={() => setShowAll(false)} destroyOnHidden>
+        <Table rowKey="id" columns={columns} dataSource={rows} loading={loading} scroll={{ x: 760 }}
+          pagination={{ pageSize: 20, hideOnSinglePage: true, showSizeChanger: false }}
+          locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('sources.empty')} /> }} />
+      </Drawer>
     </div>
   );
 }

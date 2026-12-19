@@ -1,25 +1,186 @@
 {
+  "subtitle": "Cache hits, writes and net savings on the prompt side; reconciled business rows only, probes are excluded.",
   "updatedAt": "Updated at {{time}}",
   "docHint": "Hit rate = cache read ÷ (uncached input + cache write + cache read); the denominator is the three prompt-side classes and output never enters it. A zero denominator is unknown and shows —. Net savings are computed per row from that row's own input price and negative values keep their minus sign.",
   "compareCost": "Compare with cost",
+  "compareCostHint": "Open amounts & consumption with the same window and filters for row-by-row comparison.",
   "error": {
     "report": "Failed to load cache & reuse",
     "triage": "Open the request log"
   },
   "empty": {
     "all": "No reconciled cache records in this window; pending and unmatched rows contribute no tokens or amounts.",
-    "pending": "No reconciled rows in this window yet; they enter cache statistics once reconciliation completes."
+    "pending": "No reconciled rows in this window yet; they enter cache statistics once reconciliation completes.",
+    "openUpstream": "Go to sites & accounts"
   },
   "card": {
-    "netSavedHint": "Hits saved − write premium, computed per row from that row's own input price, pre-rate listed amounts; negative values keep their minus sign; unknown shows —.",
+    "hitRate": "Cache hit rate",
+    "hitRateHint": "Hit rate = cache read ÷ prompt-side tokens (input + cache read + cache write), truncated down; a zero denominator or no reconciled rows shows —, not 0%.",
+    "hitRateNote": "{{cacheRead}} ÷ {{prompt}} (truncated down)",
+    "hitRateUnknown": "Denominator is 0 or no prompt-side tokens were reported",
+    "prompt": "Prompt-side tokens",
+    "promptHint": "Input + cache read + cache write; output never enters the prompt side. With no reconciled rows this shows —, not 0.",
+    "promptNote": "input {{input}} · cache read {{cacheRead}} · cache write {{cacheCreation}}",
+    "promptUnknown": "No reconciled rows yet; not shown as 0",
     "unreported": "Another {{count}} rows have incomplete prompt-side tokens; only reported parts are counted",
-    "coverageHint": "Reconciled rows with an amount ÷ (reconciled with amount + reconciled without amount + pending + unmatched), truncated down; not-applicable rows stay out of the denominator; a zero denominator shows —."
+    "netSaved": "Cache net savings",
+    "netSavedHint": "Hits saved − write premium, computed per row from that row's own input price, pre-rate listed amounts; negative values keep their minus sign; unknown shows —.",
+    "netSavedNote": "hits saved {{gross}} − write premium {{premium}}; {{rows}} rows included · {{missing}} excluded",
+    "netSavedUnknown": "No rows can participate (missing input tokens or cache costs); not shown as 0",
+    "cacheCost": "Cache cost",
+    "cacheCostHint": "Cache read cost + cache write cost; when both are missing this shows —.",
+    "cacheCostNote": "cache read {{read}} + cache write {{creation}}",
+    "coverage": "Data coverage",
+    "coverageHint": "Reconciled rows with an amount ÷ (reconciled with amount + reconciled without amount + pending + unmatched), truncated down; not-applicable rows stay out of the denominator; a zero denominator shows —.",
+    "coverageNote": "{{matched}} ÷ {{denominator}}",
+    "coverageUnknown": "Nothing to reconcile yet"
   },
   "compose": {
+    "title": "Direction composition",
+    "hint": "The three prompt-side classes are mutually exclusive and sum to prompt-side tokens; output never enters the hit-rate denominator. Bars truncate to the prompt side.",
+    "empty": "No prompt-side tokens to show in this window.",
+    "hit": "Hit (cache read)",
+    "write": "Write (cache write)",
+    "miss": "Miss (input)",
+    "output": "Output",
+    "promptTotal": "Prompt side total {{tokens}} tokens",
+    "shareOfPrompt": "{{percent}} of prompt side",
+    "notInDenominator": "Not in the hit-rate denominator",
+    "direction": "Direction",
+    "tokens": "Tokens",
+    "cost": "Cost (USD)",
+    "share": "Share",
+    "gross": "Hits saved",
+    "premium": "Write premium",
+    "net": "Net savings",
+    "readWriteValue": "Read/write ratio (cache read ÷ cache write) ≈ {{value}}",
+    "readWriteUnknown": "No cache write tokens; read/write ratio is —",
     "costNote": "Costs are pre-rate listed amounts; cache cost = cache read + cache write."
   },
+  "trend": {
+    "title": "Daily trend",
+    "hint": "Days without reconciled data or with zero prompt-side tokens show — and never draw a zero-height bar.",
+    "empty": "No cache records in this window.",
+    "day": "Day",
+    "state": "State",
+    "hitRate": "Hit rate",
+    "prompt": "Prompt-side tokens",
+    "breakdown": "Hit / write / miss",
+    "breakdownValue": "hit {{read}} · write {{write}} · miss {{miss}}",
+    "netSaved": "Net savings (USD)",
+    "cacheCost": "Cache cost (USD)",
+    "counts": "Reconciled / pending / unmatched",
+    "dayState": {
+      "settled": "Settled",
+      "partial": "Pending reconciliation",
+      "empty": "No records",
+      "today": "Today in progress"
+    }
+  },
   "dims": {
-    "keys": "Distribution key"
+    "title": "By dimension",
+    "hint": "Open a name for details, then filter the report by that item.",
+    "search": "Search names or parent groups",
+    "models": "Model",
+    "sites": "Site",
+    "accounts": "Account",
+    "tokens": "Upstream key",
+    "keys": "Distribution key",
+    "name": "Name",
+    "hitRate": "Hit rate",
+    "prompt": "Prompt-side tokens",
+    "cacheCost": "Cache cost (USD)",
+    "netSaved": "Net savings (USD)",
+    "matched": "Reconciled",
+    "unpriced": "No amount",
+    "pending": "Pending",
+    "unknown": "Unmatched",
+    "coverage": "Coverage",
+    "empty": "No records for this dimension.",
+    "emptyFiltered": "No matching dimension records under the current filters."
+  },
+  "view": {
+    "dims": "By dimension",
+    "trend": "Daily trend",
+    "compose": "Mix and costs"
+  },
+  "detail": {
+    "title": "Cache details",
+    "apply": "Filter by this item",
+    "missing": "This item is unavailable in the current date range and filters.",
+    "coverage": "Reconciliation and data coverage",
+    "matched": "Reconciled with amount",
+    "notApplicable": "Not applicable",
+    "unreported": "Incomplete prompt-side tokens",
+    "savingsRows": "Included in net savings",
+    "excluded": "Excluded from net savings",
+    "listed": "Total listed cost (USD)"
+  },
+  "header": {
+    "stateOk": "Cache reconciled",
+    "statePending": "Pending reconciliation",
+    "stateEmpty": "No records in window"
+  },
+  "notes": {
+    "title": "How these numbers are computed"
+  },
+  "footer": {
+    "summary": "{{start}}–{{end}} of {{total}}",
+    "empty": "{{total}} rows",
+    "pageSizePrefix": "Rows per page",
+    "pageSizeSuffix": "rows",
+    "pageSizeAria": "Rows per page",
+    "jumpPrefix": "Go to",
+    "jumpSuffix": "page",
+    "jumpAria": "Page to jump to",
+    "prev": "Previous",
+    "next": "Next",
+    "pageIndicator": "Page {{page}} / {{pages}}"
+  },
+  "metrics": {
+    "rate": "Cache hit rate",
+    "netSavedUsd": "Net savings",
+    "cacheCostUsd": "Cache cost",
+    "prompt": "Prompt tokens",
+    "cacheRead": "Cache reads",
+    "input": "Uncached input",
+    "cacheCreation": "Cache writes",
+    "output": "Output",
+    "settled": "Reconciled",
+    "pending": "Pending",
+    "unknown": "Unmatched",
+    "savingsRows": "Savings eligible",
+    "coverage": "Data coverage",
+    "cacheReadCostUsd": "Read cost",
+    "cacheCreationCostUsd": "Write cost",
+    "inputCostUsd": "Input cost",
+    "outputCostUsd": "Output cost",
+    "grossSavedUsd": "Hit savings",
+    "writePremiumUsd": "Write premium"
+  },
+  "charts": {
+    "peak": "Peak",
+    "solo": "Show only {{label}}; click again to restore",
+    "keys": "Use arrow keys to browse periods, Enter for details",
+    "empty": "No calculable data"
+  },
+  "analysis": {
+    "title": "Trends",
+    "hit": "Cache hit rate",
+    "profit": "Savings and cost",
+    "tokens": "Prompt usage",
+    "progress": "Reconciliation activity",
+    "active": "Active hours",
+    "continuous": "Continuous hours",
+    "daily": "Daily",
+    "gaps": "Only reconciled hours are plotted; dashed lines mark time gaps. Reconciliation totals include other hours.",
+    "hover": "Hover to synchronize charts and click for period details.",
+    "missing": "Hourly groups are unavailable; daily trends remain available.",
+    "breakdown": "Usage and cost breakdown",
+    "detail": "Hourly route breakdown",
+    "more": "Show more",
+    "export": "Export details",
+    "hour": "Business hour"
   },
   "explore": {
     "title": "Source analysis",
@@ -66,49 +227,8 @@
     "more": "Show remaining groups ({{total}})",
     "less": "Collapse groups"
   },
-  "metrics": {
-    "rate": "Cache hit rate",
-    "netSavedUsd": "Net savings",
-    "cacheCostUsd": "Cache cost",
-    "prompt": "Prompt tokens",
-    "cacheRead": "Cache reads",
-    "input": "Uncached input",
-    "cacheCreation": "Cache writes",
-    "output": "Output",
-    "settled": "Reconciled",
-    "pending": "Pending",
-    "unknown": "Unmatched",
-    "savingsRows": "Savings eligible",
-    "coverage": "Data coverage",
-    "cacheReadCostUsd": "Read cost",
-    "cacheCreationCostUsd": "Write cost",
-    "inputCostUsd": "Input cost",
-    "outputCostUsd": "Output cost",
-    "grossSavedUsd": "Hit savings",
-    "writePremiumUsd": "Write premium"
-  },
-  "analysis": {
-    "title": "Trends",
-    "hit": "Cache hit rate",
-    "profit": "Savings and cost",
-    "tokens": "Prompt usage",
-    "progress": "Reconciliation activity",
-    "active": "Active hours",
-    "continuous": "Continuous hours",
-    "daily": "Daily",
-    "gaps": "Only reconciled hours are plotted; dashed lines mark time gaps. Reconciliation totals include other hours.",
-    "hover": "Hover to synchronize charts and click for period details.",
-    "missing": "Hourly groups are unavailable; daily trends remain available.",
-    "breakdown": "Usage and cost breakdown",
-    "detail": "Hourly route breakdown",
-    "more": "Show more",
-    "export": "Export details",
-    "hour": "Business hour"
-  },
-  "charts": {
-    "peak": "Peak",
-    "solo": "Show only {{label}}; click again to restore",
-    "keys": "Use arrow keys to browse periods, Enter for details",
-    "empty": "No calculable data"
+  "switchView": {
+    "ledger": "Billing details",
+    "analysis": "Multidimensional analysis"
   }
 }

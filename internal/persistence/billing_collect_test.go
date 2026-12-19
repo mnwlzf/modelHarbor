@@ -1040,8 +1040,7 @@ func paginatedUsageRows(baseID int64, newestAt time.Time, n int, model string) [
 	return rows
 }
 
-// FR-BILL-005：检查点命中（(time,id) 双字段相等）→ 单调前进到冻结头部、scan_count+1、
-// 回到第 1 页、下一轮 +RoundInterval。
+// FR-BILL-005：检查点命中后再扫描一页 lookback，完成后才推进检查点。
 func TestCheckpointHitAndAdvance(t *testing.T) {
 	f := newBillingFixture(t)
 	now := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
@@ -1083,7 +1082,7 @@ func TestCheckpointHitAndAdvance(t *testing.T) {
 	}
 
 	// 第二轮：头部新增 20 行（新 id 2001..2020），旧行整体后移 → 第 1 页全是新行（不含旧检查点），
-	// 第 2 页以旧检查点 1025 开头 → 命中；检查点前进到新头部 2020。
+	// 第 2 页以旧检查点 1025 开头 → 命中；再读一页 lookback 后推进到新头部 2020。
 	task, _ = f.store.GetBillingTask(f.ctx, f.account.ID, "deepseek-v4-pro", "2026-12-15")
 	newRows := paginatedUsageRows(2001, base.Add(60*time.Minute), 20, "deepseek-v4-pro")
 	// 新行时间必须全部晚于旧行最新时间；上面 newestAt=+60m，依次递减 1 分钟，仍在旧行之上。
@@ -1105,14 +1104,29 @@ func TestCheckpointHitAndAdvance(t *testing.T) {
 	if !out.Task.CheckpointHit {
 		t.Fatal("checkpoint hit must be recorded")
 	}
-	if out.Task.Page != 1 || out.Task.Total != -1 || out.Task.ScanCount != 2 {
-		t.Fatalf("round2 should complete on hit: %+v", out.Task)
+	if out.Task.Page != 3 || out.Task.Total != total || out.Task.ScanCount != 1 || !out.Task.Lookback || out.Task.CheckpointID != 1025 {
+		t.Fatalf("round2 should schedule lookback page: %+v", out.Task)
+	}
+	if got := out.Task.NextAt.Sub(now.Add(7 * time.Minute)); got != time.Minute {
+		t.Fatalf("next_at after checkpoint hit = +%s, want +1m", got)
+	}
+	task, _ = f.store.GetBillingTask(f.ctx, f.account.ID, "deepseek-v4-pro", "2026-12-15")
+	older := round1[20:]
+	out, err = f.store.ApplyBillingPage(f.ctx, task, older, total, now.Add(8*time.Minute), testTiming())
+	if err != nil {
+		t.Fatalf("round2 lookback: %v", err)
+	}
+	if out.Task.Page != 1 || out.Task.Total != -1 || out.Task.ScanCount != 2 || out.Task.Lookback {
+		t.Fatalf("round2 should complete after lookback: %+v", out.Task)
+	}
+	if got := out.Task.NextAt.Sub(now.Add(8 * time.Minute)); got != 5*time.Minute {
+		t.Fatalf("next_at after round = +%s, want +5m", got)
 	}
 	if out.Task.CheckpointID != 2020 {
-		t.Fatalf("checkpoint must advance to new frozen head 2020, got %d", out.Task.CheckpointID)
+		t.Fatalf("checkpoint must advance to frozen head 2020 after lookback, got %d", out.Task.CheckpointID)
 	}
 	if !out.Task.CheckpointTime.Equal(usageTime(t, newRows[0])) {
-		t.Fatalf("checkpoint time = %s, want %s", out.Task.CheckpointTime, usageTime(t, newRows[0]))
+		t.Fatalf("checkpoint time = %s, want new head time %s", out.Task.CheckpointTime, usageTime(t, newRows[0]))
 	}
 	if out.Task.HeadID != 0 {
 		t.Fatalf("head must reset, got %d", out.Task.HeadID)
@@ -1210,13 +1224,16 @@ func TestTotalShrinkResetsRound(t *testing.T) {
 	}
 }
 
-// FR-BILL-005：整页重叠（新行插在头部导致第 2 页与第 1 页完全重复）→ 只标 approximate，
-// 不重开本轮，继续向更旧的页扫。
-func TestWholePageOverlapMarksApproximateOnly(t *testing.T) {
+// FR-BILL-005：tail 持久化识别 OFFSET 整页重叠，并在 worker/进程重启后继续向旧页扫描。
+func TestWholePageOverlapPersistsTailAndContinues(t *testing.T) {
 	f := newBillingFixture(t)
 	now := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
 	base := now.Add(-2 * time.Hour)
 	f.seedProbeTask(t, "deepseek-v4-pro", base, "probe-overlap")
+	missingCheckpointAt := billingTime(base.Add(-time.Hour))
+	if _, err := f.store.db.ExecContext(f.ctx, `UPDATE billing_tasks SET checkpoint_time=?,checkpoint_id=1 WHERE account_id=? AND model=? AND day=?`, missingCheckpointAt, f.account.ID, "deepseek-v4-pro", "2026-12-15"); err != nil {
+		t.Fatal(err)
+	}
 	task, _ := f.store.GetBillingTask(f.ctx, f.account.ID, "deepseek-v4-pro", "2026-12-15")
 
 	rows := paginatedUsageRows(5001, base.Add(40*time.Minute), 40, "deepseek-v4-pro")
@@ -1228,21 +1245,21 @@ func TestWholePageOverlapMarksApproximateOnly(t *testing.T) {
 	if out.LastPosition == nil || out.LastPosition.ID != rows[19].ID {
 		t.Fatalf("last position = %+v, want oldest row of page 1 (%d)", out.LastPosition, rows[19].ID)
 	}
-	page1Last := *out.LastPosition
+	if out.Task.TailID != rows[19].ID || !out.Task.TailTime.Equal(usageTime(t, rows[19])) {
+		t.Fatalf("persisted tail = %d@%s, want %d@%s", out.Task.TailID, out.Task.TailTime, rows[19].ID, usageTime(t, rows[19]))
+	}
 
 	// 第 2 页与第 1 页完全相同（偏移被新插入顶掉）→ 没有比上一页最旧位置更旧的进展。
 	task, _ = f.store.GetBillingTask(f.ctx, f.account.ID, "deepseek-v4-pro", "2026-12-15")
-	in := testTiming()
-	in.PreviousLast = &page1Last
-	out, err = f.store.ApplyBillingPage(f.ctx, task, rows[:20], 60, now.Add(time.Minute), in)
+	out, err = f.store.ApplyBillingPage(f.ctx, task, rows[:20], 60, now.Add(time.Minute), testTiming())
 	if err != nil {
 		t.Fatalf("page2 overlap: %v", err)
 	}
 	if !out.Task.Approximate {
 		t.Fatal("whole-page overlap must mark approximate (FR-BILL-005)")
 	}
-	if out.Task.Page != 3 || out.Task.Total != 60 {
-		t.Fatalf("overlap must not reopen the round: %+v", out.Task)
+	if out.Task.Page != 2 || out.Task.Total != 60 {
+		t.Fatalf("overlap must retain page until tail advances: %+v", out.Task)
 	}
 	if out.Task.HeadID != 5040 {
 		t.Fatalf("head must stay frozen at %d, got %d", 5040, out.Task.HeadID)
@@ -1250,28 +1267,52 @@ func TestWholePageOverlapMarksApproximateOnly(t *testing.T) {
 	if out.Task.LastError != "" {
 		t.Fatalf("overlap is not an error, lastError = %q", out.Task.LastError)
 	}
+	if out.Task.TailID != rows[19].ID {
+		t.Fatalf("overlap must preserve tail %d, got %d", rows[19].ID, out.Task.TailID)
+	}
 
-	// 正常推进的下一页（更旧的行）不标 approximate。
+	// The page later moves past the durable tail once upstream inserts no longer
+	// cover the whole offset window; page advancement then resumes.
+	task, _ = f.store.GetBillingTask(f.ctx, f.account.ID, "deepseek-v4-pro", "2026-12-15")
+	out, err = f.store.ApplyBillingPage(f.ctx, task, rows[20:], 60, now.Add(2*time.Minute), testTiming())
+	if err != nil {
+		t.Fatalf("page2 after overlap cleared: %v", err)
+	}
+	if out.Task.Page != 3 || out.Task.TailID != rows[39].ID {
+		t.Fatalf("page did not resume after passing tail: %+v", out.Task)
+	}
+	// 正常推进的下一页（更旧的行）不标 approximate，tail 随之向旧位置推进。
 	f2 := newBillingFixture(t)
 	f2.seedProbeTask(t, "deepseek-v4-pro", base, "probe-progress")
 	task2, _ := f2.store.GetBillingTask(f2.ctx, f2.account.ID, "deepseek-v4-pro", "2026-12-15")
-	out2, err := f2.store.ApplyBillingPage(f2.ctx, task2, rows[:20], 60, now, testTiming())
+	out2, err := f2.store.ApplyBillingPage(f2.ctx, task2, rows[:20], 100, now, testTiming())
 	if err != nil {
 		t.Fatalf("progress page1: %v", err)
 	}
-	prev := *out2.LastPosition
 	task2, _ = f2.store.GetBillingTask(f2.ctx, f2.account.ID, "deepseek-v4-pro", "2026-12-15")
-	in2 := testTiming()
-	in2.PreviousLast = &prev
-	out2, err = f2.store.ApplyBillingPage(f2.ctx, task2, rows[20:], 60, now.Add(time.Minute), in2)
+	out2, err = f2.store.ApplyBillingPage(f2.ctx, task2, rows[20:], 100, now.Add(time.Minute), testTiming())
 	if err != nil {
 		t.Fatalf("progress page2: %v", err)
 	}
 	if out2.Task.Approximate {
 		t.Fatal("normal progress must not be marked approximate")
 	}
-	if out2.Task.Page != 3 || out2.Task.Total != 60 || out2.Task.LastError != "" {
+	if out2.Task.Page != 3 || out2.Task.Total != 100 || out2.Task.LastError != "" {
 		t.Fatalf("normal progress page2 = %+v", out2.Task)
+	}
+	if out2.Task.TailID != rows[39].ID || !out2.Task.TailTime.Equal(usageTime(t, rows[39])) {
+		t.Fatalf("tail did not advance with page: %+v", out2.Task)
+	}
+	reloaded, err := f2.store.GetBillingTask(f2.ctx, f2.account.ID, "deepseek-v4-pro", "2026-12-15")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out2, err = f2.store.ApplyBillingPage(f2.ctx, reloaded, rows[20:], 100, now.Add(2*time.Minute), testTiming())
+	if err != nil {
+		t.Fatalf("reloaded overlap page: %v", err)
+	}
+	if out2.Task.Page != 3 || out2.Task.TailID != rows[39].ID || !out2.Task.Approximate {
+		t.Fatalf("reloaded task failed to recognize overlap: %+v", out2.Task)
 	}
 }
 
@@ -1633,6 +1674,9 @@ func TestBillingOptionsGetSetReset(t *testing.T) {
 	}
 	if after.PageSize != 50 {
 		t.Fatalf("task page_size = %d, want 50", after.PageSize)
+	}
+	if after.TailID != 0 || !after.TailTime.IsZero() || after.Lookback {
+		t.Fatalf("tail/lookback not reset with page size: %+v", after)
 	}
 
 	// 相同值再次设置：幂等、不重置游标。

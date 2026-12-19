@@ -1,7 +1,8 @@
 import { analysisLabels, metricsLabels, dimensionLabels } from './cache-labels';
 import { useCacheTranslation } from './cache-labels';
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import CacheLedger from './CacheLedger';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { Alert, Button, Drawer, Flex, Segmented, Skeleton, Tooltip } from 'antd';
@@ -82,6 +83,12 @@ function exportHours(hours: CacheHour[], headers: string[]) {
 }
 // FR-UI-018: all views use one filtered business snapshot.
 export default function CachePage() {
+  const [params] = useSearchParams();
+  const ledger = ['View', 'Dim', 'Search', 'Detail', 'Page'].some((name) => params.has(`cache${name}`));
+  return ledger ? <CacheLedger /> : <CacheAnalysis />;
+}
+
+function CacheAnalysis() {
   const { t } = useTranslation(['cache', 'common']);
   const controller = useReportFilters('cache', { includeKey: true });
   const query = { ...controller.query, includeHours: true };
@@ -103,6 +110,9 @@ export default function CachePage() {
         clearDisabled={!controller.hasFilters}
         right={
           <>
+            <Button size="small" onClick={() => controller.setExtra('View', 'dims')}>
+              {t('switchView.ledger')}
+            </Button>
             <Link to={buildCostComparisonLink(controller.range, controller.filters)}>{t('compareCost')}</Link>
             <Button
               size="small"

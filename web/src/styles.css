@@ -1,6 +1,103 @@
 @import "tailwindcss";
 @import "@heroui/styles";
 
+/* FR-UI-016 / DEC-024: the consumption statement and the two ranked ledgers. */
+.mh-cost-page {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  gap: 12px;
+  padding-block: 12px 6px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.mh-cost-page > * { flex: none; min-width: 0; }
+.mh-cost-muted, .mh-cost-meta { color: var(--mh-text-secondary); }
+.mh-cost-meta { font-size: .8125rem; font-variant-numeric: tabular-nums; }
+.mh-cost-date-controls { min-width: 0; }
+.mh-cost-tags { padding-top: 6px; }
+.mh-cost-tag { margin-inline-end: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.mh-cost-statement, .mh-cost-rankings { overflow: clip; }
+.mh-cost-spend, .mh-cost-reconcile {
+  height: 100%;
+  padding: clamp(12px, 1.6vw, 24px);
+  border-radius: var(--mh-radius-lg);
+}
+.mh-cost-spend {
+  --mh-cost-ink: var(--mh-bg-container);
+  --mh-cost-base: var(--mh-text);
+  --mh-cost-accent: color-mix(in srgb, var(--mh-brand) 64%, var(--mh-cost-base));
+  --mh-cost-business: color-mix(in srgb, var(--mh-chart-1) 32%, var(--mh-cost-ink));
+  --mh-cost-probe: color-mix(in srgb, var(--mh-chart-3) 52%, var(--mh-cost-ink));
+  color: var(--mh-cost-ink);
+  background:
+    repeating-radial-gradient(ellipse 46% 165% at 108% -30%, transparent 0 7%, color-mix(in srgb, var(--mh-cost-ink) 9%, transparent) 7.1% 7.35%, transparent 7.45% 11%),
+    linear-gradient(116deg, var(--mh-cost-base), var(--mh-cost-accent));
+}
+[data-theme="dark"] .mh-cost-spend {
+  --mh-cost-ink: var(--mh-text);
+  --mh-cost-base: var(--mh-bg-container);
+  --mh-cost-accent: color-mix(in srgb, var(--mh-brand) 25%, var(--mh-cost-base));
+}
+.mh-cost-spend .mh-cost-caption, .mh-cost-spend .mh-cost-muted, .mh-cost-spend small,
+.mh-cost-spend .mh-cost-unit, .mh-cost-unpriced {
+  color: color-mix(in srgb, var(--mh-cost-ink) 87%, transparent);
+}
+.mh-cost-unpriced { margin-inline-start: auto; font-size: .8125rem; }
+.mh-cost-reconcile {
+  border: 1px solid var(--mh-border-subtle);
+  background: var(--mh-bg-container);
+}
+.mh-cost-caption { color: var(--mh-text-secondary); font-size: .875rem; font-weight: 650; }
+.mh-cost-amount, .mh-cost-coverage, .mh-cost-compact-amount, .mh-cost-source-amount {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.mh-cost-amount {
+  font-size: clamp(2.25rem, 4.15vw, 3.75rem);
+  font-weight: 730;
+  line-height: 1.08;
+  letter-spacing: -.055em;
+}
+.mh-cost-unit { font-size: .8125rem; font-weight: 600; letter-spacing: .08em; }
+.mh-cost-progress { min-width: 0; line-height: 1; }
+.mh-cost-rule { height: 1px; margin-block: 4px; background: var(--mh-border-subtle); }
+.mh-cost-breakdown-item { flex: 1 1 100px; min-width: 0; }
+.mh-cost-breakdown-item strong { font-size: 1.05rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.mh-cost-breakdown-item small { font-size: .8rem; font-weight: 500; }
+.mh-cost-swatch { display: inline-block; width: 8px; height: 8px; margin-inline-end: 6px; border-radius: 50%; background: var(--mh-cost-business); }
+.mh-cost-swatch.is-probe { background: var(--mh-cost-probe); }
+.mh-cost-coverage { font-size: 1.25rem; font-weight: 710; letter-spacing: -.035em; line-height: 1.15; }
+.mh-cost-bill-counts { flex: 1 1 138px; }
+.mh-cost-bill-counts strong { font-variant-numeric: tabular-nums; }
+.mh-cost-bill-counts span { color: var(--mh-text-secondary); font-size: .8125rem; }
+.mh-cost-text-action { padding-inline: 0; }
+.mh-cost-compact {
+  padding: 8px 12px;
+  border-inline-start: 3px solid var(--mh-brand);
+  border-radius: var(--mh-radius-sm);
+  background: var(--mh-bg-container);
+}
+.mh-cost-compact-amount { font-size: 1.15rem; }
+.mh-cost-views { width: 100%; min-width: 0; }
+.mh-cost-page .mh-cost-views.is-table { flex: 1 1 0; min-height: 320px; }
+.mh-cost-views.is-table :has(> .mh-cost-pane), .mh-cost-pane, .mh-cost-detail-panel { height: 100%; }
+.mh-cost-pane { padding-block-start: 10px; }
+.mh-cost-ranking-card { height: 100%; }
+.mh-cost-ranking-card h2 { font-size: inherit; font-weight: 650; }
+.mh-cost-ranking { list-style: none; margin: 6px 0 0; padding: 0; }
+.mh-cost-ranking li { padding: 6px 0 8px; }
+.mh-cost-ranking li + li { border-top: 1px solid var(--mh-border-subtle); }
+.mh-cost-rank { flex: none; min-width: 2ch; font-size: .75rem; font-variant-numeric: tabular-nums; color: var(--mh-text-secondary); }
+.mh-cost-source-name { justify-content: start; min-width: 0; max-width: 100%; padding-inline: 0; font-weight: 600; }
+.mh-cost-ellipsis { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mh-cost-source-amount { margin-inline-start: auto; flex: 0 0 auto; max-width: 47%; text-align: end; }
+.mh-cost-ranking-track { padding-inline-start: calc(2ch + 10px); }
+.mh-cost-share { flex: none; color: var(--mh-text-secondary); font-size: .8125rem; font-variant-numeric: tabular-nums; min-width: 7ch; text-align: end; }
+.mh-cost-ranking-note { padding-top: 4px; color: var(--mh-text-secondary); font-size: .8125rem; }
+.mh-cost-notes-list { margin-block-start: 12px; padding-inline-start: 1.4em; list-style: disc; }
+.mh-cost-notes-list li + li { margin-block-start: 8px; }
+
 /* FR-UI-015 request log: compact filters, one-line summary strip, dense table,
    and a trace drawer. All colors come from the semantic theme tokens. */
 .mh-content-flush {
@@ -1502,6 +1599,38 @@
 .mh-dp-notes li + li {
   margin-top: 2px;
 }
+
+.mh-cache-viewbar {
+  padding-block: 10px;
+  background: var(--mh-bg-sunken);
+}
+
+.mh-cache-dimensionbar, .mh-cache-dimensiongroup { flex-wrap: wrap; }
+.mh-cache-tools { margin-inline-start: auto; }
+.mh-cache-search { width: 13rem; }
+.mh-cache-count { font-variant-numeric: tabular-nums; opacity: 0.8; }
+.mh-cache-entity { display: grid; justify-items: start; min-width: 0; gap: 2px; }
+.mh-cache-entity > * { max-width: 100%; }
+.mh-cache-entity .mh-cache-entity-button {
+  padding-inline: 0;
+  display: inline-block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: start;
+  font-weight: 600;
+}
+
+.mh-cache-compose-scroll { flex: 1; min-height: 0; overflow: auto; }
+.mh-cache-compose { display: grid; gap: 16px; padding: 16px; }
+.mh-cache-compare { white-space: nowrap; padding: 4px 8px; }
+.mh-cache-trend-rate {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 6ch;
+  grid-auto-flow: column;
+  align-items: center;
+  gap: 8px;
+}
+.mh-cache-trend-rate > :last-child { grid-column: 2; }
 
 .mh-dp-detail-summary {
   display: grid;
