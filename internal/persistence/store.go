@@ -136,8 +136,11 @@ func (s *Store) migrate(ctx context.Context) error {
 	}
 	if err := ensureColumns(ctx, tx, "billing_tasks", []columnDef{
 		{"account_epoch", "INTEGER NOT NULL DEFAULT 0"},
+		{"tail_time", "TEXT NOT NULL DEFAULT ''"},
+		{"tail_id", "INTEGER NOT NULL DEFAULT 0"},
+		{"lookback", "INTEGER NOT NULL DEFAULT 0"},
 	}); err != nil {
-		return fmt.Errorf("migrate billing tasks epoch: %w", err)
+		return fmt.Errorf("migrate billing task scan progress: %w", err)
 	}
 	// FR-POOL-038（DEC-014）：旧库的 model_pool_probes 补 owner 列；旧行默认 active，
 	// 其中仍为 pending 的行由 modelpool.Maintain 收养进首探队列。

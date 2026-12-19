@@ -170,10 +170,6 @@ type Worker struct {
 	// jitter 可被测试替换；nil 时用 crypto/rand 在 [0, PageJitter] 取抖动。
 	jitter func() time.Duration
 
-	// lastPositions 记忆每个任务上一页的最旧位置，用于识别"整页重叠"（FR-BILL-005）。
-	// 进程重启后为空时按"有进展"处理（不误报 approximate）。
-	posMu         sync.Mutex
-	lastPositions map[string]persistence.BillingPosition
 }
 
 // NewWorker 构造采集 worker；logger/clock 为空时取安全默认值。
@@ -213,8 +209,7 @@ func NewWorker(store *persistence.Store, vault *secure.Vault, clock *bizclock.Cl
 		opts:   opts,
 		client: client,
 		// 默认 rng：crypto/rand 在 [0, PageJitter] 取整数纳秒。
-		jitter:        nil,
-		lastPositions: make(map[string]persistence.BillingPosition),
+		jitter: nil,
 	}
 }
 
@@ -442,7 +437,6 @@ func (w *Worker) processTask(ctx context.Context, task persistence.BillingTask, 
 		return "", applyErr
 	}
 
-	w.rememberPosition(task, outcome)
 	w.logger.Info("billing.page_committed", append(base,
 		"readId", readID,
 		"records", len(page.Records),
@@ -501,43 +495,16 @@ func (w *Worker) fetchPage(ctx context.Context, task persistence.BillingTask, cr
 		task.Model, task.Day, task.Page, task.PageSize)
 }
 
-// applyPage 提交一页并带回上一页位置（整页重叠判定，FR-BILL-005）。
+// applyPage 提交一页；页间进展由持久化 tail 游标判定（FR-BILL-005）。
 func (w *Worker) applyPage(ctx context.Context, task persistence.BillingTask,
 	page platform.Sub2APIUsagePage, now time.Time) (persistence.BillingPageOutcome, error) {
-
-	key := positionKey(task.AccountID, task.Model, task.Day)
-	var previous *persistence.BillingPosition
-	w.posMu.Lock()
-	if pos, ok := w.lastPositions[key]; ok {
-		copied := pos
-		previous = &copied
-	}
-	w.posMu.Unlock()
-
 	return w.store.ApplyBillingPage(ctx, task, page.Records, page.Total, now, persistence.BillingPageInput{
 		Timing: persistence.BillingTiming{
 			PageInterval:  w.opts.PageInterval,
 			RoundInterval: w.opts.RoundInterval,
 			RoundGap:      w.opts.RoundGap,
 		},
-		PreviousLast: previous,
 	})
-}
-
-// rememberPosition 更新整页重叠判定所需的"上一页最旧位置"：一轮结束/重开时清除。
-func (w *Worker) rememberPosition(task persistence.BillingTask, outcome persistence.BillingPageOutcome) {
-	key := positionKey(task.AccountID, task.Model, task.Day)
-	w.posMu.Lock()
-	defer w.posMu.Unlock()
-	if outcome.Task.Page > 1 && outcome.LastPosition != nil {
-		w.lastPositions[key] = *outcome.LastPosition
-		return
-	}
-	delete(w.lastPositions, key)
-}
-
-func positionKey(accountID int64, model, day string) string {
-	return fmt.Sprintf("%d\x00%s\x00%s", accountID, model, day)
 }
 
 // jitterDuration 返回本次分页的随机抖动（0..PageJitter）；测试可注入 jitter。
