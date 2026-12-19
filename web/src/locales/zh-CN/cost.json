@@ -15,7 +15,28 @@
     "sites": "站点消费", "accounts": "账号消费", "tokens": "上游 Key 消费", "models": "模型排行",
     "hint": "按实际消费排序 · 点击名称逐级查看", "modelHint": "按实际消费排序 · 点击模型筛选",
     "viewAll": "看全部", "empty": "当前范围暂无分组记录", "openToken": "查看 {{name}} 的账单明细",
-    "split": "业务 {{business}} · 探测 {{probe}}", "coverageHint": "待补账 {{pending}} 行 · 无法对账 {{unknown}} 行 · 探测未计价 {{unpriced}} 次"
+    "split": "业务 {{business}} · 探测 {{probe}}", "coverageHint": "待补账 {{pending}} 行 · 无法对账 {{unknown}} 行 · 探测未计价 {{unpriced}} 次",
+    "tab": "上游来源",
+    "scope": "统计范围",
+    "allSites": "全部站点",
+    "gaps": "待补账 / 金额未知",
+    "keyScope": "当前统计范围为此上游 Key。可查看该 Key 的业务对账明细。"
+  },
+  "schedule": {
+    "title": "账单采集设置",
+    "scope": "这些设置适用于所有上游账单采集任务，不改动已有排期。",
+    "timing": "每次安排首次读取、读取下一页或开始下一轮时，都会独立随机增加 0 到抖动上限秒的等待时间。",
+    "firstRead": "首读延迟",
+    "pageInterval": "翻页间隔",
+    "jitter": "抖动上限",
+    "roundInterval": "轮间隔",
+    "accountBudget": "每账号读取预算",
+    "originBudget": "同源读取预算",
+    "readsPerHour": "次/小时",
+    "integerRange": "请输入 {{min}}–{{max}} 之间的整数",
+    "loadFailed": "账单采集设置加载失败",
+    "saveFailed": "账单采集设置保存失败",
+    "saved": "账单采集设置已保存"
   },
   "error": {
     "report": "金额与消费加载失败",
@@ -37,16 +58,15 @@
     "probe": "其中探测消耗",
     "probeHint": "探测调用实际被扣的费用；没有金额的探测不按 0 计。",
     "probeNote": "{{calls}} 次调用 · {{unpriced}} 次未计价；输入 {{input}} · 输出 {{output}} · 缓存读 {{cacheRead}} · 缓存写 {{cacheCreation}}",
-    "listed": "标准费用",
-    "listedHint": "业务标准费用 + 探测标准费用（combinedListedUsd）；倍率前金额，仅作对照。",
-    "requests": "下游请求",
-    "requestsHint": "已对账业务行去重后的下游请求数；一次上游尝试算一行，探测不计入。",
+    "listed": "上游标准费用",
+    "listedHint": "上游账单提供的业务倍率前金额，不使用本地额度或单价估算。探测没有标准费用来源。",
+    "requests": "覆盖请求",
+    "requestsHint": "有已知业务金额的下游请求，按请求 ID 去重。一次上游尝试算一行，探测不计入。",
     "coverage": "数据覆盖",
     "coverageHint": "已对账行 ÷（已对账 + 待补账 + 无法对账），向下截断；无需对账不进分母；分母为 0 显示 —。",
     "coverageEmpty": "暂无需要对账的记录"
   },
   "tab": {
-    "sources": "上游来源",
     "trend": "每日趋势",
     "mix": "费用构成",
     "fresh": "补账与采集",
@@ -67,8 +87,7 @@
     "pageIndicator": "第 {{page}} / {{pages}} 页"
   },
   "actions": {
-    "notes": "数据口径",
-    "collection": "账单采集设置"
+    "notes": "数据口径"
   },
   "trend": {
     "title": "每日趋势",
@@ -106,7 +125,7 @@
     "cacheCreation": "缓存写",
     "totalRow": "业务标准费用合计",
     "shareUnknown": "任一段费用或标准费用未知时不给占比。",
-    "probeNote": "探测只并入实际/标准费用合计，不参与四段拆分。",
+    "probeNote": "已计价探测并入实际费用，不参与业务四段拆分；没有探测标准费用时显示 —。",
     "businessActual": "业务实际费用",
     "businessListed": "业务标准费用",
     "probeActual": "探测实际费用",
@@ -257,7 +276,7 @@
     "money": "实际消费 = 业务实际 + 探测消耗（combinedActualUsd）。业务金额只来自上游 usage 账单；标准费用是倍率前金额，四段（输入/输出/缓存读/缓存写）之和 = 业务标准费用，标准费用 × 倍率 = 业务实际费用。",
     "probe": "探测金额并入合计，但按分发 Key 筛选时探测整段不参与（探测不属于任何分发 Key）；探测只有 token、没有金额时不按 0 计，页面会标注未计价次数。",
     "states": "每日状态：today = 业务今日；partial = 存在待补账或无法对账；empty = 既无业务行也无探测；settled = 其余。只有探测花费的一天不算 empty。",
-    "window": "窗口按业务时区自然日切分（默认 Asia/Shanghai），存储为 UTC；默认近 7 天，最长 31 天，不晚于今日、不早于今日前 30 天。",
+    "window": "窗口按业务时区自然日切分（默认 Asia/Shanghai），存储为 UTC；默认今日，最长 31 天，不晚于今日、不早于今日前 30 天。",
     "delay": "补账目标：单个账号/模型/业务日 ≤ 5 分钟补全；受同源小时预算与上游限流约束，高峰期可能更慢。页面如实展示新鲜度，不承诺固定延迟。",
     "freshness": "补账状态：采集暂停 = 存在暂停账号；存在待补账 = 有 pending 行；否则补账正常。恢复只清暂停，保留冷却与小时预算。",
     "quota": "本地额度（微单位）与上游美元账单是两套账：不换算、不冲抵；额度换算行单独标注，不冒充实报金额。",

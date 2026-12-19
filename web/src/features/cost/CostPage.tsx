@@ -8,6 +8,7 @@ import dayjs from 'dayjs';
 import { api } from '@/api/endpoints';
 import { PageToolbar } from '@/app/page-toolbar';
 import { formatNumber, formatShortTime } from '@/lib/format';
+import BillingScheduleModal from './BillingScheduleModal';
 import CostDims from './CostDims';
 import CostFresh from './CostFresh';
 import CostMix from './CostMix';
@@ -15,11 +16,11 @@ import CostRecords from './CostRecords';
 import CostSources from './CostSources';
 import CostStatement, { type LedgerState } from './CostStatement';
 import CostTrend from './CostTrend';
-import { CostFilterFields, useCostScope } from './cost-scope';
+import { CostFilterFields, CostScopePath, useCostScope } from './CostFilterFields';
 import { COST_VIEWS, costViewParam, resolveCostView, type CostView } from './cost-views';
 import { codeLabel } from './report-labels';
 import { ReportError } from './report-parts';
-import { DEFAULT_REPORT_PRESET, REPORT_PRESETS, shiftDay, type RangeViolation, type ReportPreset } from './report-range';
+import { REPORT_PRESETS, shiftDay, type RangeViolation, type ReportPreset } from './report-range';
 import { useReportFilters } from './use-report-filters';
 
 const PRESET_KEYS: Record<ReportPreset, string> = {
@@ -31,7 +32,7 @@ const VIOLATION_KEYS: Record<RangeViolation, string> = {
   too_old: 'common:filter.violationTooOld', too_long: 'common:filter.violationTooLong',
 };
 const TAB_KEYS: Record<CostView, string> = {
-  sources: 'tab.sources', trend: 'tab.trend', mix: 'tab.mix',
+  sources: 'sources.tab', trend: 'tab.trend', mix: 'tab.mix',
   fresh: 'tab.fresh', dims: 'tab.dims', records: 'tab.records',
 };
 const TABLE_VIEWS: readonly CostView[] = ['trend', 'dims', 'records'];
@@ -40,7 +41,7 @@ const NOTE_KEYS = [
   'notes.delay', 'notes.freshness', 'notes.quota', 'notes.source', 'notes.tiny',
 ] as const;
 
-// FR-UI-016 / FR-UX-019 (DEC-020): a statement and spending explorer, not a report card grid.
+// FR-UI-016 / FR-UX-019 (DEC-024): a statement and spending explorer, not a report card grid.
 export default function CostPage() {
   const { t, i18n } = useTranslation(['cost', 'common']);
   const locale = i18n.resolvedLanguage?.startsWith('en') ? 'en-US' : 'zh-CN';
@@ -53,7 +54,7 @@ export default function CostPage() {
   const tab = resolveCostView(controller.getExtra('Tab'));
   const setTab = (next: CostView) => controller.setExtra('Tab', costViewParam(next), true);
   const [drawer, setDrawer] = useState<'filters' | 'notes' | null>(null);
-  const scope = useCostScope(controller);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
   const tabTheme = useMemo(() => ({ components: { Tabs: {
     horizontalMargin: '0', horizontalItemGutter: token.marginLG,
   } } }), [token.marginLG]);
@@ -63,6 +64,7 @@ export default function CostPage() {
     refetchInterval: 30_000,
   });
   const report = reportQuery.data;
+  const scope = useCostScope(controller, report);
   const totals = report?.totals;
   const freshness = report?.freshness;
   const loading = reportQuery.isLoading;
@@ -89,7 +91,8 @@ export default function CostPage() {
   };
 
   const panels = {
-    sources: <CostSources report={report} loading={loading} hasError={reportQuery.isError} controller={controller} />,
+    sources: <CostSources report={report} loading={loading || scope.sources.isLoading} hasError={reportQuery.isError}
+      controller={controller} scope={scope.path} sites={scope.sites} onPick={scope.pick} />,
     trend: <CostTrend days={report?.days ?? []} windowCombined={totals?.combinedActualUsd ?? null}
       loading={loading} hasError={reportQuery.isError}
       onPickDay={(day) => controller.setCustomRange(day, day)} onClearFilters={controller.clearFilters}
@@ -132,13 +135,13 @@ export default function CostPage() {
             {!screens.lg && updateLabel ? <span className="mh-cost-meta">{updateLabel}</span> : null}
           </Flex>
           <Space size={6} wrap>
-            <Button size="small" icon={<FilterOutlined />} type={scope.tags.length ? 'primary' : 'default'}
+            <Button size="small" icon={<FilterOutlined />} type={scope.count ? 'primary' : 'default'}
               onClick={() => setDrawer('filters')}>
-              {scope.tags.length ? t('scope.active', { count: scope.tags.length }) : t('scope.button')}
+              {scope.count ? t('scope.active', { count: scope.count }) : t('scope.button')}
             </Button>
-            <Tooltip title={t('actions.collection')}>
-              <Button size="small" icon={<SettingOutlined />} aria-label={t('actions.collection')}
-                onClick={() => setTab('fresh')}>{screens.xxl ? t('actions.collection') : null}</Button>
+            <Tooltip title={t('schedule.title')}>
+              <Button size="small" icon={<SettingOutlined />} aria-label={t('schedule.title')}
+                onClick={() => setScheduleOpen(true)}>{screens.xxl ? t('schedule.title') : null}</Button>
             </Tooltip>
             <Tooltip title={t('actions.notes')}>
               <Button size="small" icon={<InfoCircleOutlined />} aria-label={t('actions.notes')}
@@ -150,8 +153,9 @@ export default function CostPage() {
             </Tooltip>
           </Space>
         </Flex>
-        {scope.tags.length > 0 ? (
+        {scope.count > 0 ? (
           <Flex gap={6} align="center" wrap="wrap" className="mh-cost-tags">
+            <CostScopePath scope={scope} />
             {scope.tags.map(({ key, label, value, clear }) => (
               <Tooltip key={key} title={value}>
                 <Tag className="mh-cost-tag" closable onClose={(event) => { event.preventDefault(); clear(); }}>
@@ -166,7 +170,7 @@ export default function CostPage() {
       {range.violations.length ? (
         <Alert type="warning" showIcon message={t('common:filter.rangeInvalid', {
           reasons: range.violations.map((violation) => t(VIOLATION_KEYS[violation])).join(', '),
-        })} action={<Button size="small" onClick={() => controller.setPreset(DEFAULT_REPORT_PRESET)}>{t('empty.restoreWindow')}</Button>} />
+        })} action={<Button size="small" onClick={() => controller.setPreset(controller.defaultPreset)}>{t('empty.restoreWindow')}</Button>} />
       ) : reportQuery.isError ? (
         <ReportError title={t('error.report')} error={reportQuery.error} onRetry={refreshReport}
           retrying={reportQuery.isFetching} triage={<Link to="/requests">{t('error.triage')}</Link>} />
@@ -195,6 +199,7 @@ export default function CostPage() {
             ) : panels[key],
           }))} />
       </ConfigProvider>
+      {scheduleOpen ? <BillingScheduleModal onClose={() => setScheduleOpen(false)} /> : null}
       <Drawer title={t('scope.button')} open={drawer === 'filters'} width="min(420px, 100vw)"
         onClose={() => setDrawer(null)} destroyOnHidden>
         <CostFilterFields key={controller.filters.model ?? ''} controller={controller} scope={scope} />
