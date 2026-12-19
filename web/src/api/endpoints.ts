@@ -229,7 +229,7 @@ export const api = {
     get<PricingRecordPage>(withQuery(`${ADMIN}/pricing/records`, query)),
   pricingSeries: (query: ReportQuery & { model: string }) =>
     get<PricingSeries>(withQuery(`${ADMIN}/pricing/series`, query)),
-  cache: (query: ReportQuery) => get<CacheReport>(withQuery(`${ADMIN}/cache`, query)),
+  cache: (query: ReportQuery & { includeHours?: boolean }) => get<CacheReport>(withQuery(`${ADMIN}/cache`, query)),
   cacheTrend: (query: ReportQuery & { limit?: number }) =>
     get<CacheTrend>(withQuery(`${ADMIN}/cache/trend`, query)),
   billingSync: () => get<BillingSync>(`${ADMIN}/billing-sync`),

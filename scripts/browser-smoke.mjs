@@ -311,6 +311,7 @@ async function clickTabAndWait(label, paths) {
     const candidates = [
       ...document.querySelectorAll('[role="tab"]'),
       ...document.querySelectorAll('.ant-layout-content .mh-dp-chip'),
+      ...document.querySelectorAll('.cache-explore .ant-segmented-item'),
     ];
     const tab = candidates.find((element) => element.innerText.trim() === ${JSON.stringify(label)});
     if (!tab) return false;
@@ -473,11 +474,10 @@ try {
       '/cache',
       'cache',
       true,
-      ['缓存命中率'],
+      ['缓存命中率', '趋势分析', '来源分析'],
       {
         waitApi: [
           '/api/v1/admin/cache',
-          '/api/v1/admin/cache/trend',
           '/api/v1/admin/key-sources',
           '/api/v1/admin/downstream-keys',
         ],
@@ -769,7 +769,6 @@ try {
   await openPage('zh-cache-interactions', '/cache', {
     waitApi: [
       '/api/v1/admin/cache',
-      '/api/v1/admin/cache/trend',
       '/api/v1/admin/key-sources',
       '/api/v1/admin/downstream-keys',
     ],
@@ -781,12 +780,15 @@ try {
     throw new Error(`/cache compare-with-cost link does not carry the window: ${compareHref}`);
   }
   billingChecks.push('cache-compare-link');
-  await clickTabAndWait('分发 Key', []);
-  const cacheDimSearch = await evaluate('location.search');
-  if (!cacheDimSearch.includes('cacheDim=keys')) {
-    throw new Error(`/cache dimension tab did not write cacheDim: ${cacheDimSearch}`);
+  await clickTabAndWait('下游视角', []);
+  if (!await evaluate(`document.querySelector('.cache-explore .ce-current')?.innerText.trim() === '分发 Key'`)) {
+    throw new Error('/cache downstream view must start at the distribution key');
   }
-  billingChecks.push('cache-dim-tab');
+  await clickTabAndWait('自由组合', []);
+  if (!await evaluate(`document.querySelectorAll('.cache-explore .ce-choice').length === 2 && document.querySelectorAll('.mh-cache-page > .mh-cache-charts > article').length === 4`)) {
+    throw new Error('/cache missing default model × site grouping or trend panels');
+  }
+  billingChecks.push('cache-dimensions');
 
   // Tailwind preflight must not erase antd component styling (DEC-003 risk).
   await navigate('/upstream');
@@ -896,11 +898,10 @@ try {
       '/cache',
       'cache',
       true,
-      ['Cache hit rate'],
+      ['Cache hit rate', 'Trends', 'Source analysis'],
       {
         waitApi: [
           '/api/v1/admin/cache',
-          '/api/v1/admin/cache/trend',
           '/api/v1/admin/key-sources',
           '/api/v1/admin/downstream-keys',
         ],

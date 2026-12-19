@@ -1328,7 +1328,22 @@ export interface CacheGroup extends CacheStats {
   keyId: number;
 }
 
+export interface CacheHour extends CacheStats {
+  day: string;
+  hour: number;
+  model: string;
+  siteId: number;
+  accountId: number;
+  tokenId: number;
+  keyId: number;
+  siteName: string;
+  accountName: string;
+  tokenName: string;
+  keyName: string;
+}
+
 export interface CacheReport {
+  hours?: CacheHour[];
   window: ReportWindow;
   totals: CacheStats;
   freshness: ConsumptionFreshness;
