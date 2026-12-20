@@ -132,6 +132,7 @@ func (s *Store) migrate(ctx context.Context) error {
 	}
 	if err := ensureColumns(ctx, tx, "billing_pending", []columnDef{
 		{"account_epoch", "INTEGER NOT NULL DEFAULT 0"},
+		{"key_id", "INTEGER NOT NULL DEFAULT 0"},
 	}); err != nil {
 		return fmt.Errorf("migrate billing pending epoch: %w", err)
 	}
@@ -147,6 +148,19 @@ func (s *Store) migrate(ctx context.Context) error {
 		{"lookback", "INTEGER NOT NULL DEFAULT 0"},
 	}); err != nil {
 		return fmt.Errorf("migrate billing task scan progress: %w", err)
+	}
+	// FR-UI-028: 请求日志可被人工清理，账单必须独立保留 Key 归属；旧行从仍存在的请求回填。
+	if err := ensureColumns(ctx, tx, "downstream_keys", []columnDef{
+		{"committed_offset_micro", "INTEGER NOT NULL DEFAULT 0"},
+		{"last_used_at", "TEXT NOT NULL DEFAULT ''"},
+	}); err != nil {
+		return fmt.Errorf("migrate downstream key log-cleanup retention columns: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE billing_pending
+		SET key_id = COALESCE((SELECT r.key_id FROM proxy_requests r WHERE r.id = billing_pending.request_id), 0)
+		WHERE key_id = 0`); err != nil {
+		return fmt.Errorf("backfill billing pending key attribution: %w", err)
 	}
 	// FR-POOL-038（DEC-014）：旧库的 model_pool_probes 补 owner 列；旧行默认 active，
 	// 其中仍为 pending 的行由 modelpool.Maintain 收养进首探队列。

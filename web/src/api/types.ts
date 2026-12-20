@@ -838,6 +838,38 @@ export interface RequestListResponse {
   items: RequestRecord[];
 }
 
+// FR-UI-028: safe request-log cleanup. Billing rows are retained; the preview counts
+// what will be deleted and what is protected or carried into key accounting.
+export interface RequestPurgeInput {
+  before?: string;
+}
+
+export interface RequestPurgeExecuteInput extends RequestPurgeInput {
+  confirm: string;
+}
+
+export interface RequestPurgePreview {
+  before?: string;
+  eligibleRequests: number;
+  eligibleAttempts: number;
+  retainedBillingRequests: number;
+  carriedCommitmentRequests: number;
+  carriedCommitmentMicro: number;
+  runningRequests: number;
+  recentRequests: number;
+  unseededRequests: number;
+  totalRequests: number;
+}
+
+export interface RequestPurgeResult {
+  before?: string;
+  deletedRequests: number;
+  deletedAttempts: number;
+  retainedBillingRequests: number;
+  carriedCommitmentRequests: number;
+  carriedCommitmentMicro: number;
+}
+
 export interface RequestSummary {
   page: number;
   pageSize: number;

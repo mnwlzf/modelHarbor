@@ -381,13 +381,13 @@ func reportJoinDetail(parts ...string) string {
 const reportRowSelect = `SELECT p.request_id, p.sequence, p.account_id, p.site_id, p.token_id,
 	p.model, p.day, p.status, p.queued_at, p.started_at, COALESCE(p.matched_at,''), p.billing,
 	COALESCE(s.name,''), COALESCE(ac.name,''), COALESCE(t.name,''),
-	COALESCE(r.key_id,0), COALESCE(k.policy,'')
+	COALESCE(NULLIF(p.key_id,0), r.key_id, 0), COALESCE(k.policy,'')
 FROM billing_pending p
 LEFT JOIN sites s ON s.id = p.site_id
 LEFT JOIN accounts ac ON ac.id = p.account_id
 LEFT JOIN account_tokens t ON t.id = p.token_id
 LEFT JOIN proxy_requests r ON r.id = p.request_id
-LEFT JOIN downstream_keys k ON k.id = r.key_id
+LEFT JOIN downstream_keys k ON k.id = COALESCE(NULLIF(p.key_id,0), r.key_id)
 WHERE p.day >= ? AND p.day <= ?`
 
 // reportRow 是一行对账账本及其解析后的精确数值。
@@ -450,7 +450,8 @@ func (f ReportFilter) reportRowWhere() (string, []any) {
 		appendCond("p.token_id = ?", f.TokenID)
 	}
 	if f.KeyID > 0 {
-		appendCond("r.key_id = ?", f.KeyID)
+		// FR-UI-028: 请求日志清理后仍按账本保留的 Key 归属筛选。
+		appendCond("COALESCE(NULLIF(p.key_id,0), r.key_id) = ?", f.KeyID)
 	}
 	return clause, args
 }

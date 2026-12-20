@@ -88,11 +88,14 @@ CREATE TABLE IF NOT EXISTS token_gateway_settings (
 );
 
 CREATE TABLE IF NOT EXISTS downstream_keys (
-	id         INTEGER PRIMARY KEY AUTOINCREMENT,
-	key_hash   TEXT NOT NULL UNIQUE,
-	policy     TEXT NOT NULL,
-	secret     TEXT,
-	created_at TEXT NOT NULL
+	id                     INTEGER PRIMARY KEY AUTOINCREMENT,
+	key_hash               TEXT NOT NULL UNIQUE,
+	policy                 TEXT NOT NULL,
+	secret                 TEXT,
+	created_at             TEXT NOT NULL,
+	-- FR-UI-028: 请求日志清理后仍保留终身预算已占用与最近使用时间。
+	committed_offset_micro INTEGER NOT NULL DEFAULT 0,
+	last_used_at           TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS routes (
@@ -360,6 +363,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS account_sessions_site_user_idx
 CREATE TABLE IF NOT EXISTS billing_pending (
 	request_id  INTEGER NOT NULL,
 	sequence    INTEGER NOT NULL,
+	key_id      INTEGER NOT NULL DEFAULT 0,
 	account_id  INTEGER NOT NULL DEFAULT 0,
 	site_id     INTEGER NOT NULL DEFAULT 0,
 	token_id    INTEGER NOT NULL DEFAULT 0,

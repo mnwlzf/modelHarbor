@@ -47,6 +47,10 @@ import type {
   ReportPageQuery,
   ReportQuery,
   RequestFilters,
+  RequestPurgeExecuteInput,
+  RequestPurgeInput,
+  RequestPurgePreview,
+  RequestPurgeResult,
   RequestListResponse,
   RequestRecord,
   RequestSummary,
@@ -221,6 +225,10 @@ export const api = {
   requestSummary: (filters: RequestFilters = {}) =>
     get<RequestSummary>(withQuery(`${ADMIN}/requests/summary`, filters)),
   requestDetail: (id: number) => get<RequestRecord>(`${ADMIN}/requests/${id}`),
+  requestPurgePreview: (input: RequestPurgeInput = {}) =>
+    post<RequestPurgePreview>(`${ADMIN}/requests/purge/preview`, input),
+  purgeRequests: (input: RequestPurgeExecuteInput) =>
+    post<RequestPurgeResult>(`${ADMIN}/requests/purge`, input),
 
   probeFlowOverview: () => get<ProbeFlowOverview>(`${ADMIN}/probe-flow/overview`),
   probeFlowMatrix: () => get<ProbeFlowMatrix>(`${ADMIN}/probe-flow/matrix`),
