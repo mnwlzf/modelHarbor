@@ -25,6 +25,17 @@ func (w *Worker) OnPassed(ctx context.Context, token domain.UpstreamToken, model
 // 但各自的调度、预算与租约完全独立，FR-POOL-038）。
 func maintainOnPassed(ctx context.Context, store *persistence.Store, logger *slog.Logger,
 	now time.Time, token domain.UpstreamToken, model, protocol string) error {
+	// FR-UP-006：请求在途期间被停用的 Key 即使拿到了探测结果，也不得再维护路由/渠道。
+	current, err := store.GetToken(ctx, token.ID)
+	if err != nil {
+		if errors.Is(err, persistence.ErrNotFound) {
+			return nil
+		}
+		return err
+	}
+	if !current.Enabled {
+		return nil
+	}
 	// FR-POOL-036：路由使用规范模型名，渠道保留该 Key 的原始上游模型名。
 	canonical, err := store.ResolveModelName(ctx, model)
 	if err != nil {
@@ -117,10 +128,18 @@ func (w *Worker) Maintain(ctx context.Context, now time.Time) error {
 	modelsByToken := make(map[int64]map[string]domain.TokenModel, len(tokens))
 	tokensByID := make(map[int64]domain.UpstreamToken, len(tokens))
 	for _, token := range tokens {
+		// FR-UP-006：本地停用的 Key 不参与补齐/转换排期/目录对账，也不借旧证据维护渠道。
+		// 保留其目录与证据；重新启用后下一轮维护再继续处理。
+		if !token.Enabled {
+			continue
+		}
 		tokensByID[token.ID] = token
 	}
 
 	for _, token := range tokens {
+		if !token.Enabled {
+			continue
+		}
 		state, err := w.store.GetPoolState(ctx, token.ID)
 		if err != nil {
 			errs = append(errs, err)

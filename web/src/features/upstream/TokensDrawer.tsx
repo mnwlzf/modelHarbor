@@ -69,11 +69,10 @@ export function TokensDrawer({ account, site, onClose }: TokensDrawerProps) {
 
   const toggleMutation = useMutation({
     mutationFn: (token: UpstreamToken) =>
-      api.updateToken(token.id, { name: token.name, enabled: !token.enabled }),
-    onSuccess: (result) => {
+      api.setTokenEnabled(token.id, !token.enabled),
+    onSuccess: () => {
       invalidateUpstreamSurface(queryClient, accountId);
-      if (result?.upstreamSynced === false) message.warning(t('token.message.localOnly'));
-      else message.success(t('common:message.saved'));
+      message.success(t('token.message.localOnly'));
     },
     onError: (error) => {
       message.error(errorToastText(error));
@@ -268,14 +267,16 @@ export function TokensDrawer({ account, site, onClose }: TokensDrawerProps) {
               <i className={`mh-dp-dot is-${businessColor(state)}`} />
               {businessLabel(state)}
             </span>
-            <Switch
-              size="small"
-              checked={token.enabled}
-              loading={pending}
-              disabled={pending}
-              onChange={() => toggleMutation.mutate(token)}
-              aria-label={t('token.table.toggleAria', { name: token.name })}
-            />
+            <Tooltip title={t('token.table.toggleHint')}>
+              <Switch
+                size="small"
+                checked={token.enabled}
+                loading={pending}
+                disabled={pending}
+                onChange={() => toggleMutation.mutate(token)}
+                aria-label={t('token.table.toggleAria', { name: token.name })}
+              />
+            </Tooltip>
           </Space>
         );
       },

@@ -526,8 +526,8 @@ export interface TokenEditPayload {
 }
 
 // Builds the PUT /tokens/{id} body:
-// - name always; enabled only when it actually changed (a pure rename stays local when
-//   the upstream session is unavailable, plan §7);
+// - name always; enabled only when it actually changed — the backend always treats it
+//   as a local scheduling switch and never writes it upstream (FR-UP-006);
 // - quota / expiry only for bound keys (unbound -> backend 409 upstream_sync_required);
 // - credential only for unbound keys (bound -> backend 400 invalid_token_edit);
 // - changeExpiry with an empty value sends "" which clears the upstream expiry.

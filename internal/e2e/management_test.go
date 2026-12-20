@@ -438,7 +438,7 @@ func TestManagementPlane(t *testing.T) {
 	}
 	syncNow()
 
-	// 11) Key 写回：配额/到期/改名/启停；回显 PUT 不触发上游写。
+	// 11) Key 写回：配额/到期/改名；启停仅本地；回显 PUT 不触发上游写。
 	status, raw = e.adminRaw(t, http.MethodPut, fmt.Sprintf("/api/v1/admin/tokens/%d", token.ID), map[string]any{
 		"name": "key-a", "quota": 5.0, "expiresAt": "2030-01-01T00:00:00Z",
 	}, nil)
@@ -464,15 +464,30 @@ func TestManagementPlane(t *testing.T) {
 	}
 	mgmt.FailPaths = nil
 
-	// 启停写回。
+	// 启停仅本地：对上游 Key 的读取/写入都注入 500，仍返回 200；上游状态保持 active。
+	mgmt.FailPaths = map[string]int{
+		"GET /api/v1/keys/11": http.StatusInternalServerError,
+		"PUT /api/v1/keys/11": http.StatusInternalServerError,
+	}
 	status, raw = e.adminRaw(t, http.MethodPatch, fmt.Sprintf("/api/v1/admin/tokens/%d", token.ID), map[string]any{"enabled": false}, nil)
-	if status != http.StatusOK || mgmt.Keys[0].Status != "inactive" {
-		t.Fatalf("disable writeback = %d %s upstream=%+v", status, raw, mgmt.Keys[0])
+	if status != http.StatusOK {
+		t.Fatalf("local disable = %d %s", status, raw)
+	}
+	var toggle struct {
+		LocalOnly      bool  `json:"localOnly"`
+		UpstreamSynced *bool `json:"upstreamSynced"`
+	}
+	if err := json.Unmarshal(raw, &toggle); err != nil || !toggle.LocalOnly || toggle.UpstreamSynced == nil || *toggle.UpstreamSynced {
+		t.Fatalf("local disable response = %s (err=%v)", raw, err)
+	}
+	if mgmt.Keys[0].Status != "active" {
+		t.Fatalf("local disable changed upstream status: %+v", mgmt.Keys[0])
 	}
 	status, raw = e.adminRaw(t, http.MethodPatch, fmt.Sprintf("/api/v1/admin/tokens/%d", token.ID), map[string]any{"enabled": true}, nil)
 	if status != http.StatusOK || mgmt.Keys[0].Status != "active" {
-		t.Fatalf("enable writeback = %d %s upstream=%+v", status, raw, mgmt.Keys[0])
+		t.Fatalf("local enable = %d %s upstream=%+v", status, raw, mgmt.Keys[0])
 	}
+	mgmt.FailPaths = nil
 
 	// 12) 按分组创建：group 8 无 Key → 创建 → 同步导入并启用 → 删除写回。
 	var groupsResp struct {

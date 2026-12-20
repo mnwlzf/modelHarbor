@@ -180,13 +180,16 @@ func (h *handler) tokenNameTaken(w http.ResponseWriter, r *http.Request, account
 
 // saveToken 实现 PUT/PATCH /tokens/{id}（FR-UP-026/027/033；docs/plan-m4.md §7）：
 //
-//   - 只对"与当前值不同"的字段执行写回：回显 PUT/GUI 保存未改值不触发任何上游写；
+//   - enabled 是本地调度开关：只改 account_tokens.enabled 并递增目录版本，不进入上游补丁，
+//     也不刷新管理快照；禁止把它翻译成上游 status，避免本地暂停改变上游 Key 状态；
+//   - 只对"与当前值不同"的上游字段执行写回：回显 PUT/GUI 保存未改值不触发任何上游写；
 //   - 已绑定（upstreamId>0 且 Sub2API 且有管理凭证）：先 VerifySub2APIKeyIdentity 再
-//     UpdateSub2APIKey（只带变更字段：Name/Status/Quota/ExpiresAt）；成功后本地改名/启停，
-//     并尽力刷新快照（失败不回滚，upstreamSynced 仍为 true）；
+//     UpdateSub2APIKey（只带变更字段：Name/Quota/ExpiresAt）；成功后本地改名，并尽力刷新快照
+//     （失败不回滚，upstreamSynced 仍为 true）；
 //   - 未绑定：改名/启停/密钥仅本地；quota/expiresAt 变更 → 409 upstream_sync_required；
 //     已绑定 Key 改 credential → 400 invalid_token_edit；
-//   - 仅改名且上游会话不可用（停用/需重认证/退避）→ 本地生效并 upstreamSynced=false。
+//   - 仅改名且上游会话不可用（停用/需重认证/退避）→ 本地生效并 upstreamSynced=false；
+//   - 仅启停或未绑定 Key 的修改返回 localOnly=true。
 func (h *handler) saveToken(w http.ResponseWriter, r *http.Request) {
 	h.noStore(w)
 	id, ok := h.pathID(w, r)
@@ -335,7 +338,9 @@ func (h *handler) saveToken(w http.ResponseWriter, r *http.Request) {
 			h.storeError(w, err, domain.CodeTokenNotFound)
 			return
 		}
-		httpx.WriteJSON(w, http.StatusOK, map[string]any{"token": updated, "upstreamSynced": false})
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{
+			"token": updated, "upstreamSynced": false, "localOnly": true,
+		})
 		return
 	}
 
@@ -352,23 +357,21 @@ func (h *handler) saveToken(w http.ResponseWriter, r *http.Request) {
 	if nameChanged {
 		patch.Name = &name
 	}
-	if enabledChanged {
-		status := "inactive"
-		if enabled {
-			status = "active"
-		}
-		patch.Status = &status
-	}
 	if quotaChanged {
 		patch.Quota = req.Quota
 	}
 	if expiresChanged {
 		patch.ExpiresAt = expiresAt
 	}
-	patchEmpty := patch.Name == nil && patch.Status == nil && patch.Quota == nil && patch.ExpiresAt == nil
-	nameOnly := patch.Name != nil && patch.Status == nil && patch.Quota == nil && patch.ExpiresAt == nil
+	patchEmpty := patch.Name == nil && patch.Quota == nil && patch.ExpiresAt == nil
+	nameOnly := patch.Name != nil && patch.Quota == nil && patch.ExpiresAt == nil
 
 	synced := true
+	upstreamWritten := false
+	if patchEmpty && enabledChanged {
+		// 只改本地开关：没有上游字段被写回，不能用 upstreamSynced=true 暗示已同步。
+		synced = false
+	}
 	if !patchEmpty {
 		pushErr := h.pushTokenChange(ctx, id, account.ID, upstreamID, patch)
 		if pushErr != nil {
@@ -378,6 +381,8 @@ func (h *handler) saveToken(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			synced = false
+		} else {
+			upstreamWritten = true
 		}
 	}
 	// 上游已成功（或仅改名本地兜底）：同步本地列（quota/expiresAt 无本地列）。
@@ -403,7 +408,13 @@ func (h *handler) saveToken(w http.ResponseWriter, r *http.Request) {
 		h.storeError(w, err, domain.CodeTokenNotFound)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"token": updated, "upstreamSynced": synced})
+	resp := map[string]any{"token": updated, "upstreamSynced": synced}
+	// 本地启停（以及上游不可写时的本地修改）与"上游写回失败"要区分开：
+	// localOnly 表示本次没有任何上游字段变更，前端不应提示检查会话。
+	if !upstreamWritten && (enabledChanged || !writable) {
+		resp["localOnly"] = true
+	}
+	httpx.WriteJSON(w, http.StatusOK, resp)
 }
 
 // deleteToken 实现 FR-UP-027/037 删除闸门：
@@ -514,14 +525,20 @@ func (h *handler) listTokenModels(w http.ResponseWriter, r *http.Request) {
 }
 
 // refreshTokenModels 实现 FR-UP-028 的"刷新上游目录"；失败保留旧目录并返回 502。
+// 本地停用的 Key 不参与目录刷新：返回 409 account_token_disabled，不触达上游（FR-UP-006）。
 func (h *handler) refreshTokenModels(w http.ResponseWriter, r *http.Request) {
 	h.noStore(w)
 	id, ok := h.pathID(w, r)
 	if !ok {
 		return
 	}
-	if _, err := h.deps.Store.GetToken(r.Context(), id); err != nil {
+	token, err := h.deps.Store.GetToken(r.Context(), id)
+	if err != nil {
 		h.storeError(w, err, domain.CodeTokenNotFound)
+		return
+	}
+	if !token.Enabled {
+		h.fail(w, http.StatusConflict, codeAccountTokenDisabled, "上游 Key 已停用，请先启用后重试")
 		return
 	}
 	if h.deps.Sync == nil {
@@ -533,6 +550,8 @@ func (h *handler) refreshTokenModels(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case errors.Is(err, upstreamsync.ErrModelsUnavailable):
 			h.fail(w, http.StatusBadGateway, domain.CodeUpstreamModelsFailed, "读取上游模型目录失败，已保留旧目录")
+		case errors.Is(err, upstreamsync.ErrTokenDisabled):
+			h.fail(w, http.StatusConflict, codeAccountTokenDisabled, "上游 Key 已停用，请先启用后重试")
 		case errors.Is(err, upstreamsync.ErrNoCredential):
 			h.fail(w, http.StatusConflict, codeAccountTokenDisabled, "上游 Key 缺少凭证")
 		case errors.Is(err, persistence.ErrNotFound):

@@ -252,6 +252,7 @@
     },
     "table": {
       "toggleAria": "切换上游 Key“{{name}}”的启用状态",
+      "toggleHint": "仅在本系统启用或禁用该 Key 参与各项流程；不会修改上游 Key 状态。停用后不参与路由、探测、计费核验与目录刷新。",
       "upstreamId": "上游 Key",
       "unbound": "未绑定",
       "upstreamStatus": "上游状态",
@@ -268,7 +269,7 @@
       "reveal": "显示密钥"
     },
     "message": {
-      "localOnly": "已保存到本地；上游未写回，请检查会话或稍后重试"
+      "localOnly": "已保存到本地；启停不会修改上游 Key 状态。"
     },
     "form": {
       "createTitle": "新增上游 Key",
@@ -283,7 +284,7 @@
       "namePlaceholder": "例如：agent-web",
       "defaultLabel": "设为默认 Key",
       "defaultNote": "默认标记在创建后不可修改。",
-      "editUpstreamNote": "已绑定上游 Key：名称、启停、配额与到期时间的修改会先写回上游，成功后更新本地。",
+      "editUpstreamNote": "已绑定上游 Key：名称、配额与到期时间会先写回上游，成功后更新本地；启停只在本地生效，不会修改上游 Key 状态。",
       "editUnboundNote": "未绑定上游 Key：配额与到期时间只存在于上游，当前只修改本地名称、启停与密钥；请先同步绑定后再写回。",
       "quotaLabel": "配额（USD）",
       "quotaPlaceholder": "留空保持不变",
@@ -298,8 +299,8 @@
       "expiryUncheckedHint": "勾选上方选项后才能修改到期时间。",
       "currentExpiresAt": "当前到期时间：{{value}}",
       "writebackSynced": "已保存并写回上游。",
-      "writebackLocalOnly": "已保存到本地；上游未写回，请检查会话或稍后重试。",
-      "writebackNote": "写回失败时不会修改本地记录；仅改名且上游不可用时会本地生效并提示。"
+      "writebackLocalOnly": "已保存到本地；需要写回上游的字段未同步，请检查会话或稍后重试。",
+      "writebackNote": "写回失败时不会修改本地记录；仅改名且上游不可用时会本地生效并提示。启停始终仅本地生效，不写回上游。"
     },
     "delete": {
       "title": "删除上游 Key",
@@ -315,6 +316,7 @@
     "models": {
       "title": "模型目录 · {{name}}",
       "refreshAction": "刷新上游目录",
+      "disabledRefreshHint": "该上游 Key 已在本地停用，不参与目录刷新与探测；仍可管理本地模型策略，启用后再刷新上游目录。",
       "refreshed": "已刷新目录，共 {{count}} 个模型。",
       "refreshFailedTitle": "刷新上游目录失败",
       "bulkFailedTitle": "批量更新失败",
@@ -385,6 +387,7 @@
       },
       "inspect": {
         "title": "现场核验",
+        "disabledHint": "该上游 Key 已在本地停用，不参与现场核验；仍可保存人工计费设置，启用后再核验。",
         "notice": "使用本账号管理凭证核对完整 Key 身份、分组与倍率；成功后写回实际有效倍率与分组信息，人工配置（manual）不会被覆盖。",
         "unboundHint": "未绑定上游 Key：请先同步，或手动填写上游 Key 编号后核验。",
         "upstreamId": "上游 Key 编号",

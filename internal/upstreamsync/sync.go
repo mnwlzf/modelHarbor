@@ -27,6 +27,9 @@ import (
 var (
 	// ErrNoCredential 表示上游 Key 没有可用凭证（无法读取目录）。
 	ErrNoCredential = errors.New("上游 Key 缺少凭证")
+	// ErrTokenDisabled 表示本地已停用的上游 Key 不参与目录刷新（FR-UP-006/028）。
+	// 停用只影响运行时与后台流程，不允许把本地开关写回上游，也不允许继续用该 Key 出网。
+	ErrTokenDisabled = errors.New("上游 Key 已停用")
 
 	// ErrModelsUnavailable 表示读取上游模型目录失败；调用方应保留旧目录并返回 502
 	// （MH-SPEC-10 §5 upstream_models_failed）。
@@ -71,6 +74,10 @@ func (s *Service) DiscoverToken(ctx context.Context, tokenID int64) ([]domain.To
 	token, err := s.Store.GetToken(ctx, tokenID)
 	if err != nil {
 		return nil, err
+	}
+	if !token.Enabled {
+		// FR-UP-006：本地停用的 Key 不参与任何后台/目录流程；手工刷新由 API 映射 409。
+		return nil, ErrTokenDisabled
 	}
 	if strings.TrimSpace(token.Credential) == "" {
 		return nil, ErrNoCredential
@@ -232,7 +239,15 @@ func (s *Service) DiscoverAll(ctx context.Context) ([]Result, error) {
 func (s *Service) discoverTokens(ctx context.Context, tokens []domain.UpstreamToken) []Result {
 	results := make([]Result, 0, len(tokens))
 	for _, token := range tokens {
+		// FR-UP-006：停用 Key 不参与目录刷新，也不出现在逐 Key 结果里。
+		if !token.Enabled {
+			continue
+		}
 		models, err := s.DiscoverToken(ctx, token.ID)
+		if errors.Is(err, ErrTokenDisabled) {
+			// 列表读取与刷新之间刚被停用：按跳过处理，不算失败。
+			continue
+		}
 		result := Result{
 			TokenID:     token.ID,
 			TokenName:   token.Name,
@@ -258,6 +273,8 @@ func describeError(err error) string {
 	switch {
 	case errors.Is(err, ErrModelsUnavailable):
 		return "上游模型目录读取失败"
+	case errors.Is(err, ErrTokenDisabled):
+		return "上游 Key 已停用"
 	case errors.Is(err, ErrNoCredential):
 		return "上游 Key 缺少凭证"
 	case errors.Is(err, persistence.ErrNotFound):
@@ -272,6 +289,8 @@ func errorClass(err error) string {
 	switch {
 	case errors.Is(err, ErrModelsUnavailable):
 		return "upstream_models_failed"
+	case errors.Is(err, ErrTokenDisabled):
+		return "account_token_disabled"
 	case errors.Is(err, ErrNoCredential):
 		return "account_token_disabled"
 	case errors.Is(err, persistence.ErrNotFound):
