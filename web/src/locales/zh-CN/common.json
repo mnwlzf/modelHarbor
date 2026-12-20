@@ -23,6 +23,7 @@
     "pricing": "价格核查",
     "cache": "缓存与复用",
     "runtime": "探测与观测",
+    "logProbe": "日志探针",
     "settings": "全局设置"
   },
   "action": {

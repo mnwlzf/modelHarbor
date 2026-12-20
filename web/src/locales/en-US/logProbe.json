@@ -1,0 +1,196 @@
+{
+  "actions": {
+    "settings": "Collection settings"
+  },
+  "refresh": {
+    "success": "Snapshot refreshed"
+  },
+  "load": {
+    "error": "Failed to load the log probe overview"
+  },
+  "snapshot": {
+    "label": "Snapshot {{time}}"
+  },
+  "unit": {
+    "rows": "rows",
+    "secPerPage": "s / page",
+    "scopes": "scopes"
+  },
+  "duration": {
+    "hm": "{{hours}}h {{minutes}}m",
+    "m": "{{minutes}} min",
+    "s": "{{seconds}} s"
+  },
+  "time": {
+    "never": "Never read",
+    "justNow": "Just now",
+    "now": "Due now",
+    "ago": "{{duration}} ago",
+    "after": "in {{duration}}",
+    "overdue": "Overdue by {{duration}}"
+  },
+  "fallback": {
+    "site": "Site #{{id}}",
+    "account": "Account #{{id}}"
+  },
+  "alert": {
+    "error": {
+      "kicker": "P0 · WRITEBACK STALLED",
+      "title": "Writeback is stalled: the pending queue is not draining in time",
+      "desc": "The probe last sent a heartbeat at {{heartbeat}}, but the latest business writeback stopped at {{last}} — silent for {{silent}} — with {{pending}} rows still pending.",
+      "badge": "Critical"
+    },
+    "warn": {
+      "kicker": "ATTENTION · COLLECTION DELAYED",
+      "title": "Usage-log collection is currently disabled or paused",
+      "desc": "Background collection is disabled or paused with {{pending}} rows pending. This page only reads stored data and never resumes collection.",
+      "pausedDesc": "Background collection is paused with {{pending}} rows pending. This page only reads stored data; resume it from the billing collection status.",
+      "disabledDesc": "The background collector is disabled with {{pending}} rows pending. This page only reads stored data.",
+      "badge": "Attention"
+    },
+    "ok": {
+      "kicker": "HEALTHY · WRITEBACK FLOWING",
+      "title": "The log probe is collecting and no writeback stall is detected",
+      "desc": "The probe last sent a heartbeat at {{heartbeat}} with {{pending}} rows pending.",
+      "badge": "Healthy"
+    }
+  },
+  "kpi": {
+    "aria": "Log probe key indicators",
+    "pending": "Pending writebacks",
+    "pendingSub": "Oldest waiting {{age}} · target writeback ≤{{target}} min",
+    "silence": "Writeback silence",
+    "silenceUnit": "without business writeback",
+    "silenceSub": "Last success at {{time}}",
+    "heartbeat": "Probe heartbeat",
+    "alive": "Alive",
+    "paused": "Paused",
+    "aliveSub": "Collection loop alive · not paused",
+    "pausedSub": "Collection paused · review the pause reasons",
+    "latency": "Page-read latency P50",
+    "latencySub": "P95 {{p95}}s · avg {{avg}}s · {{samples}} pages / 24h · {{failures}} failed",
+    "latencyUnknown": "No persisted latency samples yet. Statistics begin after the next page read finishes; unknown is never shown as zero.",
+    "scopes": "Scopes read in the last hour",
+    "scopesSub": "{{overdue}} overdue · {{never}} never started"
+  },
+  "chart": {
+    "aria": "Queue arrivals and writeback completions across the last 24 complete business hours",
+    "window": "Last 24 hours",
+    "title": "Arrivals vs writeback",
+    "sub": "Hourly queueing events and completed business writebacks in the business time zone · event counts, not a queue balance",
+    "arrivals": "Queued for writeback",
+    "matched": "Business writeback completed",
+    "silent": "Writeback silent {{duration}}",
+    "barTitle": "{{hour}} arrivals: {{count}}",
+    "dotTitle": "{{hour}} writebacks completed: {{count}}",
+    "totalArrivals": "Arrivals",
+    "totalMatched": "Writebacks",
+    "net": "Arrivals minus writebacks"
+  },
+  "diag": {
+    "title": "Why is writeback not moving?",
+    "sub": "Current snapshot · {{count}} collection scopes",
+    "issues": "{{count}} to investigate",
+    "hint": "Local database, read-only",
+    "cursor": {
+      "title": "Lookback cursor: scopes are stuck on page 2",
+      "body": "{{count}} scopes are on page 2, of which {{approx}} are marked approximate. The highest completed scanCount is {{max}} rounds. Reads still consume budget, yet this round makes no progress.",
+      "okTitle": "No concentrated cursor stall detected",
+      "okBody": "None of the {{count}} scopes is stuck in an approximate page-2 lookback."
+    },
+    "key": {
+      "mismatchTitle": "Unmatched: bills arrived but hit nothing",
+      "mismatchBody": "The ledger cache holds {{rows}} upstream rows, with 0 exact-key hits against pending rows; {{conflicts}} conflicts and {{expired}} expired. The data stops in cache and cost cannot be written back.",
+      "emptyTitle": "The ledger cache is currently empty",
+      "emptyBody": "No cached billing rows right now with {{pending}} rows pending. Wait for the log probe to fetch them or verify the upstream usage log.",
+      "readyTitle": "Cache contains bills that can be correlated",
+      "readyBody": "Of {{rows}} cached ledger rows, {{matches}} match a pending row by the exact key. If business writeback is still zero, inspect account epoch, uniqueness and the matching transaction."
+    }
+  },
+  "chips": {
+    "enabled": "Collection enabled",
+    "disabled": "Collection disabled",
+    "errors": "{{count}} with errors",
+    "noErrors": "No page error codes",
+    "page2": "{{count}} on P2"
+  },
+  "filter": {
+    "all": "All",
+    "p2": "Stuck on P2",
+    "never": "Never started",
+    "error": "Checkpoint missing",
+    "overdue": "Overdue",
+    "allAccounts": "All accounts ({{count}})",
+    "accountOption": "{{account}} · {{site}}",
+    "aria": "Filter scopes by status"
+  },
+  "status": {
+    "p2": "Stuck on P2",
+    "checkpoint": "Checkpoint missing",
+    "never": "Never started",
+    "queued": "Queued"
+  },
+  "scope": {
+    "pageCursor": "P{{page}} / {{total}} rows",
+    "firstCursor": "P1 · total unknown",
+    "rounds": "{{count}} rounds"
+  },
+  "table": {
+    "title": "Collection scopes",
+    "sub": "Sorted by risk · select any row to inspect its cursor, schedule and live status",
+    "searchPlaceholder": "Search model / account / site / day",
+    "empty": "No scopes match the current filters. Adjust the keyword, account or status.",
+    "footer": "Showing {{from}}–{{to}} of {{total}} scopes ({{all}} total)",
+    "scope": "Scope",
+    "day": "Business day",
+    "cursor": "Current cursor",
+    "scans": "Completed scan rounds · scanCount",
+    "lastRead": "Last read",
+    "nextRun": "Next planned run",
+    "status": "Status"
+  },
+  "drawer": {
+    "yes": "Yes",
+    "no": "No",
+    "kicker": "SCOPE DETAIL / SCOPE FORENSICS",
+    "day": "Business day {{day}}",
+    "copy": "Copy summary",
+    "copied": "Diagnostic summary copied to clipboard",
+    "copyFailed": "Clipboard unavailable; copy the summary manually",
+    "copyText": "[Log probe] {{model}} / {{account}} / {{site}} / {{day}}: currently P{{page}}, scanCount={{scans}} rounds, status: {{status}}.",
+    "cursor": "Current cursor",
+    "pageSize": "page size {{size}} rows",
+    "scans": "Completed scan rounds · scanCount",
+    "roundsUnit": "rounds",
+    "lastRead": "Last read",
+    "nextRun": "Next planned run",
+    "approximate": "Approximate cursor",
+    "paused": "Paused",
+    "lastError": "Latest error code",
+    "noError": "None",
+    "cooldown": "Cooling down until",
+    "noteP2": "Lookback is stuck on page 2",
+    "noteP2Approx": "Lookback backlog with the cursor on page 2",
+    "noteP2Body": "{{rounds}} scan rounds have completed historically; the task is still on page {{page}}. It must read older than the persisted tail to complete this round.",
+    "noteCheckpoint": "Checkpoint missing; the task restarted a round",
+    "noteCheckpointBody": "The end was reached without hitting the old checkpoint, so the task marked approximate and scheduled a later rescan.",
+    "noteNever": "First read never started",
+    "noteNeverBody": "The first planned read time has passed, but this task has never actually read from upstream.",
+    "noteQueued": "Still on page 1 and has not completed a round",
+    "noteQueuedBody": "The task has not completed a full scan, so total records remain unknown. Compare the last read and next planned run to see whether scheduling is blocked.",
+    "evidence": "Read evidence",
+    "evidenceCursor": "The cursor is on page {{page}} with {{scans}} completed scan rounds (scanCount counts completed rounds, not retries).",
+    "evidenceLast": "Last read at {{time}}.",
+    "evidenceNever": "No read recorded yet.",
+    "evidenceNext": "Next planned run: {{time}} (relative to snapshot: {{relative}}).",
+    "evidenceNoNext": "No next planned run time.",
+    "meaning": "Field semantics",
+    "meaningP2": "On page 2 the task is in lookback and only advances after passing the persisted tail. Continuous insertion shifts OFFSET pages, so the page is reread while nextPage stays unchanged. Fix cursor progress first, then verify both sides use the same request correlation ID.",
+    "meaningOther": "Scheduling prioritises rounds already in progress, taking at most 30 due tasks per tick. If page-2 lookback tasks keep occupying reads, ordinary scopes rarely get their first read or follow-up pages.",
+    "pausedReason": "Pause reason: {{reason}}."
+  },
+  "footnote": {
+    "data": "Data notes: read-only local database snapshot. The trend covers the last 24 complete business hours as event counts; scanCount is completed scan rounds.",
+    "design": "Log probe · On-call overview (concept 01)"
+  }
+}

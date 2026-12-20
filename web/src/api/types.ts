@@ -1472,6 +1472,45 @@ export interface BillingSync {
   generatedAt: string;
 }
 
+// FR-BILL-037 / FR-UI-029: read-only 值班总览 payload. Telemetry null means unknown.
+export interface BillingPendingBucket {
+  accountId: number;
+  accountName: string;
+  model: string;
+  rows: number;
+}
+
+export interface BillingOverviewHour {
+  start: string;
+  arrivals: number;
+  matched: number;
+}
+
+export interface BillingLedgerSummary {
+  rows: number;
+  conflicts: number;
+  expired: number;
+  pendingKeyMatch: number;
+}
+
+export interface BillingReadTelemetry {
+  windowHours: number;
+  samples: number;
+  failures: number;
+  avgMs: number;
+  p50Ms: number;
+  p90Ms: number;
+  p95Ms: number;
+  maxMs: number;
+}
+
+export interface BillingOverview extends BillingSync {
+  pendingByModel: BillingPendingBucket[];
+  hourly: BillingOverviewHour[];
+  ledger: BillingLedgerSummary;
+  readTelemetry: BillingReadTelemetry | null;
+}
+
 export interface AccountBillingScopes {
   accountId: number;
   accountName: string;

@@ -17,6 +17,7 @@ const routeLoaders = {
   '/pricing': () => import('@/features/pricing/PricingPage'),
   '/cache': () => import('@/features/cache/CachePage'),
   '/runtime': () => import('@/features/runtime/RuntimePage'),
+  '/runtime/log-probe': () => import('@/features/log-probe/LogProbePage'),
   '/settings': () => import('@/features/settings/SettingsPage'),
   '/404': () => import('@/features/not-found/NotFoundPage'),
   '/login': () => import('@/features/auth/LoginPage'),

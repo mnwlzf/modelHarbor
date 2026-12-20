@@ -23,6 +23,7 @@
     "pricing": "Price audit",
     "cache": "Cache and reuse",
     "runtime": "Probing and observation",
+    "logProbe": "Log probe",
     "settings": "Global settings"
   },
   "action": {

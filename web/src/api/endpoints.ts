@@ -4,6 +4,7 @@ import type {
   AccountBillingScopes,
   AccountSession,
   BillingOptionsResult,
+  BillingOverview,
   BillingResumeResult,
   BillingSync,
   BulkCreateKeysInput,
@@ -251,6 +252,7 @@ export const api = {
   cacheTrend: (query: ReportQuery & { limit?: number }) =>
     get<CacheTrend>(withQuery(`${ADMIN}/cache/trend`, query)),
   billingSync: () => get<BillingSync>(`${ADMIN}/billing-sync`),
+  billingOverview: () => get<BillingOverview>(`${ADMIN}/billing/overview`),
   accountBillingScopes: (id: number) =>
     get<AccountBillingScopes>(`${ADMIN}/accounts/${id}/billing-scopes`),
   resumeAccountBilling: (id: number) =>
