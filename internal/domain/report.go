@@ -460,6 +460,22 @@ type CacheDay struct {
 	CacheStats
 }
 
+// CacheHour 按业务日、小时、来源和规范模型分组；不包含分发 Key 前缀。
+type CacheHour struct {
+	CacheStats
+	Day         string `json:"day"`
+	Hour        int    `json:"hour"`
+	SiteID      int64  `json:"siteId"`
+	AccountID   int64  `json:"accountId"`
+	TokenID     int64  `json:"tokenId"`
+	KeyID       int64  `json:"keyId"`
+	Model       string `json:"model"`
+	SiteName    string `json:"siteName"`
+	AccountName string `json:"accountName"`
+	TokenName   string `json:"tokenName"`
+	KeyName     string `json:"keyName"`
+}
+
 // CacheGroup 是一个维度聚合（model/site/account/token/key）。
 type CacheGroup struct {
 	CacheStats
@@ -484,6 +500,7 @@ type CacheReport struct {
 	Accounts    []CacheGroup         `json:"accounts"`
 	Tokens      []CacheGroup         `json:"tokens"`
 	Keys        []CacheGroup         `json:"keys"`
+	Hours       []CacheHour          `json:"hours,omitzero"` // 未请求时 nil 省略，已请求无记录时 []。
 	GeneratedAt string               `json:"generatedAt"`
 }
 

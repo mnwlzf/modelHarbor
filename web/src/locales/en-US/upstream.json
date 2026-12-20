@@ -270,6 +270,7 @@
     },
     "table": {
       "toggleAria": "Toggle upstream key \"{{name}}\"",
+      "toggleHint": "Enable or disable this key for ModelHarbor flows only; the upstream key state is never changed. A disabled key takes no part in routing, probing, billing confirmation, or catalog refresh.",
       "upstreamId": "Upstream key",
       "unbound": "Unbound",
       "upstreamStatus": "Upstream status",
@@ -286,7 +287,7 @@
       "reveal": "Reveal secret"
     },
     "message": {
-      "localOnly": "Saved locally; the upstream was not updated. Check the session or retry later"
+      "localOnly": "Saved locally; enabling or disabling never changes the upstream key state."
     },
     "form": {
       "createTitle": "Add upstream key",
@@ -301,7 +302,7 @@
       "namePlaceholder": "For example: agent-web",
       "defaultLabel": "Set as default key",
       "defaultNote": "The default flag cannot be changed after creation.",
-      "editUpstreamNote": "Bound upstream key: changes to name, enabled state, quota and expiry are written upstream first, then applied locally.",
+      "editUpstreamNote": "Bound upstream key: name, quota, and expiry are written upstream first and then applied locally; enabled is local-only and never changes the upstream key state.",
       "editUnboundNote": "Unbound upstream key: quota and expiry exist only upstream, so only the local name, enabled state and secret can change here. Sync to bind it before writing back.",
       "quotaLabel": "Quota (USD)",
       "quotaPlaceholder": "Leave empty to keep unchanged",
@@ -316,8 +317,8 @@
       "expiryUncheckedHint": "Check the option above before changing the expiry.",
       "currentExpiresAt": "Current expiry: {{value}}",
       "writebackSynced": "Saved and written back upstream.",
-      "writebackLocalOnly": "Saved locally; the upstream was not updated. Check the session or retry later.",
-      "writebackNote": "A failed write-back leaves local data unchanged; a rename alone still applies locally when the upstream is unavailable and says so."
+      "writebackLocalOnly": "Saved locally; fields that require an upstream write were not synced. Check the session or retry later.",
+      "writebackNote": "A failed write-back leaves local data unchanged; a rename alone still applies locally when the upstream is unavailable and says so. Enabled is always local-only and is never written upstream."
     },
     "delete": {
       "title": "Delete upstream key",
@@ -333,6 +334,7 @@
     "models": {
       "title": "Model catalog · {{name}}",
       "refreshAction": "Refresh upstream catalog",
+      "disabledRefreshHint": "This upstream key is disabled locally, so it takes no part in catalog refresh or probing. You can still manage its local model policy; enable the key to refresh the upstream catalog.",
       "refreshed": "Catalog refreshed with {{count}} models.",
       "refreshFailedTitle": "Failed to refresh the upstream catalog",
       "bulkFailedTitle": "Bulk update failed",
@@ -403,6 +405,7 @@
       },
       "inspect": {
         "title": "Inspect now",
+        "disabledHint": "This upstream key is disabled locally and takes no part in inspection. You can still save manual billing settings; enable the key before inspecting.",
         "notice": "Uses the account's management credential to verify the full key identity, group and rate; on success it writes back the effective rate and group details. Manual configuration (manual) is never overwritten.",
         "unboundHint": "Unbound upstream key: sync first, or enter the upstream key ID manually and inspect.",
         "upstreamId": "Upstream key ID",

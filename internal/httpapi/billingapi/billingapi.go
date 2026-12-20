@@ -227,7 +227,12 @@ func (h *handlers) handleCache(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), queryTimeout)
 	defer cancel()
-	report, err := h.store.CacheReport(ctx, f, h.clock.Now(), h.clock.Location)
+	var report domain.CacheReport
+	if r.URL.Query().Get("includeHours") == "true" {
+		report, err = h.store.CacheReportHours(ctx, f, h.clock.Now(), h.clock.Location)
+	} else {
+		report, err = h.store.CacheReport(ctx, f, h.clock.Now(), h.clock.Location)
+	}
 	if err != nil {
 		h.writeReportError(w, r, "management.cache_report_failed", err)
 		return

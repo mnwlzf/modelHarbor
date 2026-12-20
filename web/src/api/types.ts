@@ -361,6 +361,9 @@ export interface TokenUpdateInput {
 export interface TokenUpdateResult {
   token: UpstreamToken;
   upstreamSynced?: boolean;
+  // True when the request only changed local fields (key enabled/disabled, or
+  // changes to an unbound key); no upstream write was attempted.
+  localOnly?: boolean;
   message?: string;
 }
 
@@ -836,6 +839,38 @@ export interface RequestListResponse {
   pageSize: number;
   total: number;
   items: RequestRecord[];
+}
+
+// FR-UI-028: safe request-log cleanup. Billing rows are retained; the preview counts
+// what will be deleted and what is protected or carried into key accounting.
+export interface RequestPurgeInput {
+  before?: string;
+}
+
+export interface RequestPurgeExecuteInput extends RequestPurgeInput {
+  confirm: string;
+}
+
+export interface RequestPurgePreview {
+  before?: string;
+  eligibleRequests: number;
+  eligibleAttempts: number;
+  retainedBillingRequests: number;
+  carriedCommitmentRequests: number;
+  carriedCommitmentMicro: number;
+  runningRequests: number;
+  recentRequests: number;
+  unseededRequests: number;
+  totalRequests: number;
+}
+
+export interface RequestPurgeResult {
+  before?: string;
+  deletedRequests: number;
+  deletedAttempts: number;
+  retainedBillingRequests: number;
+  carriedCommitmentRequests: number;
+  carriedCommitmentMicro: number;
 }
 
 export interface RequestSummary {
@@ -1376,7 +1411,22 @@ export interface CacheGroup extends CacheStats {
   keyId: number;
 }
 
+export interface CacheHour extends CacheStats {
+  day: string;
+  hour: number;
+  model: string;
+  siteId: number;
+  accountId: number;
+  tokenId: number;
+  keyId: number;
+  siteName: string;
+  accountName: string;
+  tokenName: string;
+  keyName: string;
+}
+
 export interface CacheReport {
+  hours?: CacheHour[];
   window: ReportWindow;
   totals: CacheStats;
   freshness: ConsumptionFreshness;

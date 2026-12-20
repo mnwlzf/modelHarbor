@@ -120,6 +120,16 @@ func (w *Worker) runProbe(ctx context.Context, task probeTask) error {
 		}
 	}()
 
+	// FR-UP-006：任务可能在信号量排队期间遇到本地停用；发包前重读开关，
+	// 停用 Key 不得参与探测（不扣预算、不发请求、不写证据）。
+	current, err := w.store.GetToken(ctx, task.token.ID)
+	if err != nil {
+		return err
+	}
+	if !current.Enabled {
+		return nil
+	}
+
 	now := w.clock.Now()
 	credential, err := w.vault.Decrypt(task.token.Credential)
 	if err != nil || credential == "" {

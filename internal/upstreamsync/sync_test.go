@@ -319,3 +319,43 @@ func TestDiscoverTokenErrors(t *testing.T) {
 		t.Fatalf("want ErrNotFound, got %v", err)
 	}
 }
+
+// FR-UP-006/028：本地停用的 Key 不参与目录刷新，单个刷新与批量刷新都必须跳过。
+func TestDiscoverSkipsDisabledToken(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t, mockupstream.Options{Models: []string{"m1", "m2"}})
+	site := env.createSite(t, "site-disabled", env.mock.URL())
+	account := env.createAccount(t, site.ID, "account-disabled", "")
+	disabled := env.createToken(t, account.ID, "disabled", "sk-disabled")
+	enabled := env.createToken(t, account.ID, "enabled", "sk-enabled")
+	ctx := context.Background()
+
+	if err := env.store.SetTokenEnabled(ctx, disabled.ID, false); err != nil {
+		t.Fatalf("disable token: %v", err)
+	}
+	if _, err := env.svc.DiscoverToken(ctx, disabled.ID); !errors.Is(err, ErrTokenDisabled) {
+		t.Fatalf("DiscoverToken(disabled) = %v, want ErrTokenDisabled", err)
+	}
+	results, err := env.svc.DiscoverAccount(ctx, account.ID)
+	if err != nil {
+		t.Fatalf("DiscoverAccount: %v", err)
+	}
+	if len(results) != 1 || results[0].TokenID != enabled.ID || results[0].Error != "" {
+		t.Fatalf("DiscoverAccount results = %+v, want only enabled token", results)
+	}
+	probes, err := env.store.ListProbesByToken(ctx, disabled.ID)
+	if err != nil {
+		t.Fatalf("list disabled probes: %v", err)
+	}
+	if len(probes) != 0 {
+		t.Fatalf("disabled token must not enqueue probes: %+v", probes)
+	}
+
+	// 重新启用后恢复目录刷新，证明跳过只由本地开关触发。
+	if err := env.store.SetTokenEnabled(ctx, disabled.ID, true); err != nil {
+		t.Fatalf("enable token: %v", err)
+	}
+	if _, err := env.svc.DiscoverToken(ctx, disabled.ID); err != nil {
+		t.Fatalf("DiscoverToken(enabled): %v", err)
+	}
+}

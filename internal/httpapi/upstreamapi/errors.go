@@ -175,6 +175,8 @@ func (h *handler) billingInspectionError(w http.ResponseWriter, err error) {
 		h.fail(w, http.StatusConflict, domain.CodeBillingManualLocked, "计费已人工锁定，请先解除锁定后再核验")
 	case errors.Is(err, persistence.ErrBillingInspectionStale):
 		h.fail(w, http.StatusConflict, domain.CodeBillingInspectionStale, "账号凭证或代次在核验期间发生变化，结果未写回；请重新核验")
+	case errors.Is(err, upstreamsync.ErrTokenDisabled):
+		h.fail(w, http.StatusConflict, codeAccountTokenDisabled, "上游 Key 已停用，请先启用后重试")
 	case errors.Is(err, upstreamsync.ErrBillingUnsupported),
 		errors.Is(err, managementauth.ErrUnsupported):
 		h.fail(w, http.StatusBadRequest, domain.CodeUnsupportedBillingInspection, "仅 Sub2API 支持自动计费核验")
