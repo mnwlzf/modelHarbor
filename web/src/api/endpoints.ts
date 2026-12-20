@@ -147,6 +147,8 @@ export const api = {
     post<{ token: UpstreamToken }>(`${ADMIN}/accounts/${accountId}/tokens`, input),
   updateToken: (id: number, input: TokenUpdateInput) =>
     put<TokenUpdateResult>(`${ADMIN}/tokens/${id}`, input),
+  setTokenEnabled: (id: number, enabled: boolean) =>
+    patch<TokenUpdateResult>(`${ADMIN}/tokens/${id}`, { enabled }),
   deleteToken: (id: number) => del<void>(`${ADMIN}/tokens/${id}`),
   tokenSecret: (id: number) => get<{ secret: string }>(`${ADMIN}/tokens/${id}/secret`),
   tokenModels: (id: number) => get<{ models: TokenModel[]; total: number }>(`${ADMIN}/tokens/${id}/models`),

@@ -185,19 +185,42 @@ func TestTokenWritebackAndEcho(t *testing.T) {
 		t.Fatalf("snapshot name after rename = %+v", key)
 	}
 
-	// 启停写回：PATCH {enabled:false} → 上游 inactive；再启用 → active。
+	// 启停仅本地：PATCH {enabled:false/true} 不认证、不写上游、不刷新快照。
+	// 对上游 Key 的读取/写入都注入 500，若误发请求会直接失败。
+	cfg.FailPaths = map[string]int{
+		"GET /api/v1/keys/101": http.StatusInternalServerError,
+		"PUT /api/v1/keys/101": http.StatusInternalServerError,
+	}
 	status, raw = env.do(http.MethodPatch, "/api/v1/admin/tokens/"+itoa(tokenID), map[string]any{"enabled": false})
-	if status != http.StatusOK || cfg.Keys[0].Status != "inactive" {
-		t.Fatalf("disable writeback status=%d body=%s upstream=%+v", status, raw, cfg.Keys[0])
+	if status != http.StatusOK {
+		t.Fatalf("local disable status=%d body=%s", status, raw)
+	}
+	if cfg.Keys[0].Status != "active" {
+		t.Fatalf("local disable changed upstream status: %+v", cfg.Keys[0])
+	}
+	disablePayload := decodeMap(t, raw)
+	if synced, ok := disablePayload["upstreamSynced"].(bool); !ok || synced {
+		t.Fatalf("local disable upstreamSynced = %#v", disablePayload["upstreamSynced"])
+	}
+	if localOnly, ok := disablePayload["localOnly"].(bool); !ok || !localOnly {
+		t.Fatalf("local disable localOnly = %#v", disablePayload["localOnly"])
 	}
 	tokens = tokensOf(t, env, accountID)
-	if tokens[0]["enabled"] != false || tokens[0]["upstreamStatus"] != "inactive" {
+	if tokens[0]["enabled"] != false || tokens[0]["upstreamStatus"] != "active" {
 		t.Fatalf("local after disable = %#v", tokens[0])
 	}
 	status, raw = env.do(http.MethodPatch, "/api/v1/admin/tokens/"+itoa(tokenID), map[string]any{"enabled": true})
 	if status != http.StatusOK || cfg.Keys[0].Status != "active" {
-		t.Fatalf("enable writeback status=%d body=%s upstream=%+v", status, raw, cfg.Keys[0])
+		t.Fatalf("local enable status=%d body=%s upstream=%+v", status, raw, cfg.Keys[0])
 	}
+	if enablePayload := decodeMap(t, raw); enablePayload["localOnly"] != true {
+		t.Fatalf("local enable localOnly = %#v", enablePayload["localOnly"])
+	}
+	tokens = tokensOf(t, env, accountID)
+	if tokens[0]["enabled"] != true {
+		t.Fatalf("local after enable = %#v", tokens[0])
+	}
+	cfg.FailPaths = nil
 
 	// 清空到期时间（expiresAt=""）→ 上游清除；本地快照同步为空。
 	status, raw = env.do(http.MethodPut, "/api/v1/admin/tokens/"+itoa(tokenID), map[string]any{
@@ -265,13 +288,25 @@ func TestTokenWritebackAndEcho(t *testing.T) {
 	if tokens[0]["name"] != "local-rename" {
 		t.Fatalf("local name after fallback = %#v", tokens[0]["name"])
 	}
-	// 带启停变更而会话不可用 → 409 management_session_required（不是仅改名）。
+	// 账号/会话不可用时，启停仍然只改本地：不校验身份、不发上游写。
+	// 若把旧逻辑（status 随补丁写回）带回来，这里会得到 409 management_session_required。
 	status, raw = env.do(http.MethodPatch, "/api/v1/admin/tokens/"+itoa(tokenID), map[string]any{"enabled": false})
-	if status != http.StatusConflict || errorCode(t, raw) != domain.CodeManagementSessionRequired {
-		t.Fatalf("status writeback with disabled account status=%d body=%s", status, raw)
+	if status != http.StatusOK {
+		t.Fatalf("local toggle with disabled account status=%d body=%s", status, raw)
+	}
+	togglePayload := decodeMap(t, raw)
+	if togglePayload["localOnly"] != true || togglePayload["upstreamSynced"] != false || cfg.Keys[0].Status != "active" {
+		t.Fatalf("local toggle with disabled account payload=%s upstream=%+v", raw, cfg.Keys[0])
+	}
+	tokens = tokensOf(t, env, accountID)
+	if tokens[0]["enabled"] != false {
+		t.Fatalf("local toggle with disabled account not applied: %#v", tokens[0])
 	}
 	if err := env.store.SetAccountEnabled(t.Context(), accountID, true); err != nil {
 		t.Fatalf("re-enable account: %v", err)
+	}
+	if err := env.store.SetTokenEnabled(t.Context(), tokenID, true); err != nil {
+		t.Fatalf("re-enable token for later assertions: %v", err)
 	}
 
 	// 未绑定 Key：改名仅本地（upstreamSynced=false）；quota/到期 → 409 upstream_sync_required；
@@ -333,6 +368,116 @@ func TestTokenWritebackAndEcho(t *testing.T) {
 	status, raw = env.do(http.MethodGet, "/api/v1/admin/tokens/999", nil)
 	if status != http.StatusNotFound || errorCode(t, raw) != domain.CodeTokenNotFound {
 		t.Fatalf("missing token get status=%d body=%s", status, raw)
+	}
+}
+
+// TestTokenEnabledLocalOnlyAndSkipsFlows 锁定 FR-UP-006/027：
+// 启停只写本地数据库，不向管理面发任何请求；停用期间目录刷新/账号同步都不使用该 Key。
+func TestTokenEnabledLocalOnlyAndSkipsFlows(t *testing.T) {
+	t.Parallel()
+	opts, cfg := mgmtMockOptions(mgmtKey(101, "key-a", testMgmtKey, 1, nil, ""))
+	var (
+		mu    sync.Mutex
+		calls []string
+	)
+	env := newHookedEnv(t, opts, func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			mu.Lock()
+			calls = append(calls, r.Method+" "+r.URL.Path)
+			mu.Unlock()
+			next.ServeHTTP(w, r)
+		})
+	})
+	takeCalls := func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		out := append([]string(nil), calls...)
+		calls = nil
+		return out
+	}
+	siteID := createMgmtSite(t, env)
+	accountID := connectViaAPI(t, env, siteID, map[string]any{
+		"name": "main", "accessToken": testMgmtAccess, "refreshToken": testMgmtRefresh,
+	})
+	tokenID := tokenIDByUpstream(t, env, accountID, 101)
+	takeCalls() // 初始化建号/同步的请求不计入下面的断言。
+
+	// 1) 停用：不发任何上游请求，不改上游状态，本地 enabled=false。
+	status, raw := env.do(http.MethodPatch, "/api/v1/admin/tokens/"+itoa(tokenID), map[string]any{"enabled": false})
+	if status != http.StatusOK {
+		t.Fatalf("disable token status=%d body=%s", status, raw)
+	}
+	if got := takeCalls(); len(got) != 0 {
+		t.Fatalf("disable token sent upstream requests: %v", got)
+	}
+	payload := decodeMap(t, raw)
+	if payload["localOnly"] != true || payload["upstreamSynced"] != false {
+		t.Fatalf("disable token response = %s", raw)
+	}
+	if cfg.Keys[0].Status != "active" {
+		t.Fatalf("disable token changed upstream status: %+v", cfg.Keys[0])
+	}
+	tokens := tokensOf(t, env, accountID)
+	if tokens[0]["enabled"] != false || tokens[0]["upstreamStatus"] != "active" {
+		t.Fatalf("local token after disable = %#v", tokens[0])
+	}
+
+	// 2) 停用期间：手工刷新上游目录 409，且不触达上游。
+	status, raw = env.do(http.MethodPost, "/api/v1/admin/tokens/"+itoa(tokenID)+"/models", nil)
+	if status != http.StatusConflict || errorCode(t, raw) != codeAccountTokenDisabled {
+		t.Fatalf("disabled token refresh status=%d body=%s", status, raw)
+	}
+	if got := takeCalls(); len(got) != 0 {
+		t.Fatalf("disabled token refresh sent upstream requests: %v", got)
+	}
+
+	// 3) 停用期间：账号同步仍可做账号级管理快照，但逐 Key 目录刷新跳过该 Key。
+	status, raw = env.do(http.MethodPost, "/api/v1/admin/accounts/"+itoa(accountID)+"/sync?billing=false", nil)
+	if status != http.StatusOK {
+		t.Fatalf("sync with disabled token status=%d body=%s", status, raw)
+	}
+	syncPayload := decodeMap(t, raw)
+	if results, ok := syncPayload["results"].([]any); !ok || len(results) != 0 || syncPayload["total"].(float64) != 0 {
+		t.Fatalf("sync must skip disabled token directory refresh: %s", raw)
+	}
+	for _, call := range takeCalls() {
+		if strings.HasSuffix(call, " /v1/models") {
+			t.Fatalf("sync used disabled token for catalog refresh: %s", raw)
+		}
+	}
+	tokens = tokensOf(t, env, accountID)
+	if tokens[0]["enabled"] != false {
+		t.Fatalf("sync re-enabled locally disabled token: %#v", tokens[0])
+	}
+
+	// 4) 重新启用也只是本地开关：不发上游请求。
+	status, raw = env.do(http.MethodPatch, "/api/v1/admin/tokens/"+itoa(tokenID), map[string]any{"enabled": true})
+	if status != http.StatusOK {
+		t.Fatalf("enable token status=%d body=%s", status, raw)
+	}
+	if got := takeCalls(); len(got) != 0 {
+		t.Fatalf("enable token sent upstream requests: %v", got)
+	}
+	// 启用后目录刷新恢复。
+	status, raw = env.do(http.MethodPost, "/api/v1/admin/tokens/"+itoa(tokenID)+"/models", nil)
+	if status != http.StatusOK {
+		t.Fatalf("refresh after enable status=%d body=%s", status, raw)
+	}
+	takeCalls()
+
+	// 5) 名称变更与本地停用可同一请求保存：只把 name 写上游，不带 status。
+	status, raw = env.do(http.MethodPatch, "/api/v1/admin/tokens/"+itoa(tokenID), map[string]any{
+		"name": "paused-key", "enabled": false,
+	})
+	if status != http.StatusOK {
+		t.Fatalf("rename+disable status=%d body=%s", status, raw)
+	}
+	if cfg.Keys[0].Name != "paused-key" || cfg.Keys[0].Status != "active" {
+		t.Fatalf("rename+disable upstream = %+v", cfg.Keys[0])
+	}
+	tokens = tokensOf(t, env, accountID)
+	if tokens[0]["name"] != "paused-key" || tokens[0]["enabled"] != false || tokens[0]["upstreamStatus"] != "active" {
+		t.Fatalf("local token after rename+disable = %#v", tokens[0])
 	}
 }
 
@@ -438,9 +583,22 @@ func TestInspectBillingEndpoint(t *testing.T) {
 		"name": "main", "accessToken": testMgmtAccess, "refreshToken": testMgmtRefresh,
 	})
 	tokenID := tokenIDByUpstream(t, env, accountID, 101)
+	ctx := t.Context()
+
+	// 本地停用的 Key 不参与手工计费核验（不校验密钥、不出站、不写回设置）。
+	if err := env.store.SetTokenEnabled(ctx, tokenID, false); err != nil {
+		t.Fatalf("disable token: %v", err)
+	}
+	status, raw := env.do(http.MethodPost, "/api/v1/admin/tokens/"+itoa(tokenID)+"/inspect-billing", map[string]any{"upstreamId": 101})
+	if status != http.StatusConflict || errorCode(t, raw) != codeAccountTokenDisabled {
+		t.Fatalf("inspect disabled status=%d body=%s", status, raw)
+	}
+	if err := env.store.SetTokenEnabled(ctx, tokenID, true); err != nil {
+		t.Fatalf("re-enable token: %v", err)
+	}
 
 	// 成功：写回 effectiveRate/groupId/groupRate；响应含 windowRate/windowRateSource；不泄漏凭证。
-	status, raw := env.do(http.MethodPost, "/api/v1/admin/tokens/"+itoa(tokenID)+"/inspect-billing", map[string]any{"upstreamId": 101})
+	status, raw = env.do(http.MethodPost, "/api/v1/admin/tokens/"+itoa(tokenID)+"/inspect-billing", map[string]any{"upstreamId": 101})
 	if status != http.StatusOK {
 		t.Fatalf("inspect status=%d body=%s", status, raw)
 	}

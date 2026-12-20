@@ -142,11 +142,14 @@ export function TokenModelsDrawer({ token, onClose }: TokenModelsDrawerProps) {
           Space would shrink-wrap the alert and the table. */}
       <Flex vertical gap="middle">
         <Alert type="info" showIcon message={t('token.models.enableNote')} />
+        {token && !token.enabled ? (
+          <Alert type="warning" showIcon message={t('token.models.disabledRefreshHint')} />
+        ) : null}
         <Space wrap>
           <Button
             icon={<ReloadOutlined />}
             loading={refreshMutation.isPending}
-            disabled={busy || tokenId === 0}
+            disabled={busy || tokenId === 0 || !token?.enabled}
             onClick={() => refreshMutation.mutate()}
           >
             {t('token.models.refreshAction')}
@@ -205,7 +208,7 @@ export function TokenModelsDrawer({ token, onClose }: TokenModelsDrawerProps) {
                   <Button
                     icon={<ReloadOutlined />}
                     loading={refreshMutation.isPending}
-                    disabled={busy}
+                    disabled={busy || !token?.enabled}
                     onClick={() => refreshMutation.mutate()}
                   >
                     {t('token.models.refreshAction')}

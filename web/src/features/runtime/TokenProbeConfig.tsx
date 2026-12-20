@@ -161,6 +161,11 @@ export function TokenProbeConfig({
   });
 
   const pool = poolQuery.data;
+  const selectedToken = useMemo(
+    () => tokens.find((token) => token.value === tokenId) ?? null,
+    [tokens, tokenId],
+  );
+  const tokenDisabled = selectedToken !== null && !selectedToken.enabled;
 
   useEffect(() => {
     if (!pool) {
@@ -275,7 +280,7 @@ export function TokenProbeConfig({
   };
 
   const confirmReset = () => {
-    if (tokenId === null || !pool) return;
+    if (tokenId === null || !pool || tokenDisabled) return;
     modal.confirm({
       title: t('runtime:config.resetConfirmTitle'),
       content: t('runtime:config.resetConfirmContent', {
@@ -475,12 +480,19 @@ export function TokenProbeConfig({
                   danger
                   onClick={confirmReset}
                   loading={resetMutation.isPending}
-                  disabled={busy}
+                  disabled={busy || tokenDisabled}
                 >
                   {t('runtime:config.reset')}
                 </Button>
               </div>
             </div>
+            {tokenDisabled ? (
+              <Alert
+                type="warning"
+                showIcon
+                message={t('runtime:config.disabledTokenHint')}
+              />
+            ) : null}
 
             {saveError || resetError ? (
               <div className="mh-dp-toolbar-errors">

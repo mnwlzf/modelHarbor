@@ -361,6 +361,9 @@ export interface TokenUpdateInput {
 export interface TokenUpdateResult {
   token: UpstreamToken;
   upstreamSynced?: boolean;
+  // True when the request only changed local fields (key enabled/disabled, or
+  // changes to an unbound key); no upstream write was attempted.
+  localOnly?: boolean;
   message?: string;
 }
 

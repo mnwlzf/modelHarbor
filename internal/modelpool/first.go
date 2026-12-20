@@ -333,6 +333,15 @@ func (f *FirstWorker) runFirstProbe(ctx context.Context, task firstTask) error {
 		}
 	}()
 
+	// FR-UP-006：排队期间被本地停用的 Key 必须在发包前退出首探流程。
+	current, err := f.store.GetToken(ctx, task.token.ID)
+	if err != nil {
+		return err
+	}
+	if !current.Enabled {
+		return nil
+	}
+
 	now := f.clock.Now()
 	credential, err := f.vault.Decrypt(task.token.Credential)
 	if err != nil || credential == "" {

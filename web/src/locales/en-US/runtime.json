@@ -129,6 +129,7 @@
     "reload": "Reload configuration",
     "reloaded": "Probe configuration reloaded",
     "reset": "Reset probing",
+    "disabledTokenHint": "This upstream key is disabled locally and takes no part in probing. You can still view or edit its local settings; enable the key before resetting and probing again.",
     "resetConfirmTitle": "Reset probing?",
     "resetConfirmContent": "This clears the current {{count}} probe records and rebuilds pending targets. It cannot be undone; the page itself does not contact upstream, and the backend schedules the work.",
     "resetConfirmOk": "Reset probing",

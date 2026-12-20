@@ -46,9 +46,10 @@ interface TokenFormModalProps {
 }
 
 // FR-UP-026/027/033: creating an upstream key locally requires a credential; snapshot
-// imports use the group creator instead. Editing a bound key writes name/enabled/quota/
-// expiry back upstream first (quota and expiry only exist upstream), while an unbound
-// key is local-only and states why quota/expiry are read-only.
+// imports use the group creator instead. Editing a bound key writes name/quota/expiry
+// back upstream first (quota and expiry only exist upstream); enabled is always a local
+// scheduling switch and never changes the upstream key state. An unbound key is
+// local-only and states why quota/expiry are read-only.
 export function TokenFormModal({ open, accountId, platform, token, onClose }: TokenFormModalProps) {
   const { t, i18n } = useTranslation(['upstream', 'common']);
   const locale = upstreamLocale(i18n.resolvedLanguage ?? i18n.language);
@@ -85,9 +86,11 @@ export function TokenFormModal({ open, accountId, platform, token, onClose }: To
     },
     onSuccess: (result) => {
       const synced = 'upstreamSynced' in result ? result.upstreamSynced : undefined;
+      const localOnly = 'localOnly' in result ? result.localOnly : undefined;
       invalidateUpstreamSurface(queryClient, accountId);
       if (editing) {
-        if (synced === true) message.success(t('token.form.writebackSynced'));
+        if (localOnly === true) message.success(t('common:message.saved'));
+        else if (synced === true) message.success(t('token.form.writebackSynced'));
         else if (synced === false) message.warning(t('token.form.writebackLocalOnly'), 8);
         else message.success(t('common:message.saved'));
       } else {
