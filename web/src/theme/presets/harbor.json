@@ -1,12 +1,12 @@
 {
   "id": "harbor",
   "source": {
-    "primary": "#2B62C4",
-    "sidebar": "#FAFBFD",
-    "page": "#F2F5FA",
-    "surface": "#FFFFFF",
-    "text": "#101E33",
-    "border": "#D5DFEC"
+    "primary": "#655BFF",
+    "sidebar": "#F4F1FF",
+    "page": "#F3EFFC",
+    "surface": "#FBFAFF",
+    "text": "#28233C",
+    "border": "#C9BBE6"
   },
   "radius": 10,
   "dark": {

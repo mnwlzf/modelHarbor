@@ -29,9 +29,19 @@ test('the site list opens the site page and no longer hosts a detail drawer', ()
   assert.ok(page.includes('navigate(`/upstream/sites/${legacySiteParam}`, { replace: true })'), 'legacy link must be replaced');
 });
 
-test('the site page heads with site facts and groups keys by account', () => {
+test('the site page heads with site facts and uses the account workbench', () => {
   const page = source('features/upstream/SiteKeysPage.tsx');
-  for (const removed of ['<ConclusionBand', 'statItems', "t('sitePage.keys.account')", "t('sitePage.stats')"]) {
+  for (const removed of [
+    '<ConclusionBand',
+    'statItems',
+    "t('sitePage.keys.account')",
+    "t('sitePage.stats')",
+    'const keyGroups = accounts',
+    "t('sitePage.keys.group.collapse')",
+    "t('sitePage.keys.group.expand')",
+    'className="mh-dp-table-scroll"',
+    'scroll={{ x: 1140 }}',
+  ]) {
     assert.equal(page.includes(removed), false, `site page still has ${removed}`);
   }
   for (const token of [
@@ -40,18 +50,35 @@ test('the site page heads with site facts and groups keys by account', () => {
     "t('sitePage.header.syncAll')",
     "t('sitePage.header.siteDisabled')",
     'text: site.baseUrl',
-    'const keyGroups = accounts',
-    '<Card',
-    'size="small"',
+    'const KEY_PREVIEW_LIMIT = 7;',
+    'const selectedAccount =',
+    'const selectedAccountTokens = useMemo(',
+    'const previewTokens = orderedTokens.slice(0, KEY_PREVIEW_LIMIT);',
+    'const remainingTokens = orderedTokens.slice(KEY_PREVIEW_LIMIT);',
+    'className="mh-sk-hero"',
+    'className="mh-sk-layout"',
+    'className="mh-sk-account-list"',
+    'className="mh-sk-stage"',
+    'className="mh-sk-overflow"',
+    'className="mh-sk-allshown"',
+    "t('sitePage.accountsRail.noteTitle')",
+    "t('sitePage.keys.moreAction'",
+    "t('sitePage.keys.allShown'",
+    "t('sitePage.keys.listTitle')",
+    "aria-pressed={quickState === 'enabled'}",
+    'setAllKeysOpen(true)',
+    'rootClassName="mh-sk-drawer"',
+    'dataSource={drawerTokens}',
+    'scroll={{ x: 860 }}',
     "t('sitePage.keys.group.summary'",
     "t('sitePage.keys.group.balance'",
     "t('sitePage.keys.group.todayCost'",
-    "t('sitePage.keys.group.collapse')",
-    "t('sitePage.keys.group.expand')",
     '<AccountManagementDrawer',
     'onViewKeys={(accountId) => {',
-    'className="mh-dp-table-scroll"',
-    'scroll={{ x: 1140 }}',
+    'selectAccount(accountId);',
+    '<TokenModelsDrawer',
+    '<TokenBillingDrawer',
+    '<TokenSecretModal',
   ]) {
     assert.ok(page.includes(token), `site page missing ${token}`);
   }
@@ -106,9 +133,33 @@ test('account amounts are optional and the new copy exists in both languages', (
   }
   for (const language of ['zh-CN', 'en-US']) {
     const dictionary = locale(language);
-    for (const key of ['summary', 'balance', 'todayCost', 'collapse', 'expand', 'empty']) {
+    for (const key of ['summary', 'balance', 'todayCost']) {
       assert.equal(typeof dictionary.sitePage.keys.group[key], 'string', `${language}: sitePage.keys.group.${key}`);
     }
+    for (const key of [
+      'listTitle',
+      'previewHint',
+      'moreTitle',
+      'moreHint',
+      'moreAction',
+      'allShown',
+      'filteredShown',
+    ]) {
+      assert.equal(typeof dictionary.sitePage.keys[key], 'string', `${language}: sitePage.keys.${key}`);
+    }
+    for (const key of ['all', 'enabled', 'disabled', 'binding', 'bound', 'unbound']) {
+      assert.equal(typeof dictionary.sitePage.quick[key], 'string', `${language}: sitePage.quick.${key}`);
+    }
+    for (const key of ['noteTitle', 'noteBody']) {
+      assert.equal(typeof dictionary.sitePage.accountsRail[key], 'string', `${language}: sitePage.accountsRail.${key}`);
+    }
+    for (const key of ['eyebrow', 'title', 'searchPlaceholder']) {
+      assert.equal(typeof dictionary.sitePage.drawer[key], 'string', `${language}: sitePage.drawer.${key}`);
+    }
+    for (const key of ['eyebrow', 'summary']) {
+      assert.equal(typeof dictionary.sitePage.hero[key], 'string', `${language}: sitePage.hero.${key}`);
+    }
+    assert.equal(typeof dictionary.sitePage.table.key, 'string', `${language}: sitePage.table.key`);
     assert.equal(typeof dictionary.sitePage.header.syncAll, 'string', `${language}: sitePage.header.syncAll`);
     assert.equal(typeof dictionary.sitePage.header.siteDisabled, 'string', `${language}: sitePage.header.siteDisabled`);
     assert.equal(typeof dictionary.account.viewKeysAction, 'string', `${language}: account.viewKeysAction`);
@@ -130,6 +181,13 @@ test('account amounts are optional and the new copy exists in both languages', (
     assert.equal(typeof dictionary.management.syncHead, 'string', `${language}: management.syncHead`);
     assert.equal(typeof dictionary.management.sync.syncNow, 'string', `${language}: management.sync.syncNow`);
     // The removed drawer-only and conclusion-card copy must be gone everywhere.
+    assert.equal('allAccounts' in dictionary.sitePage.filter, false, `${language}: obsolete sitePage.filter.allAccounts remains`);
+    for (const removed of ['pickAccountTitle', 'pickAccountHint']) {
+      assert.equal(removed in dictionary.sitePage.keys, false, `${language}: obsolete sitePage.keys.${removed} remains`);
+    }
+    for (const removed of ['collapse', 'expand', 'empty']) {
+      assert.equal(removed in dictionary.sitePage.keys.group, false, `${language}: obsolete sitePage.keys.group.${removed} remains`);
+    }
     assert.equal('title' in dictionary.site.detail, false, `${language}: obsolete site.detail.title remains`);
     assert.equal('stats' in dictionary.sitePage, false, `${language}: obsolete sitePage.stats remains`);
     assert.equal('footer' in dictionary.sitePage, false, `${language}: obsolete sitePage.footer remains`);

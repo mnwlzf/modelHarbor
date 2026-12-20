@@ -1,0 +1,746 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1600, initial-scale=1">
+  <title>B · Nightshift — 上游 Key 设计提案</title>
+  <link rel="stylesheet" href="assets/b.css">
+</head>
+<body class="b-body">
+  
+    <header class="b-top">
+      <div class="b-brand"><span class="b-logo"><svg class="ico " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5"/></svg></span><span>MODEL<b>HARBOR</b></span></div>
+      <nav class="b-nav" aria-label="主导航">
+        <button class="" type="button">概览</button><button class="is-active" type="button">上游</button><button class="" type="button">路由</button><button class="" type="button">分发 Key</button><button class="" type="button">请求</button><button class="" type="button">账单</button>
+      </nav>
+      <label class="b-search"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input type="text" placeholder="搜索 Key、账号或分组…" aria-label="搜索"><kbd>⌘ K</kbd></label>
+      <div class="b-top-right">
+        <span class="b-live"><i></i>LIVE</span>
+        <button class="b-top-icon" type="button" aria-label="通知"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg></button>
+        <span class="b-avatar">MH</span>
+      </div>
+    </header>
+  <main class="b-main">
+    <div class="b-heading">
+      <div>
+        <div class="b-kicker"><span class="b-kicker-dot"></span> 极光 API · 主站 <i>SUB2API</i></div>
+        <div class="b-h1-row"><h1>上游 Key</h1><span class="b-beta"><svg class="ico " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 1.8 5.2L19 9l-5.2 1.8L12 16l-1.8-5.2L5 9l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></svg> 7-SLOT BOARD</span></div>
+      </div>
+      <div class="b-heading-right">
+        <div class="b-section-tabs"><button class="is-active" type="button">上游 Key <b>24</b></button><button type="button">账号 <b>3</b></button><button type="button">同步与设置</button></div>
+        <button class="b-btn b-btn-outline" type="button"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 9a7 7 0 0 1 11.5-2L20 12M4 12l2.4 5a7 7 0 0 0 11.5-2"/></svg> 同步全部账号</button>
+        <button class="b-btn b-btn-lime" type="button"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> 新增 Key</button>
+      </div>
+    </div>
+    <div class="b-account-switch">
+      
+    <button class="b-account-tab is-active" type="button" data-account-select="a" aria-pressed="true">
+      <span class="b-account-tile b-tile-a">星</span>
+      <span class="b-account-copy"><b>星河主账号</b><small>账号已启用 · 10 个启用</small></span>
+      <span class="b-account-number">12<small>KEY</small></span>
+    </button>
+    <button class="b-account-tab " type="button" data-account-select="b" aria-pressed="false">
+      <span class="b-account-tile b-tile-b">研</span>
+      <span class="b-account-copy"><b>研发测试</b><small>账号已启用 · 5 个启用</small></span>
+      <span class="b-account-number">09<small>KEY</small></span>
+    </button>
+    <button class="b-account-tab " type="button" data-account-select="c" aria-pressed="false">
+      <span class="b-account-tile b-tile-c">备</span>
+      <span class="b-account-copy"><b>备用线路</b><small>账号已启用 · 1 个启用</small></span>
+      <span class="b-account-number">03<small>KEY</small></span>
+    </button>
+      <button class="b-add-account" type="button"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>添加账号</span></button>
+    </div>
+    
+    <section class="b-view" data-account-view="a" >
+      <div class="b-context">
+        <div class="b-context-metrics">
+          <div><span>账户余额</span><strong>$328.64</strong></div>
+          <div><span>今日消耗</span><strong>$4.82</strong></div>
+          <div><span>最近同步</span><strong class="is-time">12/20 17:22:08</strong></div>
+          <div><span>管理凭证</span><strong class="is-credential"><svg class="ico " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 20 6v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="m8.5 12 2.2 2.2 4.8-4.8"/></svg> 已配置</strong></div>
+        </div>
+        <div class="b-context-actions">
+          <button class="b-btn b-btn-ghost" type="button">同步与设置</button>
+          <button class="b-btn b-btn-lime" type="button"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> 添加 Key</button>
+        </div>
+      </div>
+      <div class="b-toolbar">
+        <div class="b-segments">
+          <button class="is-active" type="button">全部 <b>12</b></button>
+          <button type="button">已启用 <b>10</b></button>
+          <button type="button">已停用 <b>2</b></button>
+        </div>
+        <label class="b-filter-search"><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input type="text" placeholder="在这个账号中搜索"></label>
+        <span class="b-visible-count"><i></i>已展示 <b>7</b> / 12</span>
+        <button class="b-sort" type="button"><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4"/></svg> 默认优先 <svg class="ico " width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div>
+      <div class="b-grid">
+        
+    <article class="b-key-card  is-primary">
+      <div class="b-card-top">
+        <span class="b-key-id">#4821</span>
+        <span class="b-default">DEFAULT</span>
+        <span class="b-key-state"><i></i>已启用</span>
+        <button class="b-card-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="b-card-name">
+        <span class="b-key-glyph"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <div><h3>主线路 · 生产</h3><p>核心模型 <span>×1.00</span></p></div>
+      </div>
+      <div class="b-usage"><span class="b-usage-value"><b>$42.18</b> <i>/</i> $120.00</span>
+    <span class="b-bar"><i style="width:35.1%"></i></span>
+    <span class="b-usage-note">35% 已用</span></div>
+      <div class="b-card-foot">
+        <span class="b-expiry"><svg class="ico " width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> 到期 2027/01/31</span>
+        <span class="b-card-actions"><button type="button">模型</button><button type="button">计费</button><span class="b-switch is-on" role="switch" aria-checked="true" aria-label="切换 主线路 · 生产"></span></span>
+      </div>
+    </article>
+    <article class="b-key-card  ">
+      <div class="b-card-top">
+        <span class="b-key-id">#4822</span>
+        
+        <span class="b-key-state"><i></i>已启用</span>
+        <button class="b-card-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="b-card-name">
+        <span class="b-key-glyph"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <div><h3>推理 · 批量</h3><p>核心模型 <span>×1.00</span></p></div>
+      </div>
+      <div class="b-usage"><span class="b-usage-value"><b>$18.42</b> <i>/</i> $100.00</span>
+    <span class="b-bar"><i style="width:18.4%"></i></span>
+    <span class="b-usage-note">18% 已用</span></div>
+      <div class="b-card-foot">
+        <span class="b-expiry"><svg class="ico " width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> 到期 2027/03/15</span>
+        <span class="b-card-actions"><button type="button">模型</button><button type="button">计费</button><span class="b-switch is-on" role="switch" aria-checked="true" aria-label="切换 推理 · 批量"></span></span>
+      </div>
+    </article>
+    <article class="b-key-card  ">
+      <div class="b-card-top">
+        <span class="b-key-id">#4823</span>
+        
+        <span class="b-key-state"><i></i>已启用</span>
+        <button class="b-card-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="b-card-name">
+        <span class="b-key-glyph"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <div><h3>图像 · 灰度</h3><p>图像模型 <span>×1.20</span></p></div>
+      </div>
+      <div class="b-usage"><span class="b-usage-value"><b>$12.80</b> <i>/</i> $60.00</span>
+    <span class="b-bar"><i style="width:21.3%"></i></span>
+    <span class="b-usage-note">21% 已用</span></div>
+      <div class="b-card-foot">
+        <span class="b-expiry"><svg class="ico " width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> 到期 2026/12/31</span>
+        <span class="b-card-actions"><button type="button">模型</button><button type="button">计费</button><span class="b-switch is-on" role="switch" aria-checked="true" aria-label="切换 图像 · 灰度"></span></span>
+      </div>
+    </article>
+    <article class="b-key-card  ">
+      <div class="b-card-top">
+        <span class="b-key-id">#4824</span>
+        
+        <span class="b-key-state"><i></i>已启用</span>
+        <button class="b-card-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="b-card-name">
+        <span class="b-key-glyph"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <div><h3>工具调用</h3><p>核心模型 <span>×1.00</span></p></div>
+      </div>
+      <div class="b-usage"><span class="b-usage-value"><b>$31.06</b> <i>/</i> $80.00</span>
+    <span class="b-bar"><i style="width:38.8%"></i></span>
+    <span class="b-usage-note">39% 已用</span></div>
+      <div class="b-card-foot">
+        <span class="b-expiry"><svg class="ico " width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> 不限期</span>
+        <span class="b-card-actions"><button type="button">模型</button><button type="button">计费</button><span class="b-switch is-on" role="switch" aria-checked="true" aria-label="切换 工具调用"></span></span>
+      </div>
+    </article>
+    <article class="b-key-card  ">
+      <div class="b-card-top">
+        <span class="b-key-id">#4825</span>
+        
+        <span class="b-key-state"><i></i>已启用</span>
+        <button class="b-card-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="b-card-name">
+        <span class="b-key-glyph"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <div><h3>长上下文评估</h3><p>长上下文 <span>×1.50</span></p></div>
+      </div>
+      <div class="b-usage"><span class="b-usage-value"><b>$7.24</b> <i>/</i> —</span>
+    <span class="b-bar"><i style="width:0.0%"></i></span>
+    <span class="b-usage-note">配额未知 · 已用金额已知</span></div>
+      <div class="b-card-foot">
+        <span class="b-expiry"><svg class="ico " width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> 到期 2027/06/30</span>
+        <span class="b-card-actions"><button type="button">模型</button><button type="button">计费</button><span class="b-switch is-on" role="switch" aria-checked="true" aria-label="切换 长上下文评估"></span></span>
+      </div>
+    </article>
+    <article class="b-key-card  ">
+      <div class="b-card-top">
+        <span class="b-key-id">#4826</span>
+        
+        <span class="b-key-state"><i></i>已启用</span>
+        <button class="b-card-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="b-card-name">
+        <span class="b-key-glyph"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <div><h3>海外代理</h3><p>海外专线 <span>×1.30</span></p></div>
+      </div>
+      <div class="b-usage"><span class="b-usage-value"><b>$5.17</b> <i>/</i> $40.00</span>
+    <span class="b-bar"><i style="width:12.9%"></i></span>
+    <span class="b-usage-note">13% 已用</span></div>
+      <div class="b-card-foot">
+        <span class="b-expiry"><svg class="ico " width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> 到期 2027/02/28</span>
+        <span class="b-card-actions"><button type="button">模型</button><button type="button">计费</button><span class="b-switch is-on" role="switch" aria-checked="true" aria-label="切换 海外代理"></span></span>
+      </div>
+    </article>
+    <article class="b-key-card  ">
+      <div class="b-card-top">
+        <span class="b-key-id">#4827</span>
+        
+        <span class="b-key-state"><i></i>已启用</span>
+        <button class="b-card-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="b-card-name">
+        <span class="b-key-glyph"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <div><h3>缓存实验</h3><p>核心模型 <span>×1.00</span></p></div>
+      </div>
+      <div class="b-usage"><span class="b-usage-value"><b>$3.92</b> <i>/</i> $50.00</span>
+    <span class="b-bar"><i style="width:7.8%"></i></span>
+    <span class="b-usage-note">8% 已用</span></div>
+      <div class="b-card-foot">
+        <span class="b-expiry"><svg class="ico " width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> 不限期</span>
+        <span class="b-card-actions"><button type="button">模型</button><button type="button">计费</button><span class="b-switch is-on" role="switch" aria-checked="true" aria-label="切换 缓存实验"></span></span>
+      </div>
+    </article>
+        
+    <button class="b-more-tile" type="button" data-open-drawer="all-a">
+      <span class="b-more-plus">+5</span>
+      <span class="b-more-kicker">MORE KEYS</span>
+      <h3>其余 5 个 Key</h3>
+      <p>3 个启用 · 2 个停用</p>
+      <span class="b-more-link">查看全部 12 个 <svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></span>
+    </button>
+      </div>
+      <div class="b-view-foot">
+        <span><svg class="ico " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 1.8 5.2L19 9l-5.2 1.8L12 16l-1.8-5.2L5 9l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></svg> 每张卡是一把上游 Key；默认展示前 7 个，完整清单保留全部 12 个。</span>
+        <span>数据来自上游管理快照 · 未知显示 —</span>
+      </div>
+    </section>
+    <section class="b-view" data-account-view="b" hidden>
+      <div class="b-context">
+        <div class="b-context-metrics">
+          <div><span>账户余额</span><strong>$96.20</strong></div>
+          <div><span>今日消耗</span><strong>$1.36</strong></div>
+          <div><span>最近同步</span><strong class="is-time">12/20 17:20:41</strong></div>
+          <div><span>管理凭证</span><strong class="is-credential"><svg class="ico " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 20 6v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="m8.5 12 2.2 2.2 4.8-4.8"/></svg> 已配置</strong></div>
+        </div>
+        <div class="b-context-actions">
+          <button class="b-btn b-btn-ghost" type="button">同步与设置</button>
+          <button class="b-btn b-btn-lime" type="button"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> 添加 Key</button>
+        </div>
+      </div>
+      <div class="b-toolbar">
+        <div class="b-segments">
+          <button class="is-active" type="button">全部 <b>9</b></button>
+          <button type="button">已启用 <b>5</b></button>
+          <button type="button">已停用 <b>4</b></button>
+        </div>
+        <label class="b-filter-search"><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input type="text" placeholder="在这个账号中搜索"></label>
+        <span class="b-visible-count"><i></i>已展示 <b>7</b> / 9</span>
+        <button class="b-sort" type="button"><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4"/></svg> 默认优先 <svg class="ico " width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div>
+      <div class="b-grid">
+        
+    <article class="b-key-card  is-primary">
+      <div class="b-card-top">
+        <span class="b-key-id">#5101</span>
+        <span class="b-default">DEFAULT</span>
+        <span class="b-key-state"><i></i>已启用</span>
+        <button class="b-card-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="b-card-name">
+        <span class="b-key-glyph"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <div><h3>单测 · 主密钥</h3><p>核心模型 <span>×1.00</span></p></div>
+      </div>
+      <div class="b-usage"><span class="b-usage-value"><b>$8.24</b> <i>/</i> $50.00</span>
+    <span class="b-bar"><i style="width:16.5%"></i></span>
+    <span class="b-usage-note">16% 已用</span></div>
+      <div class="b-card-foot">
+        <span class="b-expiry"><svg class="ico " width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> 到期 2027/04/01</span>
+        <span class="b-card-actions"><button type="button">模型</button><button type="button">计费</button><span class="b-switch is-on" role="switch" aria-checked="true" aria-label="切换 单测 · 主密钥"></span></span>
+      </div>
+    </article>
+    <article class="b-key-card  ">
+      <div class="b-card-top">
+        <span class="b-key-id">#5102</span>
+        
+        <span class="b-key-state"><i></i>已启用</span>
+        <button class="b-card-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="b-card-name">
+        <span class="b-key-glyph"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <div><h3>回归 · 小流量</h3><p>核心模型 <span>×1.00</span></p></div>
+      </div>
+      <div class="b-usage"><span class="b-usage-value"><b>$4.18</b> <i>/</i> $25.00</span>
+    <span class="b-bar"><i style="width:16.7%"></i></span>
+    <span class="b-usage-note">17% 已用</span></div>
+      <div class="b-card-foot">
+        <span class="b-expiry"><svg class="ico " width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> 不限期</span>
+        <span class="b-card-actions"><button type="button">模型</button><button type="button">计费</button><span class="b-switch is-on" role="switch" aria-checked="true" aria-label="切换 回归 · 小流量"></span></span>
+      </div>
+    </article>
+    <article class="b-key-card  ">
+      <div class="b-card-top">
+        <span class="b-key-id">#5103</span>
+        
+        <span class="b-key-state"><i></i>已启用</span>
+        <button class="b-card-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="b-card-name">
+        <span class="b-key-glyph"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <div><h3>嵌入 · 评测</h3><p>嵌入模型 <span>×0.80</span></p></div>
+      </div>
+      <div class="b-usage"><span class="b-usage-value"><b>$1.02</b> <i>/</i> $20.00</span>
+    <span class="b-bar"><i style="width:5.1%"></i></span>
+    <span class="b-usage-note">5% 已用</span></div>
+      <div class="b-card-foot">
+        <span class="b-expiry"><svg class="ico " width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> 到期 2027/02/15</span>
+        <span class="b-card-actions"><button type="button">模型</button><button type="button">计费</button><span class="b-switch is-on" role="switch" aria-checked="true" aria-label="切换 嵌入 · 评测"></span></span>
+      </div>
+    </article>
+    <article class="b-key-card  ">
+      <div class="b-card-top">
+        <span class="b-key-id">#5104</span>
+        
+        <span class="b-key-state"><i></i>已启用</span>
+        <button class="b-card-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="b-card-name">
+        <span class="b-key-glyph"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <div><h3>Agent · 沙箱</h3><p>工具模型 <span>×1.10</span></p></div>
+      </div>
+      <div class="b-usage"><span class="b-usage-value"><b>$6.71</b> <i>/</i> $30.00</span>
+    <span class="b-bar"><i style="width:22.4%"></i></span>
+    <span class="b-usage-note">22% 已用</span></div>
+      <div class="b-card-foot">
+        <span class="b-expiry"><svg class="ico " width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> 不限期</span>
+        <span class="b-card-actions"><button type="button">模型</button><button type="button">计费</button><span class="b-switch is-on" role="switch" aria-checked="true" aria-label="切换 Agent · 沙箱"></span></span>
+      </div>
+    </article>
+    <article class="b-key-card  ">
+      <div class="b-card-top">
+        <span class="b-key-id">#5105</span>
+        
+        <span class="b-key-state"><i></i>已启用</span>
+        <button class="b-card-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="b-card-name">
+        <span class="b-key-glyph"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <div><h3>长文本 · 对比</h3><p>长上下文 <span>×1.50</span></p></div>
+      </div>
+      <div class="b-usage"><span class="b-usage-value"><b>$12.46</b> <i>/</i> $40.00</span>
+    <span class="b-bar"><i style="width:31.1%"></i></span>
+    <span class="b-usage-note">31% 已用</span></div>
+      <div class="b-card-foot">
+        <span class="b-expiry"><svg class="ico " width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> 到期 2026/12/29</span>
+        <span class="b-card-actions"><button type="button">模型</button><button type="button">计费</button><span class="b-switch is-on" role="switch" aria-checked="true" aria-label="切换 长文本 · 对比"></span></span>
+      </div>
+    </article>
+    <article class="b-key-card is-off ">
+      <div class="b-card-top">
+        <span class="b-key-id">#5106</span>
+        
+        <span class="b-key-state"><i></i>已停用</span>
+        <button class="b-card-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="b-card-name">
+        <span class="b-key-glyph"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <div><h3>合成数据</h3><p>核心模型 <span>×1.00</span></p></div>
+      </div>
+      <div class="b-usage"><span class="b-usage-value"><b>$5.03</b> <i>/</i> $15.00</span>
+    <span class="b-bar"><i style="width:33.5%"></i></span>
+    <span class="b-usage-note">34% 已用</span></div>
+      <div class="b-card-foot">
+        <span class="b-expiry"><svg class="ico " width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> 不限期</span>
+        <span class="b-card-actions"><button type="button">模型</button><button type="button">计费</button><span class="b-switch " role="switch" aria-checked="false" aria-label="切换 合成数据"></span></span>
+      </div>
+    </article>
+    <article class="b-key-card is-off ">
+      <div class="b-card-top">
+        <span class="b-key-id">#5107</span>
+        
+        <span class="b-key-state"><i></i>已停用</span>
+        <button class="b-card-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="b-card-name">
+        <span class="b-key-glyph"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <div><h3>性能基线</h3><p>推理模型 <span>×1.40</span></p></div>
+      </div>
+      <div class="b-usage"><span class="b-usage-value"><b>$2.39</b> <i>/</i> $25.00</span>
+    <span class="b-bar"><i style="width:9.6%"></i></span>
+    <span class="b-usage-note">10% 已用</span></div>
+      <div class="b-card-foot">
+        <span class="b-expiry"><svg class="ico " width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> 不限期</span>
+        <span class="b-card-actions"><button type="button">模型</button><button type="button">计费</button><span class="b-switch " role="switch" aria-checked="false" aria-label="切换 性能基线"></span></span>
+      </div>
+    </article>
+        
+    <button class="b-more-tile" type="button" data-open-drawer="all-b">
+      <span class="b-more-plus">+2</span>
+      <span class="b-more-kicker">MORE KEYS</span>
+      <h3>其余 2 个 Key</h3>
+      <p>0 个启用 · 2 个停用</p>
+      <span class="b-more-link">查看全部 9 个 <svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></span>
+    </button>
+      </div>
+      <div class="b-view-foot">
+        <span><svg class="ico " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 1.8 5.2L19 9l-5.2 1.8L12 16l-1.8-5.2L5 9l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></svg> 每张卡是一把上游 Key；默认展示前 7 个，完整清单保留全部 9 个。</span>
+        <span>数据来自上游管理快照 · 未知显示 —</span>
+      </div>
+    </section>
+    <section class="b-view" data-account-view="c" hidden>
+      <div class="b-context">
+        <div class="b-context-metrics">
+          <div><span>账户余额</span><strong>—</strong></div>
+          <div><span>今日消耗</span><strong>—</strong></div>
+          <div><span>最近同步</span><strong class="is-time">—</strong></div>
+          <div><span>管理凭证</span><strong class="is-credential"><svg class="ico " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 20 6v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="m8.5 12 2.2 2.2 4.8-4.8"/></svg> 未配置</strong></div>
+        </div>
+        <div class="b-context-actions">
+          <button class="b-btn b-btn-ghost" type="button">同步与设置</button>
+          <button class="b-btn b-btn-lime" type="button"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> 添加 Key</button>
+        </div>
+      </div>
+      <div class="b-toolbar">
+        <div class="b-segments">
+          <button class="is-active" type="button">全部 <b>3</b></button>
+          <button type="button">已启用 <b>1</b></button>
+          <button type="button">已停用 <b>2</b></button>
+        </div>
+        <label class="b-filter-search"><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input type="text" placeholder="在这个账号中搜索"></label>
+        <span class="b-visible-count"><i></i>已展示 <b>3</b> / 3</span>
+        <button class="b-sort" type="button"><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4"/></svg> 默认优先 <svg class="ico " width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div>
+      <div class="b-grid">
+        
+    <article class="b-key-card  is-primary">
+      <div class="b-card-top">
+        <span class="b-key-id">#6001</span>
+        <span class="b-default">DEFAULT</span>
+        <span class="b-key-state"><i></i>已启用</span>
+        <button class="b-card-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="b-card-name">
+        <span class="b-key-glyph"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <div><h3>应急 · 华东</h3><p>备用线路 <span>×1.25</span></p></div>
+      </div>
+      <div class="b-usage"><span class="b-usage-value"><b>$0.00</b> <i>/</i> $20.00</span>
+    <span class="b-bar"><i style="width:0.0%"></i></span>
+    <span class="b-usage-note">0% 已用</span></div>
+      <div class="b-card-foot">
+        <span class="b-expiry"><svg class="ico " width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> 到期 2027/05/01</span>
+        <span class="b-card-actions"><button type="button">模型</button><button type="button">计费</button><span class="b-switch is-on" role="switch" aria-checked="true" aria-label="切换 应急 · 华东"></span></span>
+      </div>
+    </article>
+    <article class="b-key-card is-off ">
+      <div class="b-card-top">
+        <span class="b-key-id">#6002</span>
+        
+        <span class="b-key-state"><i></i>已停用</span>
+        <button class="b-card-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="b-card-name">
+        <span class="b-key-glyph"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <div><h3>应急 · 华南</h3><p>备用线路 <span>×1.25</span></p></div>
+      </div>
+      <div class="b-usage"><span class="b-usage-value"><b>$0.00</b> <i>/</i> $20.00</span>
+    <span class="b-bar"><i style="width:0.0%"></i></span>
+    <span class="b-usage-note">0% 已用</span></div>
+      <div class="b-card-foot">
+        <span class="b-expiry"><svg class="ico " width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> 到期 2027/05/01</span>
+        <span class="b-card-actions"><button type="button">模型</button><button type="button">计费</button><span class="b-switch " role="switch" aria-checked="false" aria-label="切换 应急 · 华南"></span></span>
+      </div>
+    </article>
+    <article class="b-key-card is-off ">
+      <div class="b-card-top">
+        <span class="b-key-id">UNBOUND</span>
+        
+        <span class="b-key-state"><i></i>已停用</span>
+        <button class="b-card-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="b-card-name">
+        <span class="b-key-glyph"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <div><h3>仅目录</h3><p>未绑定上游分组</p></div>
+      </div>
+      <div class="b-usage"><span class="b-usage-value"><b>—</b> / —</span><span class="b-usage-note">配额未知</span></div>
+      <div class="b-card-foot">
+        <span class="b-expiry"><svg class="ico " width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> 不限期</span>
+        <span class="b-card-actions"><button type="button">模型</button><button type="button">计费</button><span class="b-switch " role="switch" aria-checked="false" aria-label="切换 仅目录"></span></span>
+      </div>
+    </article>
+        
+      <div class="b-more-tile b-more-done">
+        <span class="b-more-plus"><svg class="ico " width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg></span>
+        <span class="b-more-kicker">ALL KEYS SHOWN</span>
+        <h3>全部 3 个 Key 已展示</h3>
+        <p>当前账号没有更多 Key。</p>
+      </div>
+      </div>
+      <div class="b-view-foot">
+        <span><svg class="ico " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 1.8 5.2L19 9l-5.2 1.8L12 16l-1.8-5.2L5 9l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></svg> 每张卡是一把上游 Key；默认展示前 7 个，完整清单保留全部 3 个。</span>
+        <span>数据来自上游管理快照 · 未知显示 —</span>
+      </div>
+    </section>
+  </main>
+  <div class="b-design-tag"><span>DESIGN 02</span> Nightshift · 演示数据</div>
+  
+    <div class="b-drawer-layer" id="all-a" aria-hidden="true">
+      <button class="b-scrim" type="button" data-close-layer aria-label="关闭完整清单"></button>
+      <aside class="b-drawer" aria-label="完整 Key 清单">
+        <header class="b-drawer-head">
+          <div><span class="b-more-kicker">KEY ARCHIVE · 星河主账号</span><h2>完整 Key 清单</h2><p>全部 12 个 Key，10 个启用 · 不是只有 7 个</p></div>
+          <button class="b-close" type="button" data-close-layer aria-label="关闭"><svg class="ico " width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        </header>
+        <div class="b-drawer-toolbar">
+          <label class="b-drawer-search"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input type="text" placeholder="搜索名称、分组或上游 ID"></label>
+          <button class="b-sort" type="button"><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4"/></svg> 默认优先 <svg class="ico " width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+        </div>
+        <div class="b-drawer-cols"><span>#</span><span>Key / 分组</span><span>已用 / 配额 (USD)</span><span>状态</span><span></span></div>
+        <div class="b-drawer-list">
+      <div class="b-drawer-row ">
+        <span class="b-row-index">01</span>
+        <span class="b-row-main"><b>主线路 · 生产<em>默认</em></b><small>#4821 · 核心模型 ×1.00</small></span>
+        <span class="b-row-usage"><span class="b-row-amount"><b>$42.18</b> / $120.00</span><span class="b-bar"><i style="width:35.1%"></i></span></span>
+        <span class="b-row-state"><i></i>已启用</span>
+        <button class="b-card-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="b-drawer-row ">
+        <span class="b-row-index">02</span>
+        <span class="b-row-main"><b>推理 · 批量</b><small>#4822 · 核心模型 ×1.00</small></span>
+        <span class="b-row-usage"><span class="b-row-amount"><b>$18.42</b> / $100.00</span><span class="b-bar"><i style="width:18.4%"></i></span></span>
+        <span class="b-row-state"><i></i>已启用</span>
+        <button class="b-card-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="b-drawer-row ">
+        <span class="b-row-index">03</span>
+        <span class="b-row-main"><b>图像 · 灰度</b><small>#4823 · 图像模型 ×1.20</small></span>
+        <span class="b-row-usage"><span class="b-row-amount"><b>$12.80</b> / $60.00</span><span class="b-bar"><i style="width:21.3%"></i></span></span>
+        <span class="b-row-state"><i></i>已启用</span>
+        <button class="b-card-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="b-drawer-row ">
+        <span class="b-row-index">04</span>
+        <span class="b-row-main"><b>工具调用</b><small>#4824 · 核心模型 ×1.00</small></span>
+        <span class="b-row-usage"><span class="b-row-amount"><b>$31.06</b> / $80.00</span><span class="b-bar"><i style="width:38.8%"></i></span></span>
+        <span class="b-row-state"><i></i>已启用</span>
+        <button class="b-card-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="b-drawer-row ">
+        <span class="b-row-index">05</span>
+        <span class="b-row-main"><b>长上下文评估</b><small>#4825 · 长上下文 ×1.50</small></span>
+        <span class="b-row-usage"><span class="b-row-amount"><b>$7.24</b> / —</span><span class="b-bar"><i style="width:0.0%"></i></span></span>
+        <span class="b-row-state"><i></i>已启用</span>
+        <button class="b-card-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="b-drawer-row ">
+        <span class="b-row-index">06</span>
+        <span class="b-row-main"><b>海外代理</b><small>#4826 · 海外专线 ×1.30</small></span>
+        <span class="b-row-usage"><span class="b-row-amount"><b>$5.17</b> / $40.00</span><span class="b-bar"><i style="width:12.9%"></i></span></span>
+        <span class="b-row-state"><i></i>已启用</span>
+        <button class="b-card-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="b-drawer-row ">
+        <span class="b-row-index">07</span>
+        <span class="b-row-main"><b>缓存实验</b><small>#4827 · 核心模型 ×1.00</small></span>
+        <span class="b-row-usage"><span class="b-row-amount"><b>$3.92</b> / $50.00</span><span class="b-bar"><i style="width:7.8%"></i></span></span>
+        <span class="b-row-state"><i></i>已启用</span>
+        <button class="b-card-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="b-drawer-row ">
+        <span class="b-row-index">08</span>
+        <span class="b-row-main"><b>旧版兼容</b><small>#4828 · 旧版模型 ×0.90</small></span>
+        <span class="b-row-usage"><span class="b-row-amount"><b>$29.78</b> / $30.00</span><span class="b-bar"><i style="width:99.3%"></i></span></span>
+        <span class="b-row-state"><i></i>已启用</span>
+        <button class="b-card-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="b-drawer-row ">
+        <span class="b-row-index">09</span>
+        <span class="b-row-main"><b>推理压测</b><small>#4830 · 推理模型 ×1.40</small></span>
+        <span class="b-row-usage"><span class="b-row-amount"><b>$20.00</b> / $20.00</span><span class="b-bar"><i style="width:100.0%"></i></span></span>
+        <span class="b-row-state"><i></i>已启用</span>
+        <button class="b-card-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="b-drawer-row ">
+        <span class="b-row-index">10</span>
+        <span class="b-row-main"><b>协作试用</b><small>#4831 · 核心模型 ×1.00</small></span>
+        <span class="b-row-usage"><span class="b-row-amount"><b>$0.00</b> / $15.00</span><span class="b-bar"><i style="width:0.0%"></i></span></span>
+        <span class="b-row-state"><i></i>已启用</span>
+        <button class="b-card-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="b-drawer-row is-off">
+        <span class="b-row-index">11</span>
+        <span class="b-row-main"><b>夜间批处理</b><small>#4829 · 核心模型 ×1.00</small></span>
+        <span class="b-row-usage"><span class="b-row-amount"><b>$6.44</b> / $70.00</span><span class="b-bar"><i style="width:9.2%"></i></span></span>
+        <span class="b-row-state"><i></i>已停用</span>
+        <button class="b-card-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="b-drawer-row is-off">
+        <span class="b-row-index">12</span>
+        <span class="b-row-main"><b>历史导入</b><small>未绑定上游 · 无分组</small></span>
+        <span class="b-row-usage"><span class="b-row-amount"><b>—</b> / —</span><span class="b-bar"><i style="width:0.0%"></i></span></span>
+        <span class="b-row-state"><i></i>已停用</span>
+        <button class="b-card-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div></div>
+        <footer class="b-drawer-foot"><span>演示数据 · 不包含真实密钥</span><button class="b-btn b-btn-lime" type="button"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> 添加 Key</button></footer>
+      </aside>
+    </div>
+    <div class="b-drawer-layer" id="all-b" aria-hidden="true">
+      <button class="b-scrim" type="button" data-close-layer aria-label="关闭完整清单"></button>
+      <aside class="b-drawer" aria-label="完整 Key 清单">
+        <header class="b-drawer-head">
+          <div><span class="b-more-kicker">KEY ARCHIVE · 研发测试</span><h2>完整 Key 清单</h2><p>全部 9 个 Key，5 个启用 · 不是只有 7 个</p></div>
+          <button class="b-close" type="button" data-close-layer aria-label="关闭"><svg class="ico " width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        </header>
+        <div class="b-drawer-toolbar">
+          <label class="b-drawer-search"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input type="text" placeholder="搜索名称、分组或上游 ID"></label>
+          <button class="b-sort" type="button"><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4"/></svg> 默认优先 <svg class="ico " width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+        </div>
+        <div class="b-drawer-cols"><span>#</span><span>Key / 分组</span><span>已用 / 配额 (USD)</span><span>状态</span><span></span></div>
+        <div class="b-drawer-list">
+      <div class="b-drawer-row ">
+        <span class="b-row-index">01</span>
+        <span class="b-row-main"><b>单测 · 主密钥<em>默认</em></b><small>#5101 · 核心模型 ×1.00</small></span>
+        <span class="b-row-usage"><span class="b-row-amount"><b>$8.24</b> / $50.00</span><span class="b-bar"><i style="width:16.5%"></i></span></span>
+        <span class="b-row-state"><i></i>已启用</span>
+        <button class="b-card-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="b-drawer-row ">
+        <span class="b-row-index">02</span>
+        <span class="b-row-main"><b>回归 · 小流量</b><small>#5102 · 核心模型 ×1.00</small></span>
+        <span class="b-row-usage"><span class="b-row-amount"><b>$4.18</b> / $25.00</span><span class="b-bar"><i style="width:16.7%"></i></span></span>
+        <span class="b-row-state"><i></i>已启用</span>
+        <button class="b-card-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="b-drawer-row ">
+        <span class="b-row-index">03</span>
+        <span class="b-row-main"><b>嵌入 · 评测</b><small>#5103 · 嵌入模型 ×0.80</small></span>
+        <span class="b-row-usage"><span class="b-row-amount"><b>$1.02</b> / $20.00</span><span class="b-bar"><i style="width:5.1%"></i></span></span>
+        <span class="b-row-state"><i></i>已启用</span>
+        <button class="b-card-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="b-drawer-row ">
+        <span class="b-row-index">04</span>
+        <span class="b-row-main"><b>Agent · 沙箱</b><small>#5104 · 工具模型 ×1.10</small></span>
+        <span class="b-row-usage"><span class="b-row-amount"><b>$6.71</b> / $30.00</span><span class="b-bar"><i style="width:22.4%"></i></span></span>
+        <span class="b-row-state"><i></i>已启用</span>
+        <button class="b-card-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="b-drawer-row ">
+        <span class="b-row-index">05</span>
+        <span class="b-row-main"><b>长文本 · 对比</b><small>#5105 · 长上下文 ×1.50</small></span>
+        <span class="b-row-usage"><span class="b-row-amount"><b>$12.46</b> / $40.00</span><span class="b-bar"><i style="width:31.1%"></i></span></span>
+        <span class="b-row-state"><i></i>已启用</span>
+        <button class="b-card-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="b-drawer-row is-off">
+        <span class="b-row-index">06</span>
+        <span class="b-row-main"><b>合成数据</b><small>#5106 · 核心模型 ×1.00</small></span>
+        <span class="b-row-usage"><span class="b-row-amount"><b>$5.03</b> / $15.00</span><span class="b-bar"><i style="width:33.5%"></i></span></span>
+        <span class="b-row-state"><i></i>已停用</span>
+        <button class="b-card-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="b-drawer-row is-off">
+        <span class="b-row-index">07</span>
+        <span class="b-row-main"><b>性能基线</b><small>#5107 · 推理模型 ×1.40</small></span>
+        <span class="b-row-usage"><span class="b-row-amount"><b>$2.39</b> / $25.00</span><span class="b-bar"><i style="width:9.6%"></i></span></span>
+        <span class="b-row-state"><i></i>已停用</span>
+        <button class="b-card-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="b-drawer-row is-off">
+        <span class="b-row-index">08</span>
+        <span class="b-row-main"><b>旧客户端</b><small>#5108 · 旧版模型 ×0.90</small></span>
+        <span class="b-row-usage"><span class="b-row-amount"><b>$0.00</b> / —</span><span class="b-bar"><i style="width:0.0%"></i></span></span>
+        <span class="b-row-state"><i></i>已停用</span>
+        <button class="b-card-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="b-drawer-row is-off">
+        <span class="b-row-index">09</span>
+        <span class="b-row-main"><b>临时压测</b><small>未绑定上游 · 无分组</small></span>
+        <span class="b-row-usage"><span class="b-row-amount"><b>—</b> / —</span><span class="b-bar"><i style="width:0.0%"></i></span></span>
+        <span class="b-row-state"><i></i>已停用</span>
+        <button class="b-card-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div></div>
+        <footer class="b-drawer-foot"><span>演示数据 · 不包含真实密钥</span><button class="b-btn b-btn-lime" type="button"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> 添加 Key</button></footer>
+      </aside>
+    </div>
+    <div class="b-drawer-layer" id="all-c" aria-hidden="true">
+      <button class="b-scrim" type="button" data-close-layer aria-label="关闭完整清单"></button>
+      <aside class="b-drawer" aria-label="完整 Key 清单">
+        <header class="b-drawer-head">
+          <div><span class="b-more-kicker">KEY ARCHIVE · 备用线路</span><h2>完整 Key 清单</h2><p>全部 3 个 Key，1 个启用 · 不是只有 7 个</p></div>
+          <button class="b-close" type="button" data-close-layer aria-label="关闭"><svg class="ico " width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        </header>
+        <div class="b-drawer-toolbar">
+          <label class="b-drawer-search"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input type="text" placeholder="搜索名称、分组或上游 ID"></label>
+          <button class="b-sort" type="button"><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4"/></svg> 默认优先 <svg class="ico " width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+        </div>
+        <div class="b-drawer-cols"><span>#</span><span>Key / 分组</span><span>已用 / 配额 (USD)</span><span>状态</span><span></span></div>
+        <div class="b-drawer-list">
+      <div class="b-drawer-row ">
+        <span class="b-row-index">01</span>
+        <span class="b-row-main"><b>应急 · 华东<em>默认</em></b><small>#6001 · 备用线路 ×1.25</small></span>
+        <span class="b-row-usage"><span class="b-row-amount"><b>$0.00</b> / $20.00</span><span class="b-bar"><i style="width:0.0%"></i></span></span>
+        <span class="b-row-state"><i></i>已启用</span>
+        <button class="b-card-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="b-drawer-row is-off">
+        <span class="b-row-index">02</span>
+        <span class="b-row-main"><b>应急 · 华南</b><small>#6002 · 备用线路 ×1.25</small></span>
+        <span class="b-row-usage"><span class="b-row-amount"><b>$0.00</b> / $20.00</span><span class="b-bar"><i style="width:0.0%"></i></span></span>
+        <span class="b-row-state"><i></i>已停用</span>
+        <button class="b-card-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="b-drawer-row is-off">
+        <span class="b-row-index">03</span>
+        <span class="b-row-main"><b>仅目录</b><small>未绑定上游 · 无分组</small></span>
+        <span class="b-row-usage"><span class="b-row-amount"><b>—</b> / —</span><span class="b-bar"><i style="width:0.0%"></i></span></span>
+        <span class="b-row-state"><i></i>已停用</span>
+        <button class="b-card-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div></div>
+        <footer class="b-drawer-foot"><span>演示数据 · 不包含真实密钥</span><button class="b-btn b-btn-lime" type="button"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> 添加 Key</button></footer>
+      </aside>
+    </div>
+  <script>
+    (() => {
+      const closeLayers = () => document.querySelectorAll('.b-drawer-layer.is-open').forEach((layer) => {
+        layer.classList.remove('is-open');
+        layer.setAttribute('aria-hidden', 'true');
+      });
+      const openLayer = (id) => {
+        const layer = document.getElementById(id);
+        if (!layer) return;
+        layer.classList.add('is-open');
+        layer.setAttribute('aria-hidden', 'false');
+      };
+      document.addEventListener('click', (event) => {
+        const opener = event.target.closest('[data-open-drawer]');
+        if (opener) { openLayer(opener.getAttribute('data-open-drawer')); return; }
+        if (event.target.closest('[data-close-layer]')) { closeLayers(); return; }
+        const accountButton = event.target.closest('[data-account-select]');
+        if (accountButton) {
+          const id = accountButton.getAttribute('data-account-select');
+          document.querySelectorAll('[data-account-select]').forEach((button) => {
+            const isActive = button.getAttribute('data-account-select') === id;
+            button.classList.toggle('is-active', isActive);
+            button.setAttribute('aria-pressed', String(isActive));
+          });
+          document.querySelectorAll('[data-account-view]').forEach((view) => {
+            view.hidden = view.getAttribute('data-account-view') !== id;
+          });
+        }
+      });
+      document.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeLayers(); });
+      const requested = new URLSearchParams(location.search).get('drawer');
+      if (requested) openLayer(requested);
+    })();
+  </script>
+</body>
+</html>
