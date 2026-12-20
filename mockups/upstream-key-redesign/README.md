@@ -61,4 +61,4 @@ node build.mjs
 - 上游 Key 页面：[SiteKeysPage.tsx](../../web/src/features/upstream/SiteKeysPage.tsx) + [site-keys.css](../../web/src/features/upstream/site-keys.css)
 - 全站浅色主题：[harbor.json](../../web/src/theme/presets/harbor.json)（primary `#655BFF`、sidebar `#F4F1FF`、page `#F3EFFC`、surface `#FBFAFF`、text `#28233C`、border `#C9BBE6`）；暗色覆盖不变
 - 真实运行截图：[账号工作台](shots/implemented-key-workbench.png) · [完整 Key 抽屉](shots/implemented-all-keys.png) · [新色板下的运行概览](shots/implemented-overview.png)
-- 验证：`npm run check`（137/137）、`npm run build`、`scripts/web-smoke.ps1`（9 个 Key 的首屏 7 条、余量、完整抽屉、账号切换）和 `node scripts/check-spec.mjs --code web/src` 均通过
+- 验证（合并 `origin/main` 后）：`npm run check`（143/143）、`npm run build`、`scripts/web-smoke.ps1`（9 个 Key 的首屏 7 条、余量、完整抽屉、账号切换）和 `node scripts/check-spec.mjs --code web/src` 均通过
