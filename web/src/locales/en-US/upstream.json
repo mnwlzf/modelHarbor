@@ -124,6 +124,10 @@
   "sitePage": {
     "back": "Back to sites",
     "viewKeys": "View keys",
+    "hero": {
+      "eyebrow": "UPSTREAM · KEYS",
+      "summary": "{{accounts}} accounts · {{total}} keys · {{enabled}} enabled"
+    },
     "header": {
       "syncAll": "Sync all accounts",
       "siteDisabled": "The site is disabled; enable it before syncing"
@@ -135,13 +139,16 @@
     },
     "filter": {
       "account": "Account",
-      "allAccounts": "All accounts",
       "namePlaceholder": "Search upstream keys by name"
+    },
+    "table": {
+      "key": "Key"
     },
     "toolbar": {
       "count": "{{count}} in total"
     },
     "quick": {
+      "all": "All",
       "enabled": "Enabled",
       "disabled": "Disabled",
       "binding": "Upstream binding",
@@ -155,20 +162,31 @@
       "title": "About this page",
       "click": "Click a row to open the model catalog of that key; buttons and switches inside a row keep their own actions.",
       "unknown": "Quota, rate and balance show — when unknown; unknown is never 0.",
-      "groups": "Upstream keys are grouped by account; the balance and today's cost in a group header come from that account's upstream snapshot."
+      "groups": "Pick an account on the left and its keys appear on the right. The first seven are shown first; the rest open from “View all”. Search and filters apply to the selected account."
+    },
+    "accountsRail": {
+      "noteTitle": "What happens after seven?",
+      "noteBody": "Seven keys show first by default. The rest open from “View all”."
+    },
+    "drawer": {
+      "eyebrow": "ACCOUNT KEYS",
+      "title": "All upstream keys",
+      "searchPlaceholder": "Search key name, group or upstream ID"
     },
     "keys": {
       "noAccountTitle": "This site has no accounts yet",
       "noAccountDescription": "Add an account first, then add upstream keys.",
-      "pickAccountTitle": "Pick an account",
-      "pickAccountHint": "An upstream key belongs to an account; choose the account to add it to.",
+      "listTitle": "Key list",
+      "previewHint": "Showing {{shown}} of {{total}}; the full list is always available",
+      "moreTitle": "{{count}} more keys not shown",
+      "moreHint": "{{enabled}} enabled · {{disabled}} disabled",
+      "moreAction": "View all {{count}}",
+      "allShown": "All {{count}} keys for this account are shown",
+      "filteredShown": "All {{count}} filtered keys are shown",
       "group": {
         "summary": "{{count}} keys · {{enabled}} enabled",
         "balance": "Balance {{amount}}",
-        "todayCost": "Today's cost {{amount}}",
-        "collapse": "Collapse",
-        "expand": "Expand",
-        "empty": "This account has no upstream keys yet"
+        "todayCost": "Today's cost {{amount}}"
       }
     }
   },

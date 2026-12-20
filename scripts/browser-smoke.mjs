@@ -275,7 +275,7 @@ async function openPage(name, path, options = {}) {
   // FR-UX-019: check the responsive gutter independently of the CSS variable.
   const gutter = await evaluate(`(() => {
     const content = document.querySelector('.ant-layout-content');
-    const page = content?.querySelector('.mh-dp-page, .mh-log-page, .mh-cost-page');
+    const page = content?.querySelector('.mh-dp-page, .mh-sk-page, .mh-log-page, .mh-cost-page');
     if (!content || !page) return null;
     const outer = content.getBoundingClientRect();
     const inner = page.getBoundingClientRect();
@@ -789,10 +789,112 @@ try {
   const siteList = await siteListResponse.json();
   const firstSiteId = siteList?.sites?.[0]?.id;
   if (!firstSiteId) throw new Error('no site available for the site detail page check');
+  // Seed one account with more than seven keys so the redesigned workbench is
+  // exercised across its preview limit instead of only in the one-key state.
+  const accountsResponse = await fetch(new URL(`/api/v1/admin/sites/${firstSiteId}/accounts`, baseUrl), {
+    headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+  });
+  const siteAccounts = (await accountsResponse.json())?.accounts ?? [];
+  const mainAccount = siteAccounts.find((account) => account.name === 'Main Account') ?? siteAccounts[0];
+  if (!mainAccount) throw new Error('no account available for the multi-key site detail check');
+  for (let index = 2; index <= 9; index += 1) {
+    const created = await fetch(new URL(`/api/v1/admin/accounts/${mainAccount.id}/tokens`, baseUrl), {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        name: `Preview Key ${String(index).padStart(2, '0')}`,
+        credential: `sk-preview-${index}`,
+        enabled: index % 3 !== 0,
+      }),
+    });
+    if (!created.ok) throw new Error(`could not seed preview key ${index}: ${created.status}`);
+  }
+  const secondAccountResponse = await fetch(new URL(`/api/v1/admin/sites/${firstSiteId}/accounts`, baseUrl), {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ name: 'Batch Account', credential: 'sk-batch-account', enabled: true }),
+  });
+  if (!secondAccountResponse.ok) throw new Error(`could not seed the second account: ${secondAccountResponse.status}`);
+  const secondAccount = (await secondAccountResponse.json())?.account;
+  if (!secondAccount?.id) throw new Error('the second account response did not include an id');
+  for (let index = 1; index <= 3; index += 1) {
+    const created = await fetch(new URL(`/api/v1/admin/accounts/${secondAccount.id}/tokens`, baseUrl), {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        name: `Batch Key ${String(index).padStart(2, '0')}`,
+        credential: `sk-batch-${index}`,
+        enabled: index !== 2,
+      }),
+    });
+    if (!created.ok) throw new Error(`could not seed batch key ${index}: ${created.status}`);
+  }
   await openPage('zh-site-detail', `/upstream/sites/${firstSiteId}`, {
     screenshot: 'zh-site-detail.png',
     mustContain: ['上游 Key', '账号'],
   });
+  await poll('site detail account workbench', async () => evaluate(`(() => {
+    const layout = document.querySelector('.mh-sk-layout');
+    return Boolean(
+      layout?.querySelector('.mh-sk-account-list .mh-sk-account')
+      && layout.querySelector('.mh-sk-stage .mh-sk-table-wrap table')
+      && document.querySelector('.mh-sk-hero'),
+    );
+  })()`));
+  await poll('seven-key preview', async () => evaluate(`(() => {
+    const rows = document.querySelectorAll('.mh-sk-table-wrap .ant-table-tbody > tr.ant-table-row');
+    const overflow = document.querySelector('.mh-sk-overflow');
+    return rows.length === 7 && Boolean(overflow?.innerText.includes('还有 2 个 Key'));
+  })()`));
+  const switchedAccount = await evaluate(`(() => {
+    const button = [...document.querySelectorAll('.mh-sk-account')]
+      .find((item) => item.innerText.includes('Batch Account'));
+    if (!button) return false;
+    button.click();
+    return true;
+  })()`);
+  if (!switchedAccount) throw new Error('the second account button was not found');
+  await poll('account switch in the key workbench', async () => evaluate(`
+    document.querySelectorAll('.mh-sk-account.is-active').length === 1
+      && document.querySelector('.mh-sk-account.is-active')?.innerText.includes('Batch Account')
+      && document.querySelectorAll('.mh-sk-table-wrap .ant-table-tbody > tr.ant-table-row').length === 3
+  `));
+  await evaluate(`(() => {
+    const button = [...document.querySelectorAll('.mh-sk-account')]
+      .find((item) => item.innerText.includes('Main Account'));
+    if (!button) return false;
+    button.click();
+    return true;
+  })()`);
+  await poll('switch back to the main account', async () => evaluate(`
+    document.querySelector('.mh-sk-account.is-active')?.innerText.includes('Main Account')
+      && document.querySelectorAll('.mh-sk-table-wrap .ant-table-tbody > tr.ant-table-row').length === 7
+  `));
+  const allKeysOpened = await evaluate(`(() => {
+    const button = document.querySelector('.mh-sk-overflow');
+    if (!button) return false;
+    button.click();
+    return true;
+  })()`);
+  if (!allKeysOpened) throw new Error('site detail overflow button not found');
+  await poll('complete upstream key drawer', async () => evaluate(`
+    document.querySelectorAll('.mh-sk-drawer-table .ant-table-tbody > tr.ant-table-row').length === 9
+  `));
+  await sleep(350);
+  await screenshot('zh-site-detail-all.png');
+  await closeDrawer();
 
   // /cost: methodology drawer, reconciliation tab (billing-sync) and ledger detail tab
   // (consumption/records). Empty data is fine; no amount is required.

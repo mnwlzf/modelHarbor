@@ -2,13 +2,11 @@ import { useMemo, useState } from 'react';
 import {
   App,
   Button,
-  Card,
+  Drawer,
   Dropdown,
   Empty,
   Flex,
   Input,
-  Modal,
-  Select,
   Skeleton,
   Space,
   Switch,
@@ -22,9 +20,13 @@ import type { TableColumnsType } from 'antd';
 import {
   AppstoreAddOutlined,
   ArrowLeftOutlined,
+  BulbOutlined,
+  CheckOutlined,
   MoreOutlined,
   PlusOutlined,
   ReloadOutlined,
+  RightOutlined,
+  SearchOutlined,
   SyncOutlined,
 } from '@ant-design/icons';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -32,11 +34,17 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/endpoints';
 import type { Account, Site, UpstreamToken } from '@/api/types';
-import { DASH, formatDateTime, formatNumber, formatRate, formatUsd, formatUsdValue } from '@/lib/format';
+import {
+  DASH,
+  formatDate,
+  formatDateTime,
+  formatNumber,
+  formatRate,
+  formatUsd,
+  formatUsdValue,
+} from '@/lib/format';
 import { businessColor, businessLabel, enumLabel, toggleBusinessState } from '@/lib/status';
 import { useRuntime } from '@/app/runtime';
-import { PageToolbar } from '@/app/page-toolbar';
-import { useColumnSettings } from '@/components/useColumnSettings';
 import { AccountManagementDrawer } from './AccountManagementDrawer';
 import { AccountsTab } from './AccountsTab';
 import { KeyGroupCreatorModal } from './KeyGroupCreatorModal';
@@ -53,6 +61,7 @@ import {
   upstreamLocale,
   upstreamQueryKeys,
 } from './shared';
+import './site-keys.css';
 
 // FR-UI-012 / FR-UX-013: one page per site. Keys are the primary content and live on
 // the page itself, so reaching a key takes one click from the site list instead of
@@ -61,6 +70,7 @@ import {
 // live in the single scroll container of the page.
 
 const TAB_KEYS = ['keys', 'accounts', 'sync'] as const;
+const KEY_PREVIEW_LIMIT = 7;
 
 type TabKey = (typeof TAB_KEYS)[number];
 type QuickState = 'enabled' | 'disabled' | null;
@@ -91,7 +101,7 @@ export default function SiteKeysPage() {
 
   const tabParam = searchParams.get('tab');
   const tab: TabKey = isTabKey(tabParam) ? tabParam : 'keys';
-  const [accountFilter, setAccountFilter] = useState<number | 'all'>('all');
+  const [selectedAccountId, setSelectedAccountId] = useState<number | null>(null);
   const [nameDraft, setNameDraft] = useState('');
   const [nameFilter, setNameFilter] = useState('');
   const [quickState, setQuickState] = useState<QuickState>(null);
@@ -103,12 +113,10 @@ export default function SiteKeysPage() {
   const [billingToken, setBillingToken] = useState<UpstreamToken | null>(null);
   const [secretToken, setSecretToken] = useState<UpstreamToken | null>(null);
   const [groupCreatorOpen, setGroupCreatorOpen] = useState(false);
-  const [pickAccountOpen, setPickAccountOpen] = useState(false);
-  const [pickAccountValue, setPickAccountValue] = useState<number | null>(null);
   const [managementAccount, setManagementAccount] = useState<Account | null>(null);
   const [accountFormOpen, setAccountFormOpen] = useState(false);
-  // One card per account; a collapsed group keeps its header and hides its keys.
-  const [collapsed, setCollapsed] = useState<Record<number, boolean>>({});
+  const [allKeysOpen, setAllKeysOpen] = useState(false);
+  const [allKeysSearch, setAllKeysSearch] = useState('');
 
   const sitesQuery = useQuery({ queryKey: upstreamQueryKeys.sites, queryFn: api.listSites });
   const site: Site | undefined = sitesQuery.data?.sites.find((item) => item.id === siteId);
@@ -119,8 +127,10 @@ export default function SiteKeysPage() {
     enabled: siteId !== null,
   });
   const accounts: Account[] = accountsQuery.data?.accounts ?? [];
+  const selectedAccount =
+    accounts.find((account) => account.id === selectedAccountId) ?? accounts[0] ?? null;
 
-  // One request per account; the page merges them so a key never hides behind a drawer.
+  // One request per account; the page merges them so selecting an account is immediate.
   const tokenQueries = useQueries({
     queries: accounts.map((account) => ({
       queryKey: upstreamQueryKeys.accountTokens(account.id),
@@ -129,6 +139,10 @@ export default function SiteKeysPage() {
   });
   const tokensLoading = tokenQueries.some((query) => query.isLoading);
   const tokensError = tokenQueries.find((query) => query.isError)?.error;
+  const selectedTokenQuery = selectedAccount
+    ? tokenQueries[accounts.findIndex((account) => account.id === selectedAccount.id)]
+    : undefined;
+  const selectedTokensError = Boolean(selectedTokenQuery?.isError);
   const allTokens = useMemo(() => {
     const rows: UpstreamToken[] = [];
     tokenQueries.forEach((query, index) => {
@@ -140,12 +154,17 @@ export default function SiteKeysPage() {
     return rows;
   }, [tokenQueries, accounts]);
 
-  const accountTokens =
-    accountFilter === 'all' ? allTokens : allTokens.filter((token) => token.accountId === accountFilter);
+  const selectedAccountTokens = useMemo(
+    () =>
+      selectedAccount
+        ? allTokens.filter((token) => token.accountId === selectedAccount.id)
+        : [],
+    [allTokens, selectedAccount],
+  );
 
   const filteredTokens = useMemo(() => {
     const needle = nameFilter.trim().toLowerCase();
-    return accountTokens.filter((token) => {
+    return selectedAccountTokens.filter((token) => {
       if (needle && !token.name.toLowerCase().includes(needle)) return false;
       if (quickState === 'enabled' && !token.enabled) return false;
       if (quickState === 'disabled' && token.enabled) return false;
@@ -153,10 +172,41 @@ export default function SiteKeysPage() {
       if (quickBinding === 'unbound' && tokenUpstreamBound(token)) return false;
       return true;
     });
-  }, [accountTokens, nameFilter, quickState, quickBinding]);
+  }, [selectedAccountTokens, nameFilter, quickState, quickBinding]);
+
+  // The default key is always worth keeping on the first screen. Everything else
+  // keeps its API order so enabling a key never makes the list jump unexpectedly.
+  const orderedTokens = useMemo(
+    () =>
+      [...filteredTokens].sort(
+        (left, right) => Number(Boolean(right.isDefault)) - Number(Boolean(left.isDefault)),
+      ),
+    [filteredTokens],
+  );
+  const previewTokens = orderedTokens.slice(0, KEY_PREVIEW_LIMIT);
+  const remainingTokens = orderedTokens.slice(KEY_PREVIEW_LIMIT);
+
+  const drawerTokens = useMemo(() => {
+    const base = [...selectedAccountTokens].sort(
+      (left, right) => Number(Boolean(right.isDefault)) - Number(Boolean(left.isDefault)),
+    );
+    const needle = allKeysSearch.trim().toLowerCase();
+    if (!needle) return base;
+    return base.filter((token) => {
+      const group = token.groupName ?? '';
+      const upstreamId = token.upstreamId === null || token.upstreamId === undefined
+        ? ''
+        : String(token.upstreamId);
+      return (
+        token.name.toLowerCase().includes(needle)
+        || group.toLowerCase().includes(needle)
+        || upstreamId.includes(needle)
+      );
+    });
+  }, [selectedAccountTokens, allKeysSearch]);
 
   const hasActiveFilters =
-    accountFilter !== 'all' || nameFilter.trim() !== '' || quickState !== null || quickBinding !== null;
+    nameFilter.trim() !== '' || quickState !== null || quickBinding !== null;
 
   const updateParams = (mutate: (next: URLSearchParams) => void) => {
     setSearchParams(
@@ -170,14 +220,25 @@ export default function SiteKeysPage() {
   };
 
   const setTab = (next: TabKey) => {
+    if (next !== 'keys') setAllKeysOpen(false);
     updateParams((params2) => {
       if (next === 'keys') params2.delete('tab');
       else params2.set('tab', next);
     });
   };
 
+  const selectAccount = (accountId: number) => {
+    if (accountId === selectedAccountId) return;
+    setSelectedAccountId(accountId);
+    setNameDraft('');
+    setNameFilter('');
+    setQuickState(null);
+    setQuickBinding(null);
+    setAllKeysOpen(false);
+    setAllKeysSearch('');
+  };
+
   const clearFilters = () => {
-    setAccountFilter('all');
     setNameFilter('');
     setNameDraft('');
     setQuickState(null);
@@ -260,18 +321,9 @@ export default function SiteKeysPage() {
 
   const openCreate = () => {
     setEditingToken(null);
-    if (accountFilter !== 'all') {
-      setFormAccountId(accountFilter);
-      setFormOpen(true);
-      return;
-    }
-    if (accounts.length === 1) {
-      setFormAccountId(accounts[0].id);
-      setFormOpen(true);
-      return;
-    }
-    setPickAccountValue(accounts[0]?.id ?? null);
-    setPickAccountOpen(true);
+    if (!selectedAccount) return;
+    setFormAccountId(selectedAccount.id);
+    setFormOpen(true);
   };
 
   const openCreateFor = (accountId: number) => {
@@ -298,84 +350,99 @@ export default function SiteKeysPage() {
   };
 
   const timeCell = (value: string | null | undefined) => (
-    <time className="mh-dp-time" dateTime={value ?? undefined}>
+    <time className="mh-sk-time" dateTime={value ?? undefined}>
       {formatDateTime(value, locale, timeZone)}
     </time>
   );
 
+  const tokenMenuItems = (token: UpstreamToken) => [
+    { key: 'reveal', label: t('token.actions.reveal'), onClick: () => setSecretToken(token) },
+    { key: 'edit', label: t('common:action.edit'), onClick: () => openEdit(token) },
+    {
+      key: 'delete',
+      label: t('common:action.delete'),
+      danger: true,
+      onClick: () => confirmDelete(token),
+    },
+  ];
+
+  const tokenActions = (token: UpstreamToken) => (
+    <Space size={2} align="center" className="mh-sk-actions">
+      {/* FR-UX-020: Button links keep a real focus target and a stable hit area. */}
+      <Button type="text" size="small" onClick={() => setModelsToken(token)}>
+        {t('token.actions.models')}
+      </Button>
+      <Button type="text" size="small" onClick={() => setBillingToken(token)}>
+        {t('token.actions.billing')}
+      </Button>
+      <Dropdown trigger={['click']} menu={{ items: tokenMenuItems(token) }}>
+        <Button
+          type="text"
+          size="small"
+          icon={<MoreOutlined />}
+          aria-label={t('site.table.moreActions', { name: token.name })}
+        />
+      </Dropdown>
+    </Space>
+  );
+
+  const quotaPercent = (token: UpstreamToken): number | null => {
+    if (
+      token.quota === null
+      || token.quota === undefined
+      || token.quota <= 0
+      || token.quotaUsed === null
+      || token.quotaUsed === undefined
+    ) {
+      return null;
+    }
+    return Math.max(0, Math.min(100, (token.quotaUsed / token.quota) * 100));
+  };
+
   const columns: TableColumnsType<UpstreamToken> = [
     {
-      title: t('common:field.name'),
+      title: t('sitePage.table.key'),
       dataIndex: 'name',
       key: 'name',
-      // FR-UX-013: free-text columns stay width-less and elide, with the full value on hover.
-      ellipsis: true,
-      render: (_value: string, token) => (
-        <Space size={4}>
-          <Tooltip title={token.name}>
-            <span className="mh-dp-wrap">{token.name}</span>
-          </Tooltip>
-          {token.isDefault ? <Tag>{t('token.list.default')}</Tag> : null}
-        </Space>
-      ),
-    },
-    {
-      // FR-UX-013: the upstream id and its status belong together, so they share a column.
-      title: t('token.table.upstreamStatus'),
-      key: 'upstreamStatus',
-      width: 132,
-      render: (_, token) =>
-        tokenUpstreamBound(token) ? (
-          <span>
-            <Typography.Text className="mh-dp-numeric" copyable={{ text: String(token.upstreamId ?? '') }}>
-              #{formatNumber(token.upstreamId ?? null, locale)}
-            </Typography.Text>
+      render: (_, token) => (
+        <div className="mh-sk-keycell">
+          <span className="mh-sk-keyname-row">
+            <Tooltip title={token.name}>
+              <span className="mh-sk-keyname">{token.name}</span>
+            </Tooltip>
+            {token.isDefault ? <span className="mh-sk-default">{t('token.list.default')}</span> : null}
+          </span>
+          <span className="mh-sk-keysub">
+            {tokenUpstreamBound(token)
+              ? `#${formatNumber(token.upstreamId ?? null, locale)}`
+              : t('token.table.unbound')}
             {token.upstreamStatus ? (
-              <span className="mh-dp-status">
-                <i className={`mh-dp-dot is-${token.upstreamStatus === 'active' ? 'success' : 'default'}`} />
+              <>
+                <i>·</i>
                 {enumLabel('upstreamStatus', token.upstreamStatus)}
-              </span>
+              </>
             ) : null}
           </span>
-        ) : (
-          <span className="mh-dp-secondary">{t('token.table.unbound')}</span>
-        ),
-    },
-    {
-      title: t('token.table.quota'),
-      key: 'quota',
-      width: 150,
-      align: 'right',
-      render: (_, token) => <span className="mh-dp-numeric">{quotaText(token)}</span>,
-    },
-    {
-      title: t('token.table.expiresAt'),
-      key: 'expiresAt',
-      width: 148,
-      render: (_, token) => timeCell(token.upstreamExpiresAt),
-    },
-    {
-      // FR-UX-013: the creation time is the one piece of key metadata the page did not show yet.
-      title: t('common:field.createdAt'),
-      key: 'createdAt',
-      width: 148,
-      render: (_, token) => timeCell(token.createdAt),
+        </div>
+      ),
     },
     {
       title: t('token.table.group'),
       key: 'group',
-      width: 140,
+      width: 102,
       ellipsis: true,
       render: (_, token) => {
         if (!token.groupName && (token.groupId === null || token.groupId === undefined)) {
-          return <span className="mh-dp-secondary">{DASH}</span>;
+          return <span className="mh-sk-dash">{DASH}</span>;
         }
         return (
           <Tooltip title={token.groupName ?? undefined}>
-            <span className="mh-dp-wrap">
-              {token.groupName || `#${formatNumber(token.groupId ?? null, locale)}`}
+            <span className="mh-sk-groupcell">
+              <span className="mh-sk-groupname">
+                {token.groupName || `#${formatNumber(token.groupId ?? null, locale)}`}
+              </span>
               {token.groupRate !== null && token.groupRate !== undefined ? (
-                <span className="mh-dp-secondary">
+                <span className="mh-sk-rate">
                   {t('token.table.groupRate', { rate: formatRate(token.groupRate, locale) })}
                 </span>
               ) : null}
@@ -385,16 +452,40 @@ export default function SiteKeysPage() {
       },
     },
     {
+      title: t('token.table.quota'),
+      key: 'quota',
+      width: 146,
+      render: (_, token) => {
+        const percent = quotaPercent(token);
+        return (
+          <div className="mh-sk-quota">
+            <span className="mh-sk-numeric">{quotaText(token)}</span>
+            {percent !== null ? (
+              <span className="mh-sk-quota-track" aria-hidden="true">
+                <i style={{ width: `${percent.toFixed(1)}%` }} />
+              </span>
+            ) : null}
+          </div>
+        );
+      },
+    },
+    {
+      title: t('token.table.expiresAt'),
+      key: 'expiresAt',
+      width: 122,
+      render: (_, token) => timeCell(token.upstreamExpiresAt),
+    },
+    {
       title: t('common:field.status'),
       key: 'status',
-      width: 116,
+      width: 118,
       render: (_, token) => {
         const state = toggleBusinessState(token.enabled);
         const pending = toggleMutation.isPending && toggleMutation.variables?.id === token.id;
         return (
-          <Space size="small" align="center">
-            <span className="mh-dp-status">
-              <i className={`mh-dp-dot is-${businessColor(state)}`} />
+          <Space size="small" align="center" className="mh-sk-statecell">
+            <span className="mh-sk-status">
+              <i className={`mh-sk-dot is-${businessColor(state)}`} />
               {businessLabel(state)}
             </span>
             <Switch
@@ -412,52 +503,16 @@ export default function SiteKeysPage() {
     {
       title: t('common:field.actions'),
       key: 'actions',
-      // FR-UX-013: the action group needs both link buttons plus the overflow menu; a
-      // narrower cell clips the menu button once the table sits inside a group card.
-      width: 212,
-      render: (_, token) => (
-        <Space size={4} align="center">
-          {/* FR-UX-020: Button links keep a real focus target and a stable hit area. */}
-          <Button type="link" size="small" onClick={() => setModelsToken(token)}>
-            {t('token.actions.models')}
-          </Button>
-          <Button type="link" size="small" onClick={() => setBillingToken(token)}>
-            {t('token.actions.billing')}
-          </Button>
-          <Dropdown
-            trigger={['click']}
-            menu={{
-              items: [
-                { key: 'reveal', label: t('token.actions.reveal'), onClick: () => setSecretToken(token) },
-                { key: 'edit', label: t('common:action.edit'), onClick: () => openEdit(token) },
-                {
-                  key: 'delete',
-                  label: t('common:action.delete'),
-                  danger: true,
-                  onClick: () => confirmDelete(token),
-                },
-              ],
-            }}
-          >
-            <Button
-              type="text"
-              size="small"
-              icon={<MoreOutlined />}
-              aria-label={t('site.table.moreActions', { name: token.name })}
-            />
-          </Dropdown>
-        </Space>
-      ),
+      width: 172,
+      render: (_, token) => tokenActions(token),
     },
   ];
 
-  const tokenColumns = useColumnSettings<UpstreamToken>('upstream-site-keys', columns);
-
-  if (sitesQuery.isLoading) {
+  if (sitesQuery.isLoading || accountsQuery.isLoading) {
     return (
-      <Flex vertical gap="middle" className="mh-dp-page">
-        <div className="mh-dp-card">
-          <Skeleton active paragraph={{ rows: 6 }} />
+      <Flex vertical gap="middle" className="mh-sk-page">
+        <div className="mh-sk-state-card">
+          <Skeleton active paragraph={{ rows: 7 }} />
         </div>
       </Flex>
     );
@@ -465,8 +520,8 @@ export default function SiteKeysPage() {
 
   if (!site) {
     return (
-      <Flex vertical gap="middle" className="mh-dp-page">
-        <div className="mh-dp-card">
+      <Flex vertical gap="middle" className="mh-sk-page">
+        <div className="mh-sk-state-card">
           <Empty description={t('site.detail.notFound')}>
             <Button type="primary" onClick={() => navigate('/upstream')}>
               {t('sitePage.back')}
@@ -478,24 +533,32 @@ export default function SiteKeysPage() {
   }
 
   const siteState = toggleBusinessState(site.enabled);
-  const accountOptions = accounts.map((account) => ({ value: account.id, label: account.name }));
-  // "Create by group" needs one account; the filtered account wins, otherwise the first one.
-  const groupAccountId =
-    accountFilter === 'all' ? (accounts[0]?.id ?? null) : accountFilter;
+  // "Create by group" follows the account currently in focus.
+  const groupAccountId = selectedAccount?.id ?? null;
 
-  const boundCount = accountTokens.filter((token) => tokenUpstreamBound(token)).length;
-  const enabledCount = accountTokens.filter((token) => token.enabled).length;
+  const boundCount = selectedAccountTokens.filter((token) => tokenUpstreamBound(token)).length;
+  const enabledCount = selectedAccountTokens.filter((token) => token.enabled).length;
+  const remainingEnabled = remainingTokens.filter((token) => token.enabled).length;
+  const countsKnown =
+    accountsQuery.isSuccess
+    && !tokensLoading
+    && !tokenQueries.some((query) => query.isError);
+  const accountCountLabel = accountsQuery.isSuccess
+    ? formatNumber(accounts.length, locale)
+    : DASH;
+  const totalKeyCountLabel = countsKnown ? formatNumber(allTokens.length, locale) : DASH;
+  const totalEnabledLabel = countsKnown
+    ? formatNumber(allTokens.filter((token) => token.enabled).length, locale)
+    : DASH;
+  const heroSummary = t('sitePage.hero.summary', {
+    accounts: accountCountLabel,
+    total: totalKeyCountLabel,
+    enabled: totalEnabledLabel,
+  });
 
   const liveManagementAccount = managementAccount
     ? accounts.find((item) => item.id === managementAccount.id) ?? managementAccount
     : null;
-
-  const keyGroups = accounts
-    .map((account) => ({
-      account,
-      rows: filteredTokens.filter((token) => token.accountId === account.id),
-    }))
-    .filter((group) => group.rows.length > 0 || !hasActiveFilters);
 
   const keysEmpty =
     accounts.length === 0 ? (
@@ -529,15 +592,6 @@ export default function SiteKeysPage() {
     );
 
   const filterTags: Array<{ key: string; label: string; onClose: () => void }> = [];
-  if (accountFilter !== 'all') {
-    filterTags.push({
-      key: 'account',
-      label: `${t('sitePage.filter.account')}: ${
-        accounts.find((account) => account.id === accountFilter)?.name ?? DASH
-      }`,
-      onClose: () => setAccountFilter('all'),
-    });
-  }
   if (nameFilter.trim() !== '') {
     filterTags.push({
       key: 'name',
@@ -567,80 +621,45 @@ export default function SiteKeysPage() {
     });
   }
 
-  const quickGroups = [
-    {
-      key: 'state',
-      label: t('common:field.status'),
-      items: [
-        {
-          key: 'enabled',
-          label: t('sitePage.quick.enabled'),
-          count: enabledCount,
-          active: quickState === 'enabled',
-          onClick: () => setQuickState(quickState === 'enabled' ? null : 'enabled'),
-        },
-        {
-          key: 'disabled',
-          label: t('sitePage.quick.disabled'),
-          count: accountTokens.length - enabledCount,
-          active: quickState === 'disabled',
-          onClick: () => setQuickState(quickState === 'disabled' ? null : 'disabled'),
-        },
-      ],
-    },
-    {
-      key: 'binding',
-      label: t('sitePage.quick.binding'),
-      items: [
-        {
-          key: 'bound',
-          label: t('sitePage.quick.bound'),
-          count: boundCount,
-          active: quickBinding === 'bound',
-          onClick: () => setQuickBinding(quickBinding === 'bound' ? null : 'bound'),
-        },
-        {
-          key: 'unbound',
-          label: t('sitePage.quick.unbound'),
-          count: accountTokens.length - boundCount,
-          active: quickBinding === 'unbound',
-          onClick: () => setQuickBinding(quickBinding === 'unbound' ? null : 'unbound'),
-        },
-      ],
-    },
-  ];
-
   return (
-    <Flex vertical gap="middle" className="mh-dp-page" aria-label={t('page.title')}>
-      {/* FR-UX-001: the site state tag sits in the shell utility bar; the heading below
-          owns the name, the platform and the page actions. */}
-      <PageToolbar>
-        <Tag color={businessColor(siteState)}>{businessLabel(siteState)}</Tag>
-      </PageToolbar>
-
-      <section className="mh-dp-card">
-        <Flex justify="space-between" align="flex-start" wrap gap="small">
-          <Flex vertical gap={4}>
-            <Space wrap size="small">
-              <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/upstream')}>
+    <>
+      <div className="mh-sk-page" aria-label={t('page.title')}>
+        <header className="mh-sk-hero">
+          <div className="mh-sk-hero-main">
+            <div className="mh-sk-hero-topline">
+              <Button
+                type="text"
+                size="small"
+                className="mh-sk-back"
+                icon={<ArrowLeftOutlined />}
+                onClick={() => navigate('/upstream')}
+              >
                 {t('sitePage.back')}
               </Button>
-              <Typography.Title level={4} className="m-0">
-                {site.name}
-              </Typography.Title>
-              <Tag>{site.platform}</Tag>
-            </Space>
-            <Typography.Text
-              type="secondary"
-              copyable={{
-                text: site.baseUrl,
-                tooltips: [t('common:action.copy'), t('common:action.copied')],
-              }}
-            >
-              {site.baseUrl}
-            </Typography.Text>
-          </Flex>
-          <Space wrap>
+              <span className="mh-sk-eyebrow">{t('sitePage.hero.eyebrow')}</span>
+            </div>
+            <div className="mh-sk-title-row">
+              <h1>{site.name}</h1>
+              <Tag className="mh-sk-platform">{site.platform}</Tag>
+              <span className={`mh-sk-site-state is-${siteState}`}>
+                <i />
+                {businessLabel(siteState)}
+              </span>
+            </div>
+            <div className="mh-sk-hero-meta">
+              <Typography.Text
+                className="mh-sk-base-url"
+                copyable={{
+                  text: site.baseUrl,
+                  tooltips: [t('common:action.copy'), t('common:action.copied')],
+                }}
+              >
+                {site.baseUrl}
+              </Typography.Text>
+              <span className="mh-sk-hero-summary">{heroSummary}</span>
+            </div>
+          </div>
+          <div className="mh-sk-hero-actions">
             <Button
               size="small"
               icon={<ReloadOutlined />}
@@ -694,215 +713,364 @@ export default function SiteKeysPage() {
                 {t('account.createAction')}
               </Button>
             ) : null}
-          </Space>
-        </Flex>
-      </section>
+          </div>
+        </header>
 
-      <section className="mh-dp-filters">
-        <Tabs
-          size="small"
-          activeKey={tab}
-          onChange={(key) => setTab(key as TabKey)}
-          items={[
-            { key: 'keys', label: t('sitePage.tabs.keys') },
-            { key: 'accounts', label: t('sitePage.tabs.accounts') },
-            { key: 'sync', label: t('sitePage.tabs.sync') },
-          ]}
-        />
+        <div className="mh-sk-subnav">
+          <Tabs
+            className="mh-sk-tabs"
+            size="small"
+            activeKey={tab}
+            onChange={(key) => setTab(key as TabKey)}
+            items={[
+              {
+                key: 'keys',
+                label: (
+                  <span className="mh-sk-tab-label">
+                    {t('sitePage.tabs.keys')}
+                    <span className="mh-sk-tab-count">{totalKeyCountLabel}</span>
+                  </span>
+                ),
+              },
+              {
+                key: 'accounts',
+                label: (
+                  <span className="mh-sk-tab-label">
+                    {t('sitePage.tabs.accounts')}
+                    <span className="mh-sk-tab-count">{accountCountLabel}</span>
+                  </span>
+                ),
+              },
+              { key: 'sync', label: t('sitePage.tabs.sync') },
+            ]}
+          />
+        </div>
+
         {tab === 'keys' ? (
-          <>
-            <div className="mh-dp-toolbar">
-              <Select<number | 'all'>
-                size="small"
-                className="w-44"
-                value={accountFilter}
-                onChange={(value) => setAccountFilter(value)}
-                aria-label={t('sitePage.filter.account')}
-                options={[{ value: 'all', label: t('sitePage.filter.allAccounts') }, ...accountOptions]}
-              />
-              <Input.Search
-                allowClear
-                size="small"
-                className="w-56"
-                value={nameDraft}
-                placeholder={t('sitePage.filter.namePlaceholder')}
-                aria-label={t('common:field.name')}
-                enterButton={t('common:action.search')}
-                onChange={(event) => {
-                  setNameDraft(event.target.value);
-                  if (event.target.value === '') setNameFilter('');
-                }}
-                onSearch={(value) => setNameFilter(value.trim())}
-              />
-              {/* FR-UX-012: the quick filters sit in the filter row they belong to. */}
-              {quickGroups.map((group) => (
-                <div key={group.key} className="mh-dp-quickgroup">
-                  <span className="mh-dp-quicklabel">{group.label}</span>
-                  {group.items.map((item) => (
-                    <button
-                      key={item.key}
-                      type="button"
-                      className={`mh-dp-chip${item.active ? ' is-active' : ''}`}
-                      aria-pressed={item.active}
-                      disabled={busy}
-                      onClick={item.onClick}
-                    >
-                      <span>{item.label}</span>
-                      <span className="mh-dp-chip-count">{formatNumber(item.count, locale)}</span>
-                    </button>
-                  ))}
-                </div>
-              ))}
-              <div className="mh-dp-toolbar-right">
-                <span className="mh-dp-count-pill">
-                  {t('sitePage.toolbar.count', { count: formatNumber(filteredTokens.length, locale) })}
-                </span>
-                {tokenColumns.control}
-              </div>
-            </div>
-
-            {filterTags.length > 0 ? (
-              <div className="mh-dp-chips">
-                <div className="mh-dp-filter-tags">
-                  {filterTags.map((tag) => (
-                    <Tag key={tag.key} closable className="mh-dp-filter-tag" onClose={tag.onClose}>
-                      {tag.label}
-                    </Tag>
-                  ))}
-                </div>
+          <div className="mh-sk-layout">
+            <aside className="mh-sk-accounts" aria-label={t('sitePage.filter.account')}>
+              <div className="mh-sk-accounts-head">
+                <span className="mh-sk-accounts-title">{t('sitePage.filter.account')}</span>
+                <span className="mh-sk-accounts-count">{accountCountLabel}</span>
                 <Button
-                  type="link"
+                  type="text"
                   size="small"
-                  disabled={!hasActiveFilters || busy}
-                  onClick={clearFilters}
-                >
-                  {t('common:action.clearFilters')}
-                </Button>
+                  icon={<PlusOutlined />}
+                  aria-label={t('account.createAction')}
+                  onClick={() => {
+                    setTab('accounts');
+                    setAccountFormOpen(true);
+                  }}
+                  disabled={accountsQuery.isError}
+                />
               </div>
-            ) : null}
-
-            {(tokensError || accountsQuery.isError) ? (
-              <Flex vertical gap="small" className="mh-dp-toolbar-errors">
-                {accountsQuery.isError ? (
-                  <ErrorAlert error={accountsQuery.error} onRetry={() => void accountsQuery.refetch()} />
-                ) : null}
-                {tokensError ? (
-                  <ErrorAlert
-                    error={tokensError}
-                    onRetry={() => tokenQueries.forEach((query) => void query.refetch())}
-                  />
-                ) : null}
-              </Flex>
-            ) : null}
-          </>
-        ) : null}
-      </section>
-
-      {tab === 'keys' ? (
-        <section className="mh-dp-panel">
-          <div className="mh-dp-table-scroll">
-            {keyGroups.length === 0 ? (
-              <div className="px-3 py-3">
-                {hasActiveFilters ? (
-                  <Empty
-                    image={Empty.PRESENTED_IMAGE_SIMPLE}
-                    description={t('common:state.noMatchTitle')}
-                  />
-                ) : (
-                  keysEmpty
-                )}
-              </div>
-            ) : (
-              <Flex vertical gap="small" className="px-3 py-3">
-                {keyGroups.map(({ account, rows }) => {
-                  const enabled = rows.filter((token) => token.enabled).length;
-                  const isCollapsed = Boolean(collapsed[account.id]);
+              <div className="mh-sk-account-list">
+                {accounts.map((account) => {
+                  const accountRows = allTokens.filter((token) => token.accountId === account.id);
+                  const accountKeyCount = tokensLoading || tokensError ? null : accountRows.length;
+                  const accountEnabledCount =
+                    tokensLoading || tokensError
+                      ? null
+                      : accountRows.filter((token) => token.enabled).length;
                   const accountState = toggleBusinessState(account.enabled);
+                  const active = selectedAccount?.id === account.id;
                   return (
-                    <Card
+                    <button
                       key={account.id}
-                      size="small"
-                      title={
-                        <Space wrap size={8}>
-                          <Typography.Text strong>{account.name}</Typography.Text>
-                          <Tag color={businessColor(accountState)} className="m-0">
-                            {businessLabel(accountState)}
-                          </Tag>
-                          <span className="mh-dp-secondary">
-                            {t('sitePage.keys.group.summary', {
-                              count: formatNumber(rows.length, locale),
-                              enabled: formatNumber(enabled, locale),
+                      type="button"
+                      className={`mh-sk-account${active ? ' is-active' : ''}`}
+                      aria-pressed={active}
+                      onClick={() => selectAccount(account.id)}
+                    >
+                      <span className="mh-sk-account-top">
+                        <span className="mh-sk-account-avatar">
+                          {account.name.trim().slice(0, 1) || '#'}
+                        </span>
+                        <span className="mh-sk-account-name">{account.name}</span>
+                        <span className="mh-sk-account-state" data-state={accountState}>
+                          <i />
+                          {businessLabel(accountState)}
+                        </span>
+                      </span>
+                      <span className="mh-sk-account-stats">
+                        <span>
+                          <b>{formatNumber(accountKeyCount, locale)}</b>
+                          <small>{t('account.table.keyCount')}</small>
+                        </span>
+                        <span>
+                          <b>{formatNumber(accountEnabledCount, locale)}</b>
+                          <small>{t('common:field.enabled')}</small>
+                        </span>
+                        <span>
+                          <b>{formatUsd(account.balance ?? null, locale)}</b>
+                          <small>{t('site.table.balanceWithUnit')}</small>
+                        </span>
+                      </span>
+                      <span className="mh-sk-account-foot">
+                        <span className="mh-sk-account-sync">
+                          {account.costSyncedAt
+                            ? t('account.table.costSyncedAt', {
+                              time: formatDate(account.costSyncedAt, locale, timeZone),
+                            })
+                            : t('account.table.costUnknown')}
+                        </span>
+                        <RightOutlined />
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              {accounts.length > 0 ? (
+                <div className="mh-sk-account-note">
+                  <span className="mh-sk-account-note-icon">
+                    <BulbOutlined />
+                  </span>
+                  <div>
+                    <b>{t('sitePage.accountsRail.noteTitle')}</b>
+                    <p>{t('sitePage.accountsRail.noteBody')}</p>
+                  </div>
+                </div>
+              ) : null}
+            </aside>
+
+            <section className="mh-sk-stage">
+              {(accountsQuery.isError || tokensError) ? (
+                <Flex vertical gap="small" className="mh-sk-errors">
+                  {accountsQuery.isError ? (
+                    <ErrorAlert
+                      error={accountsQuery.error}
+                      onRetry={() => void accountsQuery.refetch()}
+                    />
+                  ) : null}
+                  {tokensError ? (
+                    <ErrorAlert
+                      error={tokensError}
+                      onRetry={() => tokenQueries.forEach((query) => void query.refetch())}
+                    />
+                  ) : null}
+                </Flex>
+              ) : null}
+
+              {selectedAccount ? (
+                <>
+                  <div className="mh-sk-stage-head">
+                    <div className="mh-sk-stage-ident">
+                      <span className="mh-sk-account-avatar mh-sk-account-avatar-lg">
+                        {selectedAccount.name.trim().slice(0, 1) || '#'}
+                      </span>
+                      <div className="mh-sk-stage-ident-copy">
+                        <div className="mh-sk-stage-title">
+                          <h2>{selectedAccount.name}</h2>
+                          <span
+                            className={`mh-sk-site-state is-${toggleBusinessState(selectedAccount.enabled)}`}
+                          >
+                            <i />
+                            {businessLabel(toggleBusinessState(selectedAccount.enabled))}
+                          </span>
+                        </div>
+                        <p className="mh-sk-stage-meta">
+                          <span>
+                            {selectedAccount.hasManagementCredential
+                              ? t('account.credentialConfigured')
+                              : t('account.credentialMissing')}
+                          </span>
+                          <i>·</i>
+                          <span>
+                            {t('sitePage.keys.group.balance', {
+                              amount: formatUsd(selectedAccount.balance ?? null, locale),
                             })}
                           </span>
-                          {account.balance !== undefined && account.balance !== null ? (
-                            <span className="mh-dp-secondary">
-                              {t('sitePage.keys.group.balance', {
-                                amount: formatUsd(account.balance, locale),
-                              })}
-                            </span>
-                          ) : null}
-                          {account.todayCost !== undefined && account.todayCost !== null ? (
-                            <span className="mh-dp-secondary">
-                              {t('sitePage.keys.group.todayCost', {
-                                amount: formatUsd(account.todayCost, locale),
-                              })}
-                            </span>
-                          ) : null}
-                        </Space>
-                      }
-                      extra={
-                        <Space size={4} wrap={false}>
-                          <Button
-                            type="link"
-                            size="small"
-                            onClick={() => setManagementAccount(account)}
-                          >
-                            {t('account.managementAction')}
-                          </Button>
-                          <Button
-                            type="link"
-                            size="small"
-                            onClick={() => openCreateFor(account.id)}
-                          >
-                            {t('token.list.createAction')}
-                          </Button>
-                          <Button
-                            type="link"
-                            size="small"
-                            onClick={() =>
-                              setCollapsed((previous) => ({
-                                ...previous,
-                                [account.id]: !previous[account.id],
-                              }))
-                            }
-                          >
-                            {isCollapsed
-                              ? t('sitePage.keys.group.expand')
-                              : t('sitePage.keys.group.collapse')}
-                          </Button>
-                        </Space>
-                      }
-                    >
-                      {isCollapsed ? null : rows.length ? (
+                          <i>·</i>
+                          <span>
+                            {t('sitePage.keys.group.todayCost', {
+                              amount: formatUsd(selectedAccount.todayCost ?? null, locale),
+                            })}
+                          </span>
+                          <i>·</i>
+                          <span>
+                            {selectedAccount.costSyncedAt
+                              ? t('account.table.costSyncedAt', {
+                                time: formatDateTime(
+                                  selectedAccount.costSyncedAt,
+                                  locale,
+                                  timeZone,
+                                ),
+                              })
+                              : t('account.table.costUnknown')}
+                          </span>
+                        </p>
+                      </div>
+                    </div>
+                    <div className="mh-sk-stage-actions">
+                      <Button
+                        size="small"
+                        type="text"
+                        onClick={() => setManagementAccount(selectedAccount)}
+                      >
+                        {t('account.managementAction')}
+                      </Button>
+                      <Button
+                        size="small"
+                        icon={<PlusOutlined />}
+                        onClick={() => openCreateFor(selectedAccount.id)}
+                      >
+                        {t('token.list.createAction')}
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div className="mh-sk-listhead">
+                    <div className="mh-sk-listheading">
+                      <div className="mh-sk-listheading-row">
+                        <h3>{t('sitePage.keys.listTitle')}</h3>
+                        <span className="mh-sk-count-badge">
+                          {formatNumber(orderedTokens.length, locale)}
+                        </span>
+                      </div>
+                      <p>
+                        {t('sitePage.keys.previewHint', {
+                          shown: previewTokens.length,
+                          total: orderedTokens.length,
+                        })}
+                      </p>
+                    </div>
+                    <div className="mh-sk-filterline">
+                      <div
+                        className="mh-sk-segment"
+                        role="group"
+                        aria-label={t('common:field.status')}
+                      >
+                        <button
+                          type="button"
+                          className={quickState === null ? 'is-active' : ''}
+                          aria-pressed={quickState === null}
+                          disabled={busy}
+                          onClick={() => setQuickState(null)}
+                        >
+                          {t('sitePage.quick.all')}
+                          <b>{formatNumber(selectedAccountTokens.length, locale)}</b>
+                        </button>
+                        <button
+                          type="button"
+                          className={quickState === 'enabled' ? 'is-active' : ''}
+                          aria-pressed={quickState === 'enabled'}
+                          disabled={busy}
+                          onClick={() => setQuickState(quickState === 'enabled' ? null : 'enabled')}
+                        >
+                          {t('sitePage.quick.enabled')}
+                          <b>{formatNumber(enabledCount, locale)}</b>
+                        </button>
+                        <button
+                          type="button"
+                          className={quickState === 'disabled' ? 'is-active' : ''}
+                          aria-pressed={quickState === 'disabled'}
+                          disabled={busy}
+                          onClick={() => setQuickState(quickState === 'disabled' ? null : 'disabled')}
+                        >
+                          {t('sitePage.quick.disabled')}
+                          <b>{formatNumber(selectedAccountTokens.length - enabledCount, locale)}</b>
+                        </button>
+                      </div>
+                      <div
+                        className="mh-sk-bindfilters"
+                        role="group"
+                        aria-label={t('sitePage.quick.binding')}
+                      >
+                        <span className="mh-sk-filter-label">{t('sitePage.quick.binding')}</span>
+                        <button
+                          type="button"
+                          className={`mh-sk-chip${quickBinding === 'bound' ? ' is-active' : ''}`}
+                          aria-pressed={quickBinding === 'bound'}
+                          disabled={busy}
+                          onClick={() => setQuickBinding(quickBinding === 'bound' ? null : 'bound')}
+                        >
+                          {t('sitePage.quick.bound')}
+                          <b>{formatNumber(boundCount, locale)}</b>
+                        </button>
+                        <button
+                          type="button"
+                          className={`mh-sk-chip${quickBinding === 'unbound' ? ' is-active' : ''}`}
+                          aria-pressed={quickBinding === 'unbound'}
+                          disabled={busy}
+                          onClick={() => setQuickBinding(quickBinding === 'unbound' ? null : 'unbound')}
+                        >
+                          {t('sitePage.quick.unbound')}
+                          <b>{formatNumber(selectedAccountTokens.length - boundCount, locale)}</b>
+                        </button>
+                      </div>
+                    </div>
+                    <div className="mh-sk-listtools">
+                      <Input
+                        allowClear
+                        size="small"
+                        className="mh-sk-search"
+                        prefix={<SearchOutlined />}
+                        value={nameDraft}
+                        placeholder={t('sitePage.filter.namePlaceholder')}
+                        aria-label={t('common:field.name')}
+                        onChange={(event) => {
+                          const next = event.target.value;
+                          setNameDraft(next);
+                          setNameFilter(next.trim());
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  {filterTags.length > 0 ? (
+                    <div className="mh-sk-activefilters">
+                      <div className="mh-sk-filter-tags">
+                        {filterTags.map((tag) => (
+                          <Tag key={tag.key} closable onClose={tag.onClose}>
+                            {tag.label}
+                          </Tag>
+                        ))}
+                      </div>
+                      <Button
+                        type="link"
+                        size="small"
+                        disabled={!hasActiveFilters || busy}
+                        onClick={clearFilters}
+                      >
+                        {t('common:action.clearFilters')}
+                      </Button>
+                    </div>
+                  ) : null}
+
+                  {tokensLoading ? (
+                    <div className="mh-sk-table-loading">
+                      <Skeleton active paragraph={{ rows: 6 }} />
+                    </div>
+                  ) : selectedTokensError ? null : selectedAccountTokens.length === 0 ? (
+                    <div className="mh-sk-stage-empty">{keysEmpty}</div>
+                  ) : filteredTokens.length === 0 ? (
+                    <div className="mh-sk-stage-empty">
+                      <Empty
+                        image={Empty.PRESENTED_IMAGE_SIMPLE}
+                        description={t('common:state.noMatchTitle')}
+                      >
+                        <Button onClick={clearFilters}>{t('common:action.clearFilters')}</Button>
+                      </Empty>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="mh-sk-table-wrap">
                         <Table<UpstreamToken>
-                          className="mh-dp-table"
+                          className="mh-sk-table"
                           rowKey="id"
                           size="small"
                           tableLayout="fixed"
-                          loading={tokensLoading}
-                          columns={tokenColumns.columns}
-                          dataSource={rows}
-                          scroll={{ x: 1140 }}
+                          columns={columns}
+                          dataSource={previewTokens}
+                          scroll={{ x: 860 }}
+                          pagination={false}
                           rowClassName={(token) =>
-                            `mh-dp-row${
+                            `mh-sk-row${
                               modelsToken?.id === token.id || billingToken?.id === token.id
                                 ? ' is-detail'
                                 : ''
                             }`
                           }
-                          locale={{
-                            emptyText: tokensLoading ? t('common:state.loading') : keysEmpty,
-                          }}
                           onRow={(token) => ({
                             tabIndex: 0,
                             role: 'button',
@@ -920,47 +1088,171 @@ export default function SiteKeysPage() {
                               }
                             },
                           })}
-                          pagination={false}
                         />
+                      </div>
+
+                      {remainingTokens.length > 0 ? (
+                        <button
+                          type="button"
+                          className="mh-sk-overflow"
+                          onClick={() => {
+                            setAllKeysSearch('');
+                            setAllKeysOpen(true);
+                          }}
+                        >
+                          <span className="mh-sk-overflow-count">+{remainingTokens.length}</span>
+                          <span className="mh-sk-overflow-copy">
+                            <b>
+                              {t('sitePage.keys.moreTitle', { count: remainingTokens.length })}
+                            </b>
+                            <small>
+                              {t('sitePage.keys.moreHint', {
+                                enabled: remainingEnabled,
+                                disabled: remainingTokens.length - remainingEnabled,
+                              })}
+                            </small>
+                          </span>
+                          <span className="mh-sk-overflow-action">
+                            {t('sitePage.keys.moreAction', {
+                              count: selectedAccountTokens.length,
+                            })}
+                            <RightOutlined />
+                          </span>
+                        </button>
                       ) : (
-                        <Empty
-                          image={Empty.PRESENTED_IMAGE_SIMPLE}
-                          description={t('sitePage.keys.group.empty')}
-                        />
+                        <div className="mh-sk-allshown">
+                          <CheckOutlined />
+                          {hasActiveFilters
+                            ? t('sitePage.keys.filteredShown', { count: filteredTokens.length })
+                            : t('sitePage.keys.allShown', { count: filteredTokens.length })}
+                        </div>
                       )}
-                    </Card>
-                  );
-                })}
-              </Flex>
-            )}
+                    </>
+                  )}
+                </>
+              ) : accountsQuery.isError ? null : (
+                <div className="mh-sk-stage-empty">{keysEmpty}</div>
+              )}
+            </section>
           </div>
-        </section>
-      ) : null}
+        ) : tab === 'accounts' ? (
+          <AccountsTab
+            site={site}
+            active
+            flush
+            createOpen={accountFormOpen}
+            onCreateOpenChange={setAccountFormOpen}
+            onViewKeys={(accountId) => {
+              selectAccount(accountId);
+              clearFilters();
+              setTab('keys');
+            }}
+          />
+        ) : (
+          <SyncTab site={site} active flush />
+        )}
 
-      {tab === 'accounts' ? (
-        <AccountsTab
-          site={site}
-          active
-          flush
-          createOpen={accountFormOpen}
-          onCreateOpenChange={setAccountFormOpen}
-          onViewKeys={(accountId) => {
-            setAccountFilter(accountId);
-            setTab('keys');
+        <details className="mh-sk-notes">
+          <summary>{t('sitePage.notes.title')}</summary>
+          <ul>
+            <li>{t('token.list.credentialNote')}</li>
+            <li>{t('sitePage.notes.click')}</li>
+            <li>{t('sitePage.notes.unknown')}</li>
+            <li>{t('sitePage.notes.groups')}</li>
+          </ul>
+        </details>
+      </div>
+
+      {selectedAccount ? (
+        <Drawer
+          open={allKeysOpen}
+          onClose={() => {
+            setAllKeysOpen(false);
+            setAllKeysSearch('');
           }}
-        />
+          width="min(980px, 100vw)"
+          rootClassName="mh-sk-drawer"
+          title={(
+            <div className="mh-sk-drawer-title">
+              <span>{t('sitePage.drawer.eyebrow')}</span>
+              <strong>{t('sitePage.drawer.title')}</strong>
+            </div>
+          )}
+        >
+          <div className="mh-sk-drawer-body">
+            <div className="mh-sk-drawer-meta">
+              <p>
+                {selectedAccount.name}
+                <span>·</span>
+                {t('sitePage.keys.group.summary', {
+                  count: formatNumber(selectedAccountTokens.length, locale),
+                  enabled: formatNumber(enabledCount, locale),
+                })}
+              </p>
+              <span className="mh-sk-drawer-total">
+                {t('sitePage.toolbar.count', {
+                  count: formatNumber(drawerTokens.length, locale),
+                })}
+              </span>
+            </div>
+            <div className="mh-sk-drawer-tools">
+              <Input
+                allowClear
+                prefix={<SearchOutlined />}
+                className="mh-sk-drawer-search"
+                value={allKeysSearch}
+                placeholder={t('sitePage.drawer.searchPlaceholder')}
+                aria-label={t('sitePage.drawer.searchPlaceholder')}
+                onChange={(event) => setAllKeysSearch(event.target.value)}
+              />
+              <Button
+                size="small"
+                icon={<PlusOutlined />}
+                onClick={() => {
+                  setAllKeysOpen(false);
+                  openCreateFor(selectedAccount.id);
+                }}
+              >
+                {t('token.list.createAction')}
+              </Button>
+            </div>
+            <Table<UpstreamToken>
+              className="mh-sk-table mh-sk-drawer-table"
+              rowKey="id"
+              size="small"
+              tableLayout="fixed"
+              columns={columns}
+              dataSource={drawerTokens}
+              scroll={{ x: 860 }}
+              pagination={false}
+              locale={{ emptyText: t('common:state.noMatchTitle') }}
+              rowClassName={(token) =>
+                `mh-sk-row${
+                  modelsToken?.id === token.id || billingToken?.id === token.id
+                    ? ' is-detail'
+                    : ''
+                }`
+              }
+              onRow={(token) => ({
+                tabIndex: 0,
+                role: 'button',
+                'aria-label': t('sitePage.row.label', { name: token.name }),
+                onClick: (event) => {
+                  if (isInteractiveTarget(event.target)) return;
+                  setModelsToken(token);
+                },
+                onKeyDown: (event) => {
+                  if (event.target !== event.currentTarget) return;
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    setModelsToken(token);
+                  }
+                },
+              })}
+            />
+          </div>
+        </Drawer>
       ) : null}
-      {tab === 'sync' ? <SyncTab site={site} active flush /> : null}
-
-      <details className="mh-dp-notes">
-        <summary>{t('sitePage.notes.title')}</summary>
-        <ul>
-          <li>{t('token.list.credentialNote')}</li>
-          <li>{t('sitePage.notes.click')}</li>
-          <li>{t('sitePage.notes.unknown')}</li>
-          <li>{t('sitePage.notes.groups')}</li>
-        </ul>
-      </details>
 
       <TokenFormModal
         open={formOpen}
@@ -989,30 +1281,6 @@ export default function SiteKeysPage() {
         site={site}
         onClose={() => setManagementAccount(null)}
       />
-      <Modal
-        open={pickAccountOpen}
-        title={t('sitePage.keys.pickAccountTitle')}
-        onCancel={() => setPickAccountOpen(false)}
-        onOk={() => {
-          if (pickAccountValue === null) return;
-          setFormAccountId(pickAccountValue);
-          setPickAccountOpen(false);
-          setFormOpen(true);
-        }}
-        okText={t('common:action.confirm')}
-        cancelText={t('common:action.cancel')}
-        destroyOnHidden
-      >
-        <Space direction="vertical" size="small">
-          <Typography.Text type="secondary">{t('sitePage.keys.pickAccountHint')}</Typography.Text>
-          <Select
-            value={pickAccountValue}
-            onChange={(value) => setPickAccountValue(value)}
-            options={accountOptions}
-            aria-label={t('sitePage.filter.account')}
-          />
-        </Space>
-      </Modal>
-    </Flex>
+    </>
   );
 }

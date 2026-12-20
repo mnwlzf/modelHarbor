@@ -124,6 +124,10 @@
   "sitePage": {
     "back": "返回站点列表",
     "viewKeys": "查看 Key",
+    "hero": {
+      "eyebrow": "UPSTREAM · KEYS",
+      "summary": "{{accounts}} 个账号 · {{total}} 个 Key · {{enabled}} 个启用"
+    },
     "header": {
       "syncAll": "同步全部账号",
       "siteDisabled": "站点已停用，启用后才能同步"
@@ -135,13 +139,16 @@
     },
     "filter": {
       "account": "账号",
-      "allAccounts": "全部账号",
       "namePlaceholder": "按名称搜索上游 Key"
+    },
+    "table": {
+      "key": "Key"
     },
     "toolbar": {
       "count": "共 {{count}} 个"
     },
     "quick": {
+      "all": "全部",
       "enabled": "已启用",
       "disabled": "已停用",
       "binding": "上游绑定",
@@ -155,20 +162,31 @@
       "title": "页面说明",
       "click": "点击任意一行打开该 Key 的模型目录；行内按钮与开关保持各自操作。",
       "unknown": "配额、倍率、余额等取不到时显示 —，未知不等于 0。",
-      "groups": "上游 Key 按账号分组展示；组头的余额与今日消耗取自该账号的上游快照。"
+      "groups": "在左侧选择账号后，右侧显示该账号的 Key；先显示前 7 个，其余 Key 从「查看全部」打开，搜索与筛选仍作用于当前账号。"
+    },
+    "accountsRail": {
+      "noteTitle": "7 个之后呢？",
+      "noteBody": "默认先显示 7 个，其余 Key 可以从「查看全部」打开。"
+    },
+    "drawer": {
+      "eyebrow": "ACCOUNT KEYS",
+      "title": "全部上游 Key",
+      "searchPlaceholder": "搜索 Key 名称、分组或上游 ID"
     },
     "keys": {
       "noAccountTitle": "这个站点还没有账号",
       "noAccountDescription": "先添加账号，再添加上游 Key。",
-      "pickAccountTitle": "选择账号",
-      "pickAccountHint": "上游 Key 属于某个账号，请选择要添加到的账号。",
+      "listTitle": "Key 清单",
+      "previewHint": "当前显示 {{shown}} / {{total}} 个；完整清单随时可查",
+      "moreTitle": "还有 {{count}} 个 Key 未显示",
+      "moreHint": "{{enabled}} 个启用 · {{disabled}} 个停用",
+      "moreAction": "查看全部 {{count}} 个",
+      "allShown": "已显示该账号的全部 {{count}} 个 Key",
+      "filteredShown": "已显示筛选出的全部 {{count}} 个 Key",
       "group": {
         "summary": "{{count}} 个 Key · {{enabled}} 个启用",
         "balance": "余额 {{amount}}",
-        "todayCost": "今日消耗 {{amount}}",
-        "collapse": "收起",
-        "expand": "展开",
-        "empty": "该账号还没有上游 Key"
+        "todayCost": "今日消耗 {{amount}}"
       }
     }
   },
