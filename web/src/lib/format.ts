@@ -320,6 +320,40 @@ export function formatExactUsd(value: string | null | undefined, locale: string)
 }
 
 /**
+ * Adds complete decimal-string amounts without passing through Number.
+ * Upstream aggregates are only usable when every item is known: one missing
+ * amount makes the aggregate unknown (`null`), never a smaller total.
+ */
+export function sumCompleteUsd(values: readonly (string | null | undefined)[]): string | null {
+  if (values.length === 0) return '0';
+  let scale = 0;
+  const parsed: Array<{ negative: boolean; integer: string; fraction: string }> = [];
+  for (const raw of values) {
+    if (raw === null || raw === undefined) return null;
+    const value = normalizeDecimalString(String(raw));
+    if (value === null) return null;
+    const negative = value.startsWith('-');
+    const unsigned = negative ? value.slice(1) : value;
+    const [integerRaw, fractionRaw = ''] = unsigned.split('.');
+    scale = Math.max(scale, fractionRaw.length);
+    parsed.push({ negative, integer: integerRaw, fraction: fractionRaw });
+  }
+  let total = 0n;
+  for (const item of parsed) {
+    const magnitude = BigInt(item.integer + item.fraction.padEnd(scale, '0'));
+    total += item.negative ? -magnitude : magnitude;
+  }
+  const negative = total < 0n;
+  const absolute = negative ? -total : total;
+  const factor = 10n ** BigInt(scale);
+  const whole = absolute / factor;
+  const fraction = scale > 0
+    ? (absolute % factor).toString().padStart(scale, '0').replace(/0+$/, '')
+    : '';
+  return `${negative ? '-' : ''}${whole.toString()}${fraction ? `.${fraction}` : ''}`;
+}
+
+/**
  * Percent change of a ratio (new / old), e.g. "2" -> "+100%", "0.7" -> "-30%".
  * Truncated to two decimal places of a percent; unknown -> "—".
  */

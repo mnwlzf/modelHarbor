@@ -6,8 +6,8 @@
 
 const routeLoaders = {
   '/': () => import('@/features/overview/OverviewPage'),
-  '/upstream/sites': () => import('@/features/upstream/SiteKeysPage'),
-  '/upstream': () => import('@/features/upstream/UpstreamPage'),
+  '/upstream/accounts': () => import('@/features/upstream/AccountsPage'),
+  '/upstream/sites': () => import('@/features/upstream/UpstreamPage'),
   '/routing': () => import('@/features/routing/RoutingPage'),
   '/keys': () => import('@/features/keys/KeysPage'),
   '/requests': () => import('@/features/requests/RequestsPage'),
@@ -25,7 +25,7 @@ const routeLoaders = {
 
 export type RoutePath = keyof typeof routeLoaders;
 
-/** Insertion order matters: '/upstream/sites' must win over '/upstream'. */
+/** Insertion order matters for prefix matching when pages have sub-routes. */
 const ROUTE_PREFETCH_ORDER = Object.keys(routeLoaders) as RoutePath[];
 
 export const routeChunks = routeLoaders;

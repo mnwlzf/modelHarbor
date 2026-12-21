@@ -1,4 +1,4 @@
-import { Button, Alert, Space, Typography } from 'antd';
+import { Button, Alert, Space, Tooltip, Typography } from 'antd';
 import type { ReactNode } from 'react';
 import type { QueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -109,5 +109,43 @@ export function RefreshTokenHelp({ hint }: { hint: string }) {
       <Typography.Text type="secondary">{hint}</Typography.Text>
       <Typography.Text type="secondary">{t('account.form.refreshTokenHow')}</Typography.Text>
     </Space>
+  );
+}
+
+export interface UpstreamStripItem {
+  key: string;
+  label: string;
+  hint?: string;
+  value: ReactNode;
+  note?: string;
+}
+
+// FR-UI-012: the upstream pages share one compact conclusion strip. Unlike the
+// general conclusion cards this exists to keep both split pages inside one viewport.
+export function UpstreamStatStrip({
+  items,
+  ariaLabel,
+}: {
+  items: UpstreamStripItem[];
+  ariaLabel: string;
+}) {
+  return (
+    <section className="mh-us-strip" aria-label={ariaLabel}>
+      {items.map((item) => (
+        <div key={item.key} className="mh-us-strip-item">
+          <div className="mh-us-strip-label">
+            {item.hint ? (
+              <Tooltip title={item.hint}>
+                <span>{item.label}</span>
+              </Tooltip>
+            ) : (
+              item.label
+            )}
+          </div>
+          <div className="mh-us-strip-value">{item.value}</div>
+          {item.note ? <div className="mh-us-strip-note">{item.note}</div> : null}
+        </div>
+      ))}
+    </section>
   );
 }

@@ -1,0 +1,207 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { keyPageSizeForHeight, LEDGER_PAGE_SIZE } from '../src/features/upstream/account-page-size.ts';
+import { sumCompleteUsd } from '../src/lib/format.ts';
+
+// FR-UI-012: sites and accounts are separate pages. The site page is list-only, while
+// accounts own a workbench / ledger switch and adaptive key pagination.
+const here = dirname(fileURLToPath(import.meta.url));
+const srcRoot = join(resolve(here, '..'), 'src');
+
+function source(relative: string): string {
+  return readFileSync(join(srcRoot, relative), 'utf8');
+}
+
+function dictionary(language: string, namespace: string): Record<string, any> {
+  return JSON.parse(readFileSync(join(srcRoot, 'locales', language, `${namespace}.json`), 'utf8'));
+}
+
+test('routes and navigation split upstream into sites and accounts', () => {
+  const routes = source('app/routes.ts');
+  assert.ok(routes.includes("'/upstream/sites': () => import('@/features/upstream/UpstreamPage')"));
+  assert.ok(routes.includes("'/upstream/accounts': () => import('@/features/upstream/AccountsPage')"));
+  assert.equal(routes.includes('SiteKeysPage'), false);
+
+  const app = source('app/App.tsx');
+  for (const token of [
+    'path="/upstream/sites"',
+    'path="/upstream/accounts"',
+    '<UpstreamRedirect',
+    '<LegacySiteRedirect',
+    '/upstream/accounts?site=',
+  ]) {
+    assert.ok(app.includes(token), `App.tsx missing ${token}`);
+  }
+
+  const shell = source('app/AppShell.tsx');
+  assert.ok(shell.includes("key: '/upstream/sites'"));
+  assert.ok(shell.includes("key: '/upstream/accounts'"));
+  assert.ok(shell.includes('t(\'nav.sites\')'));
+  assert.ok(shell.includes('t(\'nav.accounts\')'));
+  assert.equal(shell.includes("key: '/upstream', icon:"), false, 'old combined nav entry remains');
+
+  const registry = source('app/ui-kit.ts');
+  assert.ok(registry.includes("route: '/upstream/sites', file: 'features/upstream/UpstreamPage'"));
+  assert.ok(registry.includes("route: '/upstream/accounts', file: 'features/upstream/AccountsPage'"));
+  assert.equal(registry.includes('SiteKeysPage'), false);
+});
+
+test('site page is list-only and uses the compact shared summary', () => {
+  const page = source('features/upstream/UpstreamPage.tsx');
+  assert.equal(page.includes('sitePage.viewKeys'), false, 'site page still links to the old key view');
+  assert.equal(page.includes('onRow={(site)'), false, 'site rows still navigate to a retired detail page');
+  for (const token of [
+    'UpstreamStatStrip',
+    "className=\"mh-us-hero\"",
+    'mh-us-site-page',
+    'sumCompleteUsd',
+    "label: t('page.summary.balance')",
+    "label: t('page.summary.todayCost')",
+    'const SITE_PAGE_SIZE = 5',
+    "t('page.eyebrow')",
+    "t('page.lead')",
+    "t('page.table.site')",
+    "t('page.table.accounts')",
+    'className="mh-us-sites-panel"',
+    'className="mh-us-site-toolbar"',
+    'className="mh-us-site-chipgroup"',
+    'className="mh-us-site-pager"',
+    'className="mh-us-site-cell"',
+    'className="mh-us-platform-tag"',
+    'className="mh-us-site-status-cell"',
+    'className="mh-us-row-actions"',
+    'visiblePageNumbers(safePage, pageCount)',
+    "t('page.toolbar.showPrefix')",
+    "t('page.footer.pageAria'",
+  ]) {
+    assert.ok(page.includes(token), `site page missing ${token}`);
+  }
+  for (const removed of [
+    'rowSelection',
+    'useColumnSettings',
+    'sorter:',
+    'createdAt',
+    'page.batch',
+    'page.footer.pageSize',
+    'page.footer.jump',
+    'page.notes',
+    'mh-dp-notes',
+  ]) {
+    assert.equal(page.includes(removed), false, `site page still contains retired ${removed}`);
+  }
+});
+
+test('accounts page combines workbench and ledger with URL state and real pagination', () => {
+  const page = source('features/upstream/AccountsPage.tsx');
+  for (const token of [
+    'Segmented<AccountView>',
+    "searchParams.get('view')",
+    "searchParams.get('account')",
+    "searchParams.get('site')",
+    'useQueries',
+    'api.listAccounts',
+    'api.listAccounts(site.id)',
+    'api.listTokens(account.id)',
+    'keyPageSizeForHeight(window.innerHeight)',
+    'LEDGER_PAGE_SIZE',
+    '<Pagination',
+    'onClick={() => openAccountFromLedger(account)}',
+    'setSelectedAccountId(account.id)',
+    "params.set('view', 'workbench')",
+    "params.set('account', String(account.id))",
+    'className="mh-us-hero"',
+    'className="mh-us-view-switch"',
+    '<UpstreamStatStrip',
+    '<AccountFormModal',
+    '<AccountManagementDrawer',
+    '<TokenFormModal',
+    '<KeyGroupCreatorModal',
+  ]) {
+    assert.ok(page.includes(token), `accounts page missing ${token}`);
+  }
+  assert.equal(page.includes('SiteKeysPage'), false);
+  assert.equal(page.includes('ConclusionBand'), false, 'accounts page uses the compact shared strip');
+});
+
+test('account pagination adapts to viewport height and keeps ledger rows at five', () => {
+  assert.equal(keyPageSizeForHeight(1000), 7);
+  assert.equal(keyPageSizeForHeight(920), 7);
+  assert.equal(keyPageSizeForHeight(919), 6);
+  assert.equal(keyPageSizeForHeight(900), 6);
+  assert.equal(keyPageSizeForHeight(860), 6);
+  assert.equal(keyPageSizeForHeight(859), 5);
+  assert.equal(keyPageSizeForHeight(820), 5);
+  assert.equal(keyPageSizeForHeight(770), 4);
+  assert.equal(keyPageSizeForHeight(768), 3);
+  assert.equal(LEDGER_PAGE_SIZE, 5);
+});
+
+test('upstream sums are exact decimals and unknown when any amount is missing', () => {
+  assert.equal(sumCompleteUsd(['1.10', '2.205']), '3.305');
+  assert.equal(sumCompleteUsd(['1', '0.1', '0.02']), '1.12');
+  assert.equal(sumCompleteUsd(['0.000000000000000001']), '0.000000000000000001');
+  assert.equal(sumCompleteUsd(['1', null]), null);
+  assert.equal(sumCompleteUsd(['1', 'not-a-number']), null);
+  assert.equal(sumCompleteUsd([]), '0');
+});
+
+test('compact sidebar and shared header styles exist', () => {
+  const css = source('features/upstream/upstream-split.css');
+  for (const token of [
+    '.mh-us-hero',
+    '.mh-us-view-switch',
+    '.mh-us-strip',
+    '.mh-us-sites-panel',
+    '.mh-us-site-toolbar',
+    '.mh-us-site-chip',
+    '.mh-us-site-cell',
+    '.mh-us-platform-tag',
+    '.mh-us-site-pager',
+    '.mh-us-pagebtn',
+    '.mh-us-rail-tools',
+    '.mh-us-ledger-toolbar',
+    '.mh-app-menu .ant-menu-item',
+    '.mh-app-menu .ant-menu-item-group-title',
+    '.mh-content-flush.mh-upstream-content',
+  ]) {
+    assert.ok(css.includes(token), `upstream-split.css missing ${token}`);
+  }
+  const shell = source('app/AppShell.tsx');
+  assert.ok(shell.includes('itemHeight: 30'));
+  assert.ok(shell.includes('className="mh-app-menu min-h-0 flex-1 overflow-auto"'));
+  assert.ok(shell.includes('className="mh-app-sider border-r border-separator"'));
+});
+
+test('the split copy exists in both languages and obsolete copy is gone', () => {
+  for (const language of ['zh-CN', 'en-US']) {
+    const upstream = dictionary(language, 'upstream');
+    assert.equal(typeof upstream.accountsPage.eyebrow, 'string', `${language}: accountsPage.eyebrow`);
+    assert.equal(typeof upstream.accountsPage.lead, 'string', `${language}: accountsPage.lead`);
+    assert.equal(typeof upstream.accountsPage.views.workbench, 'string', `${language}: accountsPage.views.workbench`);
+    assert.equal(typeof upstream.accountsPage.views.ledger, 'string', `${language}: accountsPage.views.ledger`);
+    assert.equal(typeof upstream.accountsPage.ledger.noteBody, 'string', `${language}: accountsPage.ledger.noteBody`);
+    assert.equal(typeof upstream.accountsPage.keys.pageSummary, 'string', `${language}: accountsPage.keys.pageSummary`);
+    assert.equal(typeof upstream.account.chooseSiteTitle, 'string', `${language}: account.chooseSiteTitle`);
+    assert.equal(typeof upstream.page.lead, 'string', `${language}: page.lead`);
+    assert.equal(typeof upstream.page.summary.balance, 'string', `${language}: page.summary.balance`);
+    assert.equal(typeof upstream.page.summary.todayCost, 'string', `${language}: page.summary.todayCost`);
+    assert.equal(typeof upstream.page.table.site, 'string', `${language}: page.table.site`);
+    assert.equal(typeof upstream.page.table.accounts, 'string', `${language}: page.table.accounts`);
+    assert.equal(typeof upstream.page.filter.all, 'string', `${language}: page.filter.all`);
+    assert.equal(typeof upstream.page.toolbar.showPrefix, 'string', `${language}: page.toolbar.showPrefix`);
+    assert.equal(typeof upstream.page.footer.pageAria, 'string', `${language}: page.footer.pageAria`);
+    assert.equal(upstream.sitePage.viewKeys, undefined, `${language}: obsolete viewKeys copy remains`);
+    assert.equal(upstream.sitePage.drawer, undefined, `${language}: obsolete drawer copy remains`);
+    assert.equal(upstream.page.summary.syncFailed, undefined, `${language}: obsolete syncFailed copy remains`);
+    assert.equal(upstream.page.batch, undefined, `${language}: obsolete batch copy remains`);
+    assert.equal(upstream.page.notes, undefined, `${language}: obsolete notes copy remains`);
+    assert.equal(upstream.page.quick, undefined, `${language}: obsolete quick-filter copy remains`);
+    const common = dictionary(language, 'common');
+    assert.equal(typeof common.nav.sites, 'string');
+    assert.equal(typeof common.nav.accounts, 'string');
+    assert.equal(common.nav.upstream, undefined);
+  }
+});

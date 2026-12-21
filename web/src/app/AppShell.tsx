@@ -25,6 +25,7 @@ import {
   BranchesOutlined,
   BulbOutlined,
   ClockCircleOutlined,
+  CloudServerOutlined,
   DashboardOutlined,
   DollarOutlined,
   DeploymentUnitOutlined,
@@ -37,6 +38,7 @@ import {
   RiseOutlined,
   SettingOutlined,
   TagsOutlined,
+  TeamOutlined,
   ThunderboltOutlined,
 } from '@ant-design/icons';
 import { useAuth } from './auth';
@@ -53,7 +55,8 @@ const SIDER_KEY = 'mh.sider.collapsed';
 
 const pageLabelKeys: Record<string, string> = {
   '/': 'nav.overview',
-  '/upstream': 'nav.upstream',
+  '/upstream/sites': 'nav.sites',
+  '/upstream/accounts': 'nav.accounts',
   '/routing': 'nav.routing',
   '/keys': 'nav.keys',
   '/requests': 'nav.requests',
@@ -151,7 +154,8 @@ export default function AppShell() {
         type: 'group',
         label: t('nav.group.upstream'),
         children: [
-          { key: '/upstream', icon: <TagsOutlined />, label: menuLabel('/upstream', t('nav.upstream')) },
+          { key: '/upstream/sites', icon: <CloudServerOutlined />, label: menuLabel('/upstream/sites', t('nav.sites')) },
+          { key: '/upstream/accounts', icon: <TeamOutlined />, label: menuLabel('/upstream/accounts', t('nav.accounts')) },
         ],
       },
       {
@@ -231,7 +235,7 @@ export default function AppShell() {
         collapsed={collapsed}
         trigger={null}
         collapsible
-        className="border-r border-separator"
+        className="mh-app-sider border-r border-separator"
       >
         <ConfigProvider
           theme={{
@@ -242,6 +246,15 @@ export default function AppShell() {
               // The navigation column is dense by design: a smaller base size lets
               // the whole menu fit in a narrower sidebar without truncating labels.
               fontSize: 13,
+            },
+            components: {
+              Menu: {
+                itemHeight: 30,
+                itemMarginBlock: 1,
+                itemBorderRadius: 9,
+                groupTitleFontSize: 10,
+                groupTitleLineHeight: 1.3,
+              },
             },
           }}
         >
@@ -269,7 +282,7 @@ export default function AppShell() {
               items={menuItems}
               selectedKeys={[currentPath === '/runtime/log-probe' ? '/runtime' : currentPath]}
               onClick={({ key }) => navigate(key)}
-              className="min-h-0 flex-1 overflow-auto"
+              className="mh-app-menu min-h-0 flex-1 overflow-auto"
             />
           </Flex>
         </ConfigProvider>
@@ -355,7 +368,7 @@ export default function AppShell() {
         <Layout.Content
           className={
             flushContent
-              ? `mh-content-flush${/^\/upstream\/?$/.test(location.pathname) ? ' mh-sites-content' : ''}`
+              ? `mh-content-flush${location.pathname.startsWith('/upstream') ? ' mh-upstream-content' : ''}`
               : 'min-h-0 flex-1 overflow-auto p-4 md:p-6'
           }
         >
