@@ -20,6 +20,7 @@ if (!base || !token || !browserPath) {
 }
 const baseUrl = new URL(base);
 mkdirSync(shotDir, { recursive: true });
+rmSync(join(shotDir, 'failure.txt'), { force: true });
 
 function flatten(value, prefix = '', out = []) {
   if (value && typeof value === 'object' && !Array.isArray(value)) {
@@ -111,6 +112,7 @@ const externalRequests = [];
 const consoleErrors = [];
 const pageReports = [];
 let screenshotCount = 0;
+let shellRail = null;
 
 function emit(method, params) {
   events.push({ method, params });
@@ -344,6 +346,33 @@ async function closeDrawer() {
   await sleep(300);
 }
 
+// FR-UX-019: the expanded shell rail follows the 13px menu; at 176px the longest
+// zh-CN label (模型池与路由) must fit without ellipsis, and the measured rail width
+// guards against drifting back to the old 196px gutter.
+async function assertShellRail() {
+  const rail = await evaluate(`(() => {
+    const sider = document.querySelector('.ant-layout-sider');
+    if (!sider) return { error: 'sidebar root missing' };
+    const labels = [...document.querySelectorAll('.ant-layout-sider .ant-menu-item .ant-menu-title-content')];
+    return {
+      width: Math.round(sider.getBoundingClientRect().width),
+      labels: labels.map((node) => ({
+        text: (node.innerText || '').trim(),
+        clientWidth: node.clientWidth,
+        scrollWidth: node.scrollWidth,
+      })),
+    };
+  })()`);
+  if (!rail || rail.error) throw new Error(`shell rail is not measurable: ${JSON.stringify(rail)}`);
+  if (rail.width !== 176) throw new Error(`expanded shell rail is ${rail.width}px, expected 176px`);
+  if (rail.labels.length === 0) throw new Error('shell rail rendered no menu labels');
+  const clipped = rail.labels.filter((label) => label.scrollWidth > label.clientWidth + 1);
+  if (clipped.length > 0) {
+    throw new Error(`shell rail clipped zh-CN menu labels: ${JSON.stringify(clipped)}`);
+  }
+  return rail;
+}
+
 // FR-UI-012: the upstream surface is split into a list-only sites page (/upstream/sites)
 // and an accounts page (/upstream/accounts) that switches between the two-column key
 // workbench and the account ledger. These helpers seed the fixtures needed by that walk
@@ -507,6 +536,7 @@ try {
   const tokenStored = await evaluate("sessionStorage.getItem('mh.admin.token')");
   if (tokenStored !== token) throw new Error('login did not store the admin token in sessionStorage');
   await poll('overview title', async () => (await contentText()).includes('ModelHarbor') || (await contentText()).length > 100);
+  shellRail = await assertShellRail();
 
   // Global search: "/" opens it, entity names are grouped, and closing restores the page.
   await evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true }))");
@@ -2037,6 +2067,7 @@ try {
   const report = {
     base,
     loginHeading,
+    shellRail,
     pages: pageReports,
     billingChecks,
     requestsTimeChecks,
@@ -2053,10 +2084,19 @@ try {
   console.log('browser-smoke: OK');
 } catch (error) {
   console.error('browser-smoke: FAILED');
-  console.error(error instanceof Error ? error.stack : String(error));
+  const detail = error instanceof Error ? error.stack ?? error.message : String(error);
+  console.error(detail);
   console.error(`apiFailures=${JSON.stringify([...new Set(apiFailures)])}`);
   console.error(`externalRequests=${JSON.stringify([...new Set(externalRequests)])}`);
   console.error(`consoleErrors=${JSON.stringify(consoleErrors.slice(0, 8))}`);
+  // The PowerShell runner surfaces only the first stderr line on some hosts, so
+  // persist the full failure next to the screenshots for reproducible diagnosis.
+  writeFileSync(join(shotDir, 'failure.txt'), [
+    detail,
+    `apiFailures=${JSON.stringify([...new Set(apiFailures)])}`,
+    `externalRequests=${JSON.stringify([...new Set(externalRequests)])}`,
+    `consoleErrors=${JSON.stringify(consoleErrors.slice(0, 8))}`,
+  ].join('\n'));
   process.exitCode = 1;
 } finally {
   try {
