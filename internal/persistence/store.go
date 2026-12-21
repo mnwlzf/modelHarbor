@@ -155,6 +155,18 @@ func (s *Store) migrate(ctx context.Context) error {
 	if err := migrateBillingDefaultPageSize(ctx, tx); err != nil {
 		return fmt.Errorf("migrate billing default page size: %w", err)
 	}
+	// FR-BILL-005：旧版本 lookback 终态缺陷可能在存量库留下 page>1 且 lookback=1 的僵死
+	// 任务。一次性把这些行放回“页 1 重新开始新一轮”（保留 checkpoint 与账目/审计），
+	// 守卫写入同一事务，重复启动或重跑谓词均不会再次重置。
+	if err := migrateBillingStuckLookbackV1(ctx, tx); err != nil {
+		return fmt.Errorf("migrate stuck billing lookback tasks: %w", err)
+	}
+	// FR-BILL-002/004/005/016：任务 model 改为网关实际发往上游的原始拼写（usage 过滤区分
+	// 大小写）。一次性为存量数据补上缺失的原始拼写任务（只 INSERT，不改旧小写任务），
+	// 包括历史尝试的 upstreamModel 与大小写 probe 事件；守卫幂等。
+	if err := migrateBillingQuerySpellingTasksV1(ctx, tx); err != nil {
+		return fmt.Errorf("migrate billing query spelling tasks: %w", err)
+	}
 	// FR-UI-028: 请求日志可被人工清理，账单必须独立保留 Key 归属；旧行从仍存在的请求回填。
 	if err := ensureColumns(ctx, tx, "downstream_keys", []columnDef{
 		{"committed_offset_micro", "INTEGER NOT NULL DEFAULT 0"},
