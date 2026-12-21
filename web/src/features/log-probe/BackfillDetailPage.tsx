@@ -45,7 +45,7 @@ import {
 } from './backfill-detail';
 import './BackfillDetailPage.css';
 
-// FR-UI-031: read-only backfill detail sub page under 探测与观测 › 日志探针.
+// FR-UI-031 / DEC-033: read-only backfill detail sub page under 探测与观测 › 日志探测.
 // The page only reads GET /api/v1/admin/billing/backfill-detail; it never contacts
 // upstream and never writes billing state. Cause copy is derived from cursor + read
 // evidence (never from guesses about parameters the API did not return).

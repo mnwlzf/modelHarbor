@@ -38,8 +38,8 @@ import { DASH, formatDateTime, formatNumber, formatShortTime } from '@/lib/forma
 import BillingScheduleModal from '@/features/cost/BillingScheduleModal';
 import './LogProbePage.css';
 
-// FR-UI-029 / FR-BILL-037: read-only on-call overview for the usage-log probe.
-// The page only reads the local management API; it never contacts upstream or writes billing state.
+// FR-UI-029 / FR-BILL-037 / DEC-033: read-only on-call overview for the independent
+// 日志探测 subpage under 探测与观测. It never contacts upstream or writes billing state.
 type ScopeFilter = 'all' | 'p2' | 'never' | 'error' | 'overdue';
 type ScopeStatus = 'p2' | 'checkpoint' | 'never' | 'queued';
 type TKey = (key: string, options?: Record<string, unknown>) => string;

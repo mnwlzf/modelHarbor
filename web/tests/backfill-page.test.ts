@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { ROUTE_KITS } from '../src/app/ui-kit.ts';
 import { isFlushRoute } from '../src/app/page-layout.ts';
 
-// FR-UI-031: the backfill detail workbench is a native sub-page of 探测与观测 › 日志探针.
+// FR-UI-031: the backfill detail workbench is a native sub-page of 探测与观测 › 日志探测.
 const here = dirname(fileURLToPath(import.meta.url));
 const webRoot = resolve(here, '..');
 const srcRoot = join(webRoot, 'src');
@@ -45,12 +45,13 @@ test('backfill detail is registered as an antd route, lazy chunk and flush data 
   assert.equal(isFlushRoute('/runtime/log-probe'), true);
 });
 
-test('shell names the backfill page, extends the breadcrumb and keeps 探测与观测 active', () => {
+test('shell names the backfill page, extends the breadcrumb and keeps 日志探测 active', () => {
   const shell = read('app/AppShell.tsx');
   assert.match(shell, /'\/runtime\/log-probe\/backfill': 'nav\.logProbeBackfill'/);
   assert.match(shell, /const logProbeSection = currentPath === '\/runtime\/log-probe' \|\| currentPath === '\/runtime\/log-probe\/backfill'/);
   assert.match(shell, /const isBackfillDetail = currentPath === '\/runtime\/log-probe\/backfill'/);
-  assert.match(shell, /selectedKeys=\{\[\s*currentPath === '\/runtime\/probe' \|\| logProbeSection \? '\/runtime' : currentPath,/);
+  assert.match(shell, /const selectedNavKey = logProbeSection && isBackfillDetail \? '\/runtime\/log-probe' : currentPath;/);
+  assert.match(shell, /selectedKeys=\{\[selectedNavKey\]\}/);
   assert.match(shell, /isBackfillDetail \? \[\{ title: t\('nav\.logProbe'\) \}\] : \[\]/);
   assert.match(shell, /\{ title: t\('nav\.runtime'\) \}/);
 
@@ -63,7 +64,7 @@ test('shell names the backfill page, extends the breadcrumb and keeps 探测与�
   }
   assert.equal(readJson('locales/zh-CN/common.json').nav.logProbeBackfill, '回填明细');
 
-  // Both entry paths stay reachable: 探测与观测 -> 日志探针 -> 回填明细.
+  // Both entry paths stay reachable: 探测与观测 -> 日志探测 -> 回填明细.
   assert.match(read('features/runtime/RuntimePage.tsx'), /navigate\('\/runtime\/log-probe'\)/);
   assert.match(read('features/log-probe/LogProbePage.tsx'), /navigate\('\/runtime\/log-probe\/backfill'\)/);
   for (const language of ['zh-CN', 'en-US']) {
