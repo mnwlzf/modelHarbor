@@ -225,7 +225,10 @@ export default function AppShell() {
         // DEC-011: the sidebar is light by default and only turns dark in dark mode,
         // so navigation and content share one ink instead of a black column.
         theme={mode === 'dark' ? 'dark' : 'light'}
-        width={196}
+        // FR-UX-019: the 13px menu's longest zh-CN label (模型池与路由, 78px) plus the
+        // 94px inline chrome (item margin, group indent, icon and gap) fits in 176px.
+        // Keep the rail matched to the smaller type instead of the old 196px gutter.
+        width={176}
         collapsedWidth={56}
         collapsed={collapsed}
         trigger={null}
