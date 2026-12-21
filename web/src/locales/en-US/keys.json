@@ -266,7 +266,6 @@
   },
   "secret": {
     "title": {
-      "created": "Downstream key issued",
       "revealed": "Downstream key secret",
       "rotated": "Downstream key rotated"
     },
@@ -299,6 +298,7 @@
     }
   },
   "messages": {
+    "created": "Downstream key created. View or copy its secret from the list.",
     "enabled": "Downstream key enabled",
     "disabled": "Downstream key disabled",
     "revoked": "Downstream key revoked; it cannot be restored"

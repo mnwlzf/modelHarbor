@@ -41,6 +41,7 @@ import { useRuntime } from '@/app/runtime';
 import { PageToolbar } from '@/app/page-toolbar';
 import { useColumnSettings } from '@/components/useColumnSettings';
 import { errorText } from '@/lib/errors';
+import { copyText } from '@/lib/clipboard';
 import {
   DASH,
   formatDateTime,
@@ -323,14 +324,12 @@ export default function KeysPage() {
         setVersionConflict(false);
         message.success(t('common:message.saved'));
       } else {
-        const result = await api.createKey(draft);
+        await api.createKey(draft);
         queryClient.invalidateQueries({ queryKey: ['keys', 'list'] });
         setEditor(null);
-        setSecretState({
-          kind: 'created',
-          name: result.key.name || draft.name,
-          secret: result.secret,
-        });
+        // DEC-031: issuance closes the editor and reports success with a toast only;
+        // the secret stays reachable from the row's reveal/copy actions.
+        message.success(t('messages.created'));
       }
     } catch (error) {
       setSaveError(error);
@@ -436,10 +435,12 @@ export default function KeysPage() {
     setPendingAction(`copy:${key.id}`);
     try {
       const result = await api.revealKeySecret(key.id);
-      try {
-        await navigator.clipboard.writeText(result.secret);
+      if (await copyText(result.secret)) {
         message.success(t('common:action.copied'));
-      } catch {
+      } else {
+        // DEC-031: never leave a failed copy as a dead end — show the secret so it
+        // can be selected and copied by hand.
+        setSecretState({ kind: 'revealed', name: key.name, secret: result.secret });
         message.error(t('secret.copyFailed'));
       }
     } catch (error) {
