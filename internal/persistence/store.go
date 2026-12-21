@@ -146,6 +146,7 @@ func (s *Store) migrate(ctx context.Context) error {
 		{"tail_time", "TEXT NOT NULL DEFAULT ''"},
 		{"tail_id", "INTEGER NOT NULL DEFAULT 0"},
 		{"lookback", "INTEGER NOT NULL DEFAULT 0"},
+		{"no_progress_reads", "INTEGER NOT NULL DEFAULT 0"},
 	}); err != nil {
 		return fmt.Errorf("migrate billing task scan progress: %w", err)
 	}

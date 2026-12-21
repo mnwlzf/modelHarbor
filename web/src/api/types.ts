@@ -1760,6 +1760,11 @@ export interface BillingScope {
   lastAt: string | null;
   lastError: string;
   approximate: boolean;
+  // FR-BILL-005/037：lookback 是正常边界确认阶段；noProgressReads 只统计连续原地重试，
+  // stalled 由后端按阈值派生，供日志探针区分真实反复回读与正常回看。
+  lookback: boolean;
+  noProgressReads: number;
+  stalled: boolean;
   paused: boolean;
   pausedReason: string;
   cooldownUntil: string | null;

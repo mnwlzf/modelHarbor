@@ -35,12 +35,12 @@ import { errorText } from '@/lib/errors';
 import { copyText } from '@/lib/clipboard';
 import { DASH, formatDateTime, formatNumber, formatShortTime } from '@/lib/format';
 import BillingScheduleModal from '@/features/cost/BillingScheduleModal';
+import { classifyScope, type ScopeStatus } from './log-probe-model.ts';
 import './LogProbePage.css';
 
 // FR-UI-029 / FR-BILL-037: read-only on-call overview for the usage-log probe.
 // The page only reads the local management API; it never contacts upstream or writes billing state.
-type ScopeFilter = 'all' | 'p2' | 'never' | 'error' | 'overdue';
-type ScopeStatus = 'p2' | 'checkpoint' | 'never' | 'queued';
+type ScopeFilter = 'all' | 'stalled' | 'never' | 'error' | 'overdue';
 type TKey = (key: string, options?: Record<string, unknown>) => string;
 
 interface Row extends BillingScope {
@@ -48,6 +48,7 @@ interface Row extends BillingScope {
   accountLabel: string;
   status: ScopeStatus;
   tone: string;
+  rank: number;
 }
 
 const PAGE_SIZE = 8;
@@ -56,7 +57,7 @@ const ALERT_KEYS = {
   warn: { kicker: 'alert.warn.kicker', title: 'alert.warn.title', badge: 'alert.warn.badge', desc: 'alert.warn.desc', pausedDesc: 'alert.warn.pausedDesc', disabledDesc: 'alert.warn.disabledDesc' },
   ok: { kicker: 'alert.ok.kicker', title: 'alert.ok.title', badge: 'alert.ok.badge', desc: 'alert.ok.desc' },
 } as const;
-const STATUS_KEYS = { p2: 'status.p2', checkpoint: 'status.checkpoint', never: 'status.never', queued: 'status.queued' } as const;
+const STATUS_KEYS = { stalled: 'status.stalled', checkpoint: 'status.checkpoint', never: 'status.never', lookback: 'status.lookback', scanning: 'status.scanning', queued: 'status.queued' } as const;
 
 function humanDuration(ms: number, t: TKey, locale: string): string {
   const total = Math.max(0, Math.abs(ms));
@@ -195,7 +196,7 @@ export default function LogProbePage() {
     { title: t('table.day'), dataIndex: 'day', width: 108, render: (v: string) => <span className="mh-lp-mono mh-lp-day">{v}</span> },
     {
       title: t('table.cursor'), key: 'cursor', width: 151,
-      render: (_, s) => <span className={`mh-lp-cursor ${s.page === 2 ? 'is-warn' : ''}`}>{s.page === 2 ? t('scope.pageCursor', { page: s.page, total: s.total >= 0 ? formatNumber(s.total, locale) : DASH }) : t('scope.firstCursor')}</span>,
+      render: (_, s) => <span className={`mh-lp-cursor ${s.status === 'stalled' ? 'is-warn' : ''}`}>{s.page > 1 ? t('scope.pageCursor', { page: s.page, total: s.total >= 0 ? formatNumber(s.total, locale) : DASH }) : t('scope.firstCursor')}</span>,
     },
     { title: t('table.scans'), dataIndex: 'scanCount', width: 132, render: (v: number) => <span className={`mh-lp-mono ${v > 0 ? 'mh-lp-scan' : 'mh-lp-dim'}`}>{t('scope.rounds', { count: formatNumber(v, locale) })}</span> },
     {
@@ -211,7 +212,7 @@ export default function LogProbePage() {
 
   const filterOptions = model ? [
     { value: 'all', label: <span>{t('filter.all')}<b>{formatNumber(model.scopes.length, locale)}</b></span> },
-    { value: 'p2', label: <span>{t('filter.p2')}<b>{formatNumber(model.counts.p2, locale)}</b></span> },
+    { value: 'stalled', label: <span>{t('filter.stalled')}<b>{formatNumber(model.counts.stalled, locale)}</b></span> },
     { value: 'never', label: <span>{t('filter.never')}<b>{formatNumber(model.counts.never, locale)}</b></span> },
     { value: 'error', label: <span>{t('filter.error')}<b>{formatNumber(model.counts.error, locale)}</b></span> },
     { value: 'overdue', label: <span>{t('filter.overdue')}<b>{formatNumber(model.counts.overdue, locale)}</b></span> },
@@ -255,7 +256,7 @@ export default function LogProbePage() {
               <div className="mh-lp-diag-body">
                 <div className="mh-lp-insight"><span className="mh-lp-insight-no">01</span><div><h4>{model.cursorInsight.title}</h4><p>{model.cursorInsight.body}</p></div></div>
                 <div className="mh-lp-insight"><span className="mh-lp-insight-no">02</span><div><h4>{model.keyInsight.title}</h4><p>{model.keyInsight.body}</p></div></div>
-                <div className="mh-lp-diag-foot"><div className="mh-lp-health"><span className={`mh-lp-hchip ${model.enabled ? 'good' : 'bad'}`}>{t(model.enabled ? 'chips.enabled' : 'chips.disabled')}</span><span className={`mh-lp-hchip ${model.errorCount ? 'bad' : 'good'}`}>{model.errorCount ? t('chips.errors', { count: model.errorCount }) : t('chips.noErrors')}</span><span className={`mh-lp-hchip ${model.counts.p2 ? 'bad' : 'good'}`}>{t('chips.page2', { count: model.counts.p2 })}</span></div><span className="mh-lp-diag-hint">{t('diag.hint')}</span></div>
+                <div className="mh-lp-diag-foot"><div className="mh-lp-health"><span className={`mh-lp-hchip ${model.enabled ? 'good' : 'bad'}`}>{t(model.enabled ? 'chips.enabled' : 'chips.disabled')}</span><span className={`mh-lp-hchip ${model.errorCount ? 'bad' : 'good'}`}>{model.errorCount ? t('chips.errors', { count: model.errorCount }) : t('chips.noErrors')}</span><span className={`mh-lp-hchip ${model.counts.stalled ? 'bad' : 'good'}`}>{t(model.counts.stalled ? 'chips.stalled' : 'chips.noStalled', { count: model.counts.stalled })}</span>{model.counts.lookback ? <span className="mh-lp-hchip">{t('chips.lookback', { count: model.counts.lookback })}</span> : null}</div><span className="mh-lp-diag-hint">{t('diag.hint')}</span></div>
               </div>
             </article>
           </section>
@@ -299,29 +300,52 @@ export default function LogProbePage() {
 function ScopeDetail({ scope, model, locale, timeZone }: { scope: Row; model: NonNullable<ReturnType<typeof buildModel>>; locale: string; timeZone: string }) {
   const { t } = useTranslation('logProbe');
   const tr = t as unknown as TKey;
-  const noteTone = scope.page === 2 ? (scope.approximate ? 'red' : 'blue') : scope.lastError ? 'red' : !scope.lastAt ? 'blue' : '';
-  const noteTitle = scope.page === 2 ? t(scope.approximate ? 'drawer.noteP2Approx' : 'drawer.noteP2') : scope.lastError === 'checkpoint_missing' ? t('drawer.noteCheckpoint') : !scope.lastAt ? t('drawer.noteNever') : t('drawer.noteQueued');
-  const noteBody = scope.page === 2 ? t('drawer.noteP2Body', { rounds: scope.scanCount, page: scope.page }) : scope.lastError === 'checkpoint_missing' ? t('drawer.noteCheckpointBody') : !scope.lastAt ? t('drawer.noteNeverBody') : t('drawer.noteQueuedBody');
+  const noteTone = scope.stalled || scope.lastError ? 'red' : scope.lookback || !scope.lastAt ? 'blue' : '';
+  let noteTitle = '';
+  let noteBody = '';
+  if (scope.stalled) {
+    noteTitle = t('drawer.noteStalled', { retries: formatNumber(scope.noProgressReads, locale) });
+    noteBody = t('drawer.noteStalledBody', { rounds: formatNumber(scope.scanCount, locale), page: scope.page });
+  } else if (scope.lastError === 'checkpoint_missing') {
+    noteTitle = t('drawer.noteCheckpoint');
+    noteBody = t('drawer.noteCheckpointBody');
+  } else if (scope.lookback) {
+    noteTitle = t('drawer.noteLookback');
+    noteBody = t('drawer.noteLookbackBody', { rounds: formatNumber(scope.scanCount, locale), page: scope.page });
+  } else if (!scope.lastAt) {
+    noteTitle = t('drawer.noteNever');
+    noteBody = t('drawer.noteNeverBody');
+  } else if (scope.status === 'scanning') {
+    noteTitle = t('drawer.noteScanning', { page: scope.page });
+    noteBody = t('drawer.noteScanningBody', { rounds: formatNumber(scope.scanCount, locale), page: scope.page });
+  } else {
+    noteTitle = t('drawer.noteQueued');
+    noteBody = t('drawer.noteQueuedBody');
+  }
+  const meaningKey = scope.stalled ? 'drawer.meaningStalled' : scope.lookback ? 'drawer.meaningLookback' : 'drawer.meaningOther';
   return (
     <div className="mh-lp-drawer-body">
       <div className={`mh-lp-dnote ${noteTone ? `is-${noteTone}` : ''}`}><WarningOutlined /><div><b>{noteTitle}</b>{noteBody}</div></div>
       <div className="mh-lp-dgrid">
-        <div><small>{t('drawer.cursor')}</small><b>{scope.page === 2 ? `P${scope.page} / ${formatNumber(scope.total, locale)}` : `P${scope.page}`}<em>{t('drawer.pageSize', { size: scope.pageSize })}</em></b></div>
+        <div><small>{t('drawer.cursor')}</small><b>{scope.page > 1 ? `P${scope.page} / ${formatNumber(scope.total, locale)}` : `P${scope.page}`}<em>{t('drawer.pageSize', { size: scope.pageSize })}</em></b></div>
         <div><small>{t('drawer.scans')}</small><b>{formatNumber(scope.scanCount, locale)}<em>{t('drawer.roundsUnit')}</em></b></div>
         <div><small>{t('drawer.lastRead')}</small><b>{scope.lastAt ? formatDateTime(scope.lastAt, locale, timeZone) : t('time.never')}</b></div>
         <div><small>{t('drawer.nextRun')}</small><b>{scope.nextAt ? formatDateTime(scope.nextAt, locale, timeZone) : DASH}</b></div>
         <div><small>{t('drawer.approximate')}</small><b>{t(scope.approximate ? 'drawer.yes' : 'drawer.no')}</b></div>
+        <div><small>{t('drawer.lookback')}</small><b>{t(scope.lookback ? 'drawer.yes' : 'drawer.no')}</b></div>
+        <div><small>{t('drawer.noProgressReads')}</small><b>{formatNumber(scope.noProgressReads, locale)}<em>{t('drawer.noProgressUnit')}</em></b></div>
         <div><small>{t('drawer.paused')}</small><b>{t(scope.paused ? 'drawer.yes' : 'drawer.no')}</b></div>
         <div><small>{t('drawer.lastError')}</small><b className="mono">{scope.lastError || t('drawer.noError')}</b></div>
         <div><small>{t('drawer.cooldown')}</small><b>{scope.cooldownUntil ? formatShortTime(scope.cooldownUntil, locale, timeZone) : DASH}</b></div>
       </div>
       <div className="mh-lp-dsection"><h4>{t('drawer.evidence')}</h4><ul>
         <li>{t('drawer.evidenceCursor', { page: scope.page, scans: formatNumber(scope.scanCount, locale) })}</li>
+        <li>{t('drawer.evidenceNoProgress', { count: formatNumber(scope.noProgressReads, locale) })}</li>
         <li>{scope.lastAt ? t('drawer.evidenceLast', { time: formatDateTime(scope.lastAt, locale, timeZone) }) : t('drawer.evidenceNever')}</li>
         <li>{scope.nextAt ? t('drawer.evidenceNext', { time: formatDateTime(scope.nextAt, locale, timeZone), relative: relativeMoment(scope.nextAt, model.now, true, tr, locale).text }) : t('drawer.evidenceNoNext')}</li>
         {scope.pausedReason ? <li>{t('drawer.pausedReason', { reason: scope.pausedReason })}</li> : null}
       </ul></div>
-      <div className="mh-lp-dsection"><h4>{t('drawer.meaning')}</h4><p>{scope.page === 2 ? t('drawer.meaningP2') : t('drawer.meaningOther')}</p></div>
+      <div className="mh-lp-dsection"><h4>{t('drawer.meaning')}</h4><p>{t(meaningKey)}</p></div>
     </div>
   );
 }
@@ -330,21 +354,20 @@ function buildModel(data: BillingOverview | undefined, t: TKey, locale: string, 
   if (!data) return null;
   const now = new Date(data.generatedAt).getTime();
   const scopes: Row[] = data.scopes.map((s) => {
-    const status: ScopeStatus = s.page === 2 ? 'p2' : s.lastError === 'checkpoint_missing' ? 'checkpoint' : !s.lastAt ? 'never' : 'queued';
-    const tone = status === 'p2' ? 'error' : status === 'checkpoint' ? 'orange' : status === 'never' ? 'blue' : 'default';
-    return { ...s, key: `${s.accountId}|${s.model}|${s.day}`, siteLabel: s.siteName || t('fallback.site', { id: s.siteId }), accountLabel: s.accountName || t('fallback.account', { id: s.accountId }), status, tone };
+    const { status, tone, rank } = classifyScope(s);
+    return { ...s, key: `${s.accountId}|${s.model}|${s.day}`, siteLabel: s.siteName || t('fallback.site', { id: s.siteId }), accountLabel: s.accountName || t('fallback.account', { id: s.accountId }), status, tone, rank };
   }).sort((a, b) => {
-    const rank = (s: Row) => s.status === 'p2' ? 0 : s.status === 'checkpoint' ? 1 : s.status === 'never' ? 2 : 3;
-    return rank(a) - rank(b) || b.scanCount - a.scanCount || (a.lastAt ?? '').localeCompare(b.lastAt ?? '') || a.key.localeCompare(b.key);
+    return a.rank - b.rank || b.scanCount - a.scanCount || (a.lastAt ?? '').localeCompare(b.lastAt ?? '') || a.key.localeCompare(b.key);
   });
   const counts = {
-    p2: scopes.filter((s) => s.status === 'p2').length,
+    stalled: scopes.filter((s) => s.status === 'stalled').length,
+    lookback: scopes.filter((s) => s.status === 'lookback').length,
     never: scopes.filter((s) => s.status === 'never').length,
     error: scopes.filter((s) => s.lastError !== '').length,
     overdue: scopes.filter((s) => s.nextAt && new Date(s.nextAt).getTime() <= now).length,
   };
   const filtered = scopes.filter((s) => {
-    if (filter === 'p2' && s.status !== 'p2') return false;
+    if (filter === 'stalled' && s.status !== 'stalled') return false;
     if (filter === 'never' && s.status !== 'never') return false;
     if (filter === 'error' && !s.lastError) return false;
     if (filter === 'overdue' && !(s.nextAt && new Date(s.nextAt).getTime() <= now)) return false;
@@ -377,11 +400,11 @@ function buildModel(data: BillingOverview | undefined, t: TKey, locale: string, 
   const netText = `${diff > 0 ? '+' : diff < 0 ? '−' : ''}${formatNumber(Math.abs(diff), locale)}`;
   const rt = data.readTelemetry;
   const fmtMs = (ms: number) => (ms / 1000).toFixed(2);
-  const maxScan = scopes.reduce((n, s) => Math.max(n, s.scanCount), 0);
-  const approxP2 = scopes.filter((s) => s.status === 'p2' && s.approximate).length;
   const ledger = data.ledger;
-  const issueCount = (counts.p2 > 0 ? 1 : 0) + (ledger.rows > 0 && ledger.pendingKeyMatch === 0 && data.freshness.pendingRows > 0 ? 1 : 0);
-  const cursorInsight = counts.p2 > 0 ? { title: t('diag.cursor.title'), body: t('diag.cursor.body', { count: formatNumber(counts.p2, locale), approx: formatNumber(approxP2, locale), max: formatNumber(maxScan, locale) }) } : { title: t('diag.cursor.okTitle'), body: t('diag.cursor.okBody', { count: formatNumber(scopes.length, locale) }) };
+  const issueCount = (counts.stalled > 0 ? 1 : 0) + (ledger.rows > 0 && ledger.pendingKeyMatch === 0 && data.freshness.pendingRows > 0 ? 1 : 0);
+  const cursorInsight = counts.stalled > 0
+    ? { title: t('diag.cursor.title'), body: t('diag.cursor.body', { count: formatNumber(counts.stalled, locale), lookback: formatNumber(counts.lookback, locale) }) }
+    : { title: t('diag.cursor.okTitle'), body: t('diag.cursor.okBody', { count: formatNumber(scopes.length, locale), lookback: formatNumber(counts.lookback, locale) }) };
   const keyInsight = ledger.rows > 0 && ledger.pendingKeyMatch === 0 && data.freshness.pendingRows > 0
     ? { title: t('diag.key.mismatchTitle'), body: t('diag.key.mismatchBody', { rows: formatNumber(ledger.rows, locale), conflicts: formatNumber(ledger.conflicts, locale), expired: formatNumber(ledger.expired, locale) }) }
     : ledger.rows === 0

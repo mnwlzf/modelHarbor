@@ -73,6 +73,12 @@ var BillingPageSizes = []int{20, 50, 100}
 // 控制在更保守的范围；100 仍允许按账号显式选择。
 const DefaultBillingPageSize = 50
 
+// BillingStalledNoProgressReads 是游标“反复回读无进展”的告警阈值（FR-BILL-037 /
+// FR-UI-029）：连续至少该次数已提交的读取仍停在同一页且游标状态完全未推进。
+// 单次整页重叠重试可能是瞬时 OFFSET 漂移，不直接告警；正常 lookback 会翻页或
+// 完成本轮，NoProgressReads 恒为 0，不进入该判定。
+const BillingStalledNoProgressReads = 3
+
 // UpstreamBilling 是一次上游尝试对账后的账单结果，整体以 JSON 存进
 // billing_pending.billing。金额字段为十进制字符串；nil 表示上游未提供/未知。
 type UpstreamBilling struct {
@@ -165,6 +171,14 @@ type BillingScope struct {
 	Paused        bool       `json:"paused"`
 	PausedReason  string     `json:"pausedReason"`
 	CooldownUntil *time.Time `json:"cooldownUntil"`
+	// Lookback 表示当前游标处于命中旧检查点后的边界确认阶段（FR-BILL-005）。
+	// 正常的 lookback 会继续翻页或完成本轮，不能仅凭 page==2 判为卡死。
+	Lookback bool `json:"lookback"`
+	// NoProgressReads 是连续多少次已提交读取仍原地重试同一页（page/scan_count/
+	// checkpoint/head/tail 均未推进）。正常翻页或完成本轮会归零；Stalled 由
+	// NoProgressReads 达到 BillingStalledNoProgressReads 派生。
+	NoProgressReads int  `json:"noProgressReads"`
+	Stalled         bool `json:"stalled"`
 }
 
 // ConsumptionFreshness 是报表页头的新鲜度与暂停信息（FR-BILL-018）。

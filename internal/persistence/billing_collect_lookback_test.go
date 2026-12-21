@@ -61,6 +61,7 @@ func lookbackCheckPersisted(t *testing.T, f *billingFixture, out BillingPageOutc
 		got.HeadID != want.HeadID || !got.HeadTime.Equal(want.HeadTime) ||
 		got.TailID != want.TailID || !got.TailTime.Equal(want.TailTime) ||
 		got.Lookback != want.Lookback || got.Approximate != want.Approximate ||
+		got.NoProgressReads != want.NoProgressReads ||
 		got.CheckpointID != want.CheckpointID || !got.CheckpointTime.Equal(want.CheckpointTime) ||
 		got.LastError != want.LastError || !got.NextAt.Equal(want.NextAt) ||
 		got.CursorVersion != want.CursorVersion {

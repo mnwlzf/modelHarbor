@@ -30,11 +30,13 @@ type reportBillingTaskRow struct {
 	lastError   string
 	approximate bool
 	headID      int64
+	lookback    bool
+	noProgress  int
 }
 
 // reportBillingTasks 读取采集任务；accountID>0 时只读该账号。
 func (s *Store) reportBillingTasks(ctx context.Context, accountID int64) ([]reportBillingTaskRow, error) {
-	query := `SELECT account_id, model, day, page, page_size, total, scan_count, next_at, last_at, last_error, approximate, head_id
+	query := `SELECT account_id, model, day, page, page_size, total, scan_count, next_at, last_at, last_error, approximate, head_id, lookback, no_progress_reads
 		FROM billing_tasks`
 	args := []any{}
 	if accountID > 0 {
@@ -49,12 +51,13 @@ func (s *Store) reportBillingTasks(ctx context.Context, accountID int64) ([]repo
 	out := make([]reportBillingTaskRow, 0, 8)
 	for rows.Next() {
 		var t reportBillingTaskRow
-		var approximate int
+		var approximate, lookback int
 		if err := rows.Scan(&t.accountID, &t.model, &t.day, &t.page, &t.pageSize, &t.total,
-			&t.scanCount, &t.nextAt, &t.lastAt, &t.lastError, &approximate, &t.headID); err != nil {
+			&t.scanCount, &t.nextAt, &t.lastAt, &t.lastError, &approximate, &t.headID, &lookback, &t.noProgress); err != nil {
 			return nil, wrap("scan billing task", err)
 		}
 		t.approximate = approximate != 0
+		t.lookback = lookback != 0
 		out = append(out, t)
 	}
 	return out, wrap("iterate billing tasks", rows.Err())
@@ -71,17 +74,20 @@ func buildBillingScopes(tasks []reportBillingTaskRow, accounts map[int64]reportA
 	items := make([]item, 0, len(tasks))
 	for _, t := range tasks {
 		scope := domain.BillingScope{
-			AccountID:   t.accountID,
-			Model:       strings.ToLower(strings.TrimSpace(t.model)),
-			Day:         t.day,
-			Page:        t.page,
-			PageSize:    t.pageSize,
-			Total:       t.total,
-			ScanCount:   t.scanCount,
-			NextAt:      reportTimePtr(t.nextAt, loc),
-			LastAt:      reportTimePtr(t.lastAt, loc),
-			LastError:   t.lastError,
-			Approximate: t.approximate,
+			AccountID:       t.accountID,
+			Model:           strings.ToLower(strings.TrimSpace(t.model)),
+			Day:             t.day,
+			Page:            t.page,
+			PageSize:        t.pageSize,
+			Total:           t.total,
+			ScanCount:       t.scanCount,
+			NextAt:          reportTimePtr(t.nextAt, loc),
+			LastAt:          reportTimePtr(t.lastAt, loc),
+			LastError:       t.lastError,
+			Approximate:     t.approximate,
+			Lookback:        t.lookback,
+			NoProgressReads: t.noProgress,
+			Stalled:         t.noProgress >= domain.BillingStalledNoProgressReads,
 		}
 		if acct, ok := accounts[t.accountID]; ok {
 			scope.AccountName = acct.Name
