@@ -27,22 +27,26 @@ const routeLoaders = {
 
 export type RoutePath = keyof typeof routeLoaders;
 
-/** Insertion order matters for prefix matching when pages have sub-routes. */
-const ROUTE_PREFETCH_ORDER = Object.keys(routeLoaders) as RoutePath[];
+const ROUTE_PATHS = Object.keys(routeLoaders) as RoutePath[];
 
 export const routeChunks = routeLoaders;
 
-function resolveLoader(path: string): (() => Promise<unknown>) | undefined {
-  if (path === '/') return routeLoaders['/'];
-  const match = ROUTE_PREFETCH_ORDER.find(
-    (candidate) => candidate !== '/' && path.startsWith(candidate),
-  );
-  return match ? routeLoaders[match] : undefined;
+/** Resolve a pathname to the most specific page chunk. */
+export function routeForPath(path: string): RoutePath | undefined {
+  if (path === '/') return '/';
+  let match: RoutePath | undefined;
+  for (const candidate of ROUTE_PATHS) {
+    if (candidate === '/') continue;
+    if (path !== candidate && !path.startsWith(`${candidate}/`)) continue;
+    if (!match || candidate.length > match.length) match = candidate;
+  }
+  return match;
 }
 
 /** Warm one page chunk; a repeated call resolves from the module cache. */
 export function prefetchRoute(path: string): void {
-  const loader = resolveLoader(path);
+  const match = routeForPath(path);
+  const loader = match ? routeLoaders[match] : undefined;
   if (loader) void loader();
 }
 

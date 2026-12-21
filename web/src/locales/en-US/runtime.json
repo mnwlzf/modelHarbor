@@ -6,7 +6,7 @@
     "queueContext": "{{key}} · {{protocol}}",
     "selectRecord": "Select a record",
     "selectRecordHint": "Open a record from the queue to see its target, protocol chain, and diagnostics.",
-    "title": "Probe and observation workbench",
+    "title": "Model probing workbench",
     "intro": "Review probe health, find affected models, and trace events to the upstream key.",
     "inspectMatrix": "Open model matrix",
     "inspectTimeline": "Investigate recent events",

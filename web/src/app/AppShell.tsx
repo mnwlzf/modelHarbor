@@ -52,6 +52,15 @@ import { changeAppLanguage, LANGUAGES, type AppLanguage } from '@/i18n';
 import { errorText } from '@/lib/errors';
 
 const SIDER_KEY = 'mh.sider.collapsed';
+// FR-UI-019 / FR-UI-029 / FR-UI-030 / FR-UI-031 / DEC-033: 探测与观测 owns
+// explicit child pages; nested detail pages keep their parent page selected.
+const RUNTIME_SECTION_KEY = 'runtime-section';
+const RUNTIME_CHILD_PATHS = [
+  '/runtime',
+  '/runtime/probe',
+  '/runtime/log-probe',
+  '/runtime/log-probe/backfill',
+];
 
 const pageLabelKeys: Record<string, string> = {
   '/': 'nav.overview',
@@ -65,7 +74,7 @@ const pageLabelKeys: Record<string, string> = {
   '/profit': 'nav.profit',
   '/pricing': 'nav.pricing',
   '/cache': 'nav.cache',
-  '/runtime': 'nav.runtime',
+  '/runtime': 'nav.modelProbe',
   '/runtime/probe': 'nav.probeLedger',
   '/runtime/log-probe': 'nav.logProbe',
   '/runtime/log-probe/backfill': 'nav.logProbeBackfill',
@@ -184,7 +193,16 @@ export default function AppShell() {
         type: 'group',
         label: t('nav.group.operations'),
         children: [
-          { key: '/runtime', icon: <AimOutlined />, label: menuLabel('/runtime', t('nav.runtime')) },
+          {
+            key: RUNTIME_SECTION_KEY,
+            icon: <AimOutlined />,
+            label: t('nav.runtime'),
+            children: [
+              { key: '/runtime', label: menuLabel('/runtime', t('nav.modelProbe')) },
+              { key: '/runtime/probe', label: menuLabel('/runtime/probe', t('nav.probeLedger')) },
+              { key: '/runtime/log-probe', label: menuLabel('/runtime/log-probe', t('nav.logProbe')) },
+            ],
+          },
         ],
       },
       {
@@ -223,6 +241,8 @@ export default function AppShell() {
   const pageLabel = t(pageLabelKeys[currentPath]);
   const logProbeSection = currentPath === '/runtime/log-probe' || currentPath === '/runtime/log-probe/backfill';
   const isBackfillDetail = currentPath === '/runtime/log-probe/backfill';
+  const inRuntimeSection = RUNTIME_CHILD_PATHS.includes(currentPath);
+  const selectedNavKey = logProbeSection && isBackfillDetail ? '/runtime/log-probe' : currentPath;
   // FR-UX-019: data pages render a full-height table whose own body scrolls, so their
   // content area must start at the very top of the render area: no divider and no padding
   // between the shell utility bar (theme switch) and the first pixel of page content.
@@ -286,10 +306,9 @@ export default function AppShell() {
             <Menu
               theme={mode === 'dark' ? 'dark' : 'light'}
               mode="inline"
+              defaultOpenKeys={[RUNTIME_SECTION_KEY]}
               items={menuItems}
-              selectedKeys={[
-                currentPath === '/runtime/probe' || logProbeSection ? '/runtime' : currentPath,
-              ]}
+              selectedKeys={[selectedNavKey]}
               onClick={({ key }) => navigate(key)}
               className="mh-app-menu min-h-0 flex-1 overflow-auto"
             />
@@ -316,19 +335,14 @@ export default function AppShell() {
             <Breadcrumb
               items={[
                 { title: <DashboardOutlined aria-label={t('nav.overview')} /> },
-                ...(currentPath === '/runtime/probe'
+                ...(inRuntimeSection
                   ? [
                       { title: t('nav.group.operations') },
                       { title: t('nav.runtime') },
+                      ...(isBackfillDetail ? [{ title: t('nav.logProbe') }] : []),
                       { title: pageLabel },
                     ]
-                  : logProbeSection
-                    ? [
-                        { title: t('nav.runtime') },
-                        ...(isBackfillDetail ? [{ title: t('nav.logProbe') }] : []),
-                        { title: pageLabel },
-                      ]
-                    : [{ title: pageLabel }]),
+                  : [{ title: pageLabel }]),
               ]}
             />
           </div>

@@ -15,8 +15,8 @@ import { TokenProbeConfig } from './TokenProbeConfig';
 import type { TokenOption } from './types';
 import { runtimeView } from './workbench';
 
-// FR-UI-019: probing and observation page. It reads local records only (FR-POOL-035)
-// and never asks the browser to contact an upstream service.
+// FR-UI-019 / DEC-033: model probing subpage under 探测与观测. It reads local records only
+// (FR-POOL-035) and never asks the browser to contact an upstream service.
 // FR-UX-019: the page follows the shared full-height data-page skeleton: the shell breadcrumb
 // already names the page, the state tag is portalled into the shell utility bar, and the
 // active view owns the only scroll container of the page.

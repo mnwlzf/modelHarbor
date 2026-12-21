@@ -589,6 +589,20 @@ try {
     ],
     ['/runtime', 'runtime-overview', true, ['转换探测', '调查近期事件'], { waitApi: ['/api/v1/admin/probe-flow/overview'] }],
     ['/runtime?view=timeline&kind=event', 'runtime-timeline', true, ['deepseek-v4-pro', '事件队列'], { waitApi: ['/api/v1/admin/probe-flow/timeline'] }],
+    [
+      '/runtime/log-probe',
+      'runtime-log-probe',
+      true,
+      ['采集作用域', '待回写队列'],
+      {
+        waitApi: ['/api/v1/admin/billing/overview'],
+        forbidApi: [
+          '/api/v1/admin/probe-flow/overview',
+          '/api/v1/admin/probe-flow/matrix',
+          '/api/v1/admin/probe-flow/timeline',
+        ],
+      },
+    ],
     ['/settings', 'settings', true, [], {}],
     [
       '/settings?tab=probe',
@@ -641,6 +655,56 @@ try {
       ...options,
     });
   }
+
+  // DEC-033: 探测与观测 has separate 模型探测, 探测运行 and 日志探测 child pages.
+  // Each owns the selected sidebar state and breadcrumb instead of sharing one entry.
+  const expectedProbeItems = ['模型探测', '探测运行', '日志探测'];
+  const readProbeNav = () => evaluate(`(() => {
+    const menu = document.querySelector('.mh-app-menu');
+    const submenu = menu?.querySelector('.ant-menu-submenu');
+    return {
+      section: submenu?.querySelector('.ant-menu-submenu-title')?.innerText.trim() ?? '',
+      items: [...(submenu?.querySelectorAll('.ant-menu-item') ?? [])].map((item) => item.innerText.trim()),
+      selected: menu?.querySelector('.ant-menu-item-selected')?.innerText.trim() ?? '',
+      open: submenu?.classList.contains('ant-menu-submenu-open') ?? false,
+      breadcrumb: document.querySelector('.ant-breadcrumb')?.innerText.replace(/\\s+/g, ' ').trim() ?? '',
+    };
+  })()`);
+  await navigate('/runtime', { expectedPath: '/runtime' });
+  const modelProbeNav = await poll('probe section shows its child pages', async () => {
+    const state = await readProbeNav();
+    return state.section === '探测与观测'
+      && JSON.stringify(state.items) === JSON.stringify(expectedProbeItems)
+      && state.selected === '模型探测'
+      && state.open
+      && state.breadcrumb.includes('探测与观测')
+      ? state : false;
+  });
+  if (!modelProbeNav.breadcrumb.includes('模型探测')) {
+    throw new Error(`model probe breadcrumb missing its page name: ${JSON.stringify(modelProbeNav)}`);
+  }
+  const openedLogProbe = await evaluate(`(() => {
+    const item = [...document.querySelectorAll('.mh-app-menu .ant-menu-submenu .ant-menu-item')]
+      .find((node) => node.innerText.trim() === '日志探测');
+    if (!item) return false;
+    item.click();
+    return true;
+  })()`);
+  if (!openedLogProbe) throw new Error('sidebar 日志探测 entry not found');
+  await expectLocation('sidebar 日志探测 opens /runtime/log-probe', { pathname: '/runtime/log-probe' });
+  const logProbeNav = await poll('log probe keeps its own sidebar selection', async () => {
+    const state = await readProbeNav();
+    return state.selected === '日志探测'
+      && state.open
+      && state.breadcrumb.includes('探测与观测')
+      && state.breadcrumb.includes('日志探测')
+      ? state : false;
+  });
+  if (JSON.stringify(logProbeNav.items) !== JSON.stringify(expectedProbeItems)) {
+    throw new Error(`probe section children changed: ${JSON.stringify(logProbeNav)}`);
+  }
+  const runtimeChecks = ['probe-section-sidebar-model-ledger-log'];
+
   const zhProfitSettings = await openPage('zh-settings-profit', '/settings?tab=profit', {
     mustContain: ['收益数据源与统计范围', '主机', '端口', '数据库名', '用户名', '密码', 'SSL 模式', '连接超时（秒）'],
     waitApi: ['/api/v1/admin/profit/settings'],
@@ -1982,6 +2046,20 @@ try {
       { waitApi: ['/api/v1/admin/probe-flow/matrix'] },
     ],
     ['/runtime', 'runtime-overview', true, ['Conversion probes'], { waitApi: ['/api/v1/admin/probe-flow/overview'] }],
+    [
+      '/runtime/log-probe',
+      'runtime-log-probe',
+      true,
+      ['Collection scopes', 'Pending writebacks'],
+      {
+        waitApi: ['/api/v1/admin/billing/overview'],
+        forbidApi: [
+          '/api/v1/admin/probe-flow/overview',
+          '/api/v1/admin/probe-flow/matrix',
+          '/api/v1/admin/probe-flow/timeline',
+        ],
+      },
+    ],
     ['/settings', 'settings', true, [], {}],
     [
       '/settings?tab=probe',
@@ -2072,6 +2150,7 @@ try {
     billingChecks,
     requestsTimeChecks,
     upstreamChecks,
+    runtimeChecks,
     darkTheme,
     htmlLang,
     externalRequests: [...new Set(externalRequests)],
