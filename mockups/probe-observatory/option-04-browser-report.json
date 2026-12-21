@@ -1,0 +1,728 @@
+{
+  "viewport-1440x1000": {
+    "metrics": {
+      "inner": [
+        1440,
+        1000
+      ],
+      "rows": 10,
+      "pageSizeText": "10 条 / 页",
+      "page": {
+        "clientHeight": 903,
+        "scrollHeight": 903,
+        "clientWidth": 1192,
+        "scrollWidth": 1192,
+        "overflowY": "hidden"
+      },
+      "contentFlush": {
+        "clientHeight": 924,
+        "scrollHeight": 924,
+        "clientWidth": 1264,
+        "scrollWidth": 1264,
+        "overflowY": "hidden"
+      },
+      "flushBody": {
+        "clientHeight": 903,
+        "scrollHeight": 903,
+        "clientWidth": 1192,
+        "scrollWidth": 1192,
+        "overflowY": "visible"
+      },
+      "panel": {
+        "clientHeight": 785,
+        "scrollHeight": 785,
+        "clientWidth": 806,
+        "scrollWidth": 806,
+        "overflowY": "hidden"
+      },
+      "tableWrap": {
+        "clientHeight": 594,
+        "scrollHeight": 594,
+        "clientWidth": 806,
+        "scrollWidth": 806,
+        "overflowY": "hidden"
+      },
+      "tableContent": {
+        "clientHeight": 594,
+        "scrollHeight": 594,
+        "clientWidth": 806,
+        "scrollWidth": 806,
+        "overflowY": "hidden"
+      },
+      "tableEl": {
+        "clientHeight": 594,
+        "scrollHeight": 594,
+        "clientWidth": 806,
+        "scrollWidth": 806,
+        "overflowY": "visible"
+      },
+      "inspector": {
+        "clientHeight": 785,
+        "scrollHeight": 785,
+        "clientWidth": 370,
+        "scrollWidth": 370,
+        "overflowY": "auto"
+      },
+      "doc": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "scrollHeight": 1000,
+        "clientHeight": 1000
+      },
+      "selected": "DeepSeek-V4.1-FlashResponsesworkbuddy-deepseek · #1specagent2api后续探测传输退避4还剩 9分 56秒12/21 14",
+      "url": "?phase=all&target=1%7CDeepSeek-V4.1-Flash%7Cresponses",
+      "selectedTargetFromUrl": "1|DeepSeek-V4.1-Flash|responses",
+      "head": {
+        "x": 212,
+        "y": 82,
+        "width": 1192,
+        "height": 44.265625,
+        "top": 82,
+        "right": 1404,
+        "bottom": 126.265625,
+        "left": 212
+      },
+      "strip": {
+        "x": 212,
+        "y": 134.265625,
+        "width": 1192,
+        "height": 46,
+        "top": 134.265625,
+        "right": 1404,
+        "bottom": 180.265625,
+        "left": 212
+      },
+      "panelRect": {
+        "x": 212,
+        "y": 188.265625,
+        "width": 808,
+        "height": 787.046875,
+        "top": 188.265625,
+        "right": 1020,
+        "bottom": 975.3125,
+        "left": 212
+      },
+      "inspectorRect": {
+        "x": 1032,
+        "y": 188.265625,
+        "width": 372,
+        "height": 787.046875,
+        "top": 188.265625,
+        "right": 1404,
+        "bottom": 975.3125,
+        "left": 1032
+      },
+      "stripTexts": [
+        "全部探测目标684",
+        "首探待执行421",
+        "首探独立重试89",
+        "后续受阻 · 待恢复44",
+        "流量窗口命中1",
+        "近 24h 调度决策40,837"
+      ]
+    },
+    "errors": []
+  },
+  "viewport-1366x768": {
+    "metrics": {
+      "inner": [
+        1366,
+        768
+      ],
+      "rows": 6,
+      "pageSizeText": "6 条 / 页",
+      "page": {
+        "clientHeight": 671,
+        "scrollHeight": 671,
+        "clientWidth": 1122,
+        "scrollWidth": 1122,
+        "overflowY": "hidden"
+      },
+      "contentFlush": {
+        "clientHeight": 692,
+        "scrollHeight": 692,
+        "clientWidth": 1190,
+        "scrollWidth": 1190,
+        "overflowY": "hidden"
+      },
+      "flushBody": {
+        "clientHeight": 671,
+        "scrollHeight": 671,
+        "clientWidth": 1122,
+        "scrollWidth": 1122,
+        "overflowY": "visible"
+      },
+      "panel": {
+        "clientHeight": 553,
+        "scrollHeight": 553,
+        "clientWidth": 736,
+        "scrollWidth": 736,
+        "overflowY": "hidden"
+      },
+      "tableWrap": {
+        "clientHeight": 362,
+        "scrollHeight": 362,
+        "clientWidth": 736,
+        "scrollWidth": 736,
+        "overflowY": "hidden"
+      },
+      "tableContent": {
+        "clientHeight": 362,
+        "scrollHeight": 362,
+        "clientWidth": 736,
+        "scrollWidth": 736,
+        "overflowY": "hidden"
+      },
+      "tableEl": {
+        "clientHeight": 362,
+        "scrollHeight": 362,
+        "clientWidth": 736,
+        "scrollWidth": 736,
+        "overflowY": "visible"
+      },
+      "inspector": {
+        "clientHeight": 553,
+        "scrollHeight": 766,
+        "clientWidth": 370,
+        "scrollWidth": 370,
+        "overflowY": "auto"
+      },
+      "doc": {
+        "scrollWidth": 1366,
+        "clientWidth": 1366,
+        "scrollHeight": 768,
+        "clientHeight": 768
+      },
+      "selected": "DeepSeek-V4.1-FlashResponsesworkbuddy-deepseek · #1specagent2api后续探测传输退避4还剩 9分 56秒12/21 14",
+      "url": "?phase=all&target=1%7CDeepSeek-V4.1-Flash%7Cresponses",
+      "selectedTargetFromUrl": "1|DeepSeek-V4.1-Flash|responses",
+      "head": {
+        "x": 210.140625,
+        "y": 82,
+        "width": 1121.71875,
+        "height": 44.265625,
+        "top": 82,
+        "right": 1331.859375,
+        "bottom": 126.265625,
+        "left": 210.140625
+      },
+      "strip": {
+        "x": 210.140625,
+        "y": 134.265625,
+        "width": 1121.71875,
+        "height": 46,
+        "top": 134.265625,
+        "right": 1331.859375,
+        "bottom": 180.265625,
+        "left": 210.140625
+      },
+      "panelRect": {
+        "x": 210.140625,
+        "y": 188.265625,
+        "width": 737.71875,
+        "height": 555.046875,
+        "top": 188.265625,
+        "right": 947.859375,
+        "bottom": 743.3125,
+        "left": 210.140625
+      },
+      "inspectorRect": {
+        "x": 959.859375,
+        "y": 188.265625,
+        "width": 372,
+        "height": 555.046875,
+        "top": 188.265625,
+        "right": 1331.859375,
+        "bottom": 743.3125,
+        "left": 959.859375
+      },
+      "stripTexts": [
+        "全部探测目标684",
+        "首探待执行421",
+        "首探独立重试89",
+        "后续受阻 · 待恢复44",
+        "流量窗口命中1",
+        "近 24h 调度决策40,837"
+      ]
+    },
+    "errors": []
+  },
+  "viewport-1280x800": {
+    "metrics": {
+      "inner": [
+        1280,
+        800
+      ],
+      "rows": 6,
+      "pageSizeText": "6 条 / 页",
+      "page": {
+        "clientHeight": 703,
+        "scrollHeight": 703,
+        "clientWidth": 1040,
+        "scrollWidth": 1040,
+        "overflowY": "hidden"
+      },
+      "contentFlush": {
+        "clientHeight": 724,
+        "scrollHeight": 724,
+        "clientWidth": 1104,
+        "scrollWidth": 1104,
+        "overflowY": "hidden"
+      },
+      "flushBody": {
+        "clientHeight": 703,
+        "scrollHeight": 703,
+        "clientWidth": 1040,
+        "scrollWidth": 1040,
+        "overflowY": "visible"
+      },
+      "panel": {
+        "clientHeight": 585,
+        "scrollHeight": 585,
+        "clientWidth": 654,
+        "scrollWidth": 654,
+        "overflowY": "hidden"
+      },
+      "tableWrap": {
+        "clientHeight": 394,
+        "scrollHeight": 394,
+        "clientWidth": 654,
+        "scrollWidth": 654,
+        "overflowY": "hidden"
+      },
+      "tableContent": {
+        "clientHeight": 394,
+        "scrollHeight": 394,
+        "clientWidth": 654,
+        "scrollWidth": 654,
+        "overflowY": "hidden"
+      },
+      "tableEl": {
+        "clientHeight": 394,
+        "scrollHeight": 394,
+        "clientWidth": 654,
+        "scrollWidth": 654,
+        "overflowY": "visible"
+      },
+      "inspector": {
+        "clientHeight": 585,
+        "scrollHeight": 766,
+        "clientWidth": 370,
+        "scrollWidth": 370,
+        "overflowY": "auto"
+      },
+      "doc": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "scrollHeight": 800,
+        "clientHeight": 800
+      },
+      "selected": "DeepSeek-V4.1-FlashResponsesworkbuddy-deepseek · #1specagent2api后续探测传输退避4还剩 9分 56秒12/21 14",
+      "url": "?phase=all&target=1%7CDeepSeek-V4.1-Flash%7Cresponses",
+      "selectedTargetFromUrl": "1|DeepSeek-V4.1-Flash|responses",
+      "head": {
+        "x": 208,
+        "y": 82,
+        "width": 1040,
+        "height": 44.265625,
+        "top": 82,
+        "right": 1248,
+        "bottom": 126.265625,
+        "left": 208
+      },
+      "strip": {
+        "x": 208,
+        "y": 134.265625,
+        "width": 1040,
+        "height": 46,
+        "top": 134.265625,
+        "right": 1248,
+        "bottom": 180.265625,
+        "left": 208
+      },
+      "panelRect": {
+        "x": 208,
+        "y": 188.265625,
+        "width": 656,
+        "height": 587.046875,
+        "top": 188.265625,
+        "right": 864,
+        "bottom": 775.3125,
+        "left": 208
+      },
+      "inspectorRect": {
+        "x": 876,
+        "y": 188.265625,
+        "width": 372,
+        "height": 587.046875,
+        "top": 188.265625,
+        "right": 1248,
+        "bottom": 775.3125,
+        "left": 876
+      },
+      "stripTexts": [
+        "全部探测目标684",
+        "首探待执行421",
+        "首探独立重试89",
+        "后续受阻 · 待恢复44",
+        "流量窗口命中1",
+        "近 24h 调度决策40,837"
+      ]
+    },
+    "errors": []
+  },
+  "interactions": {
+    "steps": {
+      "initial": {
+        "inner": [
+          1440,
+          1000
+        ],
+        "rows": 10,
+        "pageSizeText": "10 条 / 页",
+        "page": {
+          "clientHeight": 903,
+          "scrollHeight": 903,
+          "clientWidth": 1192,
+          "scrollWidth": 1192,
+          "overflowY": "hidden"
+        },
+        "contentFlush": {
+          "clientHeight": 924,
+          "scrollHeight": 924,
+          "clientWidth": 1264,
+          "scrollWidth": 1264,
+          "overflowY": "hidden"
+        },
+        "flushBody": {
+          "clientHeight": 903,
+          "scrollHeight": 903,
+          "clientWidth": 1192,
+          "scrollWidth": 1192,
+          "overflowY": "visible"
+        },
+        "panel": {
+          "clientHeight": 785,
+          "scrollHeight": 785,
+          "clientWidth": 806,
+          "scrollWidth": 806,
+          "overflowY": "hidden"
+        },
+        "tableWrap": {
+          "clientHeight": 594,
+          "scrollHeight": 594,
+          "clientWidth": 806,
+          "scrollWidth": 806,
+          "overflowY": "hidden"
+        },
+        "tableContent": {
+          "clientHeight": 594,
+          "scrollHeight": 594,
+          "clientWidth": 806,
+          "scrollWidth": 806,
+          "overflowY": "hidden"
+        },
+        "tableEl": {
+          "clientHeight": 594,
+          "scrollHeight": 594,
+          "clientWidth": 806,
+          "scrollWidth": 806,
+          "overflowY": "visible"
+        },
+        "inspector": {
+          "clientHeight": 785,
+          "scrollHeight": 785,
+          "clientWidth": 370,
+          "scrollWidth": 370,
+          "overflowY": "auto"
+        },
+        "doc": {
+          "scrollWidth": 1440,
+          "clientWidth": 1440,
+          "scrollHeight": 1000,
+          "clientHeight": 1000
+        },
+        "selected": "DeepSeek-V4.1-FlashResponsesworkbuddy-deepseek · #1specagent2api后续探测传输退避4还剩 9分 56秒12/21 14",
+        "url": "?phase=all&target=1%7CDeepSeek-V4.1-Flash%7Cresponses",
+        "selectedTargetFromUrl": "1|DeepSeek-V4.1-Flash|responses",
+        "head": {
+          "x": 212,
+          "y": 82,
+          "width": 1192,
+          "height": 44.265625,
+          "top": 82,
+          "right": 1404,
+          "bottom": 126.265625,
+          "left": 212
+        },
+        "strip": {
+          "x": 212,
+          "y": 134.265625,
+          "width": 1192,
+          "height": 46,
+          "top": 134.265625,
+          "right": 1404,
+          "bottom": 180.265625,
+          "left": 212
+        },
+        "panelRect": {
+          "x": 212,
+          "y": 188.265625,
+          "width": 808,
+          "height": 787.046875,
+          "top": 188.265625,
+          "right": 1020,
+          "bottom": 975.3125,
+          "left": 212
+        },
+        "inspectorRect": {
+          "x": 1032,
+          "y": 188.265625,
+          "width": 372,
+          "height": 787.046875,
+          "top": 188.265625,
+          "right": 1404,
+          "bottom": 975.3125,
+          "left": 1032
+        },
+        "stripTexts": [
+          "全部探测目标684",
+          "首探待执行421",
+          "首探独立重试89",
+          "后续受阻 · 待恢复44",
+          "流量窗口命中1",
+          "近 24h 调度决策40,837"
+        ]
+      },
+      "stripTitles": [
+        "全部探测目标：684 · 首探 510 · 后续 174",
+        "首探待执行：421 · 首次验证，尚未有结论 · 含 157 停用",
+        "首探独立重试：89 · 固定 10 分钟 · 最多 3 次",
+        "后续受阻 · 待恢复：44 · 账号 11 · 模型 19 · 传输 14",
+        "流量窗口命中：1 · 1 条记录 · 3 个目标在窗口内",
+        "近 24h 调度决策：40,837 · 最高：首探站点速率已满 71.6%"
+      ],
+      "chipCounts": {
+        "全部状态684": "true",
+        "需关注395": "false",
+        "待首探421": "false",
+        "首探重试89": "false",
+        "首探限速300": "false",
+        "后续受阻44": "false",
+        "流量窗口3": "false",
+        "账号退避12": "false",
+        "停用162": "false"
+      },
+      "inspector": {
+        "title": "DeepSeek-V4.1-FlashResponses",
+        "why": "WHY NOT ACTIVE-PROBED YET即将被真实流量顺延将于 14:42:52 到点，但仍在 10 分钟流量窗口内；到点后预计顺延至 14:43:40（+48秒）还剩 9分 56秒",
+        "causalRows": 5,
+        "windowText": "REAL TRAFFIC WINDOW / 流量窗口按 Key × 模型真实流量会把下次探测顺延DeepSeek-V4.1-Flash · workbuddy-deepseek 最近真实成功 14:33:40，窗口还剩 9分 56秒。14:33:40现在14:43:40真实成功下次到期 14:42:52（窗口内）它将在 14:42:52 到点；落入窗口后会等窗口结束，预计顺延 48 秒。记录协议是",
+        "simOpen": false,
+        "detailsOpen": false,
+        "markerLeft": "92%",
+        "fillWidth": "0.6%"
+      },
+      "simDefault": "假设 · 只读会被提为人工候选（假设）manual 的 恢复/复审不受 nextAt 与流量延迟限制：会绕过 nextAt 等待，并跳过原本落在窗口内的流量顺延。 但仍要经过计费/租约等 worker 门槛；manual 不受同源速率限制。最终结果仍取决于真实上游，不会在这里伪造成功。",
+      "details": {
+        "open": true,
+        "fields": 8,
+        "events": 3,
+        "summary": "完整字段、相关事件与调度边界3 条事件",
+        "sectionTitles": [
+          "完整字段",
+          "相关探测事件",
+          "调度边界"
+        ]
+      },
+      "copyMessage": "已复制目标标识：1|DeepSeek-V4.1-Flash|responses",
+      "copyIcon": "anticon anticon-check",
+      "next": {
+        "inner": [
+          1440,
+          1000
+        ],
+        "rows": 10,
+        "pageSizeText": "10 条 / 页",
+        "page": {
+          "clientHeight": 903,
+          "scrollHeight": 903,
+          "clientWidth": 1192,
+          "scrollWidth": 1192,
+          "overflowY": "hidden"
+        },
+        "contentFlush": {
+          "clientHeight": 924,
+          "scrollHeight": 924,
+          "clientWidth": 1264,
+          "scrollWidth": 1264,
+          "overflowY": "hidden"
+        },
+        "flushBody": {
+          "clientHeight": 903,
+          "scrollHeight": 903,
+          "clientWidth": 1192,
+          "scrollWidth": 1192,
+          "overflowY": "visible"
+        },
+        "panel": {
+          "clientHeight": 785,
+          "scrollHeight": 785,
+          "clientWidth": 806,
+          "scrollWidth": 806,
+          "overflowY": "hidden"
+        },
+        "tableWrap": {
+          "clientHeight": 594,
+          "scrollHeight": 594,
+          "clientWidth": 806,
+          "scrollWidth": 806,
+          "overflowY": "hidden"
+        },
+        "tableContent": {
+          "clientHeight": 594,
+          "scrollHeight": 594,
+          "clientWidth": 806,
+          "scrollWidth": 806,
+          "overflowY": "hidden"
+        },
+        "tableEl": {
+          "clientHeight": 594,
+          "scrollHeight": 594,
+          "clientWidth": 806,
+          "scrollWidth": 806,
+          "overflowY": "visible"
+        },
+        "inspector": {
+          "clientHeight": 785,
+          "scrollHeight": 785,
+          "clientWidth": 370,
+          "scrollWidth": 370,
+          "overflowY": "auto"
+        },
+        "doc": {
+          "scrollWidth": 1440,
+          "clientWidth": 1440,
+          "scrollHeight": 1000,
+          "clientHeight": 1000
+        },
+        "selected": "gpt-5.6-lunaMessages0.25 · #2折云折云-zf后续探测账号级受阻4还剩 6分 37秒12/21 14:40:22账号退避中",
+        "url": "?phase=all&target=2%7Cgpt-5.6-luna%7Cmessages",
+        "selectedTargetFromUrl": "2|gpt-5.6-luna|messages",
+        "head": {
+          "x": 212,
+          "y": 82,
+          "width": 1192,
+          "height": 44.265625,
+          "top": 82,
+          "right": 1404,
+          "bottom": 126.265625,
+          "left": 212
+        },
+        "strip": {
+          "x": 212,
+          "y": 134.265625,
+          "width": 1192,
+          "height": 46,
+          "top": 134.265625,
+          "right": 1404,
+          "bottom": 180.265625,
+          "left": 212
+        },
+        "panelRect": {
+          "x": 212,
+          "y": 188.265625,
+          "width": 808,
+          "height": 787.046875,
+          "top": 188.265625,
+          "right": 1020,
+          "bottom": 975.3125,
+          "left": 212
+        },
+        "inspectorRect": {
+          "x": 1032,
+          "y": 188.265625,
+          "width": 372,
+          "height": 787.046875,
+          "top": 188.265625,
+          "right": 1404,
+          "bottom": 975.3125,
+          "left": 1032
+        },
+        "stripTexts": [
+          "全部探测目标684",
+          "首探待执行421",
+          "首探独立重试89",
+          "后续受阻 · 待恢复44",
+          "流量窗口命中1",
+          "近 24h 调度决策40,837"
+        ]
+      },
+      "nextChanged": true,
+      "trafficChip": {
+        "url": "?phase=all&issue=traffic&target=1%7CDeepSeek-V4.1-Flash%7Cresponses",
+        "rows": 3,
+        "activeChip": "流量窗口3",
+        "selected": "DeepSeek-V4.1-FlashResponsesworkbuddy-deepseek · #1specagent2api后续探测传输退避4还剩 9分 5"
+      },
+      "cleared": {
+        "rows": 10,
+        "url": "?phase=all&target=1%7CDeepSeek-V4.1-Flash%7Cresponses",
+        "phase": "all",
+        "issue": null,
+        "q": null
+      },
+      "search": {
+        "rows": 10,
+        "url": "?phase=all&q=luna&target=2%7Cgpt-5.6-luna%7Cmessages",
+        "summary": "第 1–10 条 / 共 21 条 · 第 1 / 3 页"
+      },
+      "searchReloaded": {
+        "input": "luna",
+        "rows": 10,
+        "url": "?phase=all&q=luna&target=2%7Cgpt-5.6-luna%7Cmessages"
+      },
+      "backoffRow": {
+        "selected": "gpt-5.6-lunaMessages0.25 · #2折云折云-zf后续探测账号级受阻4还剩 6分 37秒12/21 14:40:22账号退避中",
+        "url": "?phase=all&target=2%7Cgpt-5.6-luna%7Cmessages",
+        "why": "账号退避中"
+      },
+      "simBackoff": "假设 · 只读仍会被账号退避挡住账号退避会先于 manual 档检查；manual 无法绕过。还剩 6分 37秒结束（14:40:22）。",
+      "simFirst": "假设 · 只读首探不能切 manual 档manual 只适用于 owner=active 的后续探测。首探由自己的独立队列负责；必须等它给出结论或尝试次数用尽交回 active。",
+      "firstRowWindow": {
+        "why": "首探站点速率已满",
+        "window": "REAL TRAFFIC WINDOW / 流量窗口不命中这条目标没有生效中的流量窗口首探天然不受流量延迟。 只有同一 (Key, 模型) 在最近 10 分钟内有真实成功流量，才会延迟后续探测；协议不参与匹配。"
+      },
+      "page2": {
+        "url": "?phase=all&page=2&target=2%7Cgpt-6.2-astra%7Cmessages",
+        "rows": 10,
+        "summary": "第 11–20 条 / 共 684 条 · 第 2 / 69 页",
+        "selected": "gpt-6.2-astraMessages0.25 · #2折云折云-zf后续探测账号级受阻3还剩 6分 35秒12/21 14:40:22"
+      },
+      "deepLink": {
+        "url": "?phase=active&q=DeepSeek&issue=traffic&sort=next&target=1%7CDeepSeek-V4.1-Flash%7Cresponses",
+        "rows": 3,
+        "input": "DeepSeek",
+        "selected": "DeepSeek-V4.1-FlashResponsesworkbuddy-deepseek · #1specagent2api后续探测传输退避4还剩 9分 5",
+        "activeChips": [
+          "流量窗口3"
+        ],
+        "activeScope": "后续探测174"
+      },
+      "keyboardEnter": {
+        "selectedIndex": 2,
+        "activeElement": "ant-table-row ant-table-row-level-0 mh-ledger-row is-selecte"
+      },
+      "keyboardSpace": {
+        "selectedIndex": 1
+      },
+      "empty": {
+        "rows": 0,
+        "emptyText": "No data没有匹配的目标当前范围里没有符合这条搜索或状态条件的目标。清空筛选可回到全部台账。清空筛选",
+        "summary": "0 条结果",
+        "inspectorEmpty": "No data没有选中目标清空筛选后选一行，因果检验器会显示调度、流量窗口与下一步。"
+      }
+    },
+    "errors": []
+  }
+}

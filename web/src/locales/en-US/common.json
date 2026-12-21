@@ -24,6 +24,7 @@
     "pricing": "Price audit",
     "cache": "Cache and reuse",
     "runtime": "Probing and observation",
+    "probeLedger": "Probe runs",
     "logProbe": "Log probe",
     "settings": "Global settings"
   },

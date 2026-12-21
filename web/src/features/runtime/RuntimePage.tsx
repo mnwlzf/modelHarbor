@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { App, Button, Card, Flex, Segmented, Tag, Typography } from 'antd';
 import { AppstoreOutlined, DashboardOutlined, HistoryOutlined, ReloadOutlined, SettingOutlined } from '@ant-design/icons';
+import { AimOutlined } from '@ant-design/icons';
 import { api } from '@/api/endpoints';
 import { errorText } from '@/lib/errors';
 import { PageToolbar } from '@/app/page-toolbar';
@@ -25,6 +26,7 @@ export default function RuntimePage() {
   const { t, i18n } = useTranslation(['runtime', 'common']);
   const { message } = App.useApp();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = runtimeView(searchParams);
   const setActiveTab = (tab: RuntimeTab) => {
@@ -104,7 +106,13 @@ export default function RuntimePage() {
               <Typography.Title level={4} className="m-0">{t('runtime:workbench.title')}</Typography.Title>
               <Typography.Text type="secondary">{t('runtime:workbench.intro')}</Typography.Text>
             </Flex>
-            <Button icon={<ReloadOutlined />} loading={refreshing} onClick={() => void refreshAll()}>{t('common:action.refresh')}</Button>
+            <Flex gap="small" wrap align="center">
+              {/* FR-UI-030: entry to the read-only probe-run causal ledger (/runtime/probe). */}
+              <Button type="primary" ghost icon={<AimOutlined />} onClick={() => navigate('/runtime/probe')}>
+                {t('common:nav.probeLedger')}
+              </Button>
+              <Button icon={<ReloadOutlined />} loading={refreshing} onClick={() => void refreshAll()}>{t('common:action.refresh')}</Button>
+            </Flex>
           </Flex>
           <Segmented<RuntimeTab>
             value={activeTab}

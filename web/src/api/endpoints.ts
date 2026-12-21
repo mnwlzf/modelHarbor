@@ -37,6 +37,7 @@ import type {
   PricingRecordPage,
   PricingReport,
   PricingSeries,
+  ProbeFlowLedger,
   ProbeFlowMatrix,
   ProbeFlowOverview,
   ProbeSettings,
@@ -237,6 +238,8 @@ export const api = {
   probeFlowMatrix: () => get<ProbeFlowMatrix>(`${ADMIN}/probe-flow/matrix`),
   probeFlowTimeline: (query: { limit?: number; tokenId?: number } = {}) =>
     get<ProbeTimeline>(withQuery(`${ADMIN}/probe-flow/timeline`, query)),
+  // FR-UI-030: one read-only snapshot for /runtime/probe; no query params, no upstream call.
+  probeFlowLedger: () => get<ProbeFlowLedger>(`${ADMIN}/probe-flow/ledger`),
 
   // M2 billing reports (plan-m2 §4). Read-only; none of these triggers an upstream call.
   consumption: (query: ReportQuery) =>

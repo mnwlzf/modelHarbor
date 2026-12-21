@@ -1,0 +1,387 @@
+{
+  "page": {
+    "title": "探测运行 · 因果台账",
+    "tag": "02 + 03 合并 · 只读",
+    "subtitle": "02 的台账 + 03 的生命线；同一屏查清为什么还没探。",
+    "snapshot": "快照 {{time}} · {{timeZone}}",
+    "snapshotTitle": "generatedAt {{generatedAt}}",
+    "refresh": "重算视图",
+    "refreshing": "读取中…",
+    "refreshed": "已重算视图并重新读取本地快照",
+    "refreshFailed": "刷新失败：{{message}}",
+    "loading": "正在读取探测台账快照…",
+    "errorTitle": "探测台账读取失败",
+    "retry": "重试"
+  },
+  "strip": {
+    "aria": "运行概况",
+    "all": "全部探测目标",
+    "firstPending": "首探待执行",
+    "firstRetry": "首探独立重试",
+    "activeBlocked": "后续受阻 · 待恢复",
+    "traffic": "流量窗口命中",
+    "decisions": "近 24h 调度决策",
+    "subAll": "首探 {{first}} · 后续 {{active}}",
+    "subFirstPending": "首次验证，尚未有结论 · 含 {{disabled}} 停用",
+    "subFirstRetry": "固定 {{minutes}} 分钟 · 最多 {{max}} 次",
+    "subActiveBlocked": "账号 {{account}} · 模型 {{model}} · 传输 {{transport}}",
+    "subTraffic": "{{records}} 条记录 · {{targets}} 个目标在窗口内",
+    "subDecisions": "最高：{{reason}} {{percent}}%",
+    "subDecisionsEmpty": "近 24 小时暂无调度决策记录",
+    "tooltip": "{{label}}：{{value}} · {{sub}}"
+  },
+  "scope": {
+    "aria": "队列范围",
+    "all": "全部",
+    "first": "首次探测",
+    "active": "后续探测"
+  },
+  "panel": {
+    "kicker": "ALL TARGETS / {{count}} ROWS",
+    "allTargets": "全部目标",
+    "pageSize": "{{size}} 条 / 页",
+    "filtered": "当前 {{count}} 条 · 已按「{{issue}}」筛选",
+    "current": "当前 {{count}} 条",
+    "emptyTitle": "没有匹配的目标",
+    "emptyDescription": "当前范围里没有符合这条搜索或状态条件的目标。清空筛选可回到全部台账。",
+    "emptyClear": "清空筛选",
+    "noTargetsTitle": "暂无探测目标",
+    "noTargetsDescription": "本地探测证据表为空；首探队列给出结论后，目标会出现在这里。"
+  },
+  "toolbar": {
+    "searchPlaceholder": "搜索模型 / Key / 站点",
+    "searchAria": "搜索模型、Key、站点或账号",
+    "sortAria": "排序方式",
+    "sort": {
+      "urgency": "异常优先",
+      "next": "下次时间",
+      "source": "站点 / Key"
+    },
+    "clear": "清空筛选"
+  },
+  "issues": {
+    "aria": "按状态筛选",
+    "all": "全部状态",
+    "attention": "需关注",
+    "first-pending": "待首探",
+    "first-retry": "首探重试",
+    "first-rate": "首探限速",
+    "active-blocked": "后续受阻",
+    "traffic": "流量窗口",
+    "backoff": "账号退避",
+    "disabled": "停用"
+  },
+  "columns": {
+    "target": "目标",
+    "source": "来源",
+    "owner": "归属",
+    "result": "结果",
+    "count": "次数",
+    "next": "下次动作",
+    "reason": "关键原因 / 下一步"
+  },
+  "table": {
+    "aria": "探测目标台账",
+    "tokenMeta": "{{token}} · #{{id}}",
+    "unknownToken": "未知 Key",
+    "unknownSite": "未知站点",
+    "unknownAccount": "未知账号",
+    "countFirstTitle": "尝试次数 / 上限",
+    "countActiveTitle": "失败计数 failCount"
+  },
+  "phase": {
+    "first": "首次探测",
+    "active": "后续探测"
+  },
+  "protocol": {
+    "chat": "Chat",
+    "messages": "Messages",
+    "responses": "Responses",
+    "gemini": "Gemini"
+  },
+  "status": {
+    "passed": "通过",
+    "failed": "失败",
+    "retry": "待重试",
+    "pending": "待验证"
+  },
+  "failure": {
+    "account": "账号级",
+    "model": "模型级",
+    "transport": "传输级",
+    "none": "无失败"
+  },
+  "tier": {
+    "manual": "人工",
+    "recovery": "恢复",
+    "revalidation": "复审",
+    "discovery": "发现",
+    "bootstrap": "预热",
+    "first": "首探"
+  },
+  "stage": {
+    "disabled": "停用",
+    "first-pending": "待首探",
+    "first-retry": "首探重试",
+    "first-ended": "首探已结束",
+    "review-due": "复审到期",
+    "active-passed": "通过 · 待复审",
+    "active-retry": "传输退避",
+    "active-account": "账号级受阻",
+    "active-model": "模型级失败",
+    "active-failed": "后续失败",
+    "active-pending": "待后续探测"
+  },
+  "reason": {
+    "disabled": {
+      "title": "已停用",
+      "detail": "本地启停关闭，不参与任何探测；既有证据保留，重启用后下一轮恢复"
+    },
+    "first-queued": {
+      "title": "等待进入首探队列",
+      "detail": "尚无首探队列行，等待目录/维护入队"
+    },
+    "first-expired": {
+      "title": "首探队列行已过期",
+      "detail": "队列行超过 TTL；需等待维护重新入队"
+    },
+    "first-rate": {
+      "title": "首探站点速率已满",
+      "detailHour": "首探小时预算已满 {{used}}/{{limit}}；待窗口回落",
+      "detailMinute": "首探分钟预算已满 {{used}}/{{limit}}；待窗口回落"
+    },
+    "first-next": {
+      "title": "等待下一轮首探",
+      "detail": "首探每 {{interval}} 秒扫描；每 Key 每轮最多 1 件"
+    },
+    "first-exhausted": {
+      "title": "尝试次数已用尽",
+      "detail": "已交回后续探测（owner=first 可能是下一次扫描前瞬间）"
+    },
+    "first-backoff": {
+      "title": "首探独立重试退避",
+      "detail": "失败后固定 {{minutes}} 分钟再试；不写主动探测的账号退避/站点门"
+    },
+    "first-retry-ready": {
+      "title": "已到重试时间",
+      "detail": "等待下一轮首探检查；每轮每 Key 最多 1 件"
+    },
+    "first-ended": {
+      "title": "首探已结束",
+      "detail": "队列已给出结论，等待或已经移交后续探测"
+    },
+    "traffic": {
+      "title": "真实流量延后探测",
+      "titleReview": "真实流量延后复审",
+      "detail": "该 (Key, 模型) 最近成功流量在 {{minutes}} 分钟窗口内；manual 档不受此限制"
+    },
+    "review-due": {
+      "title": "复审已到期",
+      "detail": "等待后续 worker 检查站点预算、闸门、租约；首探预算不影响"
+    },
+    "traffic-upcoming": {
+      "title": "即将被真实流量顺延",
+      "detail": "将于 {{dueTime}} 到点，但仍在 {{minutes}} 分钟流量窗口内；到点后预计顺延至 {{untilTime}}（+{{seconds}}秒）"
+    },
+    "review-wait": {
+      "title": "证据有效 · 等待复审",
+      "detail": "下次复审时间到后再进入后续调度检查"
+    },
+    "backoff": {
+      "title": "账号退避中",
+      "detail": "同账号所有主动探测暂停；不写站点门、不影响首探；原因 {{reason}}"
+    },
+    "gate": {
+      "title": "站点闸门冷却中",
+      "detail": "传输类失败后的站点短退避；同站点后续探测一起等待"
+    },
+    "backoff-row": {
+      "titleTransport": "传输退避中",
+      "titleAccount": "账号失败 · 等重试",
+      "titleModel": "模型失败 · 等重试",
+      "titleDefault": "退避等待",
+      "detailTransport": "阶梯 10 → 20 → 40 → 60 分钟（+≤10% 抖动），封顶 60 分钟",
+      "detailAccount": "账号级失败只在当前行退避；另有账号 backoff 时以账号窗口为准",
+      "detailModel": "仅这个 (Key, 模型, 协议) 的明确失败；不影响同 Key 其它模型",
+      "detailDefault": "等待当前行退避结束后再进入后续调度检查"
+    },
+    "queued-check": {
+      "title": "已到下次时间 · 等调度检查",
+      "detail": "先看账号退避、站点闸门、同源速率与租约；到点不等于立即联网"
+    }
+  },
+  "rowNext": {
+    "rate": "窗口回落中",
+    "rateHint": "不承诺具体时刻",
+    "scan": "下一轮扫描",
+    "scanHint": "每 {{interval}} 秒",
+    "worker": "等 worker 检查",
+    "workerHint": "到点不等于已联网",
+    "ended": "已交回 active",
+    "endedHint": "后续探测接手",
+    "disabled": "不参与调度",
+    "disabledHint": "本地启停关闭"
+  },
+  "countdown": {
+    "days": "{{days}}天 {{hours}}小时",
+    "hours": "{{hours}}小时 {{minutes}}分",
+    "minutes": "{{minutes}}分 {{seconds}}秒",
+    "seconds": "{{seconds}}秒",
+    "remaining": "还剩 {{text}}",
+    "ago": "{{text}}前"
+  },
+  "causal": {
+    "kicker": "CAUSAL RAIL / 因果链",
+    "checks": "5 个检查点",
+    "candidateKicker": "CANDIDATE / 候选",
+    "candidateTitle": "已进入候选",
+    "candidateDetail": "{{protocol}} · Key #{{tokenId}}",
+    "candidateSub": "目录原始名",
+    "ownerKicker": "OWNER / 归属",
+    "ownerDetail": "owner = {{owner}}",
+    "ownerFirst": "独立首探队列",
+    "ownerActive": "只处理 active 行",
+    "checkKicker": "CHECK / 当前检查",
+    "checkRate": "首探自己的站点预算",
+    "checkTraffic": "真实流量窗口命中",
+    "checkGate": "后续探测退避 / 闸门",
+    "checkWait": "尚未到下次时间",
+    "checkDefault": "当前快照的调度状态",
+    "timeKicker": "TIME / 时间条件",
+    "timeDisabledTitle": "不参与调度",
+    "timeDisabledDesc": "本地启停关闭",
+    "timeWindowTitle": "流量窗口内",
+    "timeWindowDesc": "下次到期 {{naturalDue}}；窗口至 {{until}} 才结束",
+    "timeUntilDesc": "截至 {{dateTime}}；到期后再等 worker 检查",
+    "timeRateTitle": "等站点窗口回落",
+    "timeRateDesc": "首探自己的小时 / 分钟预算已满",
+    "timeScanTitle": "下一轮扫描",
+    "timeScanDesc": "每 {{interval}} 秒；每 Key 每轮最多 1 件",
+    "timeWorkerTitle": "等 worker 检查",
+    "timeWorkerDesc": "到点不等于已联网；还要过闸门 / 速率 / 租约",
+    "timeEndedTitle": "已交回 active",
+    "timeEndedDesc": "后续探测接手复审",
+    "timeNoneTitle": "—",
+    "timeNoneDesc": "当前快照暂无更近的时间条件",
+    "evidenceKicker": "EVIDENCE / 证据",
+    "evidencePassed": "有效期至 {{validUntil}}",
+    "evidencePending": "从未验证 · 没有证据",
+    "evidenceFailed": "未写健康证据 · {{failureClass}}"
+  },
+  "window": {
+    "kicker": "REAL TRAFFIC WINDOW / 流量窗口",
+    "noMatch": "不命中",
+    "matchMode": "按 Key × 模型",
+    "offTitle": "这条目标没有生效中的流量窗口",
+    "offFirst": "首探天然不受流量延迟。",
+    "offBody": "只有同一 (Key, 模型) 在最近 {{minutes}} 分钟内有真实成功流量，才会延迟后续探测；协议不参与匹配。",
+    "titleFirst": "首探不受流量延迟",
+    "titleDue": "真实流量正在延后这次探测",
+    "titleUpcoming": "真实流量会把下次探测顺延",
+    "titleHit": "真实流量窗口正在生效",
+    "summary": "{{model}} · {{key}} 最近真实成功 {{time}}，窗口{{countdown}}。",
+    "progressAria": "真实流量窗口时间刻度：{{start}} 至 {{end}}",
+    "markerTitle": "下一次到期时间",
+    "now": "现在",
+    "legendSuccess": "真实成功",
+    "legendDue": "下次到期 {{time}}（窗口内）",
+    "detailFirst": "即使同 Key、同模型有成功真实流量，首探仍由独立队列按自己的预算和重试推进。",
+    "detailUpcoming": "它将在 {{dueTime}} 到点；落入窗口后会等窗口结束，预计顺延 {{seconds}} 秒。",
+    "detailDue": "它的下次时间已经在窗口内，调度器会跳过这条；窗口结束才回到后续检查。",
+    "detailNotDue": "它此刻没有到点。下次时间 {{nextAt}} 晚于窗口结束，窗口不会挡住这条。",
+    "protocolMismatch": "记录协议是 {{recordProtocol}}，当前是 {{currentProtocol}}；延迟键不含协议，所以同样命中。",
+    "protocolSame": "匹配键不含协议；这里同协议只是巧合。"
+  },
+  "sim": {
+    "kicker": "WHAT IF / 假设推演",
+    "local": "LOCAL ONLY",
+    "title": "假设现在人工触发",
+    "intro": "不改写快照、不发出请求。看看 manual 档会绕过什么、仍会被什么挡住。",
+    "open": "推演：现在人工触发",
+    "close": "收起假设推演",
+    "flag": "假设 · 只读",
+    "okTitle": "会被提为人工候选（假设）",
+    "reviewLabel": "复审",
+    "resumeLabel": "恢复/复审",
+    "okDetail": "manual 的 {{dueLabel}}不受 nextAt 与流量延迟限制：{{bypass}} 但仍要经过计费/租约等 worker 门槛；manual 不受同源速率限制。最终结果仍取决于真实上游，不会在这里伪造成功。",
+    "bypassTraffic": "会绕过此刻生效的流量延迟，立即比自然排期更早。",
+    "bypassUpcoming": "会绕过 nextAt 等待，并跳过原本落在窗口内的流量顺延。",
+    "bypassWindow": "会绕过 nextAt 等待；当前虽在流量窗口内，但未到自然排期，实际收益是提前。",
+    "bypassNone": "会绕过 nextAt 等待（本目标没有流量延迟可绕过）。",
+    "blockedDisabledTitle": "仍不会成为候选：已停用",
+    "blockedDisabledDetail": "先启用站点、账号和上游 Key，并确认自动探测仍开启。manual 也不会绕过本地停用。",
+    "blockedFirstTitle": "首探不能切 manual 档",
+    "blockedFirstDetail": "manual 只适用于 owner=active 的后续探测。首探由自己的独立队列负责；必须等它给出结论或尝试次数用尽交回 active。",
+    "blockedBackoffTitle": "仍会被账号退避挡住",
+    "blockedBackoffDetail": "账号退避会先于 manual 档检查；manual 无法绕过。{{countdown}}结束（{{time}}）。",
+    "blockedGateTitle": "仍会被站点闸门挡住",
+    "blockedGateDetail": "站点闸门冷却在 manual 分支选择工作后仍会检查；manual 无法绕过。{{countdown}}结束。"
+  },
+  "inspector": {
+    "aria": "选中目标因果检验器",
+    "kicker": "LIFELINE INSPECTOR / 因果检验器",
+    "position": "{{index}} / {{total}}",
+    "prev": "上一条",
+    "next": "下一条",
+    "copy": "复制目标标识",
+    "copyDone": "已复制目标标识：{{target}}",
+    "copyFailed": "复制失败，请手动选择目标标识",
+    "whyFirst": "WHY NOT FIRST-PROBED YET",
+    "whyActive": "WHY NOT ACTIVE-PROBED YET",
+    "keyId": "Key #{{id}}",
+    "nextRate": "窗口回落才可继续",
+    "nextScan": "下一轮扫描",
+    "nextWorker": "等 worker 检查",
+    "eventNoResponse": "无响应",
+    "eventHttp": "HTTP {{status}}",
+    "eventMeta": "{{http}} · {{duration}}ms",
+    "eventMain": "{{tier}} · {{result}}",
+    "moreSummary": "完整字段、相关事件与调度边界",
+    "moreEvents": "{{count}} 条事件",
+    "fieldsTitle": "完整字段",
+    "fieldsSource": "probe / first-queue",
+    "labelOwner": "调度归属 owner",
+    "labelHealth": "健康 / 失败分类",
+    "labelTestedAt": "最近测试 testedAt",
+    "labelNext": "下次动作",
+    "labelAttempts": "尝试次数 attempts / 上限",
+    "labelFailCount": "失败计数 failCount",
+    "labelValidUntil": "证据有效期 validUntil",
+    "labelHttp": "最近 HTTP / 耗时",
+    "labelErrorCode": "最近错误码 errorCode",
+    "ownerValue": "{{owner}} · {{phase}}",
+    "eventsTitle": "相关探测事件",
+    "eventsSource": "{{count}} 条 · 最近在前",
+    "eventsEmpty": "暂无与这个目标精确匹配的事件。",
+    "boundaryTitle": "调度边界",
+    "boundaryFirst": "首探独立队列：自有扫描、并发、超时、站点速率、每 Key 日额度与租约；不共享后续探测的账号退避/站点门。通过、模型明确失败或次数用尽后交回 active。",
+    "boundaryActive": "后续探测：只调度 owner=active。失败先分账号/模型/传输，再走各自退避；真实流量按 (Key, 模型) 延后 {{minutes}} 分钟，协议不参与延迟键；manual 不受流量延迟。",
+    "emptyTitle": "没有选中目标",
+    "emptyDescription": "清空筛选后选一行，因果检验器会显示调度、流量窗口与下一步。"
+  },
+  "reasons": {
+    "queue_empty": "队列无到期项",
+    "not_due": "未到下次时间",
+    "budget_rate": "主动同源速率已满",
+    "gate_cooldown": "站点闸门冷却中",
+    "backoff": "账号退避中",
+    "traffic_fresh": "真实流量窗口内",
+    "billing": "计费未确认",
+    "credential": "凭证不可用",
+    "lease_held": "探测租约占用中",
+    "first_rate_limited": "首探站点速率已满",
+    "first_daily_limit": "首探每日额度用尽",
+    "first_lease_held": "首探租约占用中",
+    "first_expired": "首探队列已过期",
+    "first_pending": "等待首次探测",
+    "passed": "探测通过",
+    "failed": "探测失败",
+    "retry": "待重试",
+    "disabled": "已停用"
+  },
+  "pager": {
+    "aria": "台账分页",
+    "empty": "0 条结果",
+    "summary": "第 {{from}}–{{to}} 条 / 共 {{total}} 条 · 第 {{page}} / {{pages}} 页"
+  }
+}

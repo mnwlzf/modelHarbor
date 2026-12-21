@@ -104,6 +104,7 @@ func Mount(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("GET /api/v1/admin/probe-flow/overview", d.handleProbeFlowOverview)
 	mux.HandleFunc("GET /api/v1/admin/probe-flow/matrix", d.handleProbeFlowMatrix)
 	mux.HandleFunc("GET /api/v1/admin/probe-flow/timeline", d.handleProbeFlowTimeline)
+	mux.HandleFunc("GET /api/v1/admin/probe-flow/ledger", d.handleProbeFlowLedger)
 }
 
 // ----------------------------- 小工具 -----------------------------
