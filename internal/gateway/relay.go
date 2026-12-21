@@ -207,6 +207,14 @@ func (g *Gateway) runAttempt(parent context.Context, w http.ResponseWriter, r *h
 		})
 		return &attemptResult{final: false} // 未发出请求，可以换候选
 	}
+	if !token.Enabled {
+		// FR-UP-006：规划后、发包前被本地停用的 Key 不得参与本次尝试；未出站可换候选。
+		g.recordAttempt(parent, reqID, seq, meta, cand, switched, attemptFailed, domain.AttemptData{
+			ErrorCode:  domain.ReasonKeySourceDisabled,
+			ErrorClass: classCredential,
+		})
+		return &attemptResult{final: false}
+	}
 	credential, err := g.vault.Decrypt(token.Credential)
 	if err != nil || strings.TrimSpace(credential) == "" {
 		g.recordAttempt(parent, reqID, seq, meta, cand, switched, attemptFailed, domain.AttemptData{

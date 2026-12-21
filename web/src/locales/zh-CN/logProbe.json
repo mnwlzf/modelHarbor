@@ -1,0 +1,196 @@
+{
+  "actions": {
+    "settings": "采集设置"
+  },
+  "refresh": {
+    "success": "快照已刷新"
+  },
+  "load": {
+    "error": "日志探针总览加载失败"
+  },
+  "snapshot": {
+    "label": "快照 {{time}}"
+  },
+  "unit": {
+    "rows": "条",
+    "secPerPage": "秒 / 页",
+    "scopes": "个"
+  },
+  "duration": {
+    "hm": "{{hours}} 小时 {{minutes}} 分",
+    "m": "{{minutes}} 分钟",
+    "s": "{{seconds}} 秒"
+  },
+  "time": {
+    "never": "未读取",
+    "justNow": "刚刚",
+    "now": "即将",
+    "ago": "{{duration}}前",
+    "after": "{{duration}}后",
+    "overdue": "已超期 {{duration}}"
+  },
+  "fallback": {
+    "site": "站点 #{{id}}",
+    "account": "账号 #{{id}}"
+  },
+  "alert": {
+    "error": {
+      "kicker": "P0 · WRITEBACK STALLED",
+      "title": "回写停滞：待回写队列没有及时消化",
+      "desc": "探针最近心跳 {{heartbeat}}，但最近一次业务回写停在 {{last}}，已静默 {{silent}}；仍有 {{pending}} 条待回写。",
+      "badge": "严重"
+    },
+    "warn": {
+      "kicker": "ATTENTION · COLLECTION DELAYED",
+      "title": "日志探针采集暂时未运行或被暂停",
+      "desc": "后台采集未启用或已暂停，当前有 {{pending}} 条待回写；页面只读展示已落库的数据，不会自动恢复采集。",
+      "pausedDesc": "后台采集已暂停，当前有 {{pending}} 条待回写；页面只读展示已落库的数据，恢复请前往金额与消费的采集状态。",
+      "disabledDesc": "后台采集进程未启用，当前有 {{pending}} 条待回写；页面只读展示已落库的数据。",
+      "badge": "注意"
+    },
+    "ok": {
+      "kicker": "HEALTHY · WRITEBACK FLOWING",
+      "title": "日志探针采集中，回写链路未发现停滞",
+      "desc": "探针最近心跳 {{heartbeat}}，当前待回写 {{pending}} 条。",
+      "badge": "正常"
+    }
+  },
+  "kpi": {
+    "aria": "日志探针关键指标",
+    "pending": "待回写队列",
+    "pendingSub": "最久已等 {{age}} · 目标回写延迟 ≤{{target}} 分钟",
+    "silence": "回写静默",
+    "silenceUnit": "无业务回写",
+    "silenceSub": "最近成功 {{time}}",
+    "heartbeat": "探针心跳",
+    "alive": "正常",
+    "paused": "暂停",
+    "aliveSub": "采集循环存活 · 未暂停",
+    "pausedSub": "采集已暂停 · 请查看暂停原因",
+    "latency": "单页读取耗时 P50",
+    "latencySub": "P95 {{p95}}s · 均值 {{avg}}s · 近24h {{samples}} 页 · {{failures}} 失败",
+    "latencyUnknown": "尚无持久化耗时样本；下一次分页读取完成后开始统计，未知不补 0。",
+    "scopes": "近 1 小时被读取作用域",
+    "scopesSub": "{{overdue}} 个已超期 · {{never}} 个从未首读"
+  },
+  "chart": {
+    "aria": "近 24 个完整业务小时的入队与回写趋势",
+    "window": "近 24 小时",
+    "title": "入队与回写",
+    "sub": "每个业务时区整点小时的入队事件与实际业务回写事件 · 事件量，不是队列余额",
+    "arrivals": "待回写入队",
+    "matched": "业务回写完成",
+    "silent": "回写静默 {{duration}}",
+    "barTitle": "{{hour}} 入队 {{count}} 条",
+    "dotTitle": "{{hour}} 完成回写 {{count}} 条",
+    "totalArrivals": "入队",
+    "totalMatched": "回写",
+    "net": "入队减回写"
+  },
+  "diag": {
+    "title": "为什么回写上不去？",
+    "sub": "当前快照 · {{count}} 个采集作用域",
+    "issues": "{{count}} 处待排查",
+    "hint": "只读本地库",
+    "cursor": {
+      "title": "游标回看：作用域停在第 2 页",
+      "body": "有 {{count}} 个作用域停在第 2 页，其中 {{approx}} 个标记为近似游标；历史已完成 scanCount 最高 {{max}} 轮。读取仍在消耗预算，但这一轮没有推进。",
+      "okTitle": "游标未发现集中停页",
+      "okBody": "当前 {{count}} 个作用域没有停在第 2 页的近似回看任务。"
+    },
+    "key": {
+      "mismatchTitle": "关联不上：有账单，没命中",
+      "mismatchBody": "账本缓存 {{rows}} 条上游记录，与待回写行的精确关联键命中 0；冲突 {{conflicts}}、过期 {{expired}}。数据停在缓存，金额写不回请求。",
+      "emptyTitle": "账本缓存暂时为空",
+      "emptyBody": "当前没有缓存的账单行，待回写 {{pending}} 条。等待日志探针取回或核对上游用量日志。",
+      "readyTitle": "缓存中已有可关联的账单",
+      "readyBody": "账本缓存 {{rows}} 条中，有 {{matches}} 条已命中待回写行的精确关联键；若业务回写仍为 0，请检查代次、唯一性与匹配事务。"
+    }
+  },
+  "chips": {
+    "enabled": "采集已启用",
+    "disabled": "采集未启用",
+    "errors": "{{count}} 个有错误",
+    "noErrors": "无页面错误码",
+    "page2": "{{count}} 个在 P2"
+  },
+  "filter": {
+    "all": "全部",
+    "p2": "卡在 P2",
+    "never": "从未首读",
+    "error": "检查点缺失",
+    "overdue": "已超期",
+    "allAccounts": "全部账号（{{count}}）",
+    "accountOption": "{{account}} · {{site}}",
+    "aria": "按状态筛选作用域"
+  },
+  "status": {
+    "p2": "卡在 P2",
+    "checkpoint": "检查点缺失",
+    "never": "从未首读",
+    "queued": "排队未推进"
+  },
+  "scope": {
+    "pageCursor": "P{{page}} / {{total}} 条",
+    "firstCursor": "P1 · 总数未知",
+    "rounds": "{{count}} 轮"
+  },
+  "table": {
+    "title": "采集作用域",
+    "sub": "按风险优先排序 · 点击任意行查看游标、计划与现场状态",
+    "searchPlaceholder": "搜索模型 / 账号 / 站点 / 业务日",
+    "empty": "没有符合条件的作用域，请调整关键词、账号或状态筛选。",
+    "footer": "显示 {{from}}–{{to}}，共 {{total}} 个作用域（全部 {{all}} 个）",
+    "scope": "作用域",
+    "day": "业务日",
+    "cursor": "当前游标",
+    "scans": "已完成扫描轮次 scanCount",
+    "lastRead": "最近读取",
+    "nextRun": "下次计划",
+    "status": "状态"
+  },
+  "drawer": {
+    "yes": "是",
+    "no": "否",
+    "kicker": "SCOPE DETAIL / 作用域详情",
+    "day": "业务日 {{day}}",
+    "copy": "复制摘要",
+    "copied": "诊断摘要已复制到剪贴板",
+    "copyFailed": "无法访问剪贴板，请手动复制",
+    "copyText": "[日志探针] {{model}} / {{account}} / {{site}} / {{day}}：当前 P{{page}}，scanCount={{scans}} 轮，状态：{{status}}。",
+    "cursor": "当前游标",
+    "pageSize": "页大小 {{size}} 条",
+    "scans": "已完成扫描轮次 · scanCount",
+    "roundsUnit": "轮",
+    "lastRead": "最近读取",
+    "nextRun": "下次计划",
+    "approximate": "近似游标 approximate",
+    "paused": "已暂停 paused",
+    "lastError": "最近错误码",
+    "noError": "无",
+    "cooldown": "冷却至",
+    "noteP2": "回看阶段停在第 2 页",
+    "noteP2Approx": "有回看积压，游标停在第 2 页",
+    "noteP2Body": "历史已完成 {{rounds}} 个扫描轮次；当前任务仍在第 {{page}} 页，要读到比持久化 tail 更旧的位置才算完成这一轮。",
+    "noteCheckpoint": "检查点缺失，任务已重开一轮",
+    "noteCheckpointBody": "到达末页仍未命中旧检查点，任务把 approximate 置为真并延后重扫。",
+    "noteNever": "从未发起首读",
+    "noteNeverBody": "已经过了首次计划读取时间，但任务从未真正联网读取。",
+    "noteQueued": "仍停留在第 1 页，尚未完成一轮",
+    "noteQueuedBody": "任务还没有完成完整扫描，总记录数仍未知；请对照最近读取与下次计划判断是否排期受阻。",
+    "evidence": "读取证据",
+    "evidenceCursor": "当前游标在第 {{page}} 页，累计已完成 {{scans}} 个扫描轮次（scanCount 是已完成轮次，不是重试次数）。",
+    "evidenceLast": "最近读取时间：{{time}}。",
+    "evidenceNever": "尚无读取记录。",
+    "evidenceNext": "下次计划：{{time}}（相对快照 {{relative}}）。",
+    "evidenceNoNext": "没有下次计划时间。",
+    "meaning": "字段口径",
+    "meaningP2": "第 2 页处于回看（lookback）阶段时必须越过持久化 tail 才推进；高流量持续前插会让 OFFSET 页漂移，页面反复读取而 nextPage 不变。先让游标推进，再核对上下游关联 ID 是否一致。",
+    "meaningOther": "调度优先处理进行中的一轮，每 tick 最多取 30 个到期任务。若第 2 页回看任务长期占用读取机会，普通作用域会迟迟轮不到首读或后续页。",
+    "pausedReason": "暂停原因：{{reason}}。"
+  },
+  "footnote": {
+    "data": "数据口径：只读本地库快照；趋势为近 24 个完整业务小时事件量，scanCount 表示历史已完成扫描轮次。",
+    "design": "日志探针 · 值班总览（方案 01）"
+  }
+}

@@ -1,18 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
-  Alert,
   App,
   Button,
-  Col,
-  Divider,
   Dropdown,
   Empty,
   Flex,
   Input,
-  InputNumber,
-  Row,
-  Select,
   Skeleton,
   Space,
   Switch,
@@ -22,7 +16,7 @@ import {
   Typography,
 } from 'antd';
 import type { TableColumnsType } from 'antd';
-import { MoreOutlined, PlusOutlined, ReloadOutlined, SearchOutlined, SyncOutlined } from '@ant-design/icons';
+import { CopyOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -32,49 +26,48 @@ import {
   DASH,
   formatDateTime,
   formatNumber,
-  formatShortTime,
   formatUsd,
+  sumCompleteUsd,
 } from '@/lib/format';
 import { businessColor, businessLabel, toggleBusinessState } from '@/lib/status';
 import { useRuntime } from '@/app/runtime';
 import { PageToolbar } from '@/app/page-toolbar';
-import { useColumnSettings } from '@/components/useColumnSettings';
-import { MetricCard } from '../cost/report-parts';
 import { SiteDeleteModal } from './SiteDeleteModal';
 import { SiteFormModal } from './SiteFormModal';
 import { SyncResultAlert } from './SyncResultAlert';
 import {
   ErrorAlert,
   errorToastText,
+  UpstreamStatStrip,
   upstreamLocale,
   upstreamQueryKeys,
 } from './shared';
+import './upstream-split.css';
 
-// FR-UI-012 / FR-UP-001~011: the M0 upstream surface is site → account → key.
-// Search is addressable through the URL; the site detail lives on its own route.
-interface BatchReport {
-  enabled: boolean;
-  succeeded: number;
-  failed: { name: string; reason: string }[];
+// FR-FE-009 / DEC-029: the approved combined site screen keeps one fixed page of
+// five rows inside a single panel, with a compact text pager underneath. The site
+// list is small enough to slice on the client without a server round trip.
+const SITE_PAGE_SIZE = 5;
+
+function siteInitial(name: string): string {
+  return name.trim().slice(0, 1).toUpperCase() || '#';
 }
 
-// FR-FE-009: paging and sorting stay inside the page; the site list is small
-// enough that the browser can do both without a server round trip.
-const PAGE_SIZES = [10, 20, 50, 100] as const;
-const DEFAULT_PAGE_SIZE = 10;
-
-// FR-UX-019: the table body is the only scroll container of this page. Its height is
-// measured from the flex box that owns the remaining vertical space, so the stat bar
-// above and the pagination footer below never leave the viewport.
-type SortState = { columnKey?: string; order?: 'ascend' | 'descend' };
-
-// Ordering only: amounts stay decimal strings for display, and unknown values sort
-// last instead of pretending to be the smallest amount (AGENTS §3.1).
-function compareAmounts(left: string | null | undefined, right: string | null | undefined): number {
-  const leftKnown = typeof left === 'string' && left !== '';
-  const rightKnown = typeof right === 'string' && right !== '';
-  if (!leftKnown || !rightKnown) return Number(rightKnown) - Number(leftKnown);
-  return Number(left) - Number(right);
+function visiblePageNumbers(current: number, total: number): Array<number | 'ellipsis'> {
+  if (total <= 7) return Array.from({ length: total }, (_, index) => index + 1);
+  const start = Math.max(1, Math.min(current - 2, total - 4));
+  const end = Math.min(total, start + 4);
+  const pages: Array<number | 'ellipsis'> = [];
+  if (start > 1) {
+    pages.push(1);
+    if (start > 2) pages.push('ellipsis');
+  }
+  for (let page = start; page <= end; page += 1) pages.push(page);
+  if (end < total) {
+    if (end < total - 1) pages.push('ellipsis');
+    pages.push(total);
+  }
+  return pages;
 }
 
 // FR-UX-022 / AGENTS §3.2: the amount is never re-parsed or rounded — only its emphasis
@@ -115,45 +108,9 @@ export default function UpstreamPage() {
   const [editingSite, setEditingSite] = useState<Site | null>(null);
   const [deletingSite, setDeletingSite] = useState<Site | null>(null);
   const [lastSync, setLastSync] = useState<SyncResponse | null>(null);
-  // FR-UX-011: selection drives the batch bar; the report is the single feedback level.
-  const [selectedIds, setSelectedIds] = useState<number[]>([]);
-  const [batchPending, setBatchPending] = useState(false);
-  const [batchReport, setBatchReport] = useState<BatchReport | null>(null);
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
-  const [jumpDraft, setJumpDraft] = useState('');
-  // FR-FE-009: sorting is applied to the whole filtered list before paging, so a sort
-  // never reorders only the rows of the current page.
-  const [sort, setSort] = useState<SortState>({});
-  const tableScrollRef = useRef<HTMLDivElement | null>(null);
-  const [tableBodyHeight, setTableBodyHeight] = useState(0);
-
-  useEffect(() => {
-    const container = tableScrollRef.current;
-    if (!container || typeof ResizeObserver === 'undefined') return;
-    const measure = () => {
-      const header = container.querySelector('thead');
-      const headerHeight = header instanceof HTMLElement ? header.getBoundingClientRect().height : 0;
-      const available = container.clientHeight - headerHeight - 2;
-      setTableBodyHeight(available > 0 ? Math.floor(available) : 0);
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(container);
-    return () => observer.disconnect();
-  }, []);
 
   const committedSearch = searchParams.get('siteSearch') ?? '';
-  // Legacy deep links still carry ?site=<id>; the detail is a route now, so the old
-  // parameter is replaced by /upstream/sites/<id> instead of silently dropping it.
-  const legacySiteParam = searchParams.get('site');
-
-  useEffect(() => {
-    if (!legacySiteParam || !/^\d+$/.test(legacySiteParam)) return;
-    navigate(`/upstream/sites/${legacySiteParam}`, { replace: true });
-  }, [legacySiteParam, navigate]);
-  // FR-UX-019: the quick filters are addressable too, next to the existing deep links.
-  const platformFilter = searchParams.get('platform')?.trim() || undefined;
   const stateFilter =
     searchParams.get('state') === 'enabled' || searchParams.get('state') === 'disabled'
       ? searchParams.get('state')
@@ -164,24 +121,6 @@ export default function UpstreamPage() {
     queryFn: api.listSites,
   });
   const sites = sitesQuery.data?.sites ?? [];
-
-  // FR-UX-007: the anomaly card reads the same sync-job snapshot the sync tab uses;
-  // it is never derived from the site rows.
-  const syncJobsQuery = useQuery({
-    queryKey: upstreamQueryKeys.syncJobs,
-    queryFn: api.syncJobs,
-  });
-  const syncFailed = syncJobsQuery.data
-    ? syncJobsQuery.data.jobs.filter((job) => Boolean(job.lastError)).length
-    : null;
-
-  // Selection can outlive a refetch (a site may disappear); keep only live ids.
-  useEffect(() => {
-    setSelectedIds((previous) => {
-      const live = previous.filter((id) => sites.some((site) => site.id === id));
-      return live.length === previous.length ? previous : live;
-    });
-  }, [sites]);
 
   useEffect(() => {
     setSearchDraft(committedSearch);
@@ -213,63 +152,26 @@ export default function UpstreamPage() {
         )
       : sites;
     return byKeyword.filter((site) => {
-      if (platformFilter && site.platform !== platformFilter) return false;
       if (stateFilter === 'enabled' && !site.enabled) return false;
       if (stateFilter === 'disabled' && site.enabled) return false;
       return true;
     });
-  }, [sites, keyword, platformFilter, stateFilter]);
+  }, [sites, keyword, stateFilter]);
 
-  // A new keyword or quick filter means a new result set, so paging restarts at page one.
+  // A new keyword or state chip means a new result set, so paging restarts at page one.
   useEffect(() => {
     setPage(1);
-  }, [keyword, platformFilter, stateFilter, pageSize]);
-
-  useEffect(() => {
-    setJumpDraft('');
-  }, [page, pageSize]);
-
-  const comparators: Record<string, (left: Site, right: Site) => number> = {
-    name: (left, right) => left.name.localeCompare(right.name, locale),
-    platform: (left, right) => left.platform.localeCompare(right.platform, locale),
-    // FR-UX-013 / AGENTS §3.1: an absent account count is unknown, never zero,
-    // so unknown rows sort last instead of pretending to be the smallest value.
-    accounts: (left, right) => {
-      const leftKnown = typeof left.accounts === 'number';
-      const rightKnown = typeof right.accounts === 'number';
-      if (!leftKnown || !rightKnown) return Number(rightKnown) - Number(leftKnown);
-      return (left.accounts ?? 0) - (right.accounts ?? 0);
-    },
-    balance: (left, right) => compareAmounts(left.balance, right.balance),
-    todayCost: (left, right) => compareAmounts(left.todayCost, right.todayCost),
-    // DEC-018: an unknown snapshot time sorts last, like every other unknown value.
-    snapshotSyncedAt: (left, right) => {
-      const leftValue = left.snapshotSyncedAt;
-      const rightValue = right.snapshotSyncedAt;
-      const leftKnown = typeof leftValue === 'string' && leftValue !== '';
-      const rightKnown = typeof rightValue === 'string' && rightValue !== '';
-      if (!leftKnown || !rightKnown) return Number(rightKnown) - Number(leftKnown);
-      return new Date(leftValue).getTime() - new Date(rightValue).getTime();
-    },
-    createdAt: (left, right) =>
-      new Date(left.createdAt).getTime() - new Date(right.createdAt).getTime(),
-  };
-
-  const comparator = sort.columnKey ? comparators[sort.columnKey] : undefined;
-  const sortedSites = (() => {
-    if (!comparator || !sort.order) return filteredSites;
-    const copy = [...filteredSites];
-    copy.sort(comparator);
-    if (sort.order === 'descend') copy.reverse();
-    return copy;
-  })();
+  }, [keyword, stateFilter]);
 
   const total = filteredSites.length;
-  const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  const pageCount = Math.max(1, Math.ceil(total / SITE_PAGE_SIZE));
   const safePage = Math.min(page, pageCount);
-  const pageSites = sortedSites.slice((safePage - 1) * pageSize, safePage * pageSize);
-  const rangeStart = total > 0 ? (safePage - 1) * pageSize + 1 : 0;
-  const rangeEnd = total > 0 ? Math.min(safePage * pageSize, total) : 0;
+  const pageSites = filteredSites.slice(
+    (safePage - 1) * SITE_PAGE_SIZE,
+    safePage * SITE_PAGE_SIZE,
+  );
+  const rangeStart = total > 0 ? (safePage - 1) * SITE_PAGE_SIZE + 1 : 0;
+  const rangeEnd = total > 0 ? Math.min(safePage * SITE_PAGE_SIZE, total) : 0;
 
   const toggleSiteMutation = useMutation({
     mutationFn: (site: Site) =>
@@ -334,11 +236,6 @@ export default function UpstreamPage() {
     },
   });
 
-  // FR-UI-012: both the row and the name link open the site page.
-  const openSite = (siteId: number) => {
-    navigate(`/upstream/sites/${siteId}`);
-  };
-
   const applyFilters = (patch: Record<string, string | undefined>) => {
     setSearchParams(
       (previous) => {
@@ -351,11 +248,6 @@ export default function UpstreamPage() {
       },
       { replace: true },
     );
-  };
-
-  const clearSearch = () => {
-    setSearchDraft('');
-    applyFilters({ siteSearch: undefined });
   };
 
   const clearFilters = () => {
@@ -379,136 +271,78 @@ export default function UpstreamPage() {
   };
 
   const syncPending = syncAllMutation.isPending || siteSyncMutation.isPending;
-  const busy = sitesQuery.isFetching || syncJobsQuery.isFetching;
+  const busy = sitesQuery.isFetching;
 
-  const selectedSites = sites.filter((site) => selectedIds.includes(site.id));
-
-  // FR-UX-011: batch writes reuse the single-site endpoint one by one, so every
-  // item reports its own outcome; nothing is aggregated on the server.
-  const runBatch = async (enabled: boolean, targets: Site[]) => {
-    if (targets.length === 0 || batchPending) return;
-    setBatchPending(true);
-    setBatchReport(null);
-    const failed: { name: string; reason: string }[] = [];
-    let succeeded = 0;
-    for (const site of targets) {
-      try {
-        await api.updateSite(site.id, {
-          name: site.name,
-          platform: site.platform,
-          baseUrl: site.baseUrl,
-          enabled,
-        });
-        succeeded += 1;
-      } catch (error) {
-        failed.push({ name: site.name, reason: errorToastText(error) });
+  const copyBaseUrl = async (value: string) => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(value);
+      } else {
+        const area = document.createElement('textarea');
+        area.value = value;
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        document.body.appendChild(area);
+        area.select();
+        const copied = document.execCommand('copy');
+        document.body.removeChild(area);
+        if (!copied) throw new Error('copy failed');
       }
-    }
-    await queryClient.invalidateQueries({ queryKey: upstreamQueryKeys.sites });
-    setBatchReport({ enabled, succeeded, failed });
-    setSelectedIds([]);
-    setBatchPending(false);
-  };
-
-  const confirmBatchDisable = () => {
-    if (selectedSites.length === 0) return;
-    modal.confirm({
-      title: t('page.batch.disableTitle', { count: selectedSites.length }),
-      content: t('page.batch.disableContent', { count: selectedSites.length }),
-      okText: t('common:action.disable'),
-      cancelText: t('common:action.cancel'),
-      okButtonProps: { danger: true },
-      onOk: () => runBatch(false, selectedSites),
-    });
-  };
-
-  const refresh = async () => {
-    const [sitesResult, jobsResult] = await Promise.all([
-      sitesQuery.refetch(),
-      syncJobsQuery.refetch(),
-    ]);
-    // FR-UX-004: a failed refresh is reported by the error banner below; the toast only
-    // confirms success so one event never shows on two feedback levels.
-    if (!sitesResult.error && !jobsResult.error) {
-      message.success(t('common:message.refreshSuccess'));
+      message.success(t('common:message.copied'));
+    } catch {
+      message.error(t('page.copyFailed'));
     }
   };
 
-  const sortOrderOf = (key: string) => (sort.columnKey === key ? sort.order ?? null : null);
-
+  // FR-UI-012 / DEC-029: this is the approved combined site screen — one panel,
+  // nine columns, no selection / sort / created-at / page-size chrome. The table
+  // columns mirror the design mockup 1:1: 站点 / 平台 / 根地址 / 账号 / 余额 /
+  // 今日消耗 / 数据时间 / 状态 / 操作.
   const columns: TableColumnsType<Site> = [
     {
-      title: t('common:field.name'),
+      title: t('page.table.site'),
       key: 'name',
-      // FR-UX-013: columns whose content has a fixed size (tag, counter, amount,
-      // timestamp, action group) declare a pixel width; the name and the base URL stay
-      // width-less and share what is left, eliding with the full value on hover.
-      // FR-UX-019: `scroll.x` on the table keeps that leftover above zero on narrow
-      // windows — without it a fixed layout collapses these two columns to 0px.
-      ellipsis: true,
-      sorter: comparators.name,
-      sortOrder: sortOrderOf('name'),
+      width: 180,
       render: (_, site) => (
-        // FR-UX-013: the list shows the name only; the identifier stays reachable through
-        // the site page instead of spending a second line on every row.
-        // FR-UI-012: the name opens the site's key page (one click to the keys).
-        <span className="mh-dp-wrap">
-          <Tooltip title={site.name}>
-            <Typography.Link onClick={() => navigate(`/upstream/sites/${site.id}`)}>
-              {site.name}
-            </Typography.Link>
-          </Tooltip>
-        </span>
+        <div className="mh-us-site-cell">
+          <span className="mh-us-site-mark" aria-hidden="true">{siteInitial(site.name)}</span>
+          <strong title={site.name}>{site.name}</strong>
+        </div>
       ),
     },
     {
       title: t('site.table.platform'),
       dataIndex: 'platform',
       key: 'platform',
-      // FR-UX-013: fixed-format content gets a pixel width that fits it; a percentage
-      // shrinks below the mark on a narrow window and clips it.
-      width: 110,
-      ellipsis: true,
-      sorter: comparators.platform,
-      sortOrder: sortOrderOf('platform'),
-      render: (value: string) => (
-        <span className="mh-dp-wrap" title={value}>
-          <span className="mh-dp-mark" aria-hidden="true">
-            {value.trim().slice(0, 1).toUpperCase()}
-          </span>{' '}
-          {value}
-        </span>
-      ),
+      width: 86,
+      render: (value: string) => <span className="mh-us-platform-tag">{value}</span>,
     },
     {
       title: t('site.table.baseUrl'),
       dataIndex: 'baseUrl',
       key: 'baseUrl',
-      // FR-FE-009: no declared width, so the fixed layout splits the remaining space
-      // between the name and the base URL and the table still fills the panel.
-      // FR-UX-013: the text itself elides with the full value on hover and one-click
-      // copy, so the cell must not clip the copy button the way a cell-level ellipsis would.
       render: (value: string) => (
-        // FR-UX-013: long text is elided with the full value on hover and one-click copy.
-        <Typography.Text
-          ellipsis={{ tooltip: value }}
-          copyable={{
-            text: value,
-            tooltips: [t('common:action.copy'), t('common:action.copied')],
-          }}
-        >
-          {value}
-        </Typography.Text>
+        <div className="mh-us-url-cell">
+          <span title={value}>{value}</span>
+          <Tooltip title={t('common:action.copy')}>
+            <Button
+              type="text"
+              size="small"
+              className="mh-us-copy-btn"
+              icon={<CopyOutlined />}
+              aria-label={t('common:action.copy')}
+              onClick={() => void copyBaseUrl(value)}
+            />
+          </Tooltip>
+        </div>
       ),
     },
     {
-      title: t('site.table.accounts'),
+      title: t('page.table.accounts'),
       dataIndex: 'accounts',
       key: 'accounts',
-      width: 80,
+      width: 60,
       align: 'right',
-      sorter: comparators.accounts,
-      sortOrder: sortOrderOf('accounts'),
       render: (value: number | undefined) => (
         // FR-UX-013 / AGENTS §3.1: an absent account count is unknown, never zero.
         <span className="mh-dp-numeric">{formatNumber(value, locale)}</span>
@@ -523,11 +357,8 @@ export default function UpstreamPage() {
       ),
       dataIndex: 'balance',
       key: 'balance',
-      width: 108,
+      width: 130,
       align: 'right',
-      ellipsis: true,
-      sorter: comparators.balance,
-      sortOrder: sortOrderOf('balance'),
       render: (value: string | null | undefined) => (
         <MoneyAmount text={formatUsd(value, locale)} tone="balance" />
       ),
@@ -540,11 +371,8 @@ export default function UpstreamPage() {
       ),
       dataIndex: 'todayCost',
       key: 'todayCost',
-      width: 116,
+      width: 138,
       align: 'right',
-      ellipsis: true,
-      sorter: comparators.todayCost,
-      sortOrder: sortOrderOf('todayCost'),
       render: (value: string | null | undefined) => (
         <MoneyAmount text={formatUsd(value, locale)} tone="cost" />
       ),
@@ -559,32 +387,32 @@ export default function UpstreamPage() {
       ),
       dataIndex: 'snapshotSyncedAt',
       key: 'snapshotSyncedAt',
-      width: 136,
-      sorter: comparators.snapshotSyncedAt,
-      sortOrder: sortOrderOf('snapshotSyncedAt'),
+      width: 150,
       render: (value: string | null | undefined) =>
         value ? (
-          <time className="mh-dp-time" dateTime={value}>
+          <time className="mh-us-time" dateTime={value}>
             {formatDateTime(value, locale, timeZone)}
           </time>
         ) : (
-          <span className="mh-dp-numeric">{DASH}</span>
+          <span className="mh-us-dash">{DASH}</span>
         ),
     },
     {
       title: t('common:field.status'),
       key: 'status',
-      width: 118,
+      width: 110,
       render: (_, site) => {
         const state = toggleBusinessState(site.enabled);
+        const color = businessColor(state);
         const pending = toggleSiteMutation.isPending && toggleSiteMutation.variables?.id === site.id;
         return (
-          <Space size="small" align="center">
-            {/* FR-UX-019 / FR-PAL-012: the state word is always present, so the tag colour
-                is never the only carrier of the state. */}
-            <Tag color={businessColor(state)} className="m-0">
+          <div className="mh-us-site-status-cell">
+            {/* FR-UX-019 / FR-PAL-012: the state word is always present, so the dot
+                colour is never the only carrier of the state. */}
+            <span className={`mh-us-site-status is-${color}`}>
+              <i className={`mh-sk-dot is-${color}`} aria-hidden="true" />
               {businessLabel(state)}
-            </Tag>
+            </span>
             <Switch
               size="small"
               checked={site.enabled}
@@ -593,66 +421,34 @@ export default function UpstreamPage() {
               onChange={() => toggleSite(site)}
               aria-label={t('site.table.toggleAria', { name: site.name })}
             />
-          </Space>
+          </div>
         );
       },
     },
     {
-      title: t('common:field.createdAt'),
-      dataIndex: 'createdAt',
-      key: 'createdAt',
-      // FR-UX-013: a timestamp is fixed-format text, so it gets a pixel width that
-      // fits it instead of a percentage that clips it. The full business-time-zone
-      // shape is one line, so the cell never wraps into two lines.
-      width: 136,
-      sorter: comparators.createdAt,
-      sortOrder: sortOrderOf('createdAt'),
-      render: (value: string) => (
-        <time className="mh-dp-time" dateTime={value}>
-          {formatDateTime(value, locale, timeZone)}
-        </time>
-      ),
-    },
-    {
       title: t('common:field.actions'),
       key: 'actions',
-      // FR-UX-013: the action group needs the full label plus both icon buttons; a
-      // percentage width shrinks below "查看 Key" and clips it.
-      width: 158,
-      // The action labels must never break mid-word into two lines.
-      ellipsis: true,
-      // FR-UX-011: the two frequent actions stay visible; edit and the destructive
-      // delete move into one overflow menu so the column no longer wraps.
+      // FR-UI-012: sites are a list-only surface; account and key work happens on
+      // /upstream/accounts. Only sync and the overflow menu stay here.
+      width: 104,
+      align: 'right',
       render: (_, site) => {
         const syncing = siteSyncMutation.isPending && siteSyncMutation.variables === site.id;
         return (
-          <Space size={4} align="center">
-            {/* FR-UI-012: the key list is the site's main content and lives on its own
-                page, so the primary action opens that page instead of a drawer stack.
-                FR-UX-020: a link button keeps a real focus target and a stable hit area. */}
+          <div className="mh-us-row-actions">
             <Button
               type="link"
               size="small"
-              onClick={() => navigate(`/upstream/sites/${site.id}`)}
+              className="mh-us-link-btn"
+              loading={syncing}
+              disabled={syncPending}
+              onClick={() => {
+                setLastSync(null);
+                siteSyncMutation.mutate(site.id);
+              }}
             >
-              {t('sitePage.viewKeys')}
+              {t('common:action.sync')}
             </Button>
-            {/* Icon-only buttons keep the column narrow; the label stays reachable
-                through the tooltip and the aria-label. */}
-            <Tooltip title={t('common:action.sync')}>
-              <Button
-                type="text"
-                size="small"
-                icon={<SyncOutlined />}
-                loading={syncing}
-                disabled={syncPending}
-                aria-label={t('common:action.sync')}
-                onClick={() => {
-                  setLastSync(null);
-                  siteSyncMutation.mutate(site.id);
-                }}
-              />
-            </Tooltip>
             <Dropdown
               trigger={['click']}
               menu={{
@@ -674,17 +470,17 @@ export default function UpstreamPage() {
               <Button
                 type="text"
                 size="small"
-                icon={<MoreOutlined />}
+                className="mh-us-more-btn"
                 aria-label={t('site.table.moreActions', { name: site.name })}
-              />
+              >
+                <span aria-hidden="true">⋯</span>
+              </Button>
             </Dropdown>
-          </Space>
+          </div>
         );
       },
     },
   ];
-
-  const siteColumns = useColumnSettings<Site>('upstream-sites', columns);
 
   const tableEmpty = sitesQuery.isLoading ? (
     <Skeleton active paragraph={{ rows: 3 }} />
@@ -719,12 +515,11 @@ export default function UpstreamPage() {
   );
 
   const enabledSites = sites.filter((site) => site.enabled).length;
-  // Unknown is never zero (AGENTS §3.1): one site without an account count hides the sum.
-  const accountsKnown = sites.every((site) => typeof site.accounts === 'number');
-  const accountTotal = accountsKnown
-    ? sites.reduce((total, site) => total + (site.accounts ?? 0), 0)
-    : null;
   const statsReady = sitesQuery.data !== undefined;
+  // Unknown is never zero: one missing snapshot amount hides the whole aggregate.
+  const totalBalance = statsReady ? sumCompleteUsd(sites.map((site) => site.balance ?? null)) : null;
+  const totalTodayCost = statsReady ? sumCompleteUsd(sites.map((site) => site.todayCost ?? null)) : null;
+  const snapshotSites = sites.filter((site) => Boolean(site.snapshotSyncedAt)).length;
   const pageState = sites.length === 0 ? null : enabledSites > 0 ? 'available' : 'disabled';
   const troubleshootAction: ReactNode = (
     <Button size="small" onClick={() => navigate('/runtime')}>
@@ -751,149 +546,104 @@ export default function UpstreamPage() {
         : undefined,
     },
     {
-      key: 'accounts',
-      label: t('page.summary.accounts'),
-      hint: t('page.summary.accountsHint'),
-      value: statsReady ? formatNumber(accountTotal, locale) : DASH,
-      note: statsReady ? t('page.summary.accountsNote', { count: formatNumber(sites.length, locale) }) : undefined,
+      key: 'balance',
+      label: t('page.summary.balance'),
+      hint: t('site.table.balanceHint'),
+      value: statsReady ? formatUsd(totalBalance, locale) : DASH,
+      note: statsReady ? t('page.summary.balanceNote', { count: formatNumber(snapshotSites, locale) }) : undefined,
     },
     {
-      key: 'syncFailed',
-      label: t('page.summary.syncFailed'),
-      hint: t('page.summary.syncFailedHint'),
-      value: syncFailed === null ? DASH : formatNumber(syncFailed, locale),
-      note: t('page.summary.syncFailedNote'),
+      key: 'todayCost',
+      label: t('page.summary.todayCost'),
+      hint: t('site.table.todayCostHint'),
+      value: statsReady ? formatUsd(totalTodayCost, locale) : DASH,
+      note: t('page.summary.todayCostNote'),
     },
   ];
 
-  const updated =
-    sitesQuery.dataUpdatedAt > 0
-      ? t('page.summary.updated', {
-          time: formatShortTime(new Date(sitesQuery.dataUpdatedAt).toISOString(), locale, timeZone),
-        })
-      : undefined;
-
-  const platformGroups = [...new Set(sites.map((site) => site.platform))]
-    .filter((platform) => platform.trim() !== '')
-    .sort((left, right) => left.localeCompare(right, locale));
-
-  const quickGroups = [
+  const hasSiteFilters = committedSearch.trim() !== '' || stateFilter !== undefined;
+  const siteStateChips = [
     {
-      key: 'platform',
-      label: t('site.table.platform'),
-      hint: t('page.quick.platformHint'),
-      items: platformGroups.map((platform) => ({
-        key: platform,
-        label: platform,
-        count: sites.filter((site) => site.platform === platform).length,
-        active: platformFilter === platform,
-        onClick: () =>
-          applyFilters({ platform: platformFilter === platform ? undefined : platform }),
-      })),
+      key: 'all',
+      label: t('page.filter.all'),
+      count: sites.length,
+      active: stateFilter === undefined,
+      onClick: () => applyFilters({ state: undefined, platform: undefined }),
     },
     {
-      key: 'state',
-      label: t('common:field.status'),
-      hint: t('page.quick.stateHint'),
-      items: [
-        {
-          key: 'enabled',
-          label: t('common:field.enabled'),
-          count: enabledSites,
-          active: stateFilter === 'enabled',
-          onClick: () =>
-            applyFilters({ state: stateFilter === 'enabled' ? undefined : 'enabled' }),
-        },
-        {
-          key: 'disabled',
-          label: t('common:field.disabled'),
-          count: sites.length - enabledSites,
-          active: stateFilter === 'disabled',
-          onClick: () =>
-            applyFilters({ state: stateFilter === 'disabled' ? undefined : 'disabled' }),
-        },
-      ],
+      key: 'enabled',
+      label: t('common:field.enabled'),
+      count: enabledSites,
+      active: stateFilter === 'enabled',
+      onClick: () => applyFilters({ state: 'enabled' }),
     },
-  ].filter((group) => group.items.length > 0);
-
-  const filterTags: Array<{ key: string; label: string; onClose: () => void }> = [];
-  if (committedSearch) {
-    filterTags.push({
-      key: 'siteSearch',
-      label: `${t('page.searchLabel')}: ${committedSearch}`,
-      onClose: clearSearch,
-    });
-  }
-  if (platformFilter) {
-    filterTags.push({
-      key: 'platform',
-      label: `${t('site.table.platform')}: ${platformFilter}`,
-      onClose: () => applyFilters({ platform: undefined }),
-    });
-  }
-  if (stateFilter) {
-    filterTags.push({
-      key: 'state',
-      label: `${t('common:field.status')}: ${
-        stateFilter === 'enabled' ? t('common:field.enabled') : t('common:field.disabled')
-      }`,
-      onClose: () => applyFilters({ state: undefined }),
-    });
-  }
+    {
+      key: 'disabled',
+      label: t('common:field.disabled'),
+      count: sites.length - enabledSites,
+      active: stateFilter === 'disabled',
+      onClick: () => applyFilters({ state: 'disabled' }),
+    },
+  ];
 
   const resultCountLabel = statsReady
-    ? t('page.toolbar.count', { count: formatNumber(total, locale) })
+    ? t('page.toolbar.count', { count: formatNumber(sites.length, locale) })
     : DASH;
+  const pageNumbers = visiblePageNumbers(safePage, pageCount);
 
   const goToPage = (target: number) => {
     const parsed = Number.isFinite(target) ? Math.trunc(target) : 1;
     setPage(Math.min(Math.max(1, parsed), pageCount));
   };
-  const submitJump = () => {
-    const parsed = Number.parseInt(jumpDraft, 10);
-    if (Number.isFinite(parsed)) goToPage(parsed);
-    else setJumpDraft('');
-  };
 
   return (
-    <Flex vertical gap="middle" className="mh-dp-page">
-      {/* FR-UX-001: the shell breadcrumb already names the page, so the content area starts
-          with the filters; the state tag sits in the shell utility bar and the column picker
-          and refresh stay with the filters they act on (right end of the filter row). */}
+    <Flex vertical gap="middle" className="mh-dp-page mh-us-page mh-us-site-page">
+      {/* FR-UX-001: the shell breadcrumb already names the page; the state tag sits in the
+          shell utility bar. The approved combined design renders one compact site panel
+          holding its own toolbar, nine-column table and text pager. */}
       <PageToolbar>
         {pageState ? <Tag color={businessColor(pageState)}>{businessLabel(pageState)}</Tag> : null}
       </PageToolbar>
 
-      {/* FR-UX-007: the conclusion area comes before the content area; every card reads the
-          same query as the table and keeps its definition one hover away. DEC-013: one
-          conclusion-card look for the whole console, with a real 0 or an unknown "—" kept
-          as a number but pushed into the secondary ink. */}
-      <Flex vertical gap={4}>
-        <Flex justify="space-between" align="baseline" gap="small">
-          <Typography.Text type="secondary">{t('page.summary.title')}</Typography.Text>
-          {updated ? <Typography.Text type="secondary">{updated}</Typography.Text> : null}
-        </Flex>
-        <Row gutter={[8, 8]}>
-          {stats.map((stat) => (
-            <Col key={stat.key} xs={24} sm={12} lg={6}>
-              <MetricCard
-                label={stat.label}
-                hint={stat.hint}
-                value={stat.value}
-                note={stat.note}
-                loading={sitesQuery.isLoading}
-              />
-            </Col>
-          ))}
-        </Row>
-      </Flex>
+      <header className="mh-us-hero">
+        <div className="mh-us-hero-copy">
+          <div className="mh-us-hero-topline">
+            <span className="mh-us-eyebrow">{t('page.eyebrow')}</span>
+            <div className="mh-us-title-row">
+              <h1>{t('page.title')}</h1>
+              <span className="mh-us-count">{resultCountLabel}</span>
+              {statsReady ? (
+                <span className="mh-us-count is-muted">
+                  {t('page.enabledCount', { count: formatNumber(enabledSites, locale) })}
+                </span>
+              ) : null}
+            </div>
+          </div>
+          <p className="mh-us-lead">{t('page.lead')}</p>
+        </div>
+        <div className="mh-us-hero-actions">
+          <Button
+            size="small"
+            className="mh-us-quiet-btn"
+            loading={syncAllMutation.isPending}
+            disabled={syncPending}
+            onClick={() => {
+              setLastSync(null);
+              syncAllMutation.mutate();
+            }}
+          >
+            {t('page.syncAll')}
+          </Button>
+          <Button size="small" type="primary" icon={<PlusOutlined />} onClick={openCreate}>
+            {t('page.createSite')}
+          </Button>
+        </div>
+      </header>
+      <UpstreamStatStrip items={stats} ariaLabel={t('page.summary.title')} />
 
-      <section className="mh-dp-filters">
-        <div className="mh-dp-toolbar">
-          {/* FR-UX-020: antd's unlayered input width beats a Tailwind utility on the input
-              itself, so the search box takes the whole filter row and pushes the filters to
-              a second line. Sizing a plain wrapper keeps the row to one line. */}
-          <div className="w-64 max-w-full">
+      <section className="mh-us-sites-panel">
+        <div className="mh-us-site-toolbar">
+          <div className="mh-us-site-search">
             <Input
               allowClear
               size="small"
@@ -904,77 +654,49 @@ export default function UpstreamPage() {
               aria-label={t('page.searchLabel')}
             />
           </div>
-          {/* FR-UX-012: the quick filters sit in the filter row they belong to, so the
-              panel below is the table alone. */}
-          {quickGroups.map((group) => (
-            <div key={group.key} className="mh-dp-quickgroup">
-              <Tooltip title={group.hint}>
-                <span className="mh-dp-quicklabel">{group.label}</span>
-              </Tooltip>
-              {group.items.map((item) => (
-                <button
-                  key={item.key}
-                  type="button"
-                  className={`mh-dp-chip${item.active ? ' is-active' : ''}`}
-                  aria-pressed={item.active}
-                  disabled={busy}
-                  onClick={item.onClick}
-                >
-                  <span>{item.label}</span>
-                  <span className="mh-dp-chip-count">{formatNumber(item.count, locale)}</span>
-                </button>
-              ))}
-            </div>
-          ))}
-          <div className="mh-dp-toolbar-right">
-            <Tooltip title={t('page.toolbar.countHint')}>
-              <span className="mh-dp-count-pill">{resultCountLabel}</span>
-            </Tooltip>
-            {siteColumns.control}
-            <Button
-              size="small"
-              icon={<ReloadOutlined />}
-              loading={busy}
-              disabled={busy}
-              onClick={() => void refresh()}
-            >
-              {t('common:action.refresh')}
-            </Button>
-            <Button
-              size="small"
-              icon={<SyncOutlined />}
-              loading={syncAllMutation.isPending}
-              disabled={syncPending}
-              onClick={() => {
-                setLastSync(null);
-                syncAllMutation.mutate();
-              }}
-            >
-              {t('page.syncAll')}
-            </Button>
-            <Button size="small" type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-              {t('page.createSite')}
-            </Button>
+          <div
+            className="mh-us-site-chipgroup"
+            role="group"
+            aria-label={t('page.filter.stateAria')}
+          >
+            {siteStateChips.map((chip) => (
+              <button
+                key={chip.key}
+                type="button"
+                className={`mh-us-site-chip${chip.active ? ' is-active' : ''}`}
+                aria-pressed={chip.active}
+                disabled={busy}
+                onClick={chip.onClick}
+              >
+                <span>{chip.label}</span>
+                <b>{formatNumber(chip.count, locale)}</b>
+              </button>
+            ))}
           </div>
-        </div>
-
-        {filterTags.length > 0 && (
-          <div className="mh-dp-chips">
-            <div className="mh-dp-filter-tags">
-              {filterTags.map((tag) => (
-                <Tag key={tag.key} closable className="mh-dp-filter-tag" onClose={tag.onClose}>
-                  {tag.label}
-                </Tag>
-              ))}
-            </div>
-            <Button type="link" size="small" onClick={clearFilters}>
+          {hasSiteFilters ? (
+            <Button
+              type="link"
+              size="small"
+              className="mh-us-site-clear"
+              onClick={clearFilters}
+            >
               {t('common:action.clearFilters')}
             </Button>
-          </div>
-        )}
+          ) : null}
+          <span className="mh-us-site-showcount">
+            {statsReady ? (
+              <>
+                {t('page.toolbar.showPrefix')}{' '}
+                <b>{formatNumber(total, locale)}</b>
+                {' / '}
+                {formatNumber(sites.length, locale)} {t('page.toolbar.showSuffix')}
+              </>
+            ) : DASH}
+          </span>
+        </div>
 
-        {(sitesQuery.isError || lastSync || batchReport) && (
-          <Flex vertical gap="small" className="mh-dp-toolbar-errors">
+        {(sitesQuery.isError || lastSync) ? (
+          <div className="mh-us-site-alerts">
             {sitesQuery.isError ? (
               <ErrorAlert
                 error={sitesQuery.error}
@@ -983,199 +705,72 @@ export default function UpstreamPage() {
               />
             ) : null}
             {lastSync ? <SyncResultAlert result={lastSync} onClose={() => setLastSync(null)} /> : null}
-            {batchReport ? (
-              <Alert
-                type={batchReport.failed.length > 0 ? 'warning' : 'success'}
-                showIcon
-                closable
-                onClose={() => setBatchReport(null)}
-                message={t('page.batch.resultTitle')}
-                description={
-                  <Space direction="vertical" size={2}>
-                    <Typography.Text>
-                      {t('page.batch.resultSummary', {
-                        succeeded: batchReport.succeeded,
-                        failed: batchReport.failed.length,
-                      })}
-                    </Typography.Text>
-                    {batchReport.failed.map((item, index) => (
-                      <Typography.Text key={`${item.name}-${index}`}>
-                        {t('page.batch.resultItem', { name: item.name, reason: item.reason })}
-                      </Typography.Text>
-                    ))}
-                  </Space>
-                }
-              />
-            ) : null}
-          </Flex>
-        )}
-      </section>
+          </div>
+        ) : null}
 
-      {selectedSites.length > 0 ? (
-        <section className="mh-dp-card">
-          <Flex justify="space-between" align="center" wrap gap="small">
-            <Typography.Text strong>
-              {t('page.batch.selected', { count: selectedSites.length })}
-            </Typography.Text>
-            <Space wrap>
-              <Button size="small" loading={batchPending} onClick={() => void runBatch(true, selectedSites)}>
-                {t('common:action.enable')}
-              </Button>
-              <Button size="small" danger loading={batchPending} onClick={confirmBatchDisable}>
-                {t('common:action.disable')}
-              </Button>
-              <Button size="small" disabled={batchPending} onClick={() => setSelectedIds([])}>
-                {t('page.batch.clear')}
-              </Button>
-            </Space>
-          </Flex>
-        </section>
-      ) : null}
-
-      <section className="mh-dp-panel">
-        <div className="mh-dp-table-scroll" ref={tableScrollRef}>
+        <div className="mh-us-site-table-wrap">
           <Table<Site>
-            className="mh-dp-table"
+            className="mh-dp-table mh-us-site-table"
             rowKey="id"
             size="small"
-            // FR-FE-009: a fixed layout makes the declared widths authoritative and
-            // lets the table stretch to the full panel width instead of stopping at
-            // the sum of its columns.
-            // FR-UX-019: scroll.x is the floor under the fixed layout — below it the
-            // width-less name and base URL columns collapse to 0px instead of the
-            // table scrolling.
             tableLayout="fixed"
-            scroll={{ x: 1200, y: tableBodyHeight > 0 ? tableBodyHeight : undefined }}
-            columns={siteColumns.columns}
+            scroll={{ x: 1090 }}
+            columns={columns}
             dataSource={pageSites}
             loading={sitesQuery.isFetching && sitesQuery.data !== undefined}
-            rowSelection={{
-              selectedRowKeys: selectedIds,
-              onChange: (keys) => setSelectedIds(keys.map((key) => Number(key))),
-              getCheckboxProps: (site) => ({
-                title: t('page.batch.selectRow', { name: site.name }),
-              }),
-            }}
-            rowClassName={(site) =>
-              `mh-dp-row${selectedIds.includes(site.id) ? ' is-checked' : ''}`
-            }
             locale={{ emptyText: tableEmpty }}
-            onRow={(site) => ({
-              tabIndex: 0,
-              role: 'button',
-              'aria-label': t('site.table.rowLabel', { name: site.name }),
-              onClick: (event) => {
-                // FR-UX-020: the row shortcut never hijacks a click that belongs to an
-                // explicit control inside the row (link, switch, checkbox, menu).
-                const target = event.target;
-                if (
-                  target instanceof HTMLElement &&
-                  target !== event.currentTarget &&
-                  target.closest('a,button,input,label,select,textarea')
-                ) {
-                  return;
-                }
-                openSite(site.id);
-              },
-              onKeyDown: (event) => {
-                // FR-UX-020: the row shortcut is keyboard reachable without
-                // hijacking Enter/Space from an explicit control inside the row.
-                if (event.target !== event.currentTarget) return;
-                if (event.key === 'Enter' || event.key === ' ') {
-                  event.preventDefault();
-                  openSite(site.id);
-                }
-              },
-            })}
-            onChange={(_, __, sorter) => {
-              const single = Array.isArray(sorter) ? sorter[0] : sorter;
-              setSort({
-                columnKey: single?.columnKey === undefined ? undefined : String(single.columnKey),
-                order: single?.order ?? undefined,
-              });
-            }}
             pagination={false}
           />
-          {/* FR-UX-008: an explicit end-of-list marker, so a short list reads as "this is all
-              of it" instead of as a table that failed to load more rows. */}
-          {pageSites.length > 0 && !sitesQuery.isLoading ? (
-            <Divider plain>{t('page.table.endOfList', { count: formatNumber(total, locale) })}</Divider>
-          ) : null}
         </div>
 
-        <div className="mh-dp-table-footer">
-          <span className="mh-dp-table-footer-summary">
-            {total > 0
-              ? t('page.footer.summary', {
-                  total: formatNumber(total, locale),
-                  start: formatNumber(rangeStart, locale),
-                  end: formatNumber(rangeEnd, locale),
-                })
-              : t('page.footer.empty', { total: formatNumber(0, locale) })}
-          </span>
-          <div className="mh-dp-table-footer-controls">
-            <span className="mh-dp-page-size">
-              <span>{t('page.footer.pageSizePrefix')}</span>
-              <Select<number>
-                size="small"
-                className="mh-dp-page-size-select"
-                value={pageSize}
-                aria-label={t('page.footer.pageSizeAria')}
-                options={PAGE_SIZES.map((size) => ({ value: size, label: String(size) }))}
-                onChange={(nextSize) => setPageSize(nextSize)}
-              />
-              <span>{t('page.footer.pageSizeSuffix')}</span>
-            </span>
-            <span className="mh-dp-page-jump-wrap">
-              <span>{t('page.footer.jumpPrefix')}</span>
-              <InputNumber
-                size="small"
-                controls={false}
-                className="mh-dp-page-jump"
-                min={1}
-                max={pageCount}
-                value={jumpDraft === '' ? null : Number(jumpDraft)}
-                aria-label={t('page.footer.jumpAria')}
-                onChange={(value) =>
-                  setJumpDraft(value === null || value === undefined ? '' : String(value))
-                }
-                onPressEnter={submitJump}
-              />
-              <span>{t('page.footer.jumpSuffix')}</span>
-            </span>
-            <Button
-              size="small"
-              disabled={safePage <= 1 || total === 0}
-              onClick={() => goToPage(safePage - 1)}
-            >
-              {t('page.footer.prev')}
-            </Button>
-            <Button
-              size="small"
-              disabled={safePage >= pageCount || total === 0}
-              onClick={() => goToPage(safePage + 1)}
-            >
-              {t('page.footer.next')}
-            </Button>
-            <span className="mh-dp-page-indicator">
-              {t('page.footer.pageIndicator', {
-                page: formatNumber(safePage, locale),
-                pages: formatNumber(pageCount, locale),
+        {total > 0 ? (
+          <nav className="mh-us-site-pager" aria-label={t('page.footer.aria')}>
+            <span className="mh-us-site-pager-summary">
+              {t('accountsPage.range', {
+                start: formatNumber(rangeStart, locale),
+                end: formatNumber(rangeEnd, locale),
+                total: formatNumber(total, locale),
               })}
             </span>
-          </div>
-        </div>
+            <div className="mh-us-site-pager-buttons">
+              <button
+                type="button"
+                className="mh-us-pagebtn mh-us-pagearrow"
+                disabled={safePage <= 1}
+                onClick={() => goToPage(safePage - 1)}
+              >
+                {'‹'} {t('page.footer.prev')}
+              </button>
+              {pageNumbers.map((number, index) => (
+                number === 'ellipsis' ? (
+                  <span key={`ellipsis-${index}`} className="mh-us-pageellipsis" aria-hidden="true">
+                    …
+                  </span>
+                ) : (
+                  <button
+                    key={number}
+                    type="button"
+                    className={`mh-us-pagebtn${number === safePage ? ' is-active' : ''}`}
+                    aria-current={number === safePage ? 'page' : undefined}
+                    aria-label={t('page.footer.pageAria', { page: formatNumber(number, locale) })}
+                    onClick={() => goToPage(number)}
+                  >
+                    {formatNumber(number, locale)}
+                  </button>
+                )
+              ))}
+              <button
+                type="button"
+                className="mh-us-pagebtn mh-us-pagearrow"
+                disabled={safePage >= pageCount}
+                onClick={() => goToPage(safePage + 1)}
+              >
+                {t('page.footer.next')} {'›'}
+              </button>
+            </div>
+          </nav>
+        ) : null}
       </section>
-
-      <details className="mh-dp-notes">
-        <summary>{t('page.notes.title')}</summary>
-        <ul>
-          <li>{t('page.notes.click')}</li>
-          <li>{t('page.notes.status')}</li>
-          <li>{t('page.notes.amounts')}</li>
-          <li>{t('page.notes.filters')}</li>
-        </ul>
-      </details>
 
       <SiteFormModal open={formOpen} site={editingSite} onClose={closeForm} />
       <SiteDeleteModal

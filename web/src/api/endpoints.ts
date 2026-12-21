@@ -4,6 +4,7 @@ import type {
   AccountBillingScopes,
   AccountSession,
   BillingOptionsResult,
+  BillingOverview,
   BillingResumeResult,
   BillingSync,
   BulkCreateKeysInput,
@@ -47,6 +48,10 @@ import type {
   ReportPageQuery,
   ReportQuery,
   RequestFilters,
+  RequestPurgeExecuteInput,
+  RequestPurgeInput,
+  RequestPurgePreview,
+  RequestPurgeResult,
   RequestListResponse,
   RequestRecord,
   RequestSummary,
@@ -143,6 +148,8 @@ export const api = {
     post<{ token: UpstreamToken }>(`${ADMIN}/accounts/${accountId}/tokens`, input),
   updateToken: (id: number, input: TokenUpdateInput) =>
     put<TokenUpdateResult>(`${ADMIN}/tokens/${id}`, input),
+  setTokenEnabled: (id: number, enabled: boolean) =>
+    patch<TokenUpdateResult>(`${ADMIN}/tokens/${id}`, { enabled }),
   deleteToken: (id: number) => del<void>(`${ADMIN}/tokens/${id}`),
   tokenSecret: (id: number) => get<{ secret: string }>(`${ADMIN}/tokens/${id}/secret`),
   tokenModels: (id: number) => get<{ models: TokenModel[]; total: number }>(`${ADMIN}/tokens/${id}/models`),
@@ -221,6 +228,10 @@ export const api = {
   requestSummary: (filters: RequestFilters = {}) =>
     get<RequestSummary>(withQuery(`${ADMIN}/requests/summary`, filters)),
   requestDetail: (id: number) => get<RequestRecord>(`${ADMIN}/requests/${id}`),
+  requestPurgePreview: (input: RequestPurgeInput = {}) =>
+    post<RequestPurgePreview>(`${ADMIN}/requests/purge/preview`, input),
+  purgeRequests: (input: RequestPurgeExecuteInput) =>
+    post<RequestPurgeResult>(`${ADMIN}/requests/purge`, input),
 
   probeFlowOverview: () => get<ProbeFlowOverview>(`${ADMIN}/probe-flow/overview`),
   probeFlowMatrix: () => get<ProbeFlowMatrix>(`${ADMIN}/probe-flow/matrix`),
@@ -237,10 +248,11 @@ export const api = {
     get<PricingRecordPage>(withQuery(`${ADMIN}/pricing/records`, query)),
   pricingSeries: (query: ReportQuery & { model: string }) =>
     get<PricingSeries>(withQuery(`${ADMIN}/pricing/series`, query)),
-  cache: (query: ReportQuery) => get<CacheReport>(withQuery(`${ADMIN}/cache`, query)),
+  cache: (query: ReportQuery & { includeHours?: boolean }) => get<CacheReport>(withQuery(`${ADMIN}/cache`, query)),
   cacheTrend: (query: ReportQuery & { limit?: number }) =>
     get<CacheTrend>(withQuery(`${ADMIN}/cache/trend`, query)),
   billingSync: () => get<BillingSync>(`${ADMIN}/billing-sync`),
+  billingOverview: () => get<BillingOverview>(`${ADMIN}/billing/overview`),
   accountBillingScopes: (id: number) =>
     get<AccountBillingScopes>(`${ADMIN}/accounts/${id}/billing-scopes`),
   resumeAccountBilling: (id: number) =>

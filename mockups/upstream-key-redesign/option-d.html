@@ -1,0 +1,612 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1600, initial-scale=1">
+  <title>D · Lanes — 上游 Key 设计提案</title>
+  <link rel="stylesheet" href="assets/d.css">
+</head>
+<body class="d-body">
+  <div class="d-app">
+    
+    <aside class="d-side">
+      <div class="d-brand"><span class="d-brand-mark"><svg class="ico " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5"/></svg></span><span>Model<b>Harbor</b></span></div>
+      <div class="d-workspace">
+        <span class="d-workspace-mark">极</span>
+        <span><small>WORKSPACE</small><b>极光 API</b></span>
+        <svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </div>
+      <div class="d-side-label">工作台</div>
+      <nav class="d-nav" aria-label="主导航">
+        <button class="" type="button"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>总览</span></button><button class="is-active" type="button"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="7" rx="2"/><rect x="4" y="14" width="16" height="7" rx="2"/><path d="M8 6.5h.01M8 17.5h.01M16 6.5h1M16 17.5h1"/></svg><span>上游 Key</span><i class="d-nav-dot"></i></button><button class="" type="button"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M6 17V8a3 3 0 0 1 3-3h5M18 7v9a3 3 0 0 1-3 3h-5"/><path d="m13 5 3 3 3-3"/></svg><span>模型与路由</span></button><button class="" type="button"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg><span>分发 Key</span></button>
+      </nav>
+      <div class="d-side-label d-side-label-2">观测与费用</div>
+      <nav class="d-nav" aria-label="观测与费用">
+        <button type="button"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/></svg><span>请求</span></button><button type="button"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H19v14H6.5A2.5 2.5 0 0 1 4 16.5z"/><path d="M4 7.5V16a3 3 0 0 0 3 3h13v-5h-4a2.5 2.5 0 0 1 0-5h4V7.5"/><circle cx="16" cy="12" r=".7" fill="currentColor" stroke="none"/></svg><span>金额与账单</span></button><button type="button"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l2.5-7 4.5 14 2.5-7h4"/></svg><span>探测与观测</span><small>3</small></button>
+      </nav>
+      <div class="d-side-bottom">
+        <div class="d-tip">
+          <span class="d-tip-icon"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 1.8 5.2L19 9l-5.2 1.8L12 16l-1.8-5.2L5 9l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></svg></span>
+          <b>7 个只是首屏</b>
+          <p>每个账号的 Key 都可以完整打开，不会丢失第 8 个。</p>
+        </div>
+        <button class="d-help" type="button"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1.1V21h-4v-.1A1.7 1.7 0 0 0 8.9 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-.6-1 1.7 1.7 0 0 0-1.1-.4H3v-4h.1A1.7 1.7 0 0 0 4.6 8.9a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-.6 1.7 1.7 0 0 0 .4-1.1V3h4v.1A1.7 1.7 0 0 0 15.1 4.6a1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06A1.7 1.7 0 0 0 19.4 9c.1.38.3.72.6 1 .3.28.7.42 1.1.4h.1v4h-.1a1.7 1.7 0 0 0-1.7.6z"/></svg><span>设置与偏好</span></button>
+        <div class="d-user"><span class="d-user-avatar">管</span><span><b>管理员</b><small>本地工作区</small></span><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></div>
+      </div>
+    </aside>
+    <div class="d-main">
+      
+    <header class="d-top">
+      <div class="d-crumb"><span>站点与账号</span><svg class="ico " width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg><b>极光 API · 主站</b></div>
+      <label class="d-top-search"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input type="text" placeholder="搜索账号、Key 或分组…" aria-label="搜索"><kbd>⌘ K</kbd></label>
+      <div class="d-top-right">
+        <span class="d-top-zone"><svg class="ico " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> 12/20 · 17:26</span>
+        <button class="d-top-icon" type="button" aria-label="外观"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.65 17.65l1.42 1.42M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.65 6.35l1.42-1.42"/></svg></button>
+        <button class="d-top-icon" type="button" aria-label="通知"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg></button>
+        <span class="d-top-avatar">管</span>
+      </div>
+    </header>
+      <main class="d-content">
+        <div class="d-heading">
+          <div><span class="d-eyebrow"><i></i>UPSTREAM KEYS</span><div class="d-h1-row"><h1>上游 Key</h1><span class="d-total-bubble">24</span></div><p>极光 API · 主站 <span>Sub2API</span><i>·</i>3 个账号，16 个启用</p></div>
+          <div class="d-heading-actions"><button class="d-btn d-btn-quiet" type="button"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 9a7 7 0 0 1 11.5-2L20 12M4 12l2.4 5a7 7 0 0 0 11.5-2"/></svg> 同步全部账号</button><button class="d-btn d-btn-primary" type="button"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> 新增 Key</button></div>
+        </div>
+        <div class="d-summarybar">
+          <label class="d-all-search"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input type="text" placeholder="在全部账号中搜索 Key、分组或上游 ID"></label>
+          <div class="d-filter-pills"><button class="is-active" type="button">全部 <b>24</b></button><button type="button">已启用 <b>16</b></button><button type="button">已停用 <b>8</b></button></div>
+          <div class="d-summary-note"><i></i>3 个账号并排 · 每栏先显示 7 个</div>
+        </div>
+        <div class="d-lanes">
+    <section class="d-lane d-lane-a">
+      <div class="d-lane-head">
+        <span class="d-lane-avatar">星</span>
+        <div class="d-lane-ident"><h2>星河主账号</h2><p><i></i>已启用 <span>·</span> 管理凭证已配置</p></div>
+        <button class="d-lane-add" type="button" aria-label="向 星河主账号 添加 Key"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+      </div>
+      <div class="d-lane-metrics">
+        <div><b>12</b><small>Keys</small></div>
+        <div><b>10</b><small>启用</small></div>
+        <div><b>$328.64</b><small>余额</small></div>
+        <div><b>$4.82</b><small>今日</small></div>
+      </div>
+      <div class="d-lane-sub"><span>显示前 7 个</span><span>同步 12/20 17:22:08</span></div>
+      <div class="d-key-list">
+    <article class="d-key ">
+      <div class="d-key-top">
+        <span class="d-key-glyph"><svg class="ico " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <span class="d-key-name">主线路 · 生产</span>
+        <em>默认</em>
+        <span class="d-key-id">#4821</span>
+        <button class="d-key-more" type="button" aria-label="更多操作"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="d-key-bottom">
+        <span class="d-key-group">核心模型 <small>×1.00</small></span>
+        <span class="d-key-expiry">到期 2027/01/31</span>
+        <span class="d-key-value">$42.18 <i>/ $120.00</i></span>
+        <span class="d-switch is-on" role="switch" aria-checked="true" aria-label="切换 主线路 · 生产"></span>
+      </div>
+    </article>
+    <article class="d-key ">
+      <div class="d-key-top">
+        <span class="d-key-glyph"><svg class="ico " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <span class="d-key-name">推理 · 批量</span>
+        
+        <span class="d-key-id">#4822</span>
+        <button class="d-key-more" type="button" aria-label="更多操作"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="d-key-bottom">
+        <span class="d-key-group">核心模型 <small>×1.00</small></span>
+        <span class="d-key-expiry">到期 2027/03/15</span>
+        <span class="d-key-value">$18.42 <i>/ $100.00</i></span>
+        <span class="d-switch is-on" role="switch" aria-checked="true" aria-label="切换 推理 · 批量"></span>
+      </div>
+    </article>
+    <article class="d-key ">
+      <div class="d-key-top">
+        <span class="d-key-glyph"><svg class="ico " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <span class="d-key-name">图像 · 灰度</span>
+        
+        <span class="d-key-id">#4823</span>
+        <button class="d-key-more" type="button" aria-label="更多操作"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="d-key-bottom">
+        <span class="d-key-group">图像模型 <small>×1.20</small></span>
+        <span class="d-key-expiry">到期 2026/12/31</span>
+        <span class="d-key-value">$12.80 <i>/ $60.00</i></span>
+        <span class="d-switch is-on" role="switch" aria-checked="true" aria-label="切换 图像 · 灰度"></span>
+      </div>
+    </article>
+    <article class="d-key ">
+      <div class="d-key-top">
+        <span class="d-key-glyph"><svg class="ico " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <span class="d-key-name">工具调用</span>
+        
+        <span class="d-key-id">#4824</span>
+        <button class="d-key-more" type="button" aria-label="更多操作"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="d-key-bottom">
+        <span class="d-key-group">核心模型 <small>×1.00</small></span>
+        <span class="d-key-expiry">不限期</span>
+        <span class="d-key-value">$31.06 <i>/ $80.00</i></span>
+        <span class="d-switch is-on" role="switch" aria-checked="true" aria-label="切换 工具调用"></span>
+      </div>
+    </article>
+    <article class="d-key ">
+      <div class="d-key-top">
+        <span class="d-key-glyph"><svg class="ico " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <span class="d-key-name">长上下文评估</span>
+        
+        <span class="d-key-id">#4825</span>
+        <button class="d-key-more" type="button" aria-label="更多操作"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="d-key-bottom">
+        <span class="d-key-group">长上下文 <small>×1.50</small></span>
+        <span class="d-key-expiry">到期 2027/06/30</span>
+        <span class="d-key-value">$7.24 <i>/ —</i></span>
+        <span class="d-switch is-on" role="switch" aria-checked="true" aria-label="切换 长上下文评估"></span>
+      </div>
+    </article>
+    <article class="d-key ">
+      <div class="d-key-top">
+        <span class="d-key-glyph"><svg class="ico " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <span class="d-key-name">海外代理</span>
+        
+        <span class="d-key-id">#4826</span>
+        <button class="d-key-more" type="button" aria-label="更多操作"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="d-key-bottom">
+        <span class="d-key-group">海外专线 <small>×1.30</small></span>
+        <span class="d-key-expiry">到期 2027/02/28</span>
+        <span class="d-key-value">$5.17 <i>/ $40.00</i></span>
+        <span class="d-switch is-on" role="switch" aria-checked="true" aria-label="切换 海外代理"></span>
+      </div>
+    </article>
+    <article class="d-key ">
+      <div class="d-key-top">
+        <span class="d-key-glyph"><svg class="ico " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <span class="d-key-name">缓存实验</span>
+        
+        <span class="d-key-id">#4827</span>
+        <button class="d-key-more" type="button" aria-label="更多操作"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="d-key-bottom">
+        <span class="d-key-group">核心模型 <small>×1.00</small></span>
+        <span class="d-key-expiry">不限期</span>
+        <span class="d-key-value">$3.92 <i>/ $50.00</i></span>
+        <span class="d-switch is-on" role="switch" aria-checked="true" aria-label="切换 缓存实验"></span>
+      </div>
+    </article></div>
+      
+    <button class="d-lane-more" type="button" data-open-drawer="all-a">
+      <span class="d-more-count">+5</span>
+      <span class="d-more-copy"><b>其余 5 个 Key</b><small>3 个启用 · 2 个停用</small></span>
+      <span class="d-more-link">查看全部 <span>12</span> <svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></span>
+    </button>
+      <div class="d-lane-links"><button type="button">同步与设置</button><button type="button"><svg class="ico " width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> 添加 Key</button></div>
+    </section>
+    <section class="d-lane d-lane-b">
+      <div class="d-lane-head">
+        <span class="d-lane-avatar">研</span>
+        <div class="d-lane-ident"><h2>研发测试</h2><p><i></i>已启用 <span>·</span> 管理凭证已配置</p></div>
+        <button class="d-lane-add" type="button" aria-label="向 研发测试 添加 Key"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+      </div>
+      <div class="d-lane-metrics">
+        <div><b>9</b><small>Keys</small></div>
+        <div><b>5</b><small>启用</small></div>
+        <div><b>$96.20</b><small>余额</small></div>
+        <div><b>$1.36</b><small>今日</small></div>
+      </div>
+      <div class="d-lane-sub"><span>显示前 7 个</span><span>同步 12/20 17:20:41</span></div>
+      <div class="d-key-list">
+    <article class="d-key ">
+      <div class="d-key-top">
+        <span class="d-key-glyph"><svg class="ico " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <span class="d-key-name">单测 · 主密钥</span>
+        <em>默认</em>
+        <span class="d-key-id">#5101</span>
+        <button class="d-key-more" type="button" aria-label="更多操作"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="d-key-bottom">
+        <span class="d-key-group">核心模型 <small>×1.00</small></span>
+        <span class="d-key-expiry">到期 2027/04/01</span>
+        <span class="d-key-value">$8.24 <i>/ $50.00</i></span>
+        <span class="d-switch is-on" role="switch" aria-checked="true" aria-label="切换 单测 · 主密钥"></span>
+      </div>
+    </article>
+    <article class="d-key ">
+      <div class="d-key-top">
+        <span class="d-key-glyph"><svg class="ico " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <span class="d-key-name">回归 · 小流量</span>
+        
+        <span class="d-key-id">#5102</span>
+        <button class="d-key-more" type="button" aria-label="更多操作"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="d-key-bottom">
+        <span class="d-key-group">核心模型 <small>×1.00</small></span>
+        <span class="d-key-expiry">不限期</span>
+        <span class="d-key-value">$4.18 <i>/ $25.00</i></span>
+        <span class="d-switch is-on" role="switch" aria-checked="true" aria-label="切换 回归 · 小流量"></span>
+      </div>
+    </article>
+    <article class="d-key ">
+      <div class="d-key-top">
+        <span class="d-key-glyph"><svg class="ico " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <span class="d-key-name">嵌入 · 评测</span>
+        
+        <span class="d-key-id">#5103</span>
+        <button class="d-key-more" type="button" aria-label="更多操作"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="d-key-bottom">
+        <span class="d-key-group">嵌入模型 <small>×0.80</small></span>
+        <span class="d-key-expiry">到期 2027/02/15</span>
+        <span class="d-key-value">$1.02 <i>/ $20.00</i></span>
+        <span class="d-switch is-on" role="switch" aria-checked="true" aria-label="切换 嵌入 · 评测"></span>
+      </div>
+    </article>
+    <article class="d-key ">
+      <div class="d-key-top">
+        <span class="d-key-glyph"><svg class="ico " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <span class="d-key-name">Agent · 沙箱</span>
+        
+        <span class="d-key-id">#5104</span>
+        <button class="d-key-more" type="button" aria-label="更多操作"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="d-key-bottom">
+        <span class="d-key-group">工具模型 <small>×1.10</small></span>
+        <span class="d-key-expiry">不限期</span>
+        <span class="d-key-value">$6.71 <i>/ $30.00</i></span>
+        <span class="d-switch is-on" role="switch" aria-checked="true" aria-label="切换 Agent · 沙箱"></span>
+      </div>
+    </article>
+    <article class="d-key ">
+      <div class="d-key-top">
+        <span class="d-key-glyph"><svg class="ico " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <span class="d-key-name">长文本 · 对比</span>
+        
+        <span class="d-key-id">#5105</span>
+        <button class="d-key-more" type="button" aria-label="更多操作"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="d-key-bottom">
+        <span class="d-key-group">长上下文 <small>×1.50</small></span>
+        <span class="d-key-expiry">到期 2026/12/29</span>
+        <span class="d-key-value">$12.46 <i>/ $40.00</i></span>
+        <span class="d-switch is-on" role="switch" aria-checked="true" aria-label="切换 长文本 · 对比"></span>
+      </div>
+    </article>
+    <article class="d-key is-off">
+      <div class="d-key-top">
+        <span class="d-key-glyph"><svg class="ico " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <span class="d-key-name">合成数据</span>
+        
+        <span class="d-key-id">#5106</span>
+        <button class="d-key-more" type="button" aria-label="更多操作"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="d-key-bottom">
+        <span class="d-key-group">核心模型 <small>×1.00</small></span>
+        <span class="d-key-expiry">不限期</span>
+        <span class="d-key-value">$5.03 <i>/ $15.00</i></span>
+        <span class="d-switch " role="switch" aria-checked="false" aria-label="切换 合成数据"></span>
+      </div>
+    </article>
+    <article class="d-key is-off">
+      <div class="d-key-top">
+        <span class="d-key-glyph"><svg class="ico " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <span class="d-key-name">性能基线</span>
+        
+        <span class="d-key-id">#5107</span>
+        <button class="d-key-more" type="button" aria-label="更多操作"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="d-key-bottom">
+        <span class="d-key-group">推理模型 <small>×1.40</small></span>
+        <span class="d-key-expiry">不限期</span>
+        <span class="d-key-value">$2.39 <i>/ $25.00</i></span>
+        <span class="d-switch " role="switch" aria-checked="false" aria-label="切换 性能基线"></span>
+      </div>
+    </article></div>
+      
+    <button class="d-lane-more" type="button" data-open-drawer="all-b">
+      <span class="d-more-count">+2</span>
+      <span class="d-more-copy"><b>其余 2 个 Key</b><small>0 个启用 · 2 个停用</small></span>
+      <span class="d-more-link">查看全部 <span>9</span> <svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></span>
+    </button>
+      <div class="d-lane-links"><button type="button">同步与设置</button><button type="button"><svg class="ico " width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> 添加 Key</button></div>
+    </section>
+    <section class="d-lane d-lane-c">
+      <div class="d-lane-head">
+        <span class="d-lane-avatar">备</span>
+        <div class="d-lane-ident"><h2>备用线路</h2><p><i></i>已启用 <span>·</span> 管理凭证未配置</p></div>
+        <button class="d-lane-add" type="button" aria-label="向 备用线路 添加 Key"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+      </div>
+      <div class="d-lane-metrics">
+        <div><b>3</b><small>Keys</small></div>
+        <div><b>1</b><small>启用</small></div>
+        <div><b>—</b><small>余额</small></div>
+        <div><b>—</b><small>今日</small></div>
+      </div>
+      <div class="d-lane-sub"><span>显示前 7 个</span><span>尚未同步上游</span></div>
+      <div class="d-key-list">
+    <article class="d-key ">
+      <div class="d-key-top">
+        <span class="d-key-glyph"><svg class="ico " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <span class="d-key-name">应急 · 华东</span>
+        <em>默认</em>
+        <span class="d-key-id">#6001</span>
+        <button class="d-key-more" type="button" aria-label="更多操作"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="d-key-bottom">
+        <span class="d-key-group">备用线路 <small>×1.25</small></span>
+        <span class="d-key-expiry">到期 2027/05/01</span>
+        <span class="d-key-value">$0.00 <i>/ $20.00</i></span>
+        <span class="d-switch is-on" role="switch" aria-checked="true" aria-label="切换 应急 · 华东"></span>
+      </div>
+    </article>
+    <article class="d-key is-off">
+      <div class="d-key-top">
+        <span class="d-key-glyph"><svg class="ico " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <span class="d-key-name">应急 · 华南</span>
+        
+        <span class="d-key-id">#6002</span>
+        <button class="d-key-more" type="button" aria-label="更多操作"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="d-key-bottom">
+        <span class="d-key-group">备用线路 <small>×1.25</small></span>
+        <span class="d-key-expiry">到期 2027/05/01</span>
+        <span class="d-key-value">$0.00 <i>/ $20.00</i></span>
+        <span class="d-switch " role="switch" aria-checked="false" aria-label="切换 应急 · 华南"></span>
+      </div>
+    </article>
+    <article class="d-key is-off">
+      <div class="d-key-top">
+        <span class="d-key-glyph"><svg class="ico " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <span class="d-key-name">仅目录</span>
+        
+        <span class="d-key-id">未绑定</span>
+        <button class="d-key-more" type="button" aria-label="更多操作"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="d-key-bottom">
+        <span class="d-key-group">— <small></small></span>
+        <span class="d-key-expiry">不限期</span>
+        <span class="d-key-value">—</span>
+        <span class="d-switch " role="switch" aria-checked="false" aria-label="切换 仅目录"></span>
+      </div>
+    </article></div>
+      <div class="d-lane-all"><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg> 已显示全部 3 个 Key</div>
+      <div class="d-lane-links"><button type="button">同步与设置</button><button type="button"><svg class="ico " width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> 添加 Key</button></div>
+    </section></div>
+        <div class="d-content-foot"><span><svg class="ico " width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 1.8 5.2L19 9l-5.2 1.8L12 16l-1.8-5.2L5 9l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></svg> 用「查看全部」打开该账号的完整清单；每个账号互相独立，不争抢同一份 7 个名额。</span><span>未知金额显示 —</span></div>
+      </main>
+    </div>
+  </div>
+  <div class="d-design-tag"><span>DESIGN 04</span> Lanes · 演示数据</div>
+  
+    <div class="d-drawer-layer d-layer-a" id="all-a" aria-hidden="true">
+      <button class="d-scrim" type="button" data-close-layer aria-label="关闭完整清单"></button>
+      <aside class="d-drawer" aria-label="完整 Key 清单">
+        <header class="d-drawer-head">
+          <div><span class="d-drawer-kicker">星河主账号 / ALL KEYS</span><h2>完整 Key 清单</h2><p>共 12 个 Key · 10 个启用 · 完整而不拥挤</p></div>
+          <button class="d-close" type="button" data-close-layer aria-label="关闭"><svg class="ico " width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        </header>
+        <div class="d-drawer-toolbar"><label><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input type="text" placeholder="搜索名称、分组或上游 ID"></label><button type="button"><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4"/></svg> 默认优先 <svg class="ico " width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+        <div class="d-drawer-cols"><span>#</span><span>Key / 基本信息</span><span>已用 / 配额 (USD)</span><span>状态</span><span></span></div>
+        <div class="d-drawer-list">
+      <div class="d-drawer-row ">
+        <span class="d-drawer-number">01</span>
+        <span class="d-drawer-name"><b>主线路 · 生产<em>默认</em></b><small>#4821 · 核心模型 ×1.00 · 到期 2027/01/31</small></span>
+        <span class="d-drawer-usage"><span><b>$42.18</b> / $120.00</span><i><u style="width:35.1%"></u></i></span>
+        <span class="d-drawer-state"><i></i>已启用</span>
+        <button class="d-key-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="d-drawer-row ">
+        <span class="d-drawer-number">02</span>
+        <span class="d-drawer-name"><b>推理 · 批量</b><small>#4822 · 核心模型 ×1.00 · 到期 2027/03/15</small></span>
+        <span class="d-drawer-usage"><span><b>$18.42</b> / $100.00</span><i><u style="width:18.4%"></u></i></span>
+        <span class="d-drawer-state"><i></i>已启用</span>
+        <button class="d-key-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="d-drawer-row ">
+        <span class="d-drawer-number">03</span>
+        <span class="d-drawer-name"><b>图像 · 灰度</b><small>#4823 · 图像模型 ×1.20 · 到期 2026/12/31</small></span>
+        <span class="d-drawer-usage"><span><b>$12.80</b> / $60.00</span><i><u style="width:21.3%"></u></i></span>
+        <span class="d-drawer-state"><i></i>已启用</span>
+        <button class="d-key-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="d-drawer-row ">
+        <span class="d-drawer-number">04</span>
+        <span class="d-drawer-name"><b>工具调用</b><small>#4824 · 核心模型 ×1.00 · 不限期</small></span>
+        <span class="d-drawer-usage"><span><b>$31.06</b> / $80.00</span><i><u style="width:38.8%"></u></i></span>
+        <span class="d-drawer-state"><i></i>已启用</span>
+        <button class="d-key-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="d-drawer-row ">
+        <span class="d-drawer-number">05</span>
+        <span class="d-drawer-name"><b>长上下文评估</b><small>#4825 · 长上下文 ×1.50 · 到期 2027/06/30</small></span>
+        <span class="d-drawer-usage"><span><b>$7.24</b> / —</span><i><u style="width:0.0%"></u></i></span>
+        <span class="d-drawer-state"><i></i>已启用</span>
+        <button class="d-key-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="d-drawer-row ">
+        <span class="d-drawer-number">06</span>
+        <span class="d-drawer-name"><b>海外代理</b><small>#4826 · 海外专线 ×1.30 · 到期 2027/02/28</small></span>
+        <span class="d-drawer-usage"><span><b>$5.17</b> / $40.00</span><i><u style="width:12.9%"></u></i></span>
+        <span class="d-drawer-state"><i></i>已启用</span>
+        <button class="d-key-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="d-drawer-row ">
+        <span class="d-drawer-number">07</span>
+        <span class="d-drawer-name"><b>缓存实验</b><small>#4827 · 核心模型 ×1.00 · 不限期</small></span>
+        <span class="d-drawer-usage"><span><b>$3.92</b> / $50.00</span><i><u style="width:7.8%"></u></i></span>
+        <span class="d-drawer-state"><i></i>已启用</span>
+        <button class="d-key-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="d-drawer-row ">
+        <span class="d-drawer-number">08</span>
+        <span class="d-drawer-name"><b>旧版兼容</b><small>#4828 · 旧版模型 ×0.90 · 到期 2026/12/27</small></span>
+        <span class="d-drawer-usage"><span><b>$29.78</b> / $30.00</span><i><u style="width:99.3%"></u></i></span>
+        <span class="d-drawer-state"><i></i>已启用</span>
+        <button class="d-key-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="d-drawer-row ">
+        <span class="d-drawer-number">09</span>
+        <span class="d-drawer-name"><b>推理压测</b><small>#4830 · 推理模型 ×1.40 · 到期 2027/01/10</small></span>
+        <span class="d-drawer-usage"><span><b>$20.00</b> / $20.00</span><i><u style="width:100.0%"></u></i></span>
+        <span class="d-drawer-state"><i></i>已启用</span>
+        <button class="d-key-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="d-drawer-row ">
+        <span class="d-drawer-number">10</span>
+        <span class="d-drawer-name"><b>协作试用</b><small>#4831 · 核心模型 ×1.00 · 到期 2027/04/30</small></span>
+        <span class="d-drawer-usage"><span><b>$0.00</b> / $15.00</span><i><u style="width:0.0%"></u></i></span>
+        <span class="d-drawer-state"><i></i>已启用</span>
+        <button class="d-key-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="d-drawer-row is-off">
+        <span class="d-drawer-number">11</span>
+        <span class="d-drawer-name"><b>夜间批处理</b><small>#4829 · 核心模型 ×1.00 · 不限期</small></span>
+        <span class="d-drawer-usage"><span><b>$6.44</b> / $70.00</span><i><u style="width:9.2%"></u></i></span>
+        <span class="d-drawer-state"><i></i>已停用</span>
+        <button class="d-key-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="d-drawer-row is-off">
+        <span class="d-drawer-number">12</span>
+        <span class="d-drawer-name"><b>历史导入</b><small>未绑定上游 · 无分组 · 不限期</small></span>
+        <span class="d-drawer-usage"><span><b>—</b> / —</span><i><u style="width:0.0%"></u></i></span>
+        <span class="d-drawer-state"><i></i>已停用</span>
+        <button class="d-key-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div></div>
+        <footer class="d-drawer-footer"><span>演示数据 · 不包含真实密钥</span><button class="d-btn d-btn-primary" type="button"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> 添加 Key</button></footer>
+      </aside>
+    </div>
+    <div class="d-drawer-layer d-layer-b" id="all-b" aria-hidden="true">
+      <button class="d-scrim" type="button" data-close-layer aria-label="关闭完整清单"></button>
+      <aside class="d-drawer" aria-label="完整 Key 清单">
+        <header class="d-drawer-head">
+          <div><span class="d-drawer-kicker">研发测试 / ALL KEYS</span><h2>完整 Key 清单</h2><p>共 9 个 Key · 5 个启用 · 完整而不拥挤</p></div>
+          <button class="d-close" type="button" data-close-layer aria-label="关闭"><svg class="ico " width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        </header>
+        <div class="d-drawer-toolbar"><label><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input type="text" placeholder="搜索名称、分组或上游 ID"></label><button type="button"><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4"/></svg> 默认优先 <svg class="ico " width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+        <div class="d-drawer-cols"><span>#</span><span>Key / 基本信息</span><span>已用 / 配额 (USD)</span><span>状态</span><span></span></div>
+        <div class="d-drawer-list">
+      <div class="d-drawer-row ">
+        <span class="d-drawer-number">01</span>
+        <span class="d-drawer-name"><b>单测 · 主密钥<em>默认</em></b><small>#5101 · 核心模型 ×1.00 · 到期 2027/04/01</small></span>
+        <span class="d-drawer-usage"><span><b>$8.24</b> / $50.00</span><i><u style="width:16.5%"></u></i></span>
+        <span class="d-drawer-state"><i></i>已启用</span>
+        <button class="d-key-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="d-drawer-row ">
+        <span class="d-drawer-number">02</span>
+        <span class="d-drawer-name"><b>回归 · 小流量</b><small>#5102 · 核心模型 ×1.00 · 不限期</small></span>
+        <span class="d-drawer-usage"><span><b>$4.18</b> / $25.00</span><i><u style="width:16.7%"></u></i></span>
+        <span class="d-drawer-state"><i></i>已启用</span>
+        <button class="d-key-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="d-drawer-row ">
+        <span class="d-drawer-number">03</span>
+        <span class="d-drawer-name"><b>嵌入 · 评测</b><small>#5103 · 嵌入模型 ×0.80 · 到期 2027/02/15</small></span>
+        <span class="d-drawer-usage"><span><b>$1.02</b> / $20.00</span><i><u style="width:5.1%"></u></i></span>
+        <span class="d-drawer-state"><i></i>已启用</span>
+        <button class="d-key-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="d-drawer-row ">
+        <span class="d-drawer-number">04</span>
+        <span class="d-drawer-name"><b>Agent · 沙箱</b><small>#5104 · 工具模型 ×1.10 · 不限期</small></span>
+        <span class="d-drawer-usage"><span><b>$6.71</b> / $30.00</span><i><u style="width:22.4%"></u></i></span>
+        <span class="d-drawer-state"><i></i>已启用</span>
+        <button class="d-key-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="d-drawer-row ">
+        <span class="d-drawer-number">05</span>
+        <span class="d-drawer-name"><b>长文本 · 对比</b><small>#5105 · 长上下文 ×1.50 · 到期 2026/12/29</small></span>
+        <span class="d-drawer-usage"><span><b>$12.46</b> / $40.00</span><i><u style="width:31.1%"></u></i></span>
+        <span class="d-drawer-state"><i></i>已启用</span>
+        <button class="d-key-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="d-drawer-row is-off">
+        <span class="d-drawer-number">06</span>
+        <span class="d-drawer-name"><b>合成数据</b><small>#5106 · 核心模型 ×1.00 · 不限期</small></span>
+        <span class="d-drawer-usage"><span><b>$5.03</b> / $15.00</span><i><u style="width:33.5%"></u></i></span>
+        <span class="d-drawer-state"><i></i>已停用</span>
+        <button class="d-key-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="d-drawer-row is-off">
+        <span class="d-drawer-number">07</span>
+        <span class="d-drawer-name"><b>性能基线</b><small>#5107 · 推理模型 ×1.40 · 不限期</small></span>
+        <span class="d-drawer-usage"><span><b>$2.39</b> / $25.00</span><i><u style="width:9.6%"></u></i></span>
+        <span class="d-drawer-state"><i></i>已停用</span>
+        <button class="d-key-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="d-drawer-row is-off">
+        <span class="d-drawer-number">08</span>
+        <span class="d-drawer-name"><b>旧客户端</b><small>#5108 · 旧版模型 ×0.90 · 不限期</small></span>
+        <span class="d-drawer-usage"><span><b>$0.00</b> / —</span><i><u style="width:0.0%"></u></i></span>
+        <span class="d-drawer-state"><i></i>已停用</span>
+        <button class="d-key-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="d-drawer-row is-off">
+        <span class="d-drawer-number">09</span>
+        <span class="d-drawer-name"><b>临时压测</b><small>未绑定上游 · 无分组 · 不限期</small></span>
+        <span class="d-drawer-usage"><span><b>—</b> / —</span><i><u style="width:0.0%"></u></i></span>
+        <span class="d-drawer-state"><i></i>已停用</span>
+        <button class="d-key-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div></div>
+        <footer class="d-drawer-footer"><span>演示数据 · 不包含真实密钥</span><button class="d-btn d-btn-primary" type="button"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> 添加 Key</button></footer>
+      </aside>
+    </div>
+    <div class="d-drawer-layer d-layer-c" id="all-c" aria-hidden="true">
+      <button class="d-scrim" type="button" data-close-layer aria-label="关闭完整清单"></button>
+      <aside class="d-drawer" aria-label="完整 Key 清单">
+        <header class="d-drawer-head">
+          <div><span class="d-drawer-kicker">备用线路 / ALL KEYS</span><h2>完整 Key 清单</h2><p>共 3 个 Key · 1 个启用 · 完整而不拥挤</p></div>
+          <button class="d-close" type="button" data-close-layer aria-label="关闭"><svg class="ico " width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        </header>
+        <div class="d-drawer-toolbar"><label><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input type="text" placeholder="搜索名称、分组或上游 ID"></label><button type="button"><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4"/></svg> 默认优先 <svg class="ico " width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+        <div class="d-drawer-cols"><span>#</span><span>Key / 基本信息</span><span>已用 / 配额 (USD)</span><span>状态</span><span></span></div>
+        <div class="d-drawer-list">
+      <div class="d-drawer-row ">
+        <span class="d-drawer-number">01</span>
+        <span class="d-drawer-name"><b>应急 · 华东<em>默认</em></b><small>#6001 · 备用线路 ×1.25 · 到期 2027/05/01</small></span>
+        <span class="d-drawer-usage"><span><b>$0.00</b> / $20.00</span><i><u style="width:0.0%"></u></i></span>
+        <span class="d-drawer-state"><i></i>已启用</span>
+        <button class="d-key-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="d-drawer-row is-off">
+        <span class="d-drawer-number">02</span>
+        <span class="d-drawer-name"><b>应急 · 华南</b><small>#6002 · 备用线路 ×1.25 · 到期 2027/05/01</small></span>
+        <span class="d-drawer-usage"><span><b>$0.00</b> / $20.00</span><i><u style="width:0.0%"></u></i></span>
+        <span class="d-drawer-state"><i></i>已停用</span>
+        <button class="d-key-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="d-drawer-row is-off">
+        <span class="d-drawer-number">03</span>
+        <span class="d-drawer-name"><b>仅目录</b><small>未绑定上游 · 无分组 · 不限期</small></span>
+        <span class="d-drawer-usage"><span><b>—</b> / —</span><i><u style="width:0.0%"></u></i></span>
+        <span class="d-drawer-state"><i></i>已停用</span>
+        <button class="d-key-more" type="button" aria-label="更多操作"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div></div>
+        <footer class="d-drawer-footer"><span>演示数据 · 不包含真实密钥</span><button class="d-btn d-btn-primary" type="button"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> 添加 Key</button></footer>
+      </aside>
+    </div>
+  <script>
+    (() => {
+      const closeLayers = () => document.querySelectorAll('.d-drawer-layer.is-open').forEach((layer) => {
+        layer.classList.remove('is-open');
+        layer.setAttribute('aria-hidden', 'true');
+      });
+      const openLayer = (id) => {
+        const layer = document.getElementById(id);
+        if (!layer) return;
+        layer.classList.add('is-open');
+        layer.setAttribute('aria-hidden', 'false');
+      };
+      document.addEventListener('click', (event) => {
+        const opener = event.target.closest('[data-open-drawer]');
+        if (opener) { openLayer(opener.getAttribute('data-open-drawer')); return; }
+        if (event.target.closest('[data-close-layer]')) closeLayers();
+      });
+      document.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeLayers(); });
+      const requested = new URLSearchParams(location.search).get('drawer');
+      if (requested) openLayer(requested);
+    })();
+  </script>
+</body>
+</html>

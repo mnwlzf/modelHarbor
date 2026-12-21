@@ -716,6 +716,7 @@ const (
 	CodeDatabaseUnavailable          = "database_unavailable"
 	CodeInvalidPagination            = "invalid_pagination"
 	CodeInvalidFilter                = "invalid_filter"
+	CodeInvalidLogPurge              = "invalid_log_purge"
 	CodeRequestNotFound              = "request_not_found"
 	CodeInvalidCooldownReset         = "invalid_cooldown_reset"
 	CodeUnsupportedBillingInspection = "unsupported_billing_inspection"

@@ -1,0 +1,829 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1600, initial-scale=1">
+  <title>A · Aperture — 上游 Key 设计提案</title>
+  <link rel="stylesheet" href="assets/a.css">
+</head>
+<body class="a-body">
+  <div class="a-app">
+    
+    <aside class="a-rail">
+      <div class="a-logo" aria-label="ModelHarbor">M</div>
+      <nav class="a-rail-nav" aria-label="主导航">
+        <button class="a-rail-item " type="button" title="首页"><svg class="ico " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>首页</span></button><button class="a-rail-item is-active" type="button" title="站点"><svg class="ico " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="7" rx="2"/><rect x="4" y="14" width="16" height="7" rx="2"/><path d="M8 6.5h.01M8 17.5h.01M16 6.5h1M16 17.5h1"/></svg><span>站点</span></button><button class="a-rail-item " type="button" title="路由"><svg class="ico " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M6 17V8a3 3 0 0 1 3-3h5M18 7v9a3 3 0 0 1-3 3h-5"/><path d="m13 5 3 3 3-3"/></svg><span>路由</span></button><button class="a-rail-item " type="button" title="分发 Key"><svg class="ico " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg><span>分发 Key</span></button><button class="a-rail-item " type="button" title="请求"><svg class="ico " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/></svg><span>请求</span></button><button class="a-rail-item " type="button" title="账单"><svg class="ico " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H19v14H6.5A2.5 2.5 0 0 1 4 16.5z"/><path d="M4 7.5V16a3 3 0 0 0 3 3h13v-5h-4a2.5 2.5 0 0 1 0-5h4V7.5"/><circle cx="16" cy="12" r=".7" fill="currentColor" stroke="none"/></svg><span>账单</span></button><button class="a-rail-item " type="button" title="探测"><svg class="ico " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l2.5-7 4.5 14 2.5-7h4"/></svg><span>探测</span></button>
+      </nav>
+      <div class="a-rail-bottom">
+        <button class="a-rail-item" type="button" title="设置"><svg class="ico " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1.1V21h-4v-.1A1.7 1.7 0 0 0 8.9 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-.6-1 1.7 1.7 0 0 0-1.1-.4H3v-4h.1A1.7 1.7 0 0 0 4.6 8.9a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-.6 1.7 1.7 0 0 0 .4-1.1V3h4v.1A1.7 1.7 0 0 0 15.1 4.6a1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06A1.7 1.7 0 0 0 19.4 9c.1.38.3.72.6 1 .3.28.7.42 1.1.4h.1v4h-.1a1.7 1.7 0 0 0-1.7.6z"/></svg><span>设置</span></button>
+        <div class="a-user-mark">MH</div>
+      </div>
+    </aside>
+    <div class="a-main">
+      <header class="a-top">
+        <div class="a-breadcrumb"><span>站点与账号</span><svg class="ico " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg><b>极光 API · 主站</b></div>
+        <label class="a-top-search"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input type="text" placeholder="搜索账号、Key 或分组…" aria-label="搜索"><kbd>/</kbd></label>
+        <div class="a-top-right">
+          <span class="a-zone"><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> UTC+08:00</span>
+          <button class="a-top-icon" type="button" aria-label="外观"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.65 17.65l1.42 1.42M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.65 6.35l1.42-1.42"/></svg></button>
+          <button class="a-top-icon has-dot" type="button" aria-label="通知"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg></button>
+          <span class="a-top-avatar">MH</span>
+        </div>
+      </header>
+      <main class="a-canvas">
+        <div class="a-title-row">
+          <div class="a-title">
+            <span class="a-eyebrow">UPSTREAM · KEYS</span>
+            <div class="a-h1-row"><h1>上游 Key</h1><span class="a-site-state"><i></i>站点已启用</span></div>
+            <p>极光 API · 主站 <span>Sub2API</span> <span class="a-sep">/</span> 3 个账号，24 个 Key，16 个启用</p>
+          </div>
+          <div class="a-title-actions">
+            <button class="a-btn a-btn-quiet" type="button"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 9a7 7 0 0 1 11.5-2L20 12M4 12l2.4 5a7 7 0 0 0 11.5-2"/></svg> 同步全部账号</button>
+            <button class="a-btn a-btn-primary" type="button"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> 新增 Key</button>
+          </div>
+        </div>
+        <div class="a-subnav">
+          <div class="a-tabs">
+            <button class="is-active" type="button">上游 Key <b>24</b></button>
+            <button type="button">账号 <b>3</b></button>
+            <button type="button">同步与设置</button>
+          </div>
+          <div class="a-site-url"><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg> <span>https://api.aurora.dev</span><button type="button" aria-label="复制根地址"><svg class="ico " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg></button></div>
+        </div>
+        <div class="a-layout">
+          <aside class="a-accounts" aria-label="账号导航">
+            <div class="a-accounts-head"><span>账号</span><span class="a-accounts-count">3</span><button type="button" aria-label="新增账号"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div>
+            
+    <button class="a-account is-active" type="button" data-account-select="a" aria-pressed="true">
+      <span class="a-account-top">
+        <span class="a-avatar is-inverse">星</span>
+        <span class="a-account-name">星河主账号</span>
+        <i class="a-presence is-on" aria-label="已启用"></i>
+      </span>
+      <span class="a-account-stats">
+        <span><b>12</b><small>Keys</small></span>
+        <span><b>10</b><small>启用</small></span>
+        <span><b>$328.64</b><small>余额</small></span>
+      </span>
+      <span class="a-account-foot"><span>同步于 12/20 17:22:08</span><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></span>
+    </button>
+    <button class="a-account " type="button" data-account-select="b" aria-pressed="false">
+      <span class="a-account-top">
+        <span class="a-avatar ">研</span>
+        <span class="a-account-name">研发测试</span>
+        <i class="a-presence is-on" aria-label="已启用"></i>
+      </span>
+      <span class="a-account-stats">
+        <span><b>9</b><small>Keys</small></span>
+        <span><b>5</b><small>启用</small></span>
+        <span><b>$96.20</b><small>余额</small></span>
+      </span>
+      <span class="a-account-foot"><span>同步于 12/20 17:20:41</span><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></span>
+    </button>
+    <button class="a-account " type="button" data-account-select="c" aria-pressed="false">
+      <span class="a-account-top">
+        <span class="a-avatar ">备</span>
+        <span class="a-account-name">备用线路</span>
+        <i class="a-presence is-on" aria-label="已启用"></i>
+      </span>
+      <span class="a-account-stats">
+        <span><b>3</b><small>Keys</small></span>
+        <span><b>1</b><small>启用</small></span>
+        <span><b>—</b><small>余额</small></span>
+      </span>
+      <span class="a-account-foot"><span>尚未同步上游</span><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></span>
+    </button>
+            <div class="a-accounts-note"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 1.8 5.2L19 9l-5.2 1.8L12 16l-1.8-5.2L5 9l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></svg><p><b>7 个之后呢？</b>默认保持轻量，余下的 Key 不会被藏起来。</p></div>
+          </aside>
+          <section class="a-stage">
+            
+    <section class="a-view" data-account-view="a" >
+      <div class="a-view-head">
+        <div class="a-view-ident">
+          <span class="a-avatar a-avatar-soft">星</span>
+          <div>
+            <div class="a-view-title"><h2>星河主账号</h2><span class="pill pill-on"><i></i>已启用</span></div>
+            <p>管理凭证已配置 <span>·</span> 数据同步于 12/20 17:22:08</p>
+          </div>
+        </div>
+        <div class="a-view-actions">
+          <button class="a-btn a-btn-quiet" type="button">同步与设置</button>
+          <button class="a-btn a-btn-outline" type="button"><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> 添加 Key</button>
+        </div>
+      </div>
+      <div class="a-list-bar">
+        <div class="a-list-title"><h3>Key 清单</h3><span class="a-count-badge">12</span></div>
+        <div class="a-segment" role="tablist" aria-label="按状态筛选">
+          <button class="is-active" type="button">全部 <b>12</b></button>
+          <button type="button">已启用 <b>10</b></button>
+          <button type="button">已停用 <b>2</b></button>
+        </div>
+        <div class="a-list-tools">
+          <label class="a-mini-search"><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input type="text" placeholder="搜索 Key 名称"><kbd>/</kbd></label>
+          <button class="a-square-btn" type="button" aria-label="筛选与排序"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg></button>
+        </div>
+      </div>
+      <div class="a-colhead">
+        <span>Key</span><span>分组</span><span>配额 / 已用 (USD)</span><span>到期</span><span>状态</span><span></span>
+      </div>
+      <div class="a-rows">
+    <div class="a-row ">
+      <div class="a-key">
+        <span class="a-key-mark is-on"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <span class="a-key-name">
+          <span class="a-key-title">主线路 · 生产<em>默认</em></span>
+          <span class="a-key-sub">#4821</span>
+        </span>
+      </div>
+      <div class="a-cell a-group"><span>核心模型</span><small>×1.00</small></div>
+      <div class="a-cell a-quota">
+        <span class="a-quota-line"><b>$120.00</b><span>/</span>$42.18</span>
+        <span class="a-quota-track"><i style="width:35.1%"></i></span>
+      </div>
+      <div class="a-cell a-date">2027/01/31</div>
+      <div class="a-cell a-state"><span class="pill pill-on"><i></i>已启用</span><span class="a-switch is-on" role="switch" aria-checked="true" aria-label="切换 主线路 · 生产"></span></div>
+      <div class="a-actions">
+        <button class="a-link" type="button">模型目录</button>
+        <button class="a-link" type="button">计费</button>
+        <button class="a-icon-button" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+    </div>
+    <div class="a-row ">
+      <div class="a-key">
+        <span class="a-key-mark is-on"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <span class="a-key-name">
+          <span class="a-key-title">推理 · 批量</span>
+          <span class="a-key-sub">#4822</span>
+        </span>
+      </div>
+      <div class="a-cell a-group"><span>核心模型</span><small>×1.00</small></div>
+      <div class="a-cell a-quota">
+        <span class="a-quota-line"><b>$100.00</b><span>/</span>$18.42</span>
+        <span class="a-quota-track"><i style="width:18.4%"></i></span>
+      </div>
+      <div class="a-cell a-date">2027/03/15</div>
+      <div class="a-cell a-state"><span class="pill pill-on"><i></i>已启用</span><span class="a-switch is-on" role="switch" aria-checked="true" aria-label="切换 推理 · 批量"></span></div>
+      <div class="a-actions">
+        <button class="a-link" type="button">模型目录</button>
+        <button class="a-link" type="button">计费</button>
+        <button class="a-icon-button" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+    </div>
+    <div class="a-row ">
+      <div class="a-key">
+        <span class="a-key-mark is-on"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <span class="a-key-name">
+          <span class="a-key-title">图像 · 灰度</span>
+          <span class="a-key-sub">#4823</span>
+        </span>
+      </div>
+      <div class="a-cell a-group"><span>图像模型</span><small>×1.20</small></div>
+      <div class="a-cell a-quota">
+        <span class="a-quota-line"><b>$60.00</b><span>/</span>$12.80</span>
+        <span class="a-quota-track"><i style="width:21.3%"></i></span>
+      </div>
+      <div class="a-cell a-date">2026/12/31</div>
+      <div class="a-cell a-state"><span class="pill pill-on"><i></i>已启用</span><span class="a-switch is-on" role="switch" aria-checked="true" aria-label="切换 图像 · 灰度"></span></div>
+      <div class="a-actions">
+        <button class="a-link" type="button">模型目录</button>
+        <button class="a-link" type="button">计费</button>
+        <button class="a-icon-button" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+    </div>
+    <div class="a-row ">
+      <div class="a-key">
+        <span class="a-key-mark is-on"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <span class="a-key-name">
+          <span class="a-key-title">工具调用</span>
+          <span class="a-key-sub">#4824</span>
+        </span>
+      </div>
+      <div class="a-cell a-group"><span>核心模型</span><small>×1.00</small></div>
+      <div class="a-cell a-quota">
+        <span class="a-quota-line"><b>$80.00</b><span>/</span>$31.06</span>
+        <span class="a-quota-track"><i style="width:38.8%"></i></span>
+      </div>
+      <div class="a-cell a-date">—</div>
+      <div class="a-cell a-state"><span class="pill pill-on"><i></i>已启用</span><span class="a-switch is-on" role="switch" aria-checked="true" aria-label="切换 工具调用"></span></div>
+      <div class="a-actions">
+        <button class="a-link" type="button">模型目录</button>
+        <button class="a-link" type="button">计费</button>
+        <button class="a-icon-button" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+    </div>
+    <div class="a-row ">
+      <div class="a-key">
+        <span class="a-key-mark is-on"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <span class="a-key-name">
+          <span class="a-key-title">长上下文评估</span>
+          <span class="a-key-sub">#4825</span>
+        </span>
+      </div>
+      <div class="a-cell a-group"><span>长上下文</span><small>×1.50</small></div>
+      <div class="a-cell a-quota">
+        <span class="a-quota-line"><b>—</b><span>/</span>$7.24</span>
+        <span class="a-quota-track"><i style="width:0%"></i></span>
+      </div>
+      <div class="a-cell a-date">2027/06/30</div>
+      <div class="a-cell a-state"><span class="pill pill-on"><i></i>已启用</span><span class="a-switch is-on" role="switch" aria-checked="true" aria-label="切换 长上下文评估"></span></div>
+      <div class="a-actions">
+        <button class="a-link" type="button">模型目录</button>
+        <button class="a-link" type="button">计费</button>
+        <button class="a-icon-button" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+    </div>
+    <div class="a-row ">
+      <div class="a-key">
+        <span class="a-key-mark is-on"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <span class="a-key-name">
+          <span class="a-key-title">海外代理</span>
+          <span class="a-key-sub">#4826</span>
+        </span>
+      </div>
+      <div class="a-cell a-group"><span>海外专线</span><small>×1.30</small></div>
+      <div class="a-cell a-quota">
+        <span class="a-quota-line"><b>$40.00</b><span>/</span>$5.17</span>
+        <span class="a-quota-track"><i style="width:12.9%"></i></span>
+      </div>
+      <div class="a-cell a-date">2027/02/28</div>
+      <div class="a-cell a-state"><span class="pill pill-on"><i></i>已启用</span><span class="a-switch is-on" role="switch" aria-checked="true" aria-label="切换 海外代理"></span></div>
+      <div class="a-actions">
+        <button class="a-link" type="button">模型目录</button>
+        <button class="a-link" type="button">计费</button>
+        <button class="a-icon-button" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+    </div>
+    <div class="a-row ">
+      <div class="a-key">
+        <span class="a-key-mark is-on"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <span class="a-key-name">
+          <span class="a-key-title">缓存实验</span>
+          <span class="a-key-sub">#4827</span>
+        </span>
+      </div>
+      <div class="a-cell a-group"><span>核心模型</span><small>×1.00</small></div>
+      <div class="a-cell a-quota">
+        <span class="a-quota-line"><b>$50.00</b><span>/</span>$3.92</span>
+        <span class="a-quota-track"><i style="width:7.8%"></i></span>
+      </div>
+      <div class="a-cell a-date">—</div>
+      <div class="a-cell a-state"><span class="pill pill-on"><i></i>已启用</span><span class="a-switch is-on" role="switch" aria-checked="true" aria-label="切换 缓存实验"></span></div>
+      <div class="a-actions">
+        <button class="a-link" type="button">模型目录</button>
+        <button class="a-link" type="button">计费</button>
+        <button class="a-icon-button" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+    </div></div>
+      
+      <button class="a-overflow" type="button" data-open-drawer="all-a">
+        <span class="a-overflow-icon">+5</span>
+        <span class="a-overflow-copy"><b>还有 5 个 Key</b><small>3 个启用 · 2 个停用</small></span>
+        <span class="a-overflow-cta">查看全部 12 个 <svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></span>
+      </button>
+    </section>
+    <section class="a-view" data-account-view="b" hidden>
+      <div class="a-view-head">
+        <div class="a-view-ident">
+          <span class="a-avatar a-avatar-soft">研</span>
+          <div>
+            <div class="a-view-title"><h2>研发测试</h2><span class="pill pill-on"><i></i>已启用</span></div>
+            <p>管理凭证已配置 <span>·</span> 数据同步于 12/20 17:20:41</p>
+          </div>
+        </div>
+        <div class="a-view-actions">
+          <button class="a-btn a-btn-quiet" type="button">同步与设置</button>
+          <button class="a-btn a-btn-outline" type="button"><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> 添加 Key</button>
+        </div>
+      </div>
+      <div class="a-list-bar">
+        <div class="a-list-title"><h3>Key 清单</h3><span class="a-count-badge">9</span></div>
+        <div class="a-segment" role="tablist" aria-label="按状态筛选">
+          <button class="is-active" type="button">全部 <b>9</b></button>
+          <button type="button">已启用 <b>5</b></button>
+          <button type="button">已停用 <b>4</b></button>
+        </div>
+        <div class="a-list-tools">
+          <label class="a-mini-search"><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input type="text" placeholder="搜索 Key 名称"><kbd>/</kbd></label>
+          <button class="a-square-btn" type="button" aria-label="筛选与排序"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg></button>
+        </div>
+      </div>
+      <div class="a-colhead">
+        <span>Key</span><span>分组</span><span>配额 / 已用 (USD)</span><span>到期</span><span>状态</span><span></span>
+      </div>
+      <div class="a-rows">
+    <div class="a-row ">
+      <div class="a-key">
+        <span class="a-key-mark is-on"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <span class="a-key-name">
+          <span class="a-key-title">单测 · 主密钥<em>默认</em></span>
+          <span class="a-key-sub">#5101</span>
+        </span>
+      </div>
+      <div class="a-cell a-group"><span>核心模型</span><small>×1.00</small></div>
+      <div class="a-cell a-quota">
+        <span class="a-quota-line"><b>$50.00</b><span>/</span>$8.24</span>
+        <span class="a-quota-track"><i style="width:16.5%"></i></span>
+      </div>
+      <div class="a-cell a-date">2027/04/01</div>
+      <div class="a-cell a-state"><span class="pill pill-on"><i></i>已启用</span><span class="a-switch is-on" role="switch" aria-checked="true" aria-label="切换 单测 · 主密钥"></span></div>
+      <div class="a-actions">
+        <button class="a-link" type="button">模型目录</button>
+        <button class="a-link" type="button">计费</button>
+        <button class="a-icon-button" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+    </div>
+    <div class="a-row ">
+      <div class="a-key">
+        <span class="a-key-mark is-on"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <span class="a-key-name">
+          <span class="a-key-title">回归 · 小流量</span>
+          <span class="a-key-sub">#5102</span>
+        </span>
+      </div>
+      <div class="a-cell a-group"><span>核心模型</span><small>×1.00</small></div>
+      <div class="a-cell a-quota">
+        <span class="a-quota-line"><b>$25.00</b><span>/</span>$4.18</span>
+        <span class="a-quota-track"><i style="width:16.7%"></i></span>
+      </div>
+      <div class="a-cell a-date">—</div>
+      <div class="a-cell a-state"><span class="pill pill-on"><i></i>已启用</span><span class="a-switch is-on" role="switch" aria-checked="true" aria-label="切换 回归 · 小流量"></span></div>
+      <div class="a-actions">
+        <button class="a-link" type="button">模型目录</button>
+        <button class="a-link" type="button">计费</button>
+        <button class="a-icon-button" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+    </div>
+    <div class="a-row ">
+      <div class="a-key">
+        <span class="a-key-mark is-on"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <span class="a-key-name">
+          <span class="a-key-title">嵌入 · 评测</span>
+          <span class="a-key-sub">#5103</span>
+        </span>
+      </div>
+      <div class="a-cell a-group"><span>嵌入模型</span><small>×0.80</small></div>
+      <div class="a-cell a-quota">
+        <span class="a-quota-line"><b>$20.00</b><span>/</span>$1.02</span>
+        <span class="a-quota-track"><i style="width:5.1%"></i></span>
+      </div>
+      <div class="a-cell a-date">2027/02/15</div>
+      <div class="a-cell a-state"><span class="pill pill-on"><i></i>已启用</span><span class="a-switch is-on" role="switch" aria-checked="true" aria-label="切换 嵌入 · 评测"></span></div>
+      <div class="a-actions">
+        <button class="a-link" type="button">模型目录</button>
+        <button class="a-link" type="button">计费</button>
+        <button class="a-icon-button" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+    </div>
+    <div class="a-row ">
+      <div class="a-key">
+        <span class="a-key-mark is-on"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <span class="a-key-name">
+          <span class="a-key-title">Agent · 沙箱</span>
+          <span class="a-key-sub">#5104</span>
+        </span>
+      </div>
+      <div class="a-cell a-group"><span>工具模型</span><small>×1.10</small></div>
+      <div class="a-cell a-quota">
+        <span class="a-quota-line"><b>$30.00</b><span>/</span>$6.71</span>
+        <span class="a-quota-track"><i style="width:22.4%"></i></span>
+      </div>
+      <div class="a-cell a-date">—</div>
+      <div class="a-cell a-state"><span class="pill pill-on"><i></i>已启用</span><span class="a-switch is-on" role="switch" aria-checked="true" aria-label="切换 Agent · 沙箱"></span></div>
+      <div class="a-actions">
+        <button class="a-link" type="button">模型目录</button>
+        <button class="a-link" type="button">计费</button>
+        <button class="a-icon-button" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+    </div>
+    <div class="a-row ">
+      <div class="a-key">
+        <span class="a-key-mark is-on"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <span class="a-key-name">
+          <span class="a-key-title">长文本 · 对比</span>
+          <span class="a-key-sub">#5105</span>
+        </span>
+      </div>
+      <div class="a-cell a-group"><span>长上下文</span><small>×1.50</small></div>
+      <div class="a-cell a-quota">
+        <span class="a-quota-line"><b>$40.00</b><span>/</span>$12.46</span>
+        <span class="a-quota-track"><i style="width:31.1%"></i></span>
+      </div>
+      <div class="a-cell a-date">2026/12/29</div>
+      <div class="a-cell a-state"><span class="pill pill-on"><i></i>已启用</span><span class="a-switch is-on" role="switch" aria-checked="true" aria-label="切换 长文本 · 对比"></span></div>
+      <div class="a-actions">
+        <button class="a-link" type="button">模型目录</button>
+        <button class="a-link" type="button">计费</button>
+        <button class="a-icon-button" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+    </div>
+    <div class="a-row is-off">
+      <div class="a-key">
+        <span class="a-key-mark "><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <span class="a-key-name">
+          <span class="a-key-title">合成数据</span>
+          <span class="a-key-sub">#5106</span>
+        </span>
+      </div>
+      <div class="a-cell a-group"><span>核心模型</span><small>×1.00</small></div>
+      <div class="a-cell a-quota">
+        <span class="a-quota-line"><b>$15.00</b><span>/</span>$5.03</span>
+        <span class="a-quota-track"><i style="width:33.5%"></i></span>
+      </div>
+      <div class="a-cell a-date">—</div>
+      <div class="a-cell a-state"><span class="pill pill-off"><i></i>已停用</span><span class="a-switch " role="switch" aria-checked="false" aria-label="切换 合成数据"></span></div>
+      <div class="a-actions">
+        <button class="a-link" type="button">模型目录</button>
+        <button class="a-link" type="button">计费</button>
+        <button class="a-icon-button" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+    </div>
+    <div class="a-row is-off">
+      <div class="a-key">
+        <span class="a-key-mark "><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <span class="a-key-name">
+          <span class="a-key-title">性能基线</span>
+          <span class="a-key-sub">#5107</span>
+        </span>
+      </div>
+      <div class="a-cell a-group"><span>推理模型</span><small>×1.40</small></div>
+      <div class="a-cell a-quota">
+        <span class="a-quota-line"><b>$25.00</b><span>/</span>$2.39</span>
+        <span class="a-quota-track"><i style="width:9.6%"></i></span>
+      </div>
+      <div class="a-cell a-date">—</div>
+      <div class="a-cell a-state"><span class="pill pill-off"><i></i>已停用</span><span class="a-switch " role="switch" aria-checked="false" aria-label="切换 性能基线"></span></div>
+      <div class="a-actions">
+        <button class="a-link" type="button">模型目录</button>
+        <button class="a-link" type="button">计费</button>
+        <button class="a-icon-button" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+    </div></div>
+      
+      <button class="a-overflow" type="button" data-open-drawer="all-b">
+        <span class="a-overflow-icon">+2</span>
+        <span class="a-overflow-copy"><b>还有 2 个 Key</b><small>0 个启用 · 2 个停用</small></span>
+        <span class="a-overflow-cta">查看全部 9 个 <svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></span>
+      </button>
+    </section>
+    <section class="a-view" data-account-view="c" hidden>
+      <div class="a-view-head">
+        <div class="a-view-ident">
+          <span class="a-avatar a-avatar-soft">备</span>
+          <div>
+            <div class="a-view-title"><h2>备用线路</h2><span class="pill pill-on"><i></i>已启用</span></div>
+            <p>管理凭证未配置 <span>·</span> 尚未同步上游</p>
+          </div>
+        </div>
+        <div class="a-view-actions">
+          <button class="a-btn a-btn-quiet" type="button">同步与设置</button>
+          <button class="a-btn a-btn-outline" type="button"><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> 添加 Key</button>
+        </div>
+      </div>
+      <div class="a-list-bar">
+        <div class="a-list-title"><h3>Key 清单</h3><span class="a-count-badge">3</span></div>
+        <div class="a-segment" role="tablist" aria-label="按状态筛选">
+          <button class="is-active" type="button">全部 <b>3</b></button>
+          <button type="button">已启用 <b>1</b></button>
+          <button type="button">已停用 <b>2</b></button>
+        </div>
+        <div class="a-list-tools">
+          <label class="a-mini-search"><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input type="text" placeholder="搜索 Key 名称"><kbd>/</kbd></label>
+          <button class="a-square-btn" type="button" aria-label="筛选与排序"><svg class="ico " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg></button>
+        </div>
+      </div>
+      <div class="a-colhead">
+        <span>Key</span><span>分组</span><span>配额 / 已用 (USD)</span><span>到期</span><span>状态</span><span></span>
+      </div>
+      <div class="a-rows">
+    <div class="a-row ">
+      <div class="a-key">
+        <span class="a-key-mark is-on"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <span class="a-key-name">
+          <span class="a-key-title">应急 · 华东<em>默认</em></span>
+          <span class="a-key-sub">#6001</span>
+        </span>
+      </div>
+      <div class="a-cell a-group"><span>备用线路</span><small>×1.25</small></div>
+      <div class="a-cell a-quota">
+        <span class="a-quota-line"><b>$20.00</b><span>/</span>$0.00</span>
+        <span class="a-quota-track"><i style="width:0.0%"></i></span>
+      </div>
+      <div class="a-cell a-date">2027/05/01</div>
+      <div class="a-cell a-state"><span class="pill pill-on"><i></i>已启用</span><span class="a-switch is-on" role="switch" aria-checked="true" aria-label="切换 应急 · 华东"></span></div>
+      <div class="a-actions">
+        <button class="a-link" type="button">模型目录</button>
+        <button class="a-link" type="button">计费</button>
+        <button class="a-icon-button" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+    </div>
+    <div class="a-row is-off">
+      <div class="a-key">
+        <span class="a-key-mark "><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <span class="a-key-name">
+          <span class="a-key-title">应急 · 华南</span>
+          <span class="a-key-sub">#6002</span>
+        </span>
+      </div>
+      <div class="a-cell a-group"><span>备用线路</span><small>×1.25</small></div>
+      <div class="a-cell a-quota">
+        <span class="a-quota-line"><b>$20.00</b><span>/</span>$0.00</span>
+        <span class="a-quota-track"><i style="width:0.0%"></i></span>
+      </div>
+      <div class="a-cell a-date">2027/05/01</div>
+      <div class="a-cell a-state"><span class="pill pill-off"><i></i>已停用</span><span class="a-switch " role="switch" aria-checked="false" aria-label="切换 应急 · 华南"></span></div>
+      <div class="a-actions">
+        <button class="a-link" type="button">模型目录</button>
+        <button class="a-link" type="button">计费</button>
+        <button class="a-icon-button" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+    </div>
+    <div class="a-row is-off">
+      <div class="a-key">
+        <span class="a-key-mark "><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+        <span class="a-key-name">
+          <span class="a-key-title">仅目录</span>
+          <span class="a-key-sub">未绑定上游</span>
+        </span>
+      </div>
+      <div class="a-cell a-group"><span class="a-dash">—</span></div>
+      <div class="a-cell a-quota">
+        <span class="a-quota-line"><b>—</b><span>/</span>—</span>
+        <span class="a-quota-track"><i style="width:0%"></i></span>
+      </div>
+      <div class="a-cell a-date">—</div>
+      <div class="a-cell a-state"><span class="pill pill-off"><i></i>已停用</span><span class="a-switch " role="switch" aria-checked="false" aria-label="切换 仅目录"></span></div>
+      <div class="a-actions">
+        <button class="a-link" type="button">模型目录</button>
+        <button class="a-link" type="button">计费</button>
+        <button class="a-icon-button" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+    </div></div>
+      
+      <div class="a-all-shown"><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg> 已显示该账号的全部 3 个 Key</div>
+    </section>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+  <div class="a-design-tag"><span>DESIGN 01</span> Aperture · 演示数据</div>
+  
+    <div class="a-drawer-layer" id="all-a" aria-hidden="true">
+      <button class="a-scrim" type="button" data-close-layer aria-label="关闭完整 Key 清单"></button>
+      <aside class="a-drawer" aria-label="完整 Key 清单">
+        <header class="a-drawer-head">
+          <div><span class="a-eyebrow">ACCOUNT KEYS</span><h2>完整 Key 清单</h2><p>星河主账号 · 共 12 个，10 个启用</p></div>
+          <button class="a-close" type="button" data-close-layer aria-label="关闭"><svg class="ico " width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        </header>
+        <div class="a-drawer-tools">
+          <label class="a-drawer-search"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input type="text" placeholder="搜索名称、分组或上游 ID"></label>
+          <button class="a-filter-btn" type="button"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg> 筛选</button>
+          <button class="a-sort-btn" type="button"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4"/></svg> 默认优先</button>
+        </div>
+        <div class="a-drawer-legend"><span>12 个 Key</span><span><i class="is-on"></i>10 启用</span><span><i></i>2 停用</span></div>
+        <div class="a-drawer-list">
+    <div class="a-drawer-row ">
+      <span class="a-key-mark is-on"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+      <span class="a-drawer-name"><b>主线路 · 生产<em>默认</em></b><small>#4821 · 核心模型 ×1.00</small></span>
+      <span class="a-drawer-quota">$120.00 / $42.18<small>配额 / 已用</small></span>
+      <span class="a-drawer-status"><span class="pill pill-on"><i></i>已启用</span></span>
+      <button class="a-icon-button" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+    </div>
+    <div class="a-drawer-row ">
+      <span class="a-key-mark is-on"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+      <span class="a-drawer-name"><b>推理 · 批量</b><small>#4822 · 核心模型 ×1.00</small></span>
+      <span class="a-drawer-quota">$100.00 / $18.42<small>配额 / 已用</small></span>
+      <span class="a-drawer-status"><span class="pill pill-on"><i></i>已启用</span></span>
+      <button class="a-icon-button" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+    </div>
+    <div class="a-drawer-row ">
+      <span class="a-key-mark is-on"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+      <span class="a-drawer-name"><b>图像 · 灰度</b><small>#4823 · 图像模型 ×1.20</small></span>
+      <span class="a-drawer-quota">$60.00 / $12.80<small>配额 / 已用</small></span>
+      <span class="a-drawer-status"><span class="pill pill-on"><i></i>已启用</span></span>
+      <button class="a-icon-button" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+    </div>
+    <div class="a-drawer-row ">
+      <span class="a-key-mark is-on"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+      <span class="a-drawer-name"><b>工具调用</b><small>#4824 · 核心模型 ×1.00</small></span>
+      <span class="a-drawer-quota">$80.00 / $31.06<small>配额 / 已用</small></span>
+      <span class="a-drawer-status"><span class="pill pill-on"><i></i>已启用</span></span>
+      <button class="a-icon-button" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+    </div>
+    <div class="a-drawer-row ">
+      <span class="a-key-mark is-on"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+      <span class="a-drawer-name"><b>长上下文评估</b><small>#4825 · 长上下文 ×1.50</small></span>
+      <span class="a-drawer-quota">— / $7.24<small>配额 / 已用</small></span>
+      <span class="a-drawer-status"><span class="pill pill-on"><i></i>已启用</span></span>
+      <button class="a-icon-button" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+    </div>
+    <div class="a-drawer-row ">
+      <span class="a-key-mark is-on"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+      <span class="a-drawer-name"><b>海外代理</b><small>#4826 · 海外专线 ×1.30</small></span>
+      <span class="a-drawer-quota">$40.00 / $5.17<small>配额 / 已用</small></span>
+      <span class="a-drawer-status"><span class="pill pill-on"><i></i>已启用</span></span>
+      <button class="a-icon-button" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+    </div>
+    <div class="a-drawer-row ">
+      <span class="a-key-mark is-on"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+      <span class="a-drawer-name"><b>缓存实验</b><small>#4827 · 核心模型 ×1.00</small></span>
+      <span class="a-drawer-quota">$50.00 / $3.92<small>配额 / 已用</small></span>
+      <span class="a-drawer-status"><span class="pill pill-on"><i></i>已启用</span></span>
+      <button class="a-icon-button" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+    </div>
+    <div class="a-drawer-row ">
+      <span class="a-key-mark is-on"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+      <span class="a-drawer-name"><b>旧版兼容</b><small>#4828 · 旧版模型 ×0.90</small></span>
+      <span class="a-drawer-quota">$30.00 / $29.78<small>配额 / 已用</small></span>
+      <span class="a-drawer-status"><span class="pill pill-on"><i></i>已启用</span></span>
+      <button class="a-icon-button" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+    </div>
+    <div class="a-drawer-row ">
+      <span class="a-key-mark is-on"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+      <span class="a-drawer-name"><b>推理压测</b><small>#4830 · 推理模型 ×1.40</small></span>
+      <span class="a-drawer-quota">$20.00 / $20.00<small>配额 / 已用</small></span>
+      <span class="a-drawer-status"><span class="pill pill-on"><i></i>已启用</span></span>
+      <button class="a-icon-button" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+    </div>
+    <div class="a-drawer-row ">
+      <span class="a-key-mark is-on"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+      <span class="a-drawer-name"><b>协作试用</b><small>#4831 · 核心模型 ×1.00</small></span>
+      <span class="a-drawer-quota">$15.00 / $0.00<small>配额 / 已用</small></span>
+      <span class="a-drawer-status"><span class="pill pill-on"><i></i>已启用</span></span>
+      <button class="a-icon-button" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+    </div>
+    <div class="a-drawer-row is-off">
+      <span class="a-key-mark "><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+      <span class="a-drawer-name"><b>夜间批处理</b><small>#4829 · 核心模型 ×1.00</small></span>
+      <span class="a-drawer-quota">$70.00 / $6.44<small>配额 / 已用</small></span>
+      <span class="a-drawer-status"><span class="pill pill-off"><i></i>已停用</span></span>
+      <button class="a-icon-button" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+    </div>
+    <div class="a-drawer-row is-off">
+      <span class="a-key-mark "><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+      <span class="a-drawer-name"><b>历史导入</b><small>未绑定上游 · 未绑定分组</small></span>
+      <span class="a-drawer-quota">— / —<small>配额 / 已用</small></span>
+      <span class="a-drawer-status"><span class="pill pill-off"><i></i>已停用</span></span>
+      <button class="a-icon-button" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+    </div></div>
+        <footer class="a-drawer-foot"><span>演示数据 · 不包含真实密钥</span><button class="a-btn a-btn-primary" type="button"><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> 添加 Key</button></footer>
+      </aside>
+    </div>
+    <div class="a-drawer-layer" id="all-b" aria-hidden="true">
+      <button class="a-scrim" type="button" data-close-layer aria-label="关闭完整 Key 清单"></button>
+      <aside class="a-drawer" aria-label="完整 Key 清单">
+        <header class="a-drawer-head">
+          <div><span class="a-eyebrow">ACCOUNT KEYS</span><h2>完整 Key 清单</h2><p>研发测试 · 共 9 个，5 个启用</p></div>
+          <button class="a-close" type="button" data-close-layer aria-label="关闭"><svg class="ico " width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        </header>
+        <div class="a-drawer-tools">
+          <label class="a-drawer-search"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input type="text" placeholder="搜索名称、分组或上游 ID"></label>
+          <button class="a-filter-btn" type="button"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg> 筛选</button>
+          <button class="a-sort-btn" type="button"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4"/></svg> 默认优先</button>
+        </div>
+        <div class="a-drawer-legend"><span>9 个 Key</span><span><i class="is-on"></i>5 启用</span><span><i></i>4 停用</span></div>
+        <div class="a-drawer-list">
+    <div class="a-drawer-row ">
+      <span class="a-key-mark is-on"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+      <span class="a-drawer-name"><b>单测 · 主密钥<em>默认</em></b><small>#5101 · 核心模型 ×1.00</small></span>
+      <span class="a-drawer-quota">$50.00 / $8.24<small>配额 / 已用</small></span>
+      <span class="a-drawer-status"><span class="pill pill-on"><i></i>已启用</span></span>
+      <button class="a-icon-button" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+    </div>
+    <div class="a-drawer-row ">
+      <span class="a-key-mark is-on"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+      <span class="a-drawer-name"><b>回归 · 小流量</b><small>#5102 · 核心模型 ×1.00</small></span>
+      <span class="a-drawer-quota">$25.00 / $4.18<small>配额 / 已用</small></span>
+      <span class="a-drawer-status"><span class="pill pill-on"><i></i>已启用</span></span>
+      <button class="a-icon-button" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+    </div>
+    <div class="a-drawer-row ">
+      <span class="a-key-mark is-on"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+      <span class="a-drawer-name"><b>嵌入 · 评测</b><small>#5103 · 嵌入模型 ×0.80</small></span>
+      <span class="a-drawer-quota">$20.00 / $1.02<small>配额 / 已用</small></span>
+      <span class="a-drawer-status"><span class="pill pill-on"><i></i>已启用</span></span>
+      <button class="a-icon-button" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+    </div>
+    <div class="a-drawer-row ">
+      <span class="a-key-mark is-on"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+      <span class="a-drawer-name"><b>Agent · 沙箱</b><small>#5104 · 工具模型 ×1.10</small></span>
+      <span class="a-drawer-quota">$30.00 / $6.71<small>配额 / 已用</small></span>
+      <span class="a-drawer-status"><span class="pill pill-on"><i></i>已启用</span></span>
+      <button class="a-icon-button" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+    </div>
+    <div class="a-drawer-row ">
+      <span class="a-key-mark is-on"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+      <span class="a-drawer-name"><b>长文本 · 对比</b><small>#5105 · 长上下文 ×1.50</small></span>
+      <span class="a-drawer-quota">$40.00 / $12.46<small>配额 / 已用</small></span>
+      <span class="a-drawer-status"><span class="pill pill-on"><i></i>已启用</span></span>
+      <button class="a-icon-button" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+    </div>
+    <div class="a-drawer-row is-off">
+      <span class="a-key-mark "><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+      <span class="a-drawer-name"><b>合成数据</b><small>#5106 · 核心模型 ×1.00</small></span>
+      <span class="a-drawer-quota">$15.00 / $5.03<small>配额 / 已用</small></span>
+      <span class="a-drawer-status"><span class="pill pill-off"><i></i>已停用</span></span>
+      <button class="a-icon-button" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+    </div>
+    <div class="a-drawer-row is-off">
+      <span class="a-key-mark "><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+      <span class="a-drawer-name"><b>性能基线</b><small>#5107 · 推理模型 ×1.40</small></span>
+      <span class="a-drawer-quota">$25.00 / $2.39<small>配额 / 已用</small></span>
+      <span class="a-drawer-status"><span class="pill pill-off"><i></i>已停用</span></span>
+      <button class="a-icon-button" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+    </div>
+    <div class="a-drawer-row is-off">
+      <span class="a-key-mark "><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+      <span class="a-drawer-name"><b>旧客户端</b><small>#5108 · 旧版模型 ×0.90</small></span>
+      <span class="a-drawer-quota">— / $0.00<small>配额 / 已用</small></span>
+      <span class="a-drawer-status"><span class="pill pill-off"><i></i>已停用</span></span>
+      <button class="a-icon-button" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+    </div>
+    <div class="a-drawer-row is-off">
+      <span class="a-key-mark "><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+      <span class="a-drawer-name"><b>临时压测</b><small>未绑定上游 · 未绑定分组</small></span>
+      <span class="a-drawer-quota">— / —<small>配额 / 已用</small></span>
+      <span class="a-drawer-status"><span class="pill pill-off"><i></i>已停用</span></span>
+      <button class="a-icon-button" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+    </div></div>
+        <footer class="a-drawer-foot"><span>演示数据 · 不包含真实密钥</span><button class="a-btn a-btn-primary" type="button"><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> 添加 Key</button></footer>
+      </aside>
+    </div>
+    <div class="a-drawer-layer" id="all-c" aria-hidden="true">
+      <button class="a-scrim" type="button" data-close-layer aria-label="关闭完整 Key 清单"></button>
+      <aside class="a-drawer" aria-label="完整 Key 清单">
+        <header class="a-drawer-head">
+          <div><span class="a-eyebrow">ACCOUNT KEYS</span><h2>完整 Key 清单</h2><p>备用线路 · 共 3 个，1 个启用</p></div>
+          <button class="a-close" type="button" data-close-layer aria-label="关闭"><svg class="ico " width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        </header>
+        <div class="a-drawer-tools">
+          <label class="a-drawer-search"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input type="text" placeholder="搜索名称、分组或上游 ID"></label>
+          <button class="a-filter-btn" type="button"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg> 筛选</button>
+          <button class="a-sort-btn" type="button"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4"/></svg> 默认优先</button>
+        </div>
+        <div class="a-drawer-legend"><span>3 个 Key</span><span><i class="is-on"></i>1 启用</span><span><i></i>2 停用</span></div>
+        <div class="a-drawer-list">
+    <div class="a-drawer-row ">
+      <span class="a-key-mark is-on"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+      <span class="a-drawer-name"><b>应急 · 华东<em>默认</em></b><small>#6001 · 备用线路 ×1.25</small></span>
+      <span class="a-drawer-quota">$20.00 / $0.00<small>配额 / 已用</small></span>
+      <span class="a-drawer-status"><span class="pill pill-on"><i></i>已启用</span></span>
+      <button class="a-icon-button" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+    </div>
+    <div class="a-drawer-row is-off">
+      <span class="a-key-mark "><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+      <span class="a-drawer-name"><b>应急 · 华南</b><small>#6002 · 备用线路 ×1.25</small></span>
+      <span class="a-drawer-quota">$20.00 / $0.00<small>配额 / 已用</small></span>
+      <span class="a-drawer-status"><span class="pill pill-off"><i></i>已停用</span></span>
+      <button class="a-icon-button" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+    </div>
+    <div class="a-drawer-row is-off">
+      <span class="a-key-mark "><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 5l3 3M14 7l2 2"/></svg></span>
+      <span class="a-drawer-name"><b>仅目录</b><small>未绑定上游 · 未绑定分组</small></span>
+      <span class="a-drawer-quota">— / —<small>配额 / 已用</small></span>
+      <span class="a-drawer-status"><span class="pill pill-off"><i></i>已停用</span></span>
+      <button class="a-icon-button" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button>
+    </div></div>
+        <footer class="a-drawer-foot"><span>演示数据 · 不包含真实密钥</span><button class="a-btn a-btn-primary" type="button"><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> 添加 Key</button></footer>
+      </aside>
+    </div>
+  <script>
+    (() => {
+      const closeLayers = () => {
+        document.querySelectorAll('.a-drawer-layer.is-open').forEach((layer) => {
+          layer.classList.remove('is-open');
+          layer.setAttribute('aria-hidden', 'true');
+        });
+      };
+      const openLayer = (id) => {
+        const layer = document.getElementById(id);
+        if (!layer) return;
+        layer.classList.add('is-open');
+        layer.setAttribute('aria-hidden', 'false');
+      };
+      document.addEventListener('click', (event) => {
+        const opener = event.target.closest('[data-open-drawer]');
+        if (opener) { openLayer(opener.getAttribute('data-open-drawer')); return; }
+        if (event.target.closest('[data-close-layer]')) { closeLayers(); return; }
+        const accountButton = event.target.closest('[data-account-select]');
+        if (accountButton) {
+          const id = accountButton.getAttribute('data-account-select');
+          document.querySelectorAll('[data-account-select]').forEach((button) => {
+            const isActive = button.getAttribute('data-account-select') === id;
+            button.classList.toggle('is-active', isActive);
+            button.setAttribute('aria-pressed', String(isActive));
+            const avatar = button.querySelector('.a-avatar');
+            if (avatar) avatar.classList.toggle('is-inverse', isActive && button.classList.contains('a-account'));
+          });
+          document.querySelectorAll('[data-account-view]').forEach((view) => {
+            view.hidden = view.getAttribute('data-account-view') !== id;
+          });
+        }
+      });
+      document.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeLayers(); });
+      const requested = new URLSearchParams(location.search).get('drawer');
+      if (requested) openLayer(requested);
+    })();
+  </script>
+</body>
+</html>

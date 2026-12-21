@@ -142,6 +142,43 @@ func (s *Store) ProfitCosts(ctx context.Context, f ReportFilter, loc *time.Locat
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	// FR-UI-028: request logs may be cleared while billing rows remain. Orphaned
+	// billing rows still determine known cost or unknown days exactly as before.
+	orphans, err := s.db.QueryContext(ctx, `
+		SELECT p.day, p.status, p.billing
+		FROM billing_pending p
+		WHERE p.day >= ? AND p.day <= ?
+		  AND NOT EXISTS (SELECT 1 FROM proxy_requests r WHERE r.id = p.request_id)`,
+		f.Start, f.End)
+	if err != nil {
+		return nil, err
+	}
+	defer orphans.Close()
+	for orphans.Next() {
+		var day, status, billingJSON string
+		if err := orphans.Scan(&day, &status, &billingJSON); err != nil {
+			return nil, err
+		}
+		if _, ok := totals[day]; !ok || status == domain.BillingStatusNotApplicable {
+			continue
+		}
+		var billing domain.UpstreamBilling
+		if err := json.Unmarshal([]byte(billingJSON), &billing); err != nil {
+			return nil, err
+		}
+		amount := reportAmount(billing.ActualCostUSD)
+		if status != domain.BillingStatusMatched || billing.CostSource != domain.CostSourceActual || amount == nil {
+			unknown[day] = true
+			continue
+		}
+		totals[day].Add(totals[day], amount)
+	}
+	if err := orphans.Err(); err != nil {
+		return nil, err
+	}
 	out := make(map[string]*string, len(days))
 	for _, day := range days {
 		if !unknown[day] {

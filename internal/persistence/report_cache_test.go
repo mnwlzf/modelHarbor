@@ -87,6 +87,58 @@ func TestCacheReportSavingsAndCosts(t *testing.T) {
 	}
 }
 
+func TestCacheReportHoursGroupsByBusinessHourAndDimensions(t *testing.T) {
+	f := newReportFixture(t)
+	seed := f.seedDefault()
+	row := rptBillingRow{
+		requestID: f.newRequest(seed.keyID), accountID: seed.accountID, siteID: seed.siteID, tokenID: seed.tokenID,
+		model: " M-Hour ", day: "2026-12-15", status: domain.BillingStatusMatched,
+		queuedAt: "2026-12-14T15:30:00Z", startedAt: "2026-12-14T16:30:00Z",
+		billing: rptMatchedBilling("1.25", "1.25", "0.100000000000000001", "0", "0", "0", "1", "10", "2", "0", "0"),
+	}
+	f.insertBilling(row)
+	row.model, row.startedAt, row.sequence = "m-hour", "2026-12-14T16:59:59Z", 2
+	f.insertBilling(row)
+	row.requestID, row.sequence = f.newRequest(0), 1
+	f.insertBilling(row)
+	row.model, row.sequence = "other", 2
+	f.insertBilling(row)
+	row.startedAt, row.sequence = "2026-12-14T17:00:00Z", 3
+	f.insertBilling(row)
+
+	report, err := f.store.CacheReportHours(context.Background(), ReportFilter{Start: "2026-12-15", End: "2026-12-15"}, f.now, f.loc)
+	if err != nil {
+		t.Fatalf("CacheReportHours: %v", err)
+	}
+	if len(report.Hours) != 4 || report.Hours[0].KeyID != 0 || report.Hours[1].Model != "other" || report.Hours[3].Hour != 1 {
+		t.Fatalf("want separate keys, models and hours: %+v", report.Hours)
+	}
+	hour := report.Hours[2]
+	if hour.Day != "2026-12-15" || hour.Hour != 0 {
+		t.Errorf("business date/hour = %s/%d, want 2026-12-15/0", hour.Day, hour.Hour)
+	}
+	if hour.SiteID != seed.siteID || hour.AccountID != seed.accountID || hour.TokenID != seed.tokenID || hour.KeyID != seed.keyID || hour.Model != "m-hour" {
+		t.Errorf("hour dimensions = %+v", hour)
+	}
+	if hour.SiteName != seed.siteName || hour.AccountName != seed.accountName || hour.TokenName != seed.tokenName || hour.KeyName != seed.keyName {
+		t.Errorf("hour names = %+v", hour)
+	}
+	if hour.Matched != 2 || hour.Prompt != 20 || hour.Output != 4 || derefStr(hour.InputCostUSD) != "0.200000000000000002" {
+		t.Errorf("hour stats lost token or exact money: %+v", hour.CacheStats)
+	}
+}
+
+func TestCacheReportDoesNotIncludeHoursByDefault(t *testing.T) {
+	f := newReportFixture(t)
+	report, err := f.store.CacheReport(context.Background(), ReportFilter{Start: "2026-12-14", End: "2026-12-14"}, f.now, f.loc)
+	if err != nil {
+		t.Fatalf("CacheReport: %v", err)
+	}
+	if report.Hours != nil {
+		t.Errorf("default hours = %+v, want nil", report.Hours)
+	}
+}
+
 // TestCacheUnreportedUnpricedAndCounters：unreported/unpriced/pending/unknown/notApplicable 与 null 语义。
 func TestCacheUnreportedUnpricedAndCounters(t *testing.T) {
 	f := newReportFixture(t)

@@ -1,0 +1,641 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1600, initial-scale=1">
+  <title>C · Ledger — 上游 Key 设计提案</title>
+  <link rel="stylesheet" href="assets/c.css">
+</head>
+<body class="c-body">
+  
+    <header class="c-top">
+      <div class="c-brand"><span class="c-brand-mark">MH</span><span>MODEL<b>HARBOR</b></span></div>
+      <nav class="c-nav" aria-label="主导航">
+        <button class="" type="button">总览</button><button class="" type="button">站点</button><button class="is-active" type="button">Key 总账</button><button class="" type="button">模型路由</button><button class="" type="button">请求</button><button class="" type="button">账单</button><button class="" type="button">设置</button>
+      </nav>
+      <div class="c-top-right">
+        <span class="c-date">2026.12.20 <i>/</i> 17:26</span>
+        <button class="c-top-link" type="button">使用说明</button>
+        <span class="c-avatar">管</span>
+      </div>
+    </header>
+  <main class="c-main">
+    <div class="c-heading">
+      <div>
+        <div class="c-crumb"><b>站点与账号</b><span>/</span>极光 API · 主站 <i>SUB2API</i></div>
+        <div class="c-h1-row"><h1>上游 Key</h1><span class="c-title-serif">总账</span></div>
+        <p>所有账号，一本账。共 24 个 Key，16 个启用；按账号翻账，不丢第 8 个。</p>
+      </div>
+      <div class="c-heading-right">
+        <div class="c-marginal"><span>TOTAL KEYS</span><b>24</b><small>16 enabled</small></div>
+        <div class="c-heading-actions"><button class="c-btn c-btn-outline" type="button"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 9a7 7 0 0 1 11.5-2L20 12M4 12l2.4 5a7 7 0 0 0 11.5-2"/></svg> 同步全部账号</button><button class="c-btn c-btn-primary" type="button"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> 新增上游 Key</button></div>
+      </div>
+    </div>
+    <div class="c-account-tabs">
+      
+    <button class="c-account-tab is-active" type="button" data-account-select="a" aria-pressed="true">
+      <span class="c-tab-index">A.</span>
+      <span class="c-tab-main"><b>星河主账号</b><small>12 个 Key <i>·</i> 10 个启用</small></span>
+      <span class="c-tab-arrow"><svg class="ico " width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></span>
+    </button>
+    <button class="c-account-tab " type="button" data-account-select="b" aria-pressed="false">
+      <span class="c-tab-index">B.</span>
+      <span class="c-tab-main"><b>研发测试</b><small>9 个 Key <i>·</i> 5 个启用</small></span>
+      <span class="c-tab-arrow"><svg class="ico " width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></span>
+    </button>
+    <button class="c-account-tab " type="button" data-account-select="c" aria-pressed="false">
+      <span class="c-tab-index">C.</span>
+      <span class="c-tab-main"><b>备用线路</b><small>3 个 Key <i>·</i> 1 个启用</small></span>
+      <span class="c-tab-arrow"><svg class="ico " width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></span>
+    </button>
+      <button class="c-add-account" type="button"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> 添加账号</button>
+    </div>
+    
+    <section class="c-view" data-account-view="a" >
+      <div class="c-context">
+        <div class="c-context-left">
+          <span class="c-context-live"><i></i>账号已启用</span>
+          <span class="c-context-fact"><small>账户余额</small><b>$328.64</b></span>
+          <span class="c-context-fact"><small>今日消耗</small><b>$4.82</b></span>
+          <span class="c-context-fact is-time"><small>数据同步</small><b>12/20 17:22:08</b></span>
+          <span class="c-context-cred"><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 20 6v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="m8.5 12 2.2 2.2 4.8-4.8"/></svg> 管理凭证已配置</span>
+        </div>
+        <div class="c-context-actions"><button type="button">同步与设置</button><button type="button"><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> 添加 Key</button></div>
+      </div>
+      <div class="c-ledger">
+        <div class="c-toolbar">
+          <div class="c-ledger-title"><span class="c-ledger-eyebrow">ACCOUNT LEDGER</span><h2>全部 Key <b>12</b></h2></div>
+          <div class="c-filter-tabs">
+            <button class="is-active" type="button">全部 <b>12</b></button>
+            <button type="button">已启用 <b>10</b></button>
+            <button type="button">已停用 <b>2</b></button>
+          </div>
+          <div class="c-toolbar-tools">
+            <label class="c-search"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input type="text" placeholder="搜索名称、分组或上游 ID"></label>
+            <button class="c-tool" type="button"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg> 筛选</button>
+            <button class="c-tool" type="button">默认优先 <svg class="ico " width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+          </div>
+        </div>
+        <div class="c-thead">
+          <span></span><span>#</span><span>Key / 上游 ID</span><span>分组</span><span>已用 / 配额 (USD)</span><span>到期</span><span>状态</span><span>操作</span>
+        </div>
+        
+    <section class="c-page" data-c-page="1" >
+      <div class="c-rows">
+    <div class="c-row ">
+      <button class="c-checkbox" type="button" role="checkbox" aria-checked="false" aria-label="选择 主线路 · 生产"></button>
+      <span class="c-index">01</span>
+      <div class="c-key">
+        <span class="c-key-name">主线路 · 生产<em>默认</em></span>
+        <span class="c-key-sub">#4821 <i>/</i> 已绑定上游</span>
+      </div>
+      <div class="c-group">核心模型<small>×1.00</small></div>
+      <div class="c-usage">
+        <span class="c-usage-value"><b>$42.18</b><i>/</i>$120.00</span>
+        <span class="c-usage-track"><i style="width:35.1%"></i></span>
+      </div>
+      <div class="c-expiry">2027/01/31</div>
+      <div class="c-status"><span class="pill pill-on"><i></i>已启用</span><span class="c-switch is-on" role="switch" aria-checked="true" aria-label="切换 主线路 · 生产"></span></div>
+      <div class="c-actions"><button type="button">模型目录</button><button type="button">计费</button><button class="c-kebab" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button></div>
+    </div>
+    <div class="c-row ">
+      <button class="c-checkbox" type="button" role="checkbox" aria-checked="false" aria-label="选择 推理 · 批量"></button>
+      <span class="c-index">02</span>
+      <div class="c-key">
+        <span class="c-key-name">推理 · 批量</span>
+        <span class="c-key-sub">#4822 <i>/</i> 已绑定上游</span>
+      </div>
+      <div class="c-group">核心模型<small>×1.00</small></div>
+      <div class="c-usage">
+        <span class="c-usage-value"><b>$18.42</b><i>/</i>$100.00</span>
+        <span class="c-usage-track"><i style="width:18.4%"></i></span>
+      </div>
+      <div class="c-expiry">2027/03/15</div>
+      <div class="c-status"><span class="pill pill-on"><i></i>已启用</span><span class="c-switch is-on" role="switch" aria-checked="true" aria-label="切换 推理 · 批量"></span></div>
+      <div class="c-actions"><button type="button">模型目录</button><button type="button">计费</button><button class="c-kebab" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button></div>
+    </div>
+    <div class="c-row ">
+      <button class="c-checkbox" type="button" role="checkbox" aria-checked="false" aria-label="选择 图像 · 灰度"></button>
+      <span class="c-index">03</span>
+      <div class="c-key">
+        <span class="c-key-name">图像 · 灰度</span>
+        <span class="c-key-sub">#4823 <i>/</i> 已绑定上游</span>
+      </div>
+      <div class="c-group">图像模型<small>×1.20</small></div>
+      <div class="c-usage">
+        <span class="c-usage-value"><b>$12.80</b><i>/</i>$60.00</span>
+        <span class="c-usage-track"><i style="width:21.3%"></i></span>
+      </div>
+      <div class="c-expiry">2026/12/31</div>
+      <div class="c-status"><span class="pill pill-on"><i></i>已启用</span><span class="c-switch is-on" role="switch" aria-checked="true" aria-label="切换 图像 · 灰度"></span></div>
+      <div class="c-actions"><button type="button">模型目录</button><button type="button">计费</button><button class="c-kebab" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button></div>
+    </div>
+    <div class="c-row ">
+      <button class="c-checkbox" type="button" role="checkbox" aria-checked="false" aria-label="选择 工具调用"></button>
+      <span class="c-index">04</span>
+      <div class="c-key">
+        <span class="c-key-name">工具调用</span>
+        <span class="c-key-sub">#4824 <i>/</i> 已绑定上游</span>
+      </div>
+      <div class="c-group">核心模型<small>×1.00</small></div>
+      <div class="c-usage">
+        <span class="c-usage-value"><b>$31.06</b><i>/</i>$80.00</span>
+        <span class="c-usage-track"><i style="width:38.8%"></i></span>
+      </div>
+      <div class="c-expiry">—</div>
+      <div class="c-status"><span class="pill pill-on"><i></i>已启用</span><span class="c-switch is-on" role="switch" aria-checked="true" aria-label="切换 工具调用"></span></div>
+      <div class="c-actions"><button type="button">模型目录</button><button type="button">计费</button><button class="c-kebab" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button></div>
+    </div>
+    <div class="c-row ">
+      <button class="c-checkbox" type="button" role="checkbox" aria-checked="false" aria-label="选择 长上下文评估"></button>
+      <span class="c-index">05</span>
+      <div class="c-key">
+        <span class="c-key-name">长上下文评估</span>
+        <span class="c-key-sub">#4825 <i>/</i> 已绑定上游</span>
+      </div>
+      <div class="c-group">长上下文<small>×1.50</small></div>
+      <div class="c-usage">
+        <span class="c-usage-value"><b>$7.24</b><i>/</i>—</span>
+        <span class="c-usage-track"><i style="width:0.0%"></i></span>
+      </div>
+      <div class="c-expiry">2027/06/30</div>
+      <div class="c-status"><span class="pill pill-on"><i></i>已启用</span><span class="c-switch is-on" role="switch" aria-checked="true" aria-label="切换 长上下文评估"></span></div>
+      <div class="c-actions"><button type="button">模型目录</button><button type="button">计费</button><button class="c-kebab" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button></div>
+    </div>
+    <div class="c-row ">
+      <button class="c-checkbox" type="button" role="checkbox" aria-checked="false" aria-label="选择 海外代理"></button>
+      <span class="c-index">06</span>
+      <div class="c-key">
+        <span class="c-key-name">海外代理</span>
+        <span class="c-key-sub">#4826 <i>/</i> 已绑定上游</span>
+      </div>
+      <div class="c-group">海外专线<small>×1.30</small></div>
+      <div class="c-usage">
+        <span class="c-usage-value"><b>$5.17</b><i>/</i>$40.00</span>
+        <span class="c-usage-track"><i style="width:12.9%"></i></span>
+      </div>
+      <div class="c-expiry">2027/02/28</div>
+      <div class="c-status"><span class="pill pill-on"><i></i>已启用</span><span class="c-switch is-on" role="switch" aria-checked="true" aria-label="切换 海外代理"></span></div>
+      <div class="c-actions"><button type="button">模型目录</button><button type="button">计费</button><button class="c-kebab" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button></div>
+    </div>
+    <div class="c-row ">
+      <button class="c-checkbox" type="button" role="checkbox" aria-checked="false" aria-label="选择 缓存实验"></button>
+      <span class="c-index">07</span>
+      <div class="c-key">
+        <span class="c-key-name">缓存实验</span>
+        <span class="c-key-sub">#4827 <i>/</i> 已绑定上游</span>
+      </div>
+      <div class="c-group">核心模型<small>×1.00</small></div>
+      <div class="c-usage">
+        <span class="c-usage-value"><b>$3.92</b><i>/</i>$50.00</span>
+        <span class="c-usage-track"><i style="width:7.8%"></i></span>
+      </div>
+      <div class="c-expiry">—</div>
+      <div class="c-status"><span class="pill pill-on"><i></i>已启用</span><span class="c-switch is-on" role="switch" aria-checked="true" aria-label="切换 缓存实验"></span></div>
+      <div class="c-actions"><button type="button">模型目录</button><button type="button">计费</button><button class="c-kebab" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button></div>
+    </div></div>
+      
+    <footer class="c-pager">
+      <div class="c-batch"><button class="c-checkbox" type="button" role="checkbox" aria-checked="false" aria-label="全选当前页"></button><span>全选本页</span><i></i><button type="button" disabled>批量启用</button><button type="button" disabled>批量停用</button></div>
+      <span class="c-pager-count"><b>1–7</b> / 共 12 个</span>
+      <span class="c-page-size">每页 <b>7</b> 条 <svg class="ico " width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+      <div class="c-page-buttons">
+        <button type="button" data-page-target="1" disabled aria-label="上一页"><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+        <button class="c-page-num is-active" type="button" data-page-target="1" aria-label="第 1 页" aria-current="page">01</button><button class="c-page-num " type="button" data-page-target="2" aria-label="第 2 页" >02</button>
+        <button type="button" data-page-target="2"  aria-label="下一页"><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+      </div>
+    </footer>
+    </section>
+    <section class="c-page" data-c-page="2" hidden>
+      <div class="c-rows">
+    <div class="c-row ">
+      <button class="c-checkbox" type="button" role="checkbox" aria-checked="false" aria-label="选择 旧版兼容"></button>
+      <span class="c-index">08</span>
+      <div class="c-key">
+        <span class="c-key-name">旧版兼容</span>
+        <span class="c-key-sub">#4828 <i>/</i> 已绑定上游</span>
+      </div>
+      <div class="c-group">旧版模型<small>×0.90</small></div>
+      <div class="c-usage">
+        <span class="c-usage-value"><b>$29.78</b><i>/</i>$30.00</span>
+        <span class="c-usage-track"><i style="width:99.3%"></i></span>
+      </div>
+      <div class="c-expiry">2026/12/27</div>
+      <div class="c-status"><span class="pill pill-on"><i></i>已启用</span><span class="c-switch is-on" role="switch" aria-checked="true" aria-label="切换 旧版兼容"></span></div>
+      <div class="c-actions"><button type="button">模型目录</button><button type="button">计费</button><button class="c-kebab" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button></div>
+    </div>
+    <div class="c-row ">
+      <button class="c-checkbox" type="button" role="checkbox" aria-checked="false" aria-label="选择 推理压测"></button>
+      <span class="c-index">09</span>
+      <div class="c-key">
+        <span class="c-key-name">推理压测</span>
+        <span class="c-key-sub">#4830 <i>/</i> 已绑定上游</span>
+      </div>
+      <div class="c-group">推理模型<small>×1.40</small></div>
+      <div class="c-usage">
+        <span class="c-usage-value"><b>$20.00</b><i>/</i>$20.00</span>
+        <span class="c-usage-track"><i style="width:100.0%"></i></span>
+      </div>
+      <div class="c-expiry">2027/01/10</div>
+      <div class="c-status"><span class="pill pill-on"><i></i>已启用</span><span class="c-switch is-on" role="switch" aria-checked="true" aria-label="切换 推理压测"></span></div>
+      <div class="c-actions"><button type="button">模型目录</button><button type="button">计费</button><button class="c-kebab" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button></div>
+    </div>
+    <div class="c-row ">
+      <button class="c-checkbox" type="button" role="checkbox" aria-checked="false" aria-label="选择 协作试用"></button>
+      <span class="c-index">10</span>
+      <div class="c-key">
+        <span class="c-key-name">协作试用</span>
+        <span class="c-key-sub">#4831 <i>/</i> 已绑定上游</span>
+      </div>
+      <div class="c-group">核心模型<small>×1.00</small></div>
+      <div class="c-usage">
+        <span class="c-usage-value"><b>$0.00</b><i>/</i>$15.00</span>
+        <span class="c-usage-track"><i style="width:0.0%"></i></span>
+      </div>
+      <div class="c-expiry">2027/04/30</div>
+      <div class="c-status"><span class="pill pill-on"><i></i>已启用</span><span class="c-switch is-on" role="switch" aria-checked="true" aria-label="切换 协作试用"></span></div>
+      <div class="c-actions"><button type="button">模型目录</button><button type="button">计费</button><button class="c-kebab" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button></div>
+    </div>
+    <div class="c-row is-off">
+      <button class="c-checkbox" type="button" role="checkbox" aria-checked="false" aria-label="选择 夜间批处理"></button>
+      <span class="c-index">11</span>
+      <div class="c-key">
+        <span class="c-key-name">夜间批处理</span>
+        <span class="c-key-sub">#4829 <i>/</i> 已绑定上游</span>
+      </div>
+      <div class="c-group">核心模型<small>×1.00</small></div>
+      <div class="c-usage">
+        <span class="c-usage-value"><b>$6.44</b><i>/</i>$70.00</span>
+        <span class="c-usage-track"><i style="width:9.2%"></i></span>
+      </div>
+      <div class="c-expiry">—</div>
+      <div class="c-status"><span class="pill pill-off"><i></i>已停用</span><span class="c-switch " role="switch" aria-checked="false" aria-label="切换 夜间批处理"></span></div>
+      <div class="c-actions"><button type="button">模型目录</button><button type="button">计费</button><button class="c-kebab" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button></div>
+    </div>
+    <div class="c-row is-off">
+      <button class="c-checkbox" type="button" role="checkbox" aria-checked="false" aria-label="选择 历史导入"></button>
+      <span class="c-index">12</span>
+      <div class="c-key">
+        <span class="c-key-name">历史导入</span>
+        <span class="c-key-sub">未绑定上游</span>
+      </div>
+      <div class="c-group">—<small>—</small></div>
+      <div class="c-usage">
+        <span class="c-usage-value"><b>—</b><i>/</i>—</span>
+        <span class="c-usage-track"><i style="width:0.0%"></i></span>
+      </div>
+      <div class="c-expiry">—</div>
+      <div class="c-status"><span class="pill pill-off"><i></i>已停用</span><span class="c-switch " role="switch" aria-checked="false" aria-label="切换 历史导入"></span></div>
+      <div class="c-actions"><button type="button">模型目录</button><button type="button">计费</button><button class="c-kebab" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button></div>
+    </div></div>
+      
+    <footer class="c-pager">
+      <div class="c-batch"><button class="c-checkbox" type="button" role="checkbox" aria-checked="false" aria-label="全选当前页"></button><span>全选本页</span><i></i><button type="button" disabled>批量启用</button><button type="button" disabled>批量停用</button></div>
+      <span class="c-pager-count"><b>8–12</b> / 共 12 个</span>
+      <span class="c-page-size">每页 <b>7</b> 条 <svg class="ico " width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+      <div class="c-page-buttons">
+        <button type="button" data-page-target="1"  aria-label="上一页"><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+        <button class="c-page-num " type="button" data-page-target="1" aria-label="第 1 页" >01</button><button class="c-page-num is-active" type="button" data-page-target="2" aria-label="第 2 页" aria-current="page">02</button>
+        <button type="button" data-page-target="2" disabled aria-label="下一页"><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+      </div>
+    </footer>
+    </section>
+      </div>
+      <div class="c-footnote"><span><svg class="ico " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 1.8 5.2L19 9l-5.2 1.8L12 16l-1.8-5.2L5 9l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></svg> 每页 7 条不是上限：翻页、搜索或筛选都能到达该账号的全部 12 个 Key。</span><span>未知金额显示 —，不按 0 计。</span></div>
+    </section>
+    <section class="c-view" data-account-view="b" hidden>
+      <div class="c-context">
+        <div class="c-context-left">
+          <span class="c-context-live"><i></i>账号已启用</span>
+          <span class="c-context-fact"><small>账户余额</small><b>$96.20</b></span>
+          <span class="c-context-fact"><small>今日消耗</small><b>$1.36</b></span>
+          <span class="c-context-fact is-time"><small>数据同步</small><b>12/20 17:20:41</b></span>
+          <span class="c-context-cred"><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 20 6v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="m8.5 12 2.2 2.2 4.8-4.8"/></svg> 管理凭证已配置</span>
+        </div>
+        <div class="c-context-actions"><button type="button">同步与设置</button><button type="button"><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> 添加 Key</button></div>
+      </div>
+      <div class="c-ledger">
+        <div class="c-toolbar">
+          <div class="c-ledger-title"><span class="c-ledger-eyebrow">ACCOUNT LEDGER</span><h2>全部 Key <b>9</b></h2></div>
+          <div class="c-filter-tabs">
+            <button class="is-active" type="button">全部 <b>9</b></button>
+            <button type="button">已启用 <b>5</b></button>
+            <button type="button">已停用 <b>4</b></button>
+          </div>
+          <div class="c-toolbar-tools">
+            <label class="c-search"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input type="text" placeholder="搜索名称、分组或上游 ID"></label>
+            <button class="c-tool" type="button"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg> 筛选</button>
+            <button class="c-tool" type="button">默认优先 <svg class="ico " width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+          </div>
+        </div>
+        <div class="c-thead">
+          <span></span><span>#</span><span>Key / 上游 ID</span><span>分组</span><span>已用 / 配额 (USD)</span><span>到期</span><span>状态</span><span>操作</span>
+        </div>
+        
+    <section class="c-page" data-c-page="1" >
+      <div class="c-rows">
+    <div class="c-row ">
+      <button class="c-checkbox" type="button" role="checkbox" aria-checked="false" aria-label="选择 单测 · 主密钥"></button>
+      <span class="c-index">01</span>
+      <div class="c-key">
+        <span class="c-key-name">单测 · 主密钥<em>默认</em></span>
+        <span class="c-key-sub">#5101 <i>/</i> 已绑定上游</span>
+      </div>
+      <div class="c-group">核心模型<small>×1.00</small></div>
+      <div class="c-usage">
+        <span class="c-usage-value"><b>$8.24</b><i>/</i>$50.00</span>
+        <span class="c-usage-track"><i style="width:16.5%"></i></span>
+      </div>
+      <div class="c-expiry">2027/04/01</div>
+      <div class="c-status"><span class="pill pill-on"><i></i>已启用</span><span class="c-switch is-on" role="switch" aria-checked="true" aria-label="切换 单测 · 主密钥"></span></div>
+      <div class="c-actions"><button type="button">模型目录</button><button type="button">计费</button><button class="c-kebab" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button></div>
+    </div>
+    <div class="c-row ">
+      <button class="c-checkbox" type="button" role="checkbox" aria-checked="false" aria-label="选择 回归 · 小流量"></button>
+      <span class="c-index">02</span>
+      <div class="c-key">
+        <span class="c-key-name">回归 · 小流量</span>
+        <span class="c-key-sub">#5102 <i>/</i> 已绑定上游</span>
+      </div>
+      <div class="c-group">核心模型<small>×1.00</small></div>
+      <div class="c-usage">
+        <span class="c-usage-value"><b>$4.18</b><i>/</i>$25.00</span>
+        <span class="c-usage-track"><i style="width:16.7%"></i></span>
+      </div>
+      <div class="c-expiry">—</div>
+      <div class="c-status"><span class="pill pill-on"><i></i>已启用</span><span class="c-switch is-on" role="switch" aria-checked="true" aria-label="切换 回归 · 小流量"></span></div>
+      <div class="c-actions"><button type="button">模型目录</button><button type="button">计费</button><button class="c-kebab" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button></div>
+    </div>
+    <div class="c-row ">
+      <button class="c-checkbox" type="button" role="checkbox" aria-checked="false" aria-label="选择 嵌入 · 评测"></button>
+      <span class="c-index">03</span>
+      <div class="c-key">
+        <span class="c-key-name">嵌入 · 评测</span>
+        <span class="c-key-sub">#5103 <i>/</i> 已绑定上游</span>
+      </div>
+      <div class="c-group">嵌入模型<small>×0.80</small></div>
+      <div class="c-usage">
+        <span class="c-usage-value"><b>$1.02</b><i>/</i>$20.00</span>
+        <span class="c-usage-track"><i style="width:5.1%"></i></span>
+      </div>
+      <div class="c-expiry">2027/02/15</div>
+      <div class="c-status"><span class="pill pill-on"><i></i>已启用</span><span class="c-switch is-on" role="switch" aria-checked="true" aria-label="切换 嵌入 · 评测"></span></div>
+      <div class="c-actions"><button type="button">模型目录</button><button type="button">计费</button><button class="c-kebab" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button></div>
+    </div>
+    <div class="c-row ">
+      <button class="c-checkbox" type="button" role="checkbox" aria-checked="false" aria-label="选择 Agent · 沙箱"></button>
+      <span class="c-index">04</span>
+      <div class="c-key">
+        <span class="c-key-name">Agent · 沙箱</span>
+        <span class="c-key-sub">#5104 <i>/</i> 已绑定上游</span>
+      </div>
+      <div class="c-group">工具模型<small>×1.10</small></div>
+      <div class="c-usage">
+        <span class="c-usage-value"><b>$6.71</b><i>/</i>$30.00</span>
+        <span class="c-usage-track"><i style="width:22.4%"></i></span>
+      </div>
+      <div class="c-expiry">—</div>
+      <div class="c-status"><span class="pill pill-on"><i></i>已启用</span><span class="c-switch is-on" role="switch" aria-checked="true" aria-label="切换 Agent · 沙箱"></span></div>
+      <div class="c-actions"><button type="button">模型目录</button><button type="button">计费</button><button class="c-kebab" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button></div>
+    </div>
+    <div class="c-row ">
+      <button class="c-checkbox" type="button" role="checkbox" aria-checked="false" aria-label="选择 长文本 · 对比"></button>
+      <span class="c-index">05</span>
+      <div class="c-key">
+        <span class="c-key-name">长文本 · 对比</span>
+        <span class="c-key-sub">#5105 <i>/</i> 已绑定上游</span>
+      </div>
+      <div class="c-group">长上下文<small>×1.50</small></div>
+      <div class="c-usage">
+        <span class="c-usage-value"><b>$12.46</b><i>/</i>$40.00</span>
+        <span class="c-usage-track"><i style="width:31.1%"></i></span>
+      </div>
+      <div class="c-expiry">2026/12/29</div>
+      <div class="c-status"><span class="pill pill-on"><i></i>已启用</span><span class="c-switch is-on" role="switch" aria-checked="true" aria-label="切换 长文本 · 对比"></span></div>
+      <div class="c-actions"><button type="button">模型目录</button><button type="button">计费</button><button class="c-kebab" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button></div>
+    </div>
+    <div class="c-row is-off">
+      <button class="c-checkbox" type="button" role="checkbox" aria-checked="false" aria-label="选择 合成数据"></button>
+      <span class="c-index">06</span>
+      <div class="c-key">
+        <span class="c-key-name">合成数据</span>
+        <span class="c-key-sub">#5106 <i>/</i> 已绑定上游</span>
+      </div>
+      <div class="c-group">核心模型<small>×1.00</small></div>
+      <div class="c-usage">
+        <span class="c-usage-value"><b>$5.03</b><i>/</i>$15.00</span>
+        <span class="c-usage-track"><i style="width:33.5%"></i></span>
+      </div>
+      <div class="c-expiry">—</div>
+      <div class="c-status"><span class="pill pill-off"><i></i>已停用</span><span class="c-switch " role="switch" aria-checked="false" aria-label="切换 合成数据"></span></div>
+      <div class="c-actions"><button type="button">模型目录</button><button type="button">计费</button><button class="c-kebab" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button></div>
+    </div>
+    <div class="c-row is-off">
+      <button class="c-checkbox" type="button" role="checkbox" aria-checked="false" aria-label="选择 性能基线"></button>
+      <span class="c-index">07</span>
+      <div class="c-key">
+        <span class="c-key-name">性能基线</span>
+        <span class="c-key-sub">#5107 <i>/</i> 已绑定上游</span>
+      </div>
+      <div class="c-group">推理模型<small>×1.40</small></div>
+      <div class="c-usage">
+        <span class="c-usage-value"><b>$2.39</b><i>/</i>$25.00</span>
+        <span class="c-usage-track"><i style="width:9.6%"></i></span>
+      </div>
+      <div class="c-expiry">—</div>
+      <div class="c-status"><span class="pill pill-off"><i></i>已停用</span><span class="c-switch " role="switch" aria-checked="false" aria-label="切换 性能基线"></span></div>
+      <div class="c-actions"><button type="button">模型目录</button><button type="button">计费</button><button class="c-kebab" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button></div>
+    </div></div>
+      
+    <footer class="c-pager">
+      <div class="c-batch"><button class="c-checkbox" type="button" role="checkbox" aria-checked="false" aria-label="全选当前页"></button><span>全选本页</span><i></i><button type="button" disabled>批量启用</button><button type="button" disabled>批量停用</button></div>
+      <span class="c-pager-count"><b>1–7</b> / 共 9 个</span>
+      <span class="c-page-size">每页 <b>7</b> 条 <svg class="ico " width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+      <div class="c-page-buttons">
+        <button type="button" data-page-target="1" disabled aria-label="上一页"><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+        <button class="c-page-num is-active" type="button" data-page-target="1" aria-label="第 1 页" aria-current="page">01</button><button class="c-page-num " type="button" data-page-target="2" aria-label="第 2 页" >02</button>
+        <button type="button" data-page-target="2"  aria-label="下一页"><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+      </div>
+    </footer>
+    </section>
+    <section class="c-page" data-c-page="2" hidden>
+      <div class="c-rows">
+    <div class="c-row is-off">
+      <button class="c-checkbox" type="button" role="checkbox" aria-checked="false" aria-label="选择 旧客户端"></button>
+      <span class="c-index">08</span>
+      <div class="c-key">
+        <span class="c-key-name">旧客户端</span>
+        <span class="c-key-sub">#5108 <i>/</i> 已绑定上游</span>
+      </div>
+      <div class="c-group">旧版模型<small>×0.90</small></div>
+      <div class="c-usage">
+        <span class="c-usage-value"><b>$0.00</b><i>/</i>—</span>
+        <span class="c-usage-track"><i style="width:0.0%"></i></span>
+      </div>
+      <div class="c-expiry">—</div>
+      <div class="c-status"><span class="pill pill-off"><i></i>已停用</span><span class="c-switch " role="switch" aria-checked="false" aria-label="切换 旧客户端"></span></div>
+      <div class="c-actions"><button type="button">模型目录</button><button type="button">计费</button><button class="c-kebab" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button></div>
+    </div>
+    <div class="c-row is-off">
+      <button class="c-checkbox" type="button" role="checkbox" aria-checked="false" aria-label="选择 临时压测"></button>
+      <span class="c-index">09</span>
+      <div class="c-key">
+        <span class="c-key-name">临时压测</span>
+        <span class="c-key-sub">未绑定上游</span>
+      </div>
+      <div class="c-group">—<small>—</small></div>
+      <div class="c-usage">
+        <span class="c-usage-value"><b>—</b><i>/</i>—</span>
+        <span class="c-usage-track"><i style="width:0.0%"></i></span>
+      </div>
+      <div class="c-expiry">—</div>
+      <div class="c-status"><span class="pill pill-off"><i></i>已停用</span><span class="c-switch " role="switch" aria-checked="false" aria-label="切换 临时压测"></span></div>
+      <div class="c-actions"><button type="button">模型目录</button><button type="button">计费</button><button class="c-kebab" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button></div>
+    </div></div>
+      
+    <footer class="c-pager">
+      <div class="c-batch"><button class="c-checkbox" type="button" role="checkbox" aria-checked="false" aria-label="全选当前页"></button><span>全选本页</span><i></i><button type="button" disabled>批量启用</button><button type="button" disabled>批量停用</button></div>
+      <span class="c-pager-count"><b>8–9</b> / 共 9 个</span>
+      <span class="c-page-size">每页 <b>7</b> 条 <svg class="ico " width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+      <div class="c-page-buttons">
+        <button type="button" data-page-target="1"  aria-label="上一页"><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+        <button class="c-page-num " type="button" data-page-target="1" aria-label="第 1 页" >01</button><button class="c-page-num is-active" type="button" data-page-target="2" aria-label="第 2 页" aria-current="page">02</button>
+        <button type="button" data-page-target="2" disabled aria-label="下一页"><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+      </div>
+    </footer>
+    </section>
+      </div>
+      <div class="c-footnote"><span><svg class="ico " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 1.8 5.2L19 9l-5.2 1.8L12 16l-1.8-5.2L5 9l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></svg> 每页 7 条不是上限：翻页、搜索或筛选都能到达该账号的全部 9 个 Key。</span><span>未知金额显示 —，不按 0 计。</span></div>
+    </section>
+    <section class="c-view" data-account-view="c" hidden>
+      <div class="c-context">
+        <div class="c-context-left">
+          <span class="c-context-live"><i></i>账号已启用</span>
+          <span class="c-context-fact"><small>账户余额</small><b>—</b></span>
+          <span class="c-context-fact"><small>今日消耗</small><b>—</b></span>
+          <span class="c-context-fact is-time"><small>数据同步</small><b>尚未同步</b></span>
+          <span class="c-context-cred"><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 20 6v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="m8.5 12 2.2 2.2 4.8-4.8"/></svg> 管理凭证未配置</span>
+        </div>
+        <div class="c-context-actions"><button type="button">同步与设置</button><button type="button"><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> 添加 Key</button></div>
+      </div>
+      <div class="c-ledger">
+        <div class="c-toolbar">
+          <div class="c-ledger-title"><span class="c-ledger-eyebrow">ACCOUNT LEDGER</span><h2>全部 Key <b>3</b></h2></div>
+          <div class="c-filter-tabs">
+            <button class="is-active" type="button">全部 <b>3</b></button>
+            <button type="button">已启用 <b>1</b></button>
+            <button type="button">已停用 <b>2</b></button>
+          </div>
+          <div class="c-toolbar-tools">
+            <label class="c-search"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input type="text" placeholder="搜索名称、分组或上游 ID"></label>
+            <button class="c-tool" type="button"><svg class="ico " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg> 筛选</button>
+            <button class="c-tool" type="button">默认优先 <svg class="ico " width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+          </div>
+        </div>
+        <div class="c-thead">
+          <span></span><span>#</span><span>Key / 上游 ID</span><span>分组</span><span>已用 / 配额 (USD)</span><span>到期</span><span>状态</span><span>操作</span>
+        </div>
+        
+    <section class="c-page" data-c-page="1" >
+      <div class="c-rows">
+    <div class="c-row ">
+      <button class="c-checkbox" type="button" role="checkbox" aria-checked="false" aria-label="选择 应急 · 华东"></button>
+      <span class="c-index">01</span>
+      <div class="c-key">
+        <span class="c-key-name">应急 · 华东<em>默认</em></span>
+        <span class="c-key-sub">#6001 <i>/</i> 已绑定上游</span>
+      </div>
+      <div class="c-group">备用线路<small>×1.25</small></div>
+      <div class="c-usage">
+        <span class="c-usage-value"><b>$0.00</b><i>/</i>$20.00</span>
+        <span class="c-usage-track"><i style="width:0.0%"></i></span>
+      </div>
+      <div class="c-expiry">2027/05/01</div>
+      <div class="c-status"><span class="pill pill-on"><i></i>已启用</span><span class="c-switch is-on" role="switch" aria-checked="true" aria-label="切换 应急 · 华东"></span></div>
+      <div class="c-actions"><button type="button">模型目录</button><button type="button">计费</button><button class="c-kebab" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button></div>
+    </div>
+    <div class="c-row is-off">
+      <button class="c-checkbox" type="button" role="checkbox" aria-checked="false" aria-label="选择 应急 · 华南"></button>
+      <span class="c-index">02</span>
+      <div class="c-key">
+        <span class="c-key-name">应急 · 华南</span>
+        <span class="c-key-sub">#6002 <i>/</i> 已绑定上游</span>
+      </div>
+      <div class="c-group">备用线路<small>×1.25</small></div>
+      <div class="c-usage">
+        <span class="c-usage-value"><b>$0.00</b><i>/</i>$20.00</span>
+        <span class="c-usage-track"><i style="width:0.0%"></i></span>
+      </div>
+      <div class="c-expiry">2027/05/01</div>
+      <div class="c-status"><span class="pill pill-off"><i></i>已停用</span><span class="c-switch " role="switch" aria-checked="false" aria-label="切换 应急 · 华南"></span></div>
+      <div class="c-actions"><button type="button">模型目录</button><button type="button">计费</button><button class="c-kebab" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button></div>
+    </div>
+    <div class="c-row is-off">
+      <button class="c-checkbox" type="button" role="checkbox" aria-checked="false" aria-label="选择 仅目录"></button>
+      <span class="c-index">03</span>
+      <div class="c-key">
+        <span class="c-key-name">仅目录</span>
+        <span class="c-key-sub">未绑定上游</span>
+      </div>
+      <div class="c-group">—<small>—</small></div>
+      <div class="c-usage">
+        <span class="c-usage-value"><b>—</b><i>/</i>—</span>
+        <span class="c-usage-track"><i style="width:0.0%"></i></span>
+      </div>
+      <div class="c-expiry">—</div>
+      <div class="c-status"><span class="pill pill-off"><i></i>已停用</span><span class="c-switch " role="switch" aria-checked="false" aria-label="切换 仅目录"></span></div>
+      <div class="c-actions"><button type="button">模型目录</button><button type="button">计费</button><button class="c-kebab" type="button" aria-label="更多操作"><svg class="ico " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg></button></div>
+    </div></div>
+      
+    <footer class="c-pager">
+      <div class="c-batch"><button class="c-checkbox" type="button" role="checkbox" aria-checked="false" aria-label="全选当前页"></button><span>全选本页</span><i></i><button type="button" disabled>批量启用</button><button type="button" disabled>批量停用</button></div>
+      <span class="c-pager-count"><b>1–3</b> / 共 3 个</span>
+      <span class="c-page-size">每页 <b>7</b> 条 <svg class="ico " width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+      <div class="c-page-buttons">
+        <button type="button" data-page-target="1" disabled aria-label="上一页"><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+        <button class="c-page-num is-active" type="button" data-page-target="1" aria-label="第 1 页" aria-current="page">01</button>
+        <button type="button" data-page-target="1" disabled aria-label="下一页"><svg class="ico " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+      </div>
+    </footer>
+    </section>
+      </div>
+      <div class="c-footnote"><span><svg class="ico " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 1.8 5.2L19 9l-5.2 1.8L12 16l-1.8-5.2L5 9l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></svg> 每页 7 条不是上限：翻页、搜索或筛选都能到达该账号的全部 3 个 Key。</span><span>未知金额显示 —，不按 0 计。</span></div>
+    </section>
+  </main>
+  <div class="c-design-tag"><span>DESIGN 03</span> Ledger · 演示数据</div>
+  <script>
+    (() => {
+      const showPage = (view, page) => {
+        view.querySelectorAll('[data-c-page]').forEach((node) => { node.hidden = node.getAttribute('data-c-page') !== String(page); });
+      };
+      document.addEventListener('click', (event) => {
+        const accountButton = event.target.closest('[data-account-select]');
+        if (accountButton) {
+          const id = accountButton.getAttribute('data-account-select');
+          document.querySelectorAll('[data-account-select]').forEach((button) => {
+            const isActive = button.getAttribute('data-account-select') === id;
+            button.classList.toggle('is-active', isActive);
+            button.setAttribute('aria-pressed', String(isActive));
+          });
+          document.querySelectorAll('[data-account-view]').forEach((view) => {
+            const isActive = view.getAttribute('data-account-view') === id;
+            view.hidden = !isActive;
+            if (isActive) showPage(view, 1);
+          });
+          return;
+        }
+        const pageButton = event.target.closest('[data-page-target]');
+        if (pageButton && !pageButton.disabled) {
+          const view = pageButton.closest('[data-account-view]');
+          showPage(view, pageButton.getAttribute('data-page-target'));
+        }
+      });
+      const requested = new URLSearchParams(location.search).get('page');
+      if (requested) {
+        const target = [...document.querySelectorAll('[data-page-target]')].find((button) => button.getAttribute('data-page-target') === requested && !button.disabled);
+        if (target) target.click();
+      }
+    })();
+  </script>
+</body>
+</html>

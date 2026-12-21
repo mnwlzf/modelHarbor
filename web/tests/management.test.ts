@@ -830,6 +830,8 @@ test('upstream/status/traffic dictionaries stay key-aligned across languages', (
 // ---------------------------------------------------------------------------
 
 const MANAGEMENT_UI_FILES = [
+  'features/upstream/UpstreamPage.tsx',
+  'features/upstream/AccountsPage.tsx',
   'features/upstream/AccountFormModal.tsx',
   'features/upstream/AccountsTab.tsx',
   'features/upstream/AccountManagementDrawer.tsx',

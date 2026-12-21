@@ -1,13 +1,14 @@
 {
   "page": {
-    "title": "站点与账号",
+    "title": "站点",
     "createSite": "新增站点",
-    "syncAll": "同步全部",
+    "syncAll": "同步全部站点",
     "searchLabel": "搜索站点",
-    "searchPlaceholder": "按名称、ID、平台或根地址搜索站点",
+    "searchPlaceholder": "按名称、平台或根地址搜索站点",
     "toolbar": {
       "count": "{{count}} 个站点",
-      "countHint": "当前筛选条件下的站点数"
+      "showPrefix": "显示",
+      "showSuffix": "个站点"
     },
     "summary": {
       "title": "站点概况",
@@ -17,34 +18,17 @@
       "enabled": "已启用站点",
       "enabledHint": "口径：站点总数中 enabled=true 的数量；分母为站点总数。停用站点不参与同步与选路。",
       "enabledNote": "停用 {{count}} 个 · 启用 ≠ 可用",
-      "accounts": "账号总数",
-      "accountsHint": "口径：各站点账号数之和；只要有一个站点未返回账号数，整项显示 —，不按 0 计入。",
-      "accountsNote": "跨 {{count}} 个站点",
-      "syncFailed": "同步异常",
-      "syncFailedHint": "口径：最近一次目录刷新失败的上游 Key 数，来自同步任务快照（/sync-jobs），不是站点行推导；未加载时显示 —。",
-      "syncFailedNote": "来自同步任务快照",
-      "updated": "更新于 {{time}}"
-    },
-    "quick": {
-      "platformHint": "按平台筛选；再次点击取消。",
-      "stateHint": "按启用状态筛选；再次点击取消。"
+      "balance": "上游余额合计 (USD)",
+      "balanceNote": "{{count}} 个站点快照齐全",
+      "todayCost": "今日消耗合计 (USD)",
+      "todayCostNote": "业务时区今日 · 上游管理快照"
     },
     "error": {
       "troubleshoot": "查看探测与观测"
     },
-    "batch": {
-      "selected": "已选 {{count}} 个站点",
-      "selectRow": "选择站点“{{name}}”",
-      "clear": "清空选择",
-      "disableTitle": "停用选中的 {{count}} 个站点？",
-      "disableContent": "停用后这些站点下的账号与上游 Key 立即停止参与同步与选路；进行中的请求不受影响，可随时重新启用。",
-      "resultTitle": "批量操作结果",
-      "resultSummary": "成功 {{succeeded}} / 失败 {{failed}}",
-      "resultItem": "{{name}}：{{reason}}"
-    },
     "empty": {
       "title": "还没有站点",
-      "description": "先添加一个上游站点，再进入站点详情添加账号与调用 Key。",
+      "description": "先添加一个上游站点；账号和上游 Key 到「账号」页管理。",
       "action": "新增站点"
     },
     "noMatch": {
@@ -52,27 +36,22 @@
       "description": "调整搜索条件，或清除搜索查看全部站点。"
     },
     "footer": {
-      "summary": "共 {{total}} 个站点 · 当前第 {{start}}–{{end}} 个",
-      "empty": "共 {{total}} 个站点",
-      "pageSizePrefix": "每页",
-      "pageSizeSuffix": "个",
-      "pageSizeAria": "每页显示站点数",
-      "jumpPrefix": "跳至",
-      "jumpSuffix": "页",
-      "jumpAria": "跳转到页码",
+      "aria": "站点分页",
+      "pageAria": "第 {{page}} 页",
       "prev": "上一页",
-      "next": "下一页",
-      "pageIndicator": "第 {{page}} / {{pages}} 页"
+      "next": "下一页"
+    },
+    "eyebrow": "UPSTREAM · SITES",
+    "lead": "站点接入与余额快照只在这里；账号和上游 Key 已归到独立的「账号」页，不在站点列表里下钻。",
+    "enabledCount": "{{count}} 个启用",
+    "copyFailed": "复制失败，请手动复制根地址。",
+    "filter": {
+      "all": "全部",
+      "stateAria": "按启用状态筛选站点"
     },
     "table": {
-      "endOfList": "已显示全部 {{count}} 个站点"
-    },
-    "notes": {
-      "title": "读表说明",
-      "click": "点击任意一行或名称链接进入该站点的上游 Key 页。",
-      "status": "状态列显示业务状态与启用开关；停用会立即停止该站点参与同步与选路。",
-      "amounts": "账号数、余额与今日消耗取不到时显示 —，不按 0 计入。",
-      "filters": "搜索与筛选条件全部写入 URL，刷新或分享链接会保留当前现场。"
+      "site": "站点",
+      "accounts": "账号"
     }
   },
   "site": {
@@ -87,8 +66,7 @@
       "snapshotAt": "数据时间",
       "snapshotAtHint": "口径：余额与今日消耗都取自各账号的上游管理快照；这里显示参与合计的快照里最近一次同步时间（业务时区）。任一账号没有快照或缺值时，金额与本列都显示 —，不按 0 计。",
       "moreActions": "站点“{{name}}”的更多操作",
-      "toggleAria": "切换站点“{{name}}”的启用状态",
-      "rowLabel": "打开站点“{{name}}”的上游 Key 页"
+      "toggleAria": "切换站点“{{name}}”的启用状态"
     },
     "disable": {
       "title": "停用站点“{{name}}”？",
@@ -116,32 +94,23 @@
       "irreversible": "此操作无法撤销。",
       "impact": "删除站点会同时删除其下的所有账号、上游 Key、模型目录与计费设置。受影响账号：{{count}} 个。",
       "impactUnknown": "删除站点会同时删除其下的所有账号、上游 Key、模型目录与计费设置。当前账号数未知；删除仍会级联移除该站点下的全部账号与上游 Key。"
-    },
-    "detail": {
-      "notFound": "未找到该站点"
     }
   },
   "sitePage": {
-    "back": "返回站点列表",
-    "viewKeys": "查看 Key",
     "header": {
-      "syncAll": "同步全部账号",
-      "siteDisabled": "站点已停用，启用后才能同步"
-    },
-    "tabs": {
-      "keys": "上游 Key",
-      "accounts": "账号",
-      "sync": "同步与设置"
+      "syncAll": "同步全部账号"
     },
     "filter": {
-      "account": "账号",
-      "allAccounts": "全部账号",
       "namePlaceholder": "按名称搜索上游 Key"
+    },
+    "table": {
+      "key": "Key"
     },
     "toolbar": {
       "count": "共 {{count}} 个"
     },
     "quick": {
+      "all": "全部",
       "enabled": "已启用",
       "disabled": "已停用",
       "binding": "上游绑定",
@@ -151,24 +120,11 @@
     "row": {
       "label": "打开上游 Key“{{name}}”的模型目录"
     },
-    "notes": {
-      "title": "页面说明",
-      "click": "点击任意一行打开该 Key 的模型目录；行内按钮与开关保持各自操作。",
-      "unknown": "配额、倍率、余额等取不到时显示 —，未知不等于 0。",
-      "groups": "上游 Key 按账号分组展示；组头的余额与今日消耗取自该账号的上游快照。"
-    },
     "keys": {
-      "noAccountTitle": "这个站点还没有账号",
-      "noAccountDescription": "先添加账号，再添加上游 Key。",
-      "pickAccountTitle": "选择账号",
-      "pickAccountHint": "上游 Key 属于某个账号，请选择要添加到的账号。",
+      "listTitle": "Key 清单",
       "group": {
-        "summary": "{{count}} 个 Key · {{enabled}} 个启用",
         "balance": "余额 {{amount}}",
-        "todayCost": "今日消耗 {{amount}}",
-        "collapse": "收起",
-        "expand": "展开",
-        "empty": "该账号还没有上游 Key"
+        "todayCost": "今日消耗 {{amount}}"
       }
     }
   },
@@ -236,7 +192,10 @@
     "delete": {
       "title": "删除账号",
       "content": "删除账号“{{name}}”后，其下的上游 Key、模型目录与计费设置也会一并删除，且无法撤销。"
-    }
+    },
+    "chooseSiteTitle": "选择所属站点",
+    "chooseSiteHint": "账号需要挂在一个站点下。",
+    "chooseSitePlaceholder": "选择站点"
   },
   "token": {
     "list": {
@@ -252,6 +211,7 @@
     },
     "table": {
       "toggleAria": "切换上游 Key“{{name}}”的启用状态",
+      "toggleHint": "仅在本系统启用或禁用该 Key 参与各项流程；不会修改上游 Key 状态。停用后不参与路由、探测、计费核验与目录刷新。",
       "upstreamId": "上游 Key",
       "unbound": "未绑定",
       "upstreamStatus": "上游状态",
@@ -268,7 +228,7 @@
       "reveal": "显示密钥"
     },
     "message": {
-      "localOnly": "已保存到本地；上游未写回，请检查会话或稍后重试"
+      "localOnly": "已保存到本地；启停不会修改上游 Key 状态。"
     },
     "form": {
       "createTitle": "新增上游 Key",
@@ -283,7 +243,7 @@
       "namePlaceholder": "例如：agent-web",
       "defaultLabel": "设为默认 Key",
       "defaultNote": "默认标记在创建后不可修改。",
-      "editUpstreamNote": "已绑定上游 Key：名称、启停、配额与到期时间的修改会先写回上游，成功后更新本地。",
+      "editUpstreamNote": "已绑定上游 Key：名称、配额与到期时间会先写回上游，成功后更新本地；启停只在本地生效，不会修改上游 Key 状态。",
       "editUnboundNote": "未绑定上游 Key：配额与到期时间只存在于上游，当前只修改本地名称、启停与密钥；请先同步绑定后再写回。",
       "quotaLabel": "配额（USD）",
       "quotaPlaceholder": "留空保持不变",
@@ -298,8 +258,8 @@
       "expiryUncheckedHint": "勾选上方选项后才能修改到期时间。",
       "currentExpiresAt": "当前到期时间：{{value}}",
       "writebackSynced": "已保存并写回上游。",
-      "writebackLocalOnly": "已保存到本地；上游未写回，请检查会话或稍后重试。",
-      "writebackNote": "写回失败时不会修改本地记录；仅改名且上游不可用时会本地生效并提示。"
+      "writebackLocalOnly": "已保存到本地；需要写回上游的字段未同步，请检查会话或稍后重试。",
+      "writebackNote": "写回失败时不会修改本地记录；仅改名且上游不可用时会本地生效并提示。启停始终仅本地生效，不写回上游。"
     },
     "delete": {
       "title": "删除上游 Key",
@@ -315,6 +275,7 @@
     "models": {
       "title": "模型目录 · {{name}}",
       "refreshAction": "刷新上游目录",
+      "disabledRefreshHint": "该上游 Key 已在本地停用，不参与目录刷新与探测；仍可管理本地模型策略，启用后再刷新上游目录。",
       "refreshed": "已刷新目录，共 {{count}} 个模型。",
       "refreshFailedTitle": "刷新上游目录失败",
       "bulkFailedTitle": "批量更新失败",
@@ -385,6 +346,7 @@
       },
       "inspect": {
         "title": "现场核验",
+        "disabledHint": "该上游 Key 已在本地停用，不参与现场核验；仍可保存人工计费设置，启用后再核验。",
         "notice": "使用本账号管理凭证核对完整 Key 身份、分组与倍率；成功后写回实际有效倍率与分组信息，人工配置（manual）不会被覆盖。",
         "unboundHint": "未绑定上游 Key：请先同步，或手动填写上游 Key 编号后核验。",
         "upstreamId": "上游 Key 编号",
@@ -593,6 +555,54 @@
       "ok": "正常",
       "failed": "失败",
       "empty": "还没有目录刷新游标。执行一次站点同步后这里会出现记录。"
+    }
+  },
+  "accountsPage": {
+    "eyebrow": "UPSTREAM · ACCOUNTS",
+    "title": "账号",
+    "lead": "同一页手动切换：「双栏工作台」日常看 Key；「账号台账」横向找账号，点「查看 Key」会切回并选中这个账号。",
+    "viewSwitchLabel": "账号页视图切换",
+    "views": {
+      "workbench": "双栏工作台",
+      "ledger": "账号台账"
+    },
+    "counts": {
+      "accounts": "{{count}} 个账号",
+      "keys": "{{count}} 个 Key"
+    },
+    "summary": {
+      "label": "账号概况",
+      "accounts": "账号总数",
+      "accountsNote": "跨 {{count}} 个站点",
+      "tokens": "上游 Key",
+      "tokensNote": "{{enabled}} 个启用 · {{disabled}} 个停用",
+      "credentialsNote": "已配置管理凭证的账号",
+      "todayCost": "今日消耗 (USD)",
+      "todayCostHint": "口径：各账号上游管理快照今日消耗之和（USD）；任一账号缺值时整项显示 —。",
+      "todayCostNote": "业务时区今日 · 上游管理快照"
+    },
+    "range": "第 {{start}}–{{end}} 个 / 共 {{total}} 个",
+    "ledger": {
+      "account": "账号",
+      "todayCost": "今日 {{amount}}",
+      "keySummary": "{{total}} 个 Key · {{enabled}} 启用 · {{disabled}} 停用",
+      "moreActions": "账号“{{name}}”的更多操作",
+      "searchPlaceholder": "搜索账号或站点",
+      "searchAria": "搜索账号或站点",
+      "siteFilterAria": "按站点筛选账号",
+      "allSites": "全部站点",
+      "allAccounts": "全部账号",
+      "count": "显示 {{visible}} / {{total}} 个账号",
+      "noteTitle": "Key 明细不塞进这张表。",
+      "noteBody": "每行「查看 Key」会切回「双栏工作台」并选中这个账号；Key 清单底部用分页。"
+    },
+    "workbench": {
+      "railLabel": "账号列表与筛选",
+      "title": "账号",
+      "accountTitle": "{{name}} · {{site}}"
+    },
+    "keys": {
+      "pageSummary": "共 {{total}} 个 Key · 第 {{page}} / {{pages}} 页"
     }
   }
 }

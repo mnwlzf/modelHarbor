@@ -313,11 +313,17 @@ func (d Deps) handleProbeReset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	if _, err := d.Store.GetToken(ctx, tokenID); err != nil {
+	token, err := d.Store.GetToken(ctx, tokenID)
+	if err != nil {
 		if writeStoreError(w, err, domain.CodeTokenNotFound) {
 			return
 		}
 		writeError(w, http.StatusInternalServerError, domain.CodeStorageError, "读取上游 Key 失败")
+		return
+	}
+	if !token.Enabled {
+		// FR-UP-006：本地停用的 Key 不参与探测；不得清空证据或重新排入首探队列。
+		writeError(w, http.StatusConflict, "account_token_disabled", "上游 Key 已停用，请先启用后重试")
 		return
 	}
 	// FR-POOL-033：人工"重新探测"清空证据与协议结论，然后重建 pending。

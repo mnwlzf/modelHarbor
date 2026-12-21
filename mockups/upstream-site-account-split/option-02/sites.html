@@ -1,0 +1,1917 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="description" content="ModelHarbor 上游站点与账号拆分设计原型 · 方案 02 · 账号台账">
+  <title>站点 · 方案 02 · 账号台账 · ModelHarbor</title>
+  <style>/* ModelHarbor · upstream site/account split
+   Standalone review mockups. The review strip is prototype chrome, not product UI. */
+
+:root {
+  --brand: #655bff;
+  --brand-deep: #5247e8;
+  --brand-soft: #ece8ff;
+  --brand-wash: #f5f1ff;
+  --bg: #f3effc;
+  --surface: #fbfaff;
+  --panel: #ffffff;
+  --text: #28233c;
+  --muted: #696479;
+  --faint: #938da8;
+  --line: #e5def3;
+  --line-strong: #cfc5e8;
+  --success: #2e956f;
+  --success-bg: #e9f6ef;
+  --danger: #bf4f63;
+  --warning: #b07722;
+  --shadow: 0 24px 50px -38px rgba(43, 30, 97, .44);
+  --radius-xl: 22px;
+  --radius-lg: 17px;
+  --radius: 12px;
+  --radius-sm: 8px;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", Arial, sans-serif;
+  --num: "Bahnschrift", "DIN Alternate", "Segoe UI", Arial, sans-serif;
+}
+
+* { box-sizing: border-box; }
+html { min-width: 320px; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 12.5px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+body.has-overlay { overflow: hidden; }
+button, input, select { font: inherit; }
+button, a { -webkit-tap-highlight-color: transparent; }
+button { color: inherit; }
+a { color: inherit; }
+h1, h2, h3, p { margin-top: 0; }
+svg { display: block; }
+.icon { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.icon.sm { width: 13px; height: 13px; }
+.num { font-family: var(--num); font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+/* --- Review-only top strip ------------------------------------------------- */
+.review-strip {
+  position: sticky;
+  top: 0;
+  z-index: 400;
+  display: flex;
+  align-items: center;
+  height: 36px;
+  gap: 18px;
+  padding: 0 18px;
+  background: #171428;
+  color: #c9c3de;
+  font-family: var(--num);
+  font-size: 10px;
+  letter-spacing: .05em;
+}
+.review-strip .review-meta { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.review-strip .review-meta strong { color: #f0edff; font-weight: 650; letter-spacing: .13em; }
+.review-strip .review-sep { width: 1px; height: 13px; background: rgba(255,255,255,.18); }
+.review-strip .review-current { color: #a9a1ca; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.review-strip .review-nav { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+.review-strip .review-nav a {
+  padding: 3px 9px;
+  border-radius: 999px;
+  color: #b7b0d2;
+  text-decoration: none;
+  letter-spacing: .02em;
+  font-family: var(--font);
+  font-size: 10.5px;
+}
+.review-strip .review-nav a:hover { color: #fff; background: rgba(255,255,255,.08); }
+.review-strip .review-nav a.is-current { color: #fff; background: rgba(126,111,255,.34); }
+.review-strip .review-nav .review-all { border: 1px solid rgba(255,255,255,.15); margin-left: 6px; }
+.skip-link { position: fixed; top: -60px; left: 12px; z-index: 999; padding: 8px 12px; border-radius: 8px; background: var(--text); color: #fff; }
+.skip-link:focus { top: 8px; }
+
+/* --- App shell ------------------------------------------------------------- */
+.app-sidebar {
+  position: fixed;
+  top: 36px;
+  bottom: 0;
+  left: 0;
+  z-index: 50;
+  display: flex;
+  width: 196px;
+  flex-direction: column;
+  padding: 15px 11px 10px;
+  overflow-y: auto;
+  border-right: 1px solid var(--line);
+  background: var(--surface);
+}
+.brand { display: flex; align-items: center; gap: 9px; padding: 0 8px 14px; }
+.brand-mark {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 9px;
+  background: linear-gradient(145deg, #8378ff, #5d53ef);
+  box-shadow: 0 9px 15px -9px rgba(93,83,239,.85);
+  color: #fff;
+  font-family: var(--num);
+  font-size: 15px;
+  font-weight: 700;
+}
+.brand-copy strong { display: block; font-family: var(--num); font-size: 14px; letter-spacing: -.01em; }
+.brand-copy small { display: block; margin-top: 1px; color: var(--faint); font-size: 9.5px; }
+.side-group { margin-top: 14px; }
+.side-group-label { padding: 0 10px 5px; color: var(--faint); font-size: 10px; letter-spacing: .04em; }
+.nav-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 34px;
+  gap: 9px;
+  padding: 0 10px;
+  border-radius: 9px;
+  color: #666079;
+  font-size: 12px;
+  line-height: 1.15;
+  text-decoration: none;
+}
+.nav-item + .nav-item { margin-top: 1px; }
+.nav-item .icon { width: 14px; height: 14px; opacity: .78; }
+a.nav-item:hover { background: #f4f1fc; color: var(--text); }
+.nav-item.is-active {
+  background: linear-gradient(135deg, #e8e2ff, #eee9ff);
+  color: var(--brand-deep);
+  font-weight: 650;
+}
+.nav-item.is-active .icon { opacity: 1; }
+.nav-item.is-static { cursor: default; }
+.side-foot { margin-top: auto; padding: 14px 9px 2px; color: var(--faint); font-size: 10px; line-height: 1.5; }
+.side-foot strong { display: block; margin-bottom: 2px; color: var(--muted); font-weight: 600; }
+
+.workspace { min-height: calc(100vh - 36px); margin-left: 196px; min-width: 0; }
+.topbar {
+  position: sticky;
+  top: 36px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  min-height: 55px;
+  gap: 12px;
+  padding: 0 22px;
+  border-bottom: 1px solid rgba(213, 203, 235, .7);
+  background: rgba(251, 250, 255, .93);
+  backdrop-filter: blur(14px);
+}
+.topbar .menu-btn { display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); }
+.crumbs { display: flex; align-items: center; gap: 8px; color: var(--faint); font-size: 11px; }
+.crumbs strong { color: var(--text); font-weight: 600; }
+.topbar-spacer { flex: 1; }
+.tz-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--muted);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+.tz-pill .icon { width: 12px; height: 12px; }
+.health-pill { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border-radius: 7px; background: #e7f5ed; color: #27835e; font-size: 10.5px; white-space: nowrap; }
+.health-pill::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.lang-pill { padding: 5px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--muted); font-size: 10.5px; white-space: nowrap; }
+.top-icon { display: grid; width: 28px; height: 28px; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--muted); }
+.top-icon:hover, .topbar .menu-btn:hover { background: #f2eeff; color: var(--brand); }
+
+main.page { display: flex; flex-direction: column; gap: 12px; padding: 15px 22px 26px; min-width: 0; }
+
+/* --- Shared page language --------------------------------------------------- */
+.eyebrow { color: var(--brand); font-family: var(--num); font-size: 9.5px; font-weight: 650; letter-spacing: .16em; text-transform: uppercase; }
+.page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; min-width: 0; }
+.page-head > div:first-child { min-width: 0; }
+.page-heading-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 3px; }
+.page-heading-title h1 { margin: 0; font-size: clamp(29px, 2.7vw, 39px); font-weight: 750; letter-spacing: -.055em; line-height: 1.07; }
+.page-head .lead { max-width: 720px; margin: 6px 0 0; color: var(--muted); font-size: 11.5px; }
+.head-count { display: inline-flex; align-items: center; padding: 4px 8px; border-radius: 999px; background: var(--brand-soft); color: var(--brand-deep); font-size: 10.5px; font-weight: 600; white-space: nowrap; }
+.head-count.quiet { background: #f1edf9; color: var(--muted); font-weight: 500; }
+.head-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 7px; }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0 11px;
+  gap: 6px;
+  border: 1px solid #d7cfe9;
+  border-radius: 10px;
+  background: #fff;
+  color: #423b57;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background .15s ease, border-color .15s ease, box-shadow .15s ease, transform .15s ease;
+}
+.btn:hover { border-color: #bfb3e5; background: #fbfaff; }
+.btn:active { transform: translateY(1px); }
+.btn.primary {
+  border-color: #655bff;
+  background: linear-gradient(180deg, #746aff, #6056ef);
+  box-shadow: 0 11px 20px -13px rgba(101,91,255,.92);
+  color: #fff;
+}
+.btn.primary:hover { border-color: #554be4; background: #5c52eb; }
+.btn.quiet { border-color: transparent; background: transparent; color: var(--muted); }
+.btn.quiet:hover { border-color: var(--line); background: #fff; color: var(--brand-deep); }
+.btn.small { height: 28px; padding: 0 9px; border-radius: 8px; font-size: 10.5px; }
+.btn.square { width: 30px; padding: 0; }
+.btn.danger { color: var(--danger); }
+.link-btn { padding: 2px 3px; border: 0; background: transparent; color: var(--brand-deep); font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.link-btn:hover { color: #4035d0; text-decoration: underline; text-underline-offset: 2px; }
+.link-btn.danger { color: var(--danger); }
+.icon-btn { display: inline-grid; width: 28px; height: 28px; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; }
+.icon-btn:hover { background: var(--brand-wash); color: var(--brand-deep); }
+.inline-actions { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 3px; }
+
+.panel { min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow); }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; }
+.search-box { position: relative; display: flex; flex: 0 1 250px; align-items: center; min-width: 160px; }
+.search-box > .icon { position: absolute; left: 9px; width: 13px; height: 13px; color: var(--faint); pointer-events: none; }
+.search-box input {
+  width: 100%;
+  height: 31px;
+  padding: 0 10px 0 28px;
+  border: 1px solid #dad2ec;
+  border-radius: 9px;
+  background: #fff;
+  color: var(--text);
+  font-size: 11px;
+}
+.search-box input::placeholder { color: var(--faint); }
+.search-box input:focus { border-color: #a69bf5; box-shadow: 0 0 0 3px rgba(101,91,255,.11); outline: 0; }
+.chip-group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: #837c95;
+  font-size: 10.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.chip b { font-family: var(--num); font-size: 10px; font-weight: 600; opacity: .85; }
+.chip:hover { background: #f4f0fc; color: var(--text); }
+.chip.is-active { border-color: #dbd3f4; background: #eeebff; color: var(--brand-deep); }
+.toolbar-spacer { flex: 1; }
+.toolbar-count { color: var(--muted); font-size: 10.5px; white-space: nowrap; }
+.toolbar-count b { color: var(--text); font-family: var(--num); font-weight: 650; }
+.toolbar select.select {
+  height: 31px;
+  max-width: 145px;
+  padding: 0 25px 0 9px;
+  border: 1px solid #dad2ec;
+  border-radius: 9px;
+  background: #fff;
+  color: var(--muted);
+  font-size: 10.5px;
+}
+.linklike { padding: 0; border: 0; background: transparent; color: var(--brand-deep); font-size: 10.5px; cursor: pointer; }
+.linklike:hover { text-decoration: underline; }
+
+.table-wrap { width: 100%; overflow-x: auto; border-top: 1px solid var(--line); }
+.data-table { width: 100%; min-width: 1080px; border-collapse: collapse; table-layout: fixed; }
+.data-table th {
+  padding: 10px 10px;
+  border-bottom: 1px solid var(--line);
+  background: rgba(247, 244, 254, .85);
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+.data-table td { height: 55px; padding: 9px 10px; border-bottom: 1px solid #eee9f7; vertical-align: middle; font-size: 11.5px; }
+.data-table tr:last-child td { border-bottom: 0; }
+.data-table tbody tr:hover td { background: #fcfbff; }
+.data-table .right { text-align: right; }
+.data-table .center { text-align: center; }
+.data-table .nowrap { white-space: nowrap; }
+.data-table .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.table-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px; border-top: 1px solid var(--line); color: var(--faint); font-size: 10.5px; }
+.table-foot .page-btns { display: inline-flex; align-items: center; gap: 4px; }
+.page-btn { display: inline-grid; width: 24px; height: 24px; place-items: center; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--faint); font-size: 11px; }
+.page-btn.is-current { border-color: #c9bff7; background: var(--brand-soft); color: var(--brand-deep); font-weight: 650; }
+
+.site-cell { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.site-mark { display: inline-grid; width: 24px; height: 24px; flex: none; place-items: center; border-radius: 8px; background: var(--brand-wash); color: var(--brand-deep); font-family: var(--num); font-size: 11px; font-weight: 700; }
+.site-cell strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 650; }
+.platform-tag { display: inline-flex; align-items: center; padding: 2px 6px; border: 1px solid #d6cff1; border-radius: 6px; background: #f0edff; color: var(--brand-deep); font-size: 10px; line-height: 1.3; white-space: nowrap; }
+.url-cell { display: flex; align-items: center; gap: 4px; min-width: 0; color: var(--muted); }
+.url-cell > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.copy-btn { flex: none; border: 0; background: transparent; padding: 2px; color: var(--faint); cursor: pointer; border-radius: 5px; }
+.copy-btn:hover { background: #f2edff; color: var(--brand); }
+.status { display: inline-flex; align-items: center; gap: 5px; color: var(--success); font-size: 10.5px; white-space: nowrap; }
+.status::before { content: ""; width: 5px; height: 5px; flex: none; border-radius: 50%; background: currentColor; }
+.status.off { color: var(--muted); }
+.status.warn { color: var(--warning); }
+
+.money { color: #2c2541; font-family: var(--num); font-variant-numeric: tabular-nums; letter-spacing: -.015em; white-space: nowrap; }
+.money .int { font-weight: 650; }
+.money .frac { color: #827993; font-weight: 500; }
+.money.cost .int { color: #5f56e9; }
+.money.cost .frac { color: #7c74dd; }
+.money.is-zero .int, .money.is-zero .frac { color: var(--faint); font-weight: 500; }
+.money.unknown { color: var(--faint); font-size: 15px; font-weight: 500; }
+
+.switch { position: relative; width: 27px; height: 16px; flex: none; padding: 0; border: 0; border-radius: 999px; background: #dcd5e9; cursor: pointer; transition: background .15s ease; }
+.switch::after { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(40, 30, 70, .22); content: ""; transition: transform .15s ease; }
+.switch[aria-checked="true"] { background: var(--brand); }
+.switch[aria-checked="true"]::after { transform: translateX(11px); }
+.status-line { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.count-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 18px; padding: 0 6px; border-radius: 6px; background: #efecfa; color: #70688a; font-family: var(--num); font-size: 10px; font-weight: 600; }
+.empty-box { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 180px; padding: 24px; color: var(--muted); text-align: center; }
+.empty-box strong { color: var(--text); font-size: 12.5px; }
+.empty-box p { margin: 0; font-size: 11px; }
+
+/* --- 01 · 双栏工作台 -------------------------------------------------------- */
+.v1 .hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 13px 18px 15px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xl);
+  background:
+    radial-gradient(ellipse 35% 145% at 94% -15%, rgba(101,91,255,.16), transparent 67%),
+    linear-gradient(120deg, #fbf9ff, #f6f2ff 50%, #fbfaff);
+  box-shadow: var(--shadow);
+}
+.v1 .hero::after {
+  position: absolute;
+  z-index: -1;
+  top: -100px;
+  right: 8%;
+  width: 210px;
+  height: 210px;
+  border: 1px solid rgba(101,91,255,.11);
+  border-radius: 50%;
+  box-shadow: 0 0 0 26px rgba(101,91,255,.025), 0 0 0 52px rgba(101,91,255,.018);
+  content: "";
+  pointer-events: none;
+}
+.v1 .hero .page-heading-title h1 { font-size: clamp(31px, 2.9vw, 41px); }
+.v1 .hero .head-actions { padding-bottom: 4px; }
+.v1 .metric-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.v1 .metric { min-width: 0; padding: 12px 14px 11px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: 0 16px 30px -32px rgba(54,38,112,.46); }
+.v1 .metric-label { color: var(--muted); font-size: 10.5px; }
+.v1 .metric-value { margin-top: 2px; color: var(--text); font-family: var(--num); font-size: clamp(21px, 2.05vw, 29px); font-weight: 750; letter-spacing: -.04em; line-height: 1.17; white-space: nowrap; }
+.v1 .metric-value.money { font-family: var(--num); }
+.v1 .metric-value .money { font-size: inherit; }
+.v1 .metric-note { margin-top: 4px; color: var(--faint); font-size: 10px; line-height: 1.35; }
+.v1 .sites-panel .toolbar { padding: 10px 12px 9px; }
+.v1 .sites-panel .data-table th { font-size: 10.5px; }
+
+.v1 .accounts-hero { padding-bottom: 13px; }
+.v1 .workbench { display: grid; grid-template-columns: 300px minmax(0, 1fr); align-items: start; gap: 12px; min-width: 0; }
+.v1 .account-rail { display: flex; min-width: 0; flex-direction: column; gap: 9px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-xl); background: var(--surface); box-shadow: var(--shadow); }
+.v1 .rail-head { display: flex; align-items: center; gap: 7px; }
+.v1 .rail-head h2 { margin: 0; font-size: 13px; font-weight: 680; }
+.v1 .rail-head .rail-sub { margin-left: auto; color: var(--faint); font-size: 10px; }
+.v1 .rail-tools { display: grid; grid-template-columns: minmax(0, 1fr) 96px; gap: 6px; }
+.v1 .rail-tools .search-box { min-width: 0; width: 100%; flex: 1 1 auto; }
+.v1 .rail-tools input, .v1 .rail-tools select { width: 100%; height: 30px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--text); font-size: 10.5px; }
+.v1 .rail-tools .search-box input { padding-left: 27px; }
+.v1 .rail-clear { align-self: flex-start; margin-top: -2px; padding-left: 2px; }
+.v1 .account-list { display: flex; flex-direction: column; gap: 7px; padding-right: 2px; }
+.v1 .account-card {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px 7px;
+  border: 1px solid #e7e1f3;
+  border-radius: 14px;
+  background: #fff;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease;
+}
+.v1 .account-card:hover { border-color: #c7bcf4; box-shadow: 0 12px 24px -22px rgba(62,46,158,.5); transform: translateY(-1px); }
+.v1 .account-card.is-active {
+  border-color: #5047b8;
+  background: linear-gradient(145deg, #2b2745 0%, #373064 52%, #49398e 100%);
+  box-shadow: 0 18px 34px -24px rgba(51,37,137,.88);
+  color: #fff;
+}
+.v1 .acc-top { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.v1 .avatar { display: inline-grid; width: 24px; height: 24px; flex: none; place-items: center; border-radius: 50%; background: #ece8ff; color: var(--brand-deep); font-size: 10px; font-weight: 700; }
+.v1 .account-card.is-active .avatar { background: rgba(255,255,255,.17); color: #fff; }
+.v1 .acc-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; font-weight: 650; }
+.v1 .acc-state { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; color: var(--success); font-size: 9.5px; white-space: nowrap; }
+.v1 .acc-state::before { content: ""; width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
+.v1 .account-card.is-active .acc-state { color: #9ce5c4; }
+.v1 .acc-state.off { color: var(--faint); }
+.v1 .acc-site { overflow: hidden; padding-left: 33px; color: var(--faint); font-size: 9.5px; text-overflow: ellipsis; white-space: nowrap; }
+.v1 .account-card.is-active .acc-site { color: #c2b8ec; }
+.v1 .acc-stats { display: grid; grid-template-columns: .65fr .65fr 1.55fr; gap: 5px; padding: 1px 0 0 2px; }
+.v1 .acc-stats > span { min-width: 0; }
+.v1 .acc-stats b { display: block; overflow: hidden; color: var(--text); font-family: var(--num); font-size: 12px; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
+.v1 .acc-stats small { display: block; margin-top: 1px; color: var(--faint); font-size: 8.5px; white-space: nowrap; }
+.v1 .account-card.is-active .acc-stats b { color: #fff; }
+.v1 .account-card.is-active .acc-stats small { color: #c7bdeb; }
+.v1 .acc-foot { display: flex; align-items: center; justify-content: space-between; gap: 4px; color: var(--faint); font-size: 9px; white-space: nowrap; }
+.v1 .account-card.is-active .acc-foot { color: #bdb3e4; }
+.v1 .rail-note { padding: 8px 9px; border: 1px dashed #d9d0f2; border-radius: 12px; background: #faf8ff; color: var(--muted); font-size: 9.5px; line-height: 1.55; }
+.v1 .rail-note b { display: block; margin-bottom: 2px; color: var(--text); font-size: 10px; font-weight: 600; }
+.v1 .account-stage { display: flex; min-width: 0; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-xl); background: var(--surface); box-shadow: var(--shadow); }
+.v1 .stage-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 15px 16px 11px; }
+.v1 .stage-ident { display: flex; min-width: 0; align-items: center; gap: 10px; }
+.v1 .avatar-lg { width: 40px; height: 40px; font-size: 17px; }
+.v1 .stage-title { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; min-width: 0; }
+.v1 .stage-title h2 { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: clamp(20px, 2vw, 28px); font-weight: 760; letter-spacing: -.04em; line-height: 1.15; }
+.v1 .stage-site { display: inline-flex; align-items: center; padding: 2px 6px; border: 1px solid #d7cef4; border-radius: 6px; background: #f1edff; color: var(--brand-deep); font-size: 9.5px; font-weight: 600; }
+.v1 .stage-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 4px 0 0; color: var(--muted); font-size: 10px; }
+.v1 .stage-meta i { width: 2px; height: 2px; border-radius: 50%; background: #b8afd0; }
+.v1 .stage-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; padding-top: 3px; }
+.v1 .stage-list-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 9px 14px; padding: 9px 16px 10px; border-top: 1px solid var(--line); }
+.v1 .listheading { min-width: 210px; }
+.v1 .listheading h3 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 15px; font-weight: 700; letter-spacing: -.02em; }
+.v1 .listheading p { margin: 3px 0 0; color: var(--muted); font-size: 10px; }
+.v1 .stage-filters { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 7px; }
+.segmented { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 9px; background: #f6f3fd; }
+.segmented button { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--muted); font-size: 10px; cursor: pointer; white-space: nowrap; }
+.segmented button b { font-family: var(--num); font-size: 9.5px; font-weight: 600; }
+.segmented button:hover { color: var(--text); }
+.segmented button.is-active { border-color: #ded7f6; background: #fff; color: var(--brand-deep); box-shadow: 0 4px 9px -8px rgba(66,49,159,.55); font-weight: 600; }
+.v1 .stage-search { flex: 0 1 175px; min-width: 140px; }
+.v1 .stage-search .search-box { flex: 1 1 auto; }
+.v1 .account-stage .table-wrap { border-top: 1px solid var(--line); }
+.v1 .table-wrap.token-table-wrap .data-table { min-width: 880px; }
+.v1 .token-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
+.v1 .token-sub { display: block; overflow: hidden; margin-top: 2px; color: var(--faint); font-size: 9.5px; text-overflow: ellipsis; white-space: nowrap; }
+.v1 .group-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #4d4565; font-size: 10.5px; }
+.v1 .group-rate { display: block; margin-top: 2px; color: var(--faint); font-family: var(--num); font-size: 9.5px; }
+.v1 .quota { color: #514967; font-family: var(--num); font-size: 10.5px; white-space: nowrap; }
+.v1 .quota .muted { color: var(--faint); }
+.v1 .overflow { display: flex; width: calc(100% - 24px); align-items: center; gap: 10px; margin: 0 12px 12px; padding: 9px 11px; border: 1px solid #ded6fa; border-radius: 12px; background: linear-gradient(90deg, #f0ecff, #f8f5ff); color: var(--brand-deep); text-align: left; cursor: pointer; }
+.v1 .overflow:hover { border-color: #bfb3fb; background: #ebe6ff; }
+.v1 .overflow .overflow-count { display: inline-grid; width: 29px; height: 29px; flex: none; place-items: center; border-radius: 10px; background: #655bff; color: #fff; font-family: var(--num); font-size: 11px; font-weight: 650; }
+.v1 .overflow .overflow-copy { min-width: 0; flex: 1; }
+.v1 .overflow .overflow-copy b { display: block; font-size: 10.5px; font-weight: 650; }
+.v1 .overflow .overflow-copy small { display: block; margin-top: 1px; color: var(--muted); font-size: 9.5px; }
+.v1 .overflow .overflow-action { font-size: 10px; font-weight: 600; white-space: nowrap; }
+.v1 .allshown { display: flex; align-items: center; justify-content: center; gap: 5px; padding: 11px 16px 13px; color: #867d9c; font-size: 10px; }
+.v1 .allshown::before { content: "✓"; color: var(--success); font-weight: 700; }
+
+/* --- 02 · 账号台账 ---------------------------------------------------------- */
+.v2 .page-head { align-items: flex-start; padding: 3px 2px 1px; }
+.v2 .page-head h1 { font-size: clamp(32px, 3.4vw, 46px); letter-spacing: -.065em; }
+.v2 .page-head .lead { margin-top: 5px; font-size: 11.5px; }
+.v2 .eyebrow { font-size: 10px; letter-spacing: .2em; }
+.v2 .ribbon { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); overflow: hidden; border: 1px solid var(--line); border-radius: 15px; background: #fff; box-shadow: 0 18px 30px -34px rgba(45,31,102,.45); }
+.v2 .ribbon-item { min-width: 0; padding: 11px 15px 10px; border-right: 1px solid var(--line); }
+.v2 .ribbon-item:last-child { border-right: 0; }
+.v2 .ribbon-label { color: var(--muted); font-size: 10px; }
+.v2 .ribbon-value { margin-top: 2px; color: var(--text); font-family: var(--num); font-size: clamp(20px, 2vw, 25px); font-weight: 700; letter-spacing: -.035em; line-height: 1.17; white-space: nowrap; }
+.v2 .ribbon-value .money { font-size: inherit; }
+.v2 .ribbon-note { margin-top: 2px; color: var(--faint); font-size: 9.5px; white-space: nowrap; }
+.v2 .list-panel { border-radius: 14px; background: #fff; box-shadow: 0 16px 30px -37px rgba(44,29,103,.45); }
+.v2 .list-panel .toolbar { padding: 11px 12px 10px; }
+.v2 .list-panel .data-table th { background: #fbf9ff; border-bottom-color: #e7e1f2; font-size: 10px; letter-spacing: .015em; }
+.v2 .list-panel .data-table td { height: 59px; padding-top: 10px; padding-bottom: 10px; }
+.v2 .list-panel .data-table tbody tr:nth-child(even) td { background: rgba(250,248,255,.55); }
+.v2 .list-panel .data-table tbody tr:hover td { background: #f8f5ff; }
+.v2 .account-avatar { display: inline-grid; width: 28px; height: 28px; flex: none; place-items: center; border-radius: 9px; background: #ece8ff; color: var(--brand-deep); font-size: 11px; font-weight: 700; }
+.v2 .account-cell { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.v2 .account-cell strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; font-weight: 650; }
+.v2 .account-cell small { display: block; margin-top: 2px; color: var(--faint); font-size: 9.5px; }
+.v2 .credential { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 10px; white-space: nowrap; }
+.v2 .credential::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--success); }
+.v2 .credential.missing::before { background: var(--faint); }
+.v2 .balance-stack { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.v2 .balance-stack .money { font-size: 11.5px; }
+.v2 .balance-stack small { color: var(--faint); font-size: 9.5px; white-space: nowrap; }
+.v2 .key-count { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.v2 .key-count strong { font-family: var(--num); font-size: 14px; font-weight: 650; line-height: 1.1; }
+.v2 .key-count strong small { margin-left: 2px; color: var(--muted); font-family: var(--font); font-size: 9.5px; font-weight: 500; }
+.v2 .key-count > small { color: var(--faint); font-size: 9.5px; }
+.v2 .sync-cell { display: flex; flex-direction: column; gap: 2px; color: var(--muted); font-size: 10px; white-space: nowrap; }
+.v2 .sync-cell small { color: var(--faint); font-size: 9.5px; }
+.v2 .row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.v2 .row-actions .link-btn + .link-btn { margin-left: 3px; }
+.v2 .account-table { min-width: 1110px; }
+.v2 .inline-note { display: flex; align-items: center; gap: 7px; padding: 9px 12px; border: 1px dashed #d9d0f1; border-radius: 11px; background: rgba(250,248,255,.7); color: var(--muted); font-size: 10px; }
+.v2 .inline-note b { color: var(--text); font-weight: 600; }
+.v2 .site-table { min-width: 1090px; }
+.ledger-view { display: flex; flex-direction: column; gap: 12px; }
+.combined main.page { gap: 10px; padding-top: 12px; padding-bottom: 12px; }
+.combined .combined-hero { align-items: center; padding: 9px 16px 10px; border-radius: 18px; }
+.combined .combined-hero-titlerow { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 12px; }
+.combined .combined-hero-titlerow .page-heading-title { margin-top: 0; gap: 6px; }
+.combined .combined-hero-titlerow .page-heading-title h1 { font-size: 27px; letter-spacing: -.045em; }
+.combined .combined-hero-titlerow .eyebrow { font-size: 8.5px; letter-spacing: .14em; }
+.combined .combined-hero .lead { margin-top: 3px; max-width: 840px; font-size: 10.5px; line-height: 1.35; }
+.combined .combined-hero .head-actions { padding-bottom: 0; gap: 6px; }
+.combined .combined-hero .head-actions .btn { height: 30px; }
+.combined .combined-ribbon .ribbon-item { padding-top: 6px; padding-bottom: 6px; }
+.combined .combined-ribbon .ribbon-value { font-size: clamp(18px, 1.8vw, 22px); }
+.combined .combined-ribbon .ribbon-note { margin-top: 0; }
+.combined .account-rail { gap: 7px; padding: 10px; }
+.combined .account-list { gap: 5px; }
+.combined .account-card { gap: 3px; padding: 6px 10px 5px; }
+.combined .account-card .avatar { width: 20px; height: 20px; font-size: 9px; }
+.combined .acc-stats b { font-size: 11px; line-height: 1.12; }
+.combined .acc-stats small { margin-top: 0; font-size: 8px; line-height: 1.2; }
+.combined .acc-foot { font-size: 8.5px; line-height: 1.25; }
+.combined .app-sidebar { padding: 11px 10px 8px; }
+.combined .brand { padding-bottom: 10px; }
+.combined .side-group { margin-top: 9px; }
+.combined .side-group-label { padding-bottom: 3px; }
+.combined .nav-item { min-height: 30px; }
+.combined .side-foot { padding: 8px 9px 0; font-size: 9px; line-height: 1.35; }
+.list-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 8px 14px 9px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 10px;
+}
+.pager-summary { white-space: nowrap; }
+.pager-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; }
+.pager-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 25px;
+  padding: 0 7px;
+  border: 1px solid #ded6f0;
+  border-radius: 7px;
+  background: #fff;
+  color: var(--muted);
+  font-size: 10px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.pager-btn:hover:not(:disabled) { border-color: #bfb3f5; color: var(--brand-deep); }
+.pager-btn.is-active { border-color: #c2b5fb; background: var(--brand-soft); color: var(--brand-deep); font-weight: 650; }
+.pager-btn:disabled { opacity: .42; cursor: default; }
+.pager-arrow { padding: 0 9px; }
+.view-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid #d7cef5;
+  border-radius: 11px;
+  background: #f1edff;
+}
+.view-switch button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 27px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.view-switch button:hover { color: var(--brand-deep); }
+.view-switch button.is-active {
+  border-color: #c9bdfa;
+  background: #fff;
+  color: var(--brand-deep);
+  box-shadow: 0 4px 10px -8px rgba(80, 60, 180, .7);
+}
+
+/* --- 03 · 站点分组 ---------------------------------------------------------- */
+.v3 .page-head { align-items: flex-start; padding: 3px 2px 1px; }
+.v3 .page-head h1 { font-size: clamp(32px, 3.2vw, 44px); }
+.v3 .intro-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 18px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 14px; background: rgba(251,250,255,.72); color: var(--muted); font-size: 10.5px; }
+.v3 .intro-strip b { margin-right: 4px; color: var(--text); font-family: var(--num); font-size: 14px; font-weight: 700; }
+.v3 .intro-strip .intro-sep { width: 1px; height: 13px; background: var(--line-strong); }
+.v3 .card-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.v3 .card-toolbar .search-box { flex-basis: 265px; }
+.v3 .site-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.v3 .site-card { position: relative; display: flex; min-width: 0; flex-direction: column; overflow: hidden; padding: 15px 16px 12px; border: 1px solid var(--line); border-radius: 19px; background: var(--surface); box-shadow: 0 19px 34px -34px rgba(44,29,103,.48); }
+.v3 .site-card::before { position: absolute; inset: 0 0 auto; height: 3px; background: linear-gradient(90deg, var(--site-color, #655bff), color-mix(in srgb, var(--site-color, #655bff) 36%, transparent) 60%, transparent); content: ""; }
+.v3 .site-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.v3 .site-card-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.v3 .site-card h2 { overflow: hidden; margin: 0; font-size: 21px; font-weight: 740; letter-spacing: -.04em; line-height: 1.15; text-overflow: ellipsis; white-space: nowrap; }
+.v3 .site-url { display: flex; align-items: center; gap: 4px; min-width: 0; margin: 5px 0 11px; color: var(--muted); font-size: 10px; }
+.v3 .site-url > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v3 .site-card-metrics { display: grid; grid-template-columns: .55fr 1.3fr 1.25fr; gap: 8px; padding: 10px 0 9px; border-top: 1px solid var(--line); }
+.v3 .site-card-metrics small { display: block; color: var(--faint); font-size: 9px; white-space: nowrap; }
+.v3 .site-card-metrics b { display: block; overflow: hidden; margin-top: 2px; color: var(--text); font-family: var(--num); font-size: 13px; font-weight: 650; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
+.v3 .site-card-metrics .money { font-size: 13px; }
+.v3 .site-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 7px; padding-top: 9px; border-top: 1px solid #eee9f7; color: var(--faint); font-size: 9.5px; }
+.v3 .site-card-foot .foot-time { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v3 .site-card-foot .foot-actions { display: flex; align-items: center; gap: 2px; flex: none; }
+.v3 .group-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 12px; }
+.v3 .group-card { min-width: 0; padding: 12px 14px 13px; border: 1px solid var(--line); border-radius: 19px; background: var(--surface); box-shadow: 0 19px 34px -34px rgba(44,29,103,.48); }
+.v3 .group-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; padding-bottom: 9px; border-bottom: 1px solid var(--line); }
+.v3 .group-title { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.v3 .site-swatch { display: inline-grid; width: 22px; height: 22px; flex: none; place-items: center; border-radius: 7px; background: color-mix(in srgb, var(--site-color, #655bff) 12%, #fff); color: var(--site-color, #655bff); font-family: var(--num); font-size: 11px; font-weight: 700; }
+.v3 .group-title h2 { overflow: hidden; margin: 0; font-size: 16px; font-weight: 680; letter-spacing: -.02em; text-overflow: ellipsis; white-space: nowrap; }
+.v3 .group-count { flex: none; color: var(--faint); font-size: 9.5px; white-space: nowrap; }
+.v3 .account-tile { display: flex; flex-direction: column; gap: 10px; padding-top: 11px; }
+.v3 .tile-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.v3 .tile-head .account-avatar { display: inline-grid; width: 33px; height: 33px; flex: none; place-items: center; border-radius: 11px; background: var(--brand-soft); color: var(--brand-deep); font-size: 12px; font-weight: 700; }
+.v3 .tile-copy { min-width: 0; flex: 1; }
+.v3 .tile-copy h3 { overflow: hidden; margin: 0; font-size: 13.5px; font-weight: 680; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
+.v3 .tile-copy p { overflow: hidden; margin: 2px 0 0; color: var(--faint); font-size: 9.5px; text-overflow: ellipsis; white-space: nowrap; }
+.v3 .tile-metrics { display: grid; grid-template-columns: .55fr .55fr 1.25fr 1.15fr; gap: 8px; }
+.v3 .tile-metrics > div { min-width: 0; }
+.v3 .tile-metrics > div > span { display: block; color: var(--faint); font-size: 9px; white-space: nowrap; }
+.v3 .tile-metrics strong { display: block; overflow: hidden; margin-top: 2px; font-family: var(--num); font-size: clamp(14px, 1.4vw, 19px); font-weight: 700; line-height: 1.15; letter-spacing: -.025em; text-overflow: ellipsis; white-space: nowrap; }
+.v3 .tile-metrics .money { font-size: clamp(13px, 1.25vw, 18px); }
+.v3 .tile-usage { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.v3 .usage-track { height: 4px; flex: 1; overflow: hidden; border-radius: 999px; background: #eee9f8; }
+.v3 .usage-track i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #9a90ff, #655bff); }
+.v3 .usage-text { flex: none; color: var(--muted); font-family: var(--num); font-size: 9.5px; white-space: nowrap; }
+.v3 .tile-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.v3 .tile-foot .tile-time { color: var(--faint); font-size: 9px; white-space: nowrap; }
+.v3 .tile-actions { display: inline-flex; align-items: center; gap: 6px; }
+.v3 .tile-actions .key-link { border-color: #cfc4ff; background: #f1edff; color: var(--brand-deep); }
+.v3 .account-tile + .account-tile { margin-top: 11px; padding-top: 16px; border-top: 1px solid var(--line); }
+.v3 .data-table { min-width: 900px; }
+
+/* --- Shared key table & overlays ------------------------------------------- */
+.token-name-cell { min-width: 0; }
+.token-cell-sub { display: flex; align-items: center; gap: 4px; min-width: 0; margin-top: 2px; color: var(--faint); font-size: 9.5px; white-space: nowrap; }
+.token-cell-sub .sub-ok { color: var(--success); }
+.token-cell-sub .sub-unbound { color: var(--faint); }
+.token-default { display: inline-flex; margin-left: 5px; padding: 1px 5px; border-radius: 4px; background: #efebff; color: var(--brand-deep); font-size: 8.5px; font-weight: 600; vertical-align: 1px; }
+.token-actions { display: flex; align-items: center; justify-content: flex-end; gap: 2px; flex-wrap: nowrap; }
+.token-actions .link-btn { font-weight: 500; font-size: 10px; }
+.overlay-root { position: relative; z-index: 500; }
+.overlay-backdrop { position: fixed; inset: 0; z-index: 500; background: rgba(24, 18, 48, .43); backdrop-filter: blur(2px); animation: fade-in .15s ease both; }
+.key-drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: 510; display: flex; width: min(980px, 96vw); flex-direction: column; overflow: hidden; border-radius: 23px 0 0 23px; background: var(--surface); box-shadow: -26px 0 80px -35px rgba(18, 11, 50, .62); animation: slide-in .19s ease both; }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes slide-in { from { transform: translateX(28px); opacity: .4; } to { transform: translateX(0); opacity: 1; } }
+.drawer-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 20px 22px 12px; }
+.drawer-head h2 { margin: 3px 0 4px; font-size: 26px; font-weight: 750; letter-spacing: -.04em; line-height: 1.15; }
+.drawer-head p { margin: 0; color: var(--muted); font-size: 10.5px; }
+.drawer-head .drawer-site { display: inline-flex; align-items: center; margin: 0 4px 0 0; padding: 2px 6px; border: 1px solid #d6cef3; border-radius: 6px; background: #f0edff; color: var(--brand-deep); font-size: 9.5px; font-weight: 600; }
+.drawer-close { display: inline-grid; width: 31px; height: 31px; flex: none; place-items: center; border: 1px solid var(--line); border-radius: 9px; background: #fff; color: var(--muted); cursor: pointer; }
+.drawer-close:hover { border-color: #c8bdf0; color: var(--text); }
+.drawer-accountbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 9px; margin: 0 22px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 13px; background: #fff; }
+.drawer-accountbar .account-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--muted); font-size: 10px; }
+.drawer-accountbar .account-line strong { color: var(--text); font-size: 12px; }
+.drawer-accountbar .account-line i { width: 2px; height: 2px; border-radius: 50%; background: #b7afce; }
+.drawer-accountbar .drawer-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+.drawer-listhead { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 9px 14px; padding: 13px 22px 10px; }
+.drawer-listhead h3 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 15px; font-weight: 700; }
+.drawer-listhead p { margin: 3px 0 0; color: var(--muted); font-size: 10px; }
+.drawer-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 7px; }
+.drawer-tools .stage-search { flex: 0 1 190px; min-width: 160px; }
+.drawer-table-wrap { min-height: 0; flex: 1; overflow: auto; padding: 0 22px 16px; }
+.drawer-table-wrap .table-wrap { border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.drawer-table-wrap .data-table { min-width: 850px; }
+.drawer-table-wrap .data-table td { height: 47px; padding-top: 7px; padding-bottom: 7px; }
+.drawer-table-wrap .data-table th { padding-top: 9px; padding-bottom: 9px; }
+.drawer-overflow { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; padding: 9px 11px; border: 1px solid #ded6fa; border-radius: 11px; background: #f2eeff; color: var(--brand-deep); cursor: pointer; text-align: left; }
+.drawer-overflow:hover { border-color: #bfb3fb; }
+.drawer-overflow b { font-size: 10.5px; }
+.drawer-overflow small { margin-left: 7px; color: var(--muted); font-size: 9.5px; }
+.drawer-overflow span:last-child { flex: none; font-size: 10px; font-weight: 600; }
+.drawer-allshown { padding: 12px 0 2px; color: var(--muted); font-size: 10px; text-align: center; }
+.drawer-footnote { margin: 10px 22px 15px; color: var(--faint); font-size: 9.5px; line-height: 1.5; }
+
+.toast { position: fixed; bottom: 22px; left: 50%; z-index: 600; max-width: min(500px, 86vw); padding: 9px 13px; border-radius: 11px; background: #28233c; box-shadow: 0 16px 35px -15px rgba(15,10,30,.6); color: #fff; font-size: 11px; text-align: center; transform: translate(-50%, 16px); opacity: 0; pointer-events: none; transition: opacity .18s ease, transform .18s ease; }
+.toast.is-visible { transform: translate(-50%, 0); opacity: 1; }
+
+/* --- Review overview ------------------------------------------------------- */
+.review-page { min-height: 100vh; background: #f2eefb; }
+.review-wrap { width: min(1520px, calc(100vw - 48px)); margin: 0 auto; padding: 30px 0 54px; }
+.review-topbar { display: flex; align-items: center; gap: 12px; color: #59526d; font-family: var(--num); font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; }
+.review-topbar::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #655bff; box-shadow: 0 0 0 4px rgba(101,91,255,.13); }
+.review-topbar .review-rule { width: 45px; height: 1px; background: #cec3e7; }
+.review-topbar .review-date { margin-left: auto; color: #8a829e; }
+.review-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin: 24px 0 25px; }
+.review-head h1 { margin: 0; color: var(--text); font-size: clamp(42px, 5.1vw, 76px); font-weight: 760; letter-spacing: -.07em; line-height: .98; }
+.review-head h1 em { color: #655bff; font-style: normal; }
+.review-head .review-sub { max-width: 640px; margin: 14px 0 0; color: #645d77; font-size: 13px; line-height: 1.75; }
+.review-head .review-brief { flex: 0 0 330px; padding: 14px 16px; border-left: 2px solid #655bff; background: rgba(255,255,255,.53); color: #625a76; font-size: 11px; line-height: 1.7; }
+.review-head .review-brief strong { display: block; margin-bottom: 2px; color: #2d2742; font-size: 11px; }
+.review-stats { display: flex; flex-wrap: wrap; gap: 7px 18px; margin-top: 9px; color: #6d6580; font-size: 10.5px; }
+.review-stats b { margin-right: 3px; color: #2c2640; font-family: var(--num); font-size: 14px; font-weight: 700; }
+.review-option { display: grid; grid-template-columns: 305px minmax(0, 1fr); gap: 22px; margin-top: 17px; padding: 18px; border: 1px solid #ddd5ec; border-radius: 22px; background: rgba(255,255,255,.66); box-shadow: 0 24px 45px -42px rgba(44,29,103,.45); }
+.review-option.is-first { border-color: #bfb3fb; background: linear-gradient(120deg, rgba(255,255,255,.92), rgba(248,245,255,.84)); }
+.review-option-copy { display: flex; flex-direction: column; align-items: flex-start; padding: 7px 2px 2px; }
+.review-option-kicker { display: flex; align-items: center; gap: 8px; color: #7c7393; font-family: var(--num); font-size: 10px; letter-spacing: .14em; text-transform: uppercase; }
+.review-option-num { color: #655bff; font-size: 22px; font-weight: 700; letter-spacing: -.03em; }
+.review-option-num-wide { font-size: 17px; letter-spacing: -.02em; }
+.review-pick { padding: 2px 7px; border-radius: 999px; background: #e9e4ff; color: #5147df; font-family: var(--font); font-size: 9.5px; font-weight: 600; letter-spacing: 0; }
+.review-comb-plus { color: #655bff; font-family: var(--num); font-size: .82em; font-weight: 600; }
+.review-combined-card .review-option-copy { padding-top: 5px; }
+.review-section-label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 13px; margin: 29px 2px 0; color: #5c536f; font-size: 13px; font-weight: 650; }
+.review-section-label::before { content: ""; width: 36px; height: 1px; background: #c8bce5; }
+.review-section-label em { color: #8b829e; font-size: 10.5px; font-weight: 400; font-style: normal; }
+.review-option h2 { margin: 9px 0 5px; color: #262038; font-size: 27px; font-weight: 740; letter-spacing: -.045em; }
+.review-option .review-en { margin-left: 7px; color: #9c93b1; font-family: var(--num); font-size: 11px; font-weight: 500; letter-spacing: .02em; }
+.review-option-desc { margin: 0; color: #645d77; font-size: 11.5px; line-height: 1.75; }
+.review-points { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 13px; }
+.review-points span { padding: 3px 7px; border: 1px solid #e2daef; border-radius: 6px; background: rgba(255,255,255,.68); color: #776e8c; font-size: 10px; }
+.review-tradeoff { width: 100%; margin: auto 0 0; padding-top: 17px; color: #81788f; font-size: 10.5px; line-height: 1.65; }
+.review-tradeoff b { color: #554c68; font-weight: 600; }
+.review-links { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 16px; }
+.review-links a { display: inline-flex; align-items: center; gap: 4px; min-height: 30px; padding: 0 10px; border: 1px solid #cfc5e9; border-radius: 8px; background: #fff; color: #514a65; font-size: 10.5px; font-weight: 600; text-decoration: none; }
+.review-links a:hover { border-color: #aca1eb; color: #5147df; }
+.review-links a.review-open { border-color: #655bff; background: linear-gradient(180deg, #766cff, #6056ef); color: #fff; box-shadow: 0 10px 18px -13px rgba(101,91,255,.85); }
+.review-links a.review-open:hover { background: #5b51eb; color: #fff; }
+.review-shots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; min-width: 0; }
+.review-shots.is-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.review-shot { display: block; min-width: 0; border: 1px solid #dcd4ea; border-radius: 13px; background: #fff; box-shadow: 0 14px 28px -26px rgba(40,25,94,.46); overflow: hidden; text-decoration: none; transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease; }
+.review-shot:hover { border-color: #b2a6ee; box-shadow: 0 20px 32px -24px rgba(40,25,94,.6); transform: translateY(-2px); }
+.review-shot img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; object-position: top center; }
+.review-shot span { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; color: #625a76; font-size: 10px; }
+.review-shot span b { color: #2e2841; font-weight: 600; }
+.review-shot span em { color: #887e9c; font-style: normal; }
+.review-common { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin-top: 17px; padding: 12px 16px; border: 1px solid #ddd4eb; border-radius: 12px; background: rgba(255,255,255,.42); color: #716880; font-size: 10.5px; }
+.review-common b { color: #453d58; }
+.review-common i { margin: 0 5px; color: #b5abc7; font-style: normal; }
+.review-footer { margin-top: 12px; color: #978eaa; font-size: 10px; line-height: 1.7; }
+
+/* --- Responsive ------------------------------------------------------------- */
+@media (max-width: 1360px) {
+  .app-sidebar { width: 178px; }
+  .workspace { margin-left: 178px; }
+  .topbar { padding: 0 18px; }
+  main.page { padding-right: 18px; padding-left: 18px; }
+  .v1 .workbench { grid-template-columns: 276px minmax(0, 1fr); }
+  .v2 .account-table { min-width: 1040px; }
+  .v3 .site-card-metrics { gap: 6px; }
+  .review-option { grid-template-columns: 270px minmax(0, 1fr); gap: 16px; }
+}
+@media (max-width: 1160px) {
+  .app-sidebar { display: none; }
+  .workspace { margin-left: 0; }
+  .v1 .workbench { grid-template-columns: 270px minmax(0, 1fr); }
+  .v3 .site-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .review-head { display: block; }
+  .review-head .review-brief { width: 100%; max-width: 630px; margin-top: 18px; }
+  .review-option { grid-template-columns: 1fr; }
+  .review-tradeoff { margin-top: 14px; }
+}
+@media (max-width: 900px) {
+  .review-strip .review-meta strong { display: none; }
+  .review-strip .review-sep { display: none; }
+  .topbar .tz-pill, .topbar .lang-pill { display: none; }
+  .v1 .metric-grid, .v2 .ribbon { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .v2 .ribbon-item:nth-child(2) { border-right: 0; }
+  .v2 .ribbon-item:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
+  .v1 .workbench { grid-template-columns: 1fr; }
+  .v1 .account-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: none; }
+  .v3 .group-grid, .review-shots, .review-shots.is-three { grid-template-columns: 1fr; }
+  .page-head { align-items: flex-start; flex-direction: column; }
+  .head-actions { justify-content: flex-start; }
+  .key-drawer { width: 100vw; border-radius: 0; }
+  .review-wrap { width: min(100% - 24px, 1520px); padding-top: 20px; }
+}
+@media (max-height: 820px) and (min-width: 900px) {
+  .combined .acc-foot { display: none; }
+  .combined .account-card { gap: 2px; }
+}
+@media (max-width: 600px) {
+  .v3 .site-grid { grid-template-columns: 1fr; }
+  .v1 .account-list { grid-template-columns: 1fr; }
+  .review-strip { gap: 7px; padding: 0 10px; }
+  .review-strip .review-option { display: none; }
+  .review-head h1 { font-size: 47px; }
+  .topbar { padding: 0 11px; gap: 6px; }
+  main.page { padding: 12px 11px 22px; }
+  .topbar .health-pill { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
+}
+</style>
+</head>
+<body class="v2 page-sites">
+  <a class="skip-link" href="#main">跳到主要内容</a>
+  <div class="review-strip">
+    <div class="review-meta">
+      <strong>MODELHARBOR / DESIGN REVIEW 002</strong>
+      <span class="review-sep" aria-hidden="true"></span>
+      <span class="review-current">方案 02 · 账号台账 · 站点页</span>
+    </div>
+    <nav class="review-nav" aria-label="原型评审导航">
+      <a href="../index.html">方案总览</a>
+      <a class="is-current" href="sites.html" aria-current="page">站点页</a><a href="accounts.html">账号页</a>
+      <a class="review-all" href="accounts.html?account=6&amp;open=keys">查看 Key 示例</a>
+    </nav>
+  </div>
+  <aside class="app-sidebar" aria-label="主导航">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">M</span>
+      <span class="brand-copy"><strong>ModelHarbor</strong><small>多上游模型网关</small></span>
+    </div>
+    <nav aria-label="侧栏导航">
+      <div class="side-group"><div class="side-group-label">总览</div><span class="nav-item is-static" aria-disabled="true" title="本次原型只覆盖站点与账号"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"></rect><rect x="14" y="3" width="7" height="5" rx="1"></rect><rect x="14" y="12" width="7" height="9" rx="1"></rect><rect x="3" y="16" width="7" height="5" rx="1"></rect></svg><span>运行概览</span></span></div><div class="side-group"><div class="side-group-label">上游</div><a class="nav-item is-active" href="sites.html" aria-current="page"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="2"></rect><rect x="3" y="14" width="18" height="6" rx="2"></rect><path d="M7 7h.01M7 17h.01"></path></svg><span>站点</span></a><a class="nav-item" href="accounts.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg><span>账号</span></a></div><div class="side-group"><div class="side-group-label">分发</div><span class="nav-item is-static" aria-disabled="true" title="本次原型只覆盖站点与账号"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="19" r="3"></circle><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"></path><circle cx="18" cy="5" r="3"></circle></svg><span>模型池与路由</span></span><span class="nav-item is-static" aria-disabled="true" title="本次原型只覆盖站点与账号"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"></path><path d="m21 2-9.6 9.6"></path><circle cx="7.5" cy="15.5" r="5.5"></circle></svg><span>分发 Key</span></span></div><div class="side-group"><div class="side-group-label">用量与费用</div><span class="nav-item is-static" aria-disabled="true" title="本次原型只覆盖站点与账号"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><rect x="8" y="2" width="8" height="4" rx="1"></rect><path d="M8 11h8M8 15h6"></path></svg><span>请求日志</span></span><span class="nav-item is-static" aria-disabled="true" title="本次原型只覆盖站点与账号"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"></path><path d="M7 16v-5M12 16V8M17 16v-3"></path></svg><span>报表</span></span><span class="nav-item is-static" aria-disabled="true" title="本次原型只覆盖站点与账号"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M15 8.5c-.6-.6-1.5-1-2.5-1h-1a3 3 0 0 0 0 6h1a3 3 0 0 1 0 6h-1c-1 0-1.9-.4-2.5-1M12 6v12"></path></svg><span>金额与消费</span></span><span class="nav-item is-static" aria-disabled="true" title="本次原型只覆盖站点与账号"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 6-6 4 4 8-8"></path><path d="M14 7h7v7"></path></svg><span>盈亏分析</span></span><span class="nav-item is-static" aria-disabled="true" title="本次原型只覆盖站点与账号"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.6 13.4 12 22l-9-9V3h10l7.7 7.7a1.9 1.9 0 0 1-.1 2.7Z"></path><circle cx="7.5" cy="7.5" r="1"></circle></svg><span>价格核查</span></span><span class="nav-item is-static" aria-disabled="true" title="本次原型只覆盖站点与账号"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"></ellipse><path d="M4 5v7c0 1.7 3.6 3 8 3s8-1.3 8-3V5"></path><path d="M4 12v7c0 1.7 3.6 3 8 3s8-1.3 8-3v-7"></path></svg><span>缓存与复用</span></span></div><div class="side-group"><div class="side-group-label">运行</div><span class="nav-item is-static" aria-disabled="true" title="本次原型只覆盖站点与账号"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="3"></circle><path d="M12 3v3M21 12h-3M12 21v-3M3 12h3"></path></svg><span>探测与观测</span></span></div><div class="side-group"><div class="side-group-label">设置</div><span class="nav-item is-static" aria-disabled="true" title="本次原型只覆盖站点与账号"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.6-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h.1a1.7 1.7 0 0 0 1-1.6V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v.1a1.7 1.7 0 0 0 1.6 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"></path></svg><span>全局设置</span></span></div>
+    </nav>
+    <div class="side-foot"><strong>设计原型 · 非最终实现</strong>本次只评审「站点」与「账号」<br>使用真实数据快照</div>
+  </aside>
+  <div class="workspace">
+    <header class="topbar">
+      <span class="menu-btn" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"></path></svg></span>
+      <nav class="crumbs" aria-label="面包屑"><span>上游</span><span aria-hidden="true">/</span><strong>站点</strong></nav>
+      <span class="topbar-spacer"></span>
+      <span class="tz-pill"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>业务时区：Asia/Shanghai</span>
+      <span class="health-pill">可用</span>
+      <span class="lang-pill">简体中文</span>
+      <span class="top-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 13.2A8.6 8.6 0 0 1 10.8 3.2 8.7 8.7 0 1 0 20.8 13.2Z"></path></svg></span>
+      <span class="top-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.7-4L3 9"></path><path d="M3 4v5h5"></path><path d="M4 13a8 8 0 0 0 14.7 4L21 15"></path><path d="M21 20v-5h-5"></path></svg></span>
+    </header>
+    <main class="page" id="main" tabindex="-1"></main>
+  </div>
+  <div class="overlay-root" id="overlayRoot"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <noscript><div style="padding:20px;font-family:sans-serif">这些交互稿需要启用 JavaScript 才能展示真实数据与切换账号。</div></noscript>
+  <script>'use strict';
+
+/* ModelHarbor design review 002. This runtime is bundled into each standalone HTML. */
+const DATA = {"generatedAt":"2026-12-20T12:20:45.909827+00:00","source":"Live ModelHarbor admin API snapshot; credentials intentionally omitted.","totals":{"siteCount":6,"enabledSiteCount":6,"accountCount":6,"enabledAccountCount":6,"credentialConfiguredCount":6,"tokenCount":37,"enabledTokenCount":32,"totalBalance":"1139.411926","totalTodayCost":"16.188763"},"sites":[{"id":1,"name":"spec","platform":"sub2api","baseUrl":"https://codex.trovebox.online","enabled":true,"createdAt":"2026-12-17T07:53:32.1927164Z","accounts":1,"balance":"992.1025","todayCost":"0.393874","snapshotSyncedAt":"2026-12-20T12:04:14.964025879Z"},{"id":2,"name":"折云","platform":"sub2api","baseUrl":"https://ai.zheyunidc.cn","enabled":true,"createdAt":"2026-12-17T12:49:30.951122503Z","accounts":1,"balance":"50.740583","todayCost":"0.051184","snapshotSyncedAt":"2026-12-20T12:09:31.645886421Z"},{"id":3,"name":"star","platform":"sub2api","baseUrl":"https://starbridgex.cc","enabled":true,"createdAt":"2026-12-18T06:36:06.241897223Z","accounts":1,"balance":"40.15506","todayCost":"1.679617","snapshotSyncedAt":"2026-12-20T12:07:17.320945061Z"},{"id":4,"name":"聪明","platform":"sub2api","baseUrl":"https://congmingai.com","enabled":true,"createdAt":"2026-12-18T06:50:13.750159308Z","accounts":1,"balance":"10.867458","todayCost":"2.443533","snapshotSyncedAt":"2026-12-20T12:14:33.081844553Z"},{"id":5,"name":"magic","platform":"sub2api","baseUrl":"https://jayce.sky1818.com","enabled":true,"createdAt":"2026-12-18T06:53:26.729909263Z","accounts":1,"balance":"39.015814","todayCost":"7.158261","snapshotSyncedAt":"2026-12-20T12:02:11.652107551Z"},{"id":6,"name":"sail","platform":"sub2api","baseUrl":"https://sub.sailapi.top","enabled":true,"createdAt":"2026-12-18T06:55:54.461700139Z","accounts":1,"balance":"6.530511","todayCost":"4.462294","snapshotSyncedAt":"2026-12-20T12:05:12.266120433Z"}],"accounts":[{"id":1,"siteId":1,"siteName":"spec","name":"ds","enabled":true,"createdAt":"2026-12-17T07:54:36.133190658Z","hasManagementCredential":true,"balance":"992.1025","todayCost":"0.393874","costSyncedAt":"2026-12-20T12:04:14Z"},{"id":2,"siteId":2,"siteName":"折云","name":"zf","enabled":true,"createdAt":"2026-12-17T12:53:06.456868234Z","hasManagementCredential":true,"balance":"50.740583","todayCost":"0.051184","costSyncedAt":"2026-12-20T12:09:31Z"},{"id":3,"siteId":3,"siteName":"star","name":"lc","enabled":true,"createdAt":"2026-12-18T06:37:13.320411301Z","hasManagementCredential":true,"balance":"40.15506","todayCost":"1.679617","costSyncedAt":"2026-12-20T12:07:17Z"},{"id":4,"siteId":4,"siteName":"聪明","name":"账号 #8721","enabled":true,"createdAt":"2026-12-18T06:51:42.338597344Z","hasManagementCredential":true,"balance":"10.867458","todayCost":"2.443533","costSyncedAt":"2026-12-20T12:14:33Z"},{"id":5,"siteId":5,"siteName":"magic","name":"账号 #586","enabled":true,"createdAt":"2026-12-18T06:54:15.303098635Z","hasManagementCredential":true,"balance":"39.015814","todayCost":"7.158261","costSyncedAt":"2026-12-20T12:02:11Z"},{"id":6,"siteId":6,"siteName":"sail","name":"账号 #15200","enabled":true,"createdAt":"2026-12-18T06:56:47.140409366Z","hasManagementCredential":true,"balance":"6.530511","todayCost":"4.462294","costSyncedAt":"2026-12-20T12:05:12Z"}],"tokens":[{"id":1,"accountId":1,"name":"workbuddy-deepseek","enabled":true,"isDefault":false,"createdAt":"2026-12-17T07:54:38.143752265Z","upstreamId":284,"upstreamStatus":"active","groupId":77,"groupName":"workbuddy","groupRate":0.05,"quota":0,"quotaUsed":0,"upstreamSyncedAt":"2026-12-20T12:04:14.964025879Z"},{"id":2,"accountId":2,"name":"0.25","enabled":true,"isDefault":false,"createdAt":"2026-12-17T12:53:07.365776335Z","upstreamId":14,"upstreamStatus":"active","groupId":2,"groupName":"APIToken Codex","groupRate":0.15,"quota":0,"quotaUsed":0,"upstreamSyncedAt":"2026-12-20T12:09:31.645886421Z"},{"id":3,"accountId":3,"name":"Pro不降智","enabled":true,"isDefault":false,"createdAt":"2026-12-18T06:37:18.421617688Z","upstreamId":345,"upstreamStatus":"active","groupId":38,"groupName":"GPT 不降智（无焚诀）","groupRate":0.25,"quota":0,"quotaUsed":0,"upstreamSyncedAt":"2026-12-20T12:07:17.320945061Z"},{"id":4,"accountId":3,"name":"福利鸡蛋","enabled":true,"isDefault":false,"createdAt":"2026-12-18T06:37:18.421617688Z","upstreamId":369,"upstreamStatus":"active","groupId":42,"groupName":"GPT特惠不降智","groupRate":0.15,"quota":0,"quotaUsed":0,"upstreamSyncedAt":"2026-12-20T12:07:17.320945061Z"},{"id":5,"accountId":3,"name":"90+缓存","enabled":false,"isDefault":false,"createdAt":"2026-12-18T06:37:18.421617688Z","upstreamId":619,"upstreamStatus":"active","groupId":55,"groupName":" Kiro-80缓","groupRate":0.35,"quota":0,"quotaUsed":0,"upstreamSyncedAt":"2026-12-20T12:07:17.320945061Z"},{"id":6,"accountId":3,"name":"deepseek原厂","enabled":true,"isDefault":false,"createdAt":"2026-12-18T06:37:18.421617688Z","upstreamId":766,"upstreamStatus":"active","groupId":57,"groupName":" DeepSeek官方原厂","groupRate":0.65,"quota":0,"quotaUsed":0,"upstreamSyncedAt":"2026-12-20T12:07:17.320945061Z"},{"id":7,"accountId":3,"name":"2倍速fast","enabled":true,"isDefault":false,"createdAt":"2026-12-18T06:37:18.421617688Z","upstreamId":797,"upstreamStatus":"active","groupId":46,"groupName":"GPT不降智-2倍速fast","groupRate":0.25,"quota":0,"quotaUsed":0,"upstreamSyncedAt":"2026-12-20T12:07:17.320945061Z"},{"id":8,"accountId":3,"name":"fast*8","enabled":true,"isDefault":false,"createdAt":"2026-12-18T06:37:18.421617688Z","upstreamId":914,"upstreamStatus":"active","groupId":65,"groupName":"GPT不降智-8倍速","groupRate":0.25,"quota":0,"quotaUsed":0,"upstreamSyncedAt":"2026-12-20T12:07:17.320945061Z"},{"id":9,"accountId":3,"name":"gpt-不降缓存","enabled":true,"isDefault":false,"createdAt":"2026-12-18T06:37:18.421617688Z","upstreamId":1075,"upstreamStatus":"active","groupId":74,"groupName":"GPT-不降缓存","groupRate":0.18,"quota":0,"quotaUsed":0,"upstreamSyncedAt":"2026-12-20T12:07:17.320945061Z"},{"id":10,"accountId":3,"name":"福利组","enabled":true,"isDefault":false,"createdAt":"2026-12-18T06:37:18.421617688Z","upstreamId":1076,"upstreamStatus":"active","groupId":71,"groupName":"福利组","groupRate":0.06,"quota":0,"quotaUsed":0,"upstreamSyncedAt":"2026-12-20T12:07:17.320945061Z"},{"id":11,"accountId":4,"name":"高缓存","enabled":true,"isDefault":false,"createdAt":"2026-12-18T06:51:43.848529414Z","upstreamId":24397,"upstreamStatus":null,"groupId":null,"groupName":null,"groupRate":null,"quota":null,"quotaUsed":null,"upstreamSyncedAt":null},{"id":12,"accountId":4,"name":"聪明企业","enabled":true,"isDefault":false,"createdAt":"2026-12-18T06:51:43.848529414Z","upstreamId":26053,"upstreamStatus":"active","groupId":85,"groupName":"只有一个分组93-97缓存，企业分组，不降智，禁蒸馏cyber（免费fast）","groupRate":0.085,"quota":0,"quotaUsed":0,"upstreamSyncedAt":"2026-12-20T12:14:33.081844553Z"},{"id":13,"accountId":4,"name":"稳定高缓存","enabled":true,"isDefault":false,"createdAt":"2026-12-18T06:51:43.848529414Z","upstreamId":26060,"upstreamStatus":"active","groupId":67,"groupName":null,"groupRate":null,"quota":0,"quotaUsed":0,"upstreamSyncedAt":"2026-12-20T12:14:33.081844553Z"},{"id":14,"accountId":4,"name":"特惠-70+缓存","enabled":true,"isDefault":false,"createdAt":"2026-12-18T06:51:43.848529414Z","upstreamId":26568,"upstreamStatus":"active","groupId":79,"groupName":null,"groupRate":null,"quota":0,"quotaUsed":0,"upstreamSyncedAt":"2026-12-20T12:14:33.081844553Z"},{"id":15,"accountId":5,"name":"plus分组","enabled":true,"isDefault":false,"createdAt":"2026-12-18T06:54:16.846617865Z","upstreamId":582,"upstreamStatus":"active","groupId":29,"groupName":"代理分组","groupRate":0.12,"quota":0,"quotaUsed":0,"upstreamSyncedAt":"2026-12-20T12:02:11.652107551Z"},{"id":16,"accountId":5,"name":"pro","enabled":true,"isDefault":false,"createdAt":"2026-12-18T06:54:16.846617865Z","upstreamId":1366,"upstreamStatus":"active","groupId":20,"groupName":"GPT企业分组（不降智）","groupRate":0.25,"quota":0,"quotaUsed":0,"upstreamSyncedAt":"2026-12-20T12:02:11.652107551Z"},{"id":17,"accountId":5,"name":"cc max","enabled":false,"isDefault":false,"createdAt":"2026-12-18T06:54:16.846617865Z","upstreamId":1367,"upstreamStatus":"active","groupId":19,"groupName":"ClaudeCode Max20","groupRate":1,"quota":0,"quotaUsed":0,"upstreamSyncedAt":"2026-12-20T12:02:11.652107551Z"},{"id":18,"accountId":5,"name":"限时特价","enabled":true,"isDefault":false,"createdAt":"2026-12-18T06:54:16.846617865Z","upstreamId":1623,"upstreamStatus":"active","groupId":30,"groupName":"福利分组（暂时保证智力）","groupRate":0.05,"quota":0,"quotaUsed":0,"upstreamSyncedAt":"2026-12-20T12:02:11.652107551Z"},{"id":19,"accountId":5,"name":"kiro","enabled":false,"isDefault":false,"createdAt":"2026-12-18T06:54:16.846617865Z","upstreamId":2612,"upstreamStatus":"active","groupId":23,"groupName":"Kiro企业","groupRate":0.4,"quota":0,"quotaUsed":0,"upstreamSyncedAt":"2026-12-20T12:02:11.652107551Z"},{"id":20,"accountId":5,"name":"黑冲pro","enabled":true,"isDefault":false,"createdAt":"2026-12-18T06:54:16.846617865Z","upstreamId":2637,"upstreamStatus":"active","groupId":22,"groupName":"GPT Pro(不降智)","groupRate":0.16,"quota":0,"quotaUsed":0,"upstreamSyncedAt":"2026-12-20T12:02:11.652107551Z"},{"id":21,"accountId":5,"name":"低价引流","enabled":true,"isDefault":false,"createdAt":"2026-12-18T06:54:16.846617865Z","upstreamId":6405,"upstreamStatus":"active","groupId":30,"groupName":"福利分组（暂时保证智力）","groupRate":0.05,"quota":0,"quotaUsed":0,"upstreamSyncedAt":"2026-12-20T12:02:11.652107551Z"},{"id":22,"accountId":5,"name":"Pro/Team","enabled":true,"isDefault":false,"createdAt":"2026-12-18T06:54:16.846617865Z","upstreamId":11844,"upstreamStatus":"active","groupId":2,"groupName":"Pro/Team混池稳定分组(全模型满智)","groupRate":0.14,"quota":0,"quotaUsed":0,"upstreamSyncedAt":"2026-12-20T12:02:11.652107551Z"},{"id":23,"accountId":5,"name":"gpt-蒸馏分组","enabled":true,"isDefault":false,"createdAt":"2026-12-18T06:54:16.846617865Z","upstreamId":11846,"upstreamStatus":"active","groupId":38,"groupName":"Gpt蒸馏分组","groupRate":0.3,"quota":0,"quotaUsed":0,"upstreamSyncedAt":"2026-12-20T12:02:11.652107551Z"},{"id":24,"accountId":6,"name":"福利分组","enabled":true,"isDefault":false,"createdAt":"2026-12-18T06:56:48.783877059Z","upstreamId":21892,"upstreamStatus":"active","groupId":221,"groupName":"plus 不降智（0.05倍率)","groupRate":0.05,"quota":0,"quotaUsed":0,"upstreamSyncedAt":"2026-12-20T12:05:12.266120433Z"},{"id":25,"accountId":6,"name":"kiro","enabled":false,"isDefault":false,"createdAt":"2026-12-18T06:56:48.783877059Z","upstreamId":22732,"upstreamStatus":"active","groupId":235,"groupName":"cc-kiro（0.12倍率）","groupRate":0.12,"quota":0,"quotaUsed":0,"upstreamSyncedAt":"2026-12-20T12:05:12.266120433Z"},{"id":26,"accountId":6,"name":"不限制客户端ccmax","enabled":false,"isDefault":false,"createdAt":"2026-12-18T06:56:48.783877059Z","upstreamId":22747,"upstreamStatus":"active","groupId":242,"groupName":"Claude Max 满血（0注入）","groupRate":1,"quota":0,"quotaUsed":0,"upstreamSyncedAt":"2026-12-20T12:05:12.266120433Z"},{"id":27,"accountId":6,"name":"满血专线","enabled":true,"isDefault":false,"createdAt":"2026-12-18T06:56:48.783877059Z","upstreamId":22870,"upstreamStatus":"active","groupId":284,"groupName":"满血不降智gpt-官key(无惧官方路由) ","groupRate":0.25,"quota":0,"quotaUsed":0,"upstreamSyncedAt":"2026-12-20T12:05:12.266120433Z"},{"id":28,"accountId":6,"name":"生图","enabled":true,"isDefault":false,"createdAt":"2026-12-18T06:56:48.783877059Z","upstreamId":23669,"upstreamStatus":"active","groupId":186,"groupName":"gpt-image生图（0.05/张)","groupRate":1,"quota":0,"quotaUsed":0,"upstreamSyncedAt":"2026-12-20T12:05:12.266120433Z"},{"id":29,"accountId":6,"name":"gemini","enabled":true,"isDefault":false,"createdAt":"2026-12-18T06:56:48.783877059Z","upstreamId":25126,"upstreamStatus":"active","groupId":35,"groupName":"Gemini （0.3倍率）-暂不可用","groupRate":0.3,"quota":0,"quotaUsed":0,"upstreamSyncedAt":"2026-12-20T12:05:12.266120433Z"},{"id":30,"accountId":6,"name":"管key，限时福利","enabled":true,"isDefault":false,"createdAt":"2026-12-18T06:56:48.783877059Z","upstreamId":49344,"upstreamStatus":"active","groupId":284,"groupName":"满血不降智gpt-官key(无惧官方路由) ","groupRate":0.25,"quota":0,"quotaUsed":0,"upstreamSyncedAt":"2026-12-20T12:05:12.266120433Z"},{"id":31,"accountId":6,"name":"astra不降智","enabled":true,"isDefault":false,"createdAt":"2026-12-18T06:56:48.783877059Z","upstreamId":51807,"upstreamStatus":"active","groupId":295,"groupName":"优质pro不降智（0.1倍率）","groupRate":0.1,"quota":0,"quotaUsed":0,"upstreamSyncedAt":"2026-12-20T12:05:12.266120433Z"},{"id":32,"accountId":6,"name":"香蕉2生图","enabled":true,"isDefault":false,"createdAt":"2026-12-18T06:56:48.783877059Z","upstreamId":52042,"upstreamStatus":"active","groupId":42,"groupName":"香蕉 2 生图（0.05/张）","groupRate":1,"quota":0,"quotaUsed":0,"upstreamSyncedAt":"2026-12-20T12:05:12.266120433Z"},{"id":33,"accountId":6,"name":"满血","enabled":true,"isDefault":false,"createdAt":"2026-12-18T06:56:48.783877059Z","upstreamId":52064,"upstreamStatus":"active","groupId":281,"groupName":"高性能pro不降智（0.15倍率）","groupRate":0.15,"quota":0,"quotaUsed":0,"upstreamSyncedAt":"2026-12-20T12:05:12.266120433Z"},{"id":34,"accountId":6,"name":"不降智焚决","enabled":true,"isDefault":false,"createdAt":"2026-12-18T06:56:48.783877059Z","upstreamId":54225,"upstreamStatus":"active","groupId":295,"groupName":"优质pro不降智（0.1倍率）","groupRate":0.1,"quota":0,"quotaUsed":0,"upstreamSyncedAt":"2026-12-20T12:05:12.266120433Z"},{"id":35,"accountId":6,"name":"正价pro不降智（0.2倍率）","enabled":true,"isDefault":false,"createdAt":"2026-12-18T06:56:48.783877059Z","upstreamId":56165,"upstreamStatus":"active","groupId":298,"groupName":"企业正价pro不降智（0.2倍率）","groupRate":0.2,"quota":0,"quotaUsed":0,"upstreamSyncedAt":"2026-12-20T12:05:12.266120433Z"},{"id":36,"accountId":6,"name":"gemini (同步 1)","enabled":true,"isDefault":false,"createdAt":"2026-12-18T06:56:48.783877059Z","upstreamId":56418,"upstreamStatus":"active","groupId":315,"groupName":"Gemini Ultra（0.55倍率）","groupRate":0.55,"quota":0,"quotaUsed":0,"upstreamSyncedAt":"2026-12-20T12:05:12.266120433Z"},{"id":37,"accountId":6,"name":"deepseek-福利","enabled":true,"isDefault":false,"createdAt":"2026-12-18T06:56:48.783877059Z","upstreamId":57116,"upstreamStatus":"active","groupId":341,"groupName":null,"groupRate":null,"quota":0,"quotaUsed":0,"upstreamSyncedAt":"2026-12-20T12:05:12.266120433Z"}]};
+const PAGE = "sites";
+const OPTION = 2;
+
+const TZ = 'Asia/Shanghai';
+const TIME_FORMAT = new Intl.DateTimeFormat('en-CA', {
+  timeZone: TZ,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+});
+
+const SITE_COLORS = ['#655bff', '#2c9c89', '#bd862f', '#cf7488', '#4f8dcc', '#8a6bd6'];
+
+const IC = {
+  search: '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.3-3.3"></path></svg>',
+  copy: '<svg class="icon sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"></rect><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"></path></svg>',
+};
+
+const $ = (selector, root = document) => root.querySelector(selector);
+const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;',
+}[char]));
+
+const params = new URLSearchParams(window.location.search);
+const tokenList = DATA.tokens;
+const tokensByAccount = new Map();
+for (const token of tokenList) {
+  if (!tokensByAccount.has(token.accountId)) tokensByAccount.set(token.accountId, []);
+  tokensByAccount.get(token.accountId).push(token);
+}
+const accountsByKeyCount = [...DATA.accounts].sort((left, right) =>
+  (tokensByAccount.get(right.id) || []).length - (tokensByAccount.get(left.id) || []).length,
+);
+const siteById = new Map(DATA.sites.map((site) => [site.id, site]));
+const accountById = new Map(DATA.accounts.map((account) => [account.id, account]));
+const paramAccountId = Number(params.get('account'));
+const initialAccountId = accountsByKeyCount.some((account) => account.id === paramAccountId)
+  ? paramAccountId
+  : (accountsByKeyCount[0] && accountsByKeyCount[0].id) || null;
+
+const state = {
+  selectedId: initialAccountId,
+  siteQuery: '',
+  siteState: 'all',
+  sitePage: 1,
+  accountQuery: '',
+  accountSite: 'all',
+  accountState: 'all',
+  accountView: OPTION === 4 && params.get('view') === 'ledger' ? 'ledger' : 'workbench',
+  tokenQuery: '',
+  tokenFilter: 'all',
+  keyPage: 1,
+  ledgerPage: 1,
+  overlay: null,
+};
+
+if (params.get('open') === 'keys' && initialAccountId && OPTION !== 4) {
+  state.overlay = OPTION === 1
+    ? { accountId: initialAccountId, query: '', filter: 'all', expanded: true, mode: 'all' }
+    : { accountId: initialAccountId, query: '', filter: 'all', expanded: false, mode: 'account' };
+}
+
+const fmtParts = new Map();
+function partsFor(iso) {
+  if (!iso) return null;
+  if (fmtParts.has(iso)) return fmtParts.get(iso);
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    fmtParts.set(iso, null);
+    return null;
+  }
+  const parts = Object.fromEntries(TIME_FORMAT.formatToParts(date).map((part) => [part.type, part.value]));
+  fmtParts.set(iso, parts);
+  return parts;
+}
+function fmtDateTime(iso) {
+  const parts = partsFor(iso);
+  return parts ? `${parts.year}/${parts.month}/${parts.day} ${parts.hour}:${parts.minute}:${parts.second}` : '—';
+}
+function fmtShort(iso) {
+  const parts = partsFor(iso);
+  return parts ? `${parts.month}/${parts.day} ${parts.hour}:${parts.minute}` : '—';
+}
+function dateTag(iso) {
+  return `<time class="num" datetime="${esc(iso || '')}">${fmtDateTime(iso)}</time>`;
+}
+
+function groupInteger(digits) {
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+/* Money is decimal text on purpose. It is split for emphasis, never parsed or rounded. */
+function moneyHtml(value, options = {}) {
+  const cost = Boolean(options.cost);
+  const extra = options.className ? ` ${options.className}` : '';
+  if (value === null || value === undefined || value === '') {
+    return `<span class="money unknown${extra}" aria-label="未知">—</span>`;
+  }
+  const raw = String(value);
+  if (!/^-?\d+(?:\.\d+)?$/.test(raw)) return `<span class="money${extra}">${esc(raw)}</span>`;
+  const negative = raw.startsWith('-');
+  const unsigned = negative ? raw.slice(1) : raw;
+  const dot = unsigned.indexOf('.');
+  const integer = dot === -1 ? unsigned : unsigned.slice(0, dot);
+  const fraction = dot === -1 ? '' : unsigned.slice(dot);
+  const zero = /^0+(?:\.0+)?$/.test(unsigned);
+  return `<span class="money${cost ? ' cost' : ''}${zero ? ' is-zero' : ''}${extra}"><span class="int">${negative ? '-' : ''}$${groupInteger(integer)}</span><span class="frac">${esc(fraction)}</span></span>`;
+}
+
+function decimalsText(value) {
+  if (value === null || value === undefined) return null;
+  let text = String(value);
+  if (!text.includes('.')) text += '.00';
+  else if (text.split('.')[1].length === 1) text += '0';
+  return text;
+}
+function integerText(value) {
+  if (value === null || value === undefined) return '—';
+  return String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+function rateText(value) {
+  if (value === null || value === undefined) return '';
+  return `${String(value)}×`;
+}
+function initialOf(name) {
+  return String(name || '').trim().slice(0, 1).toUpperCase() || '#';
+}
+function siteColor(siteId) {
+  const index = DATA.sites.findIndex((site) => site.id === siteId);
+  return SITE_COLORS[(index < 0 ? 0 : index) % SITE_COLORS.length];
+}
+function statusOf(enabled) {
+  return enabled ? '<span class="status">可用</span>' : '<span class="status off">停用</span>';
+}
+function accountStateWord(enabled) {
+  return enabled ? '可用' : '停用';
+}
+function tokenCounts(accountId) {
+  const rows = tokensByAccount.get(accountId) || [];
+  return { total: rows.length, enabled: rows.filter((token) => token.enabled).length };
+}
+function totalEnabledTokens() {
+  return tokenList.filter((token) => token.enabled).length;
+}
+function siteStatusCounts() {
+  return {
+    total: DATA.sites.length,
+    enabled: DATA.sites.filter((site) => site.enabled).length,
+  };
+}
+function accountStatusCounts() {
+  return {
+    total: DATA.accounts.length,
+    enabled: DATA.accounts.filter((account) => account.enabled).length,
+  };
+}
+function siteSnapshotCount() {
+  return DATA.sites.filter((site) => site.snapshotSyncedAt).length;
+}
+
+function getFilteredSites() {
+  const needle = state.siteQuery.trim().toLowerCase();
+  return DATA.sites.filter((site) => {
+    if (state.siteState === 'enabled' && !site.enabled) return false;
+    if (state.siteState === 'disabled' && site.enabled) return false;
+    if (!needle) return true;
+    return [String(site.id), site.name, site.platform, site.baseUrl]
+      .some((value) => String(value).toLowerCase().includes(needle));
+  });
+}
+function getFilteredAccounts() {
+  const needle = state.accountQuery.trim().toLowerCase();
+  return accountsByKeyCount.filter((account) => {
+    if (state.accountSite !== 'all' && account.siteId !== Number(state.accountSite)) return false;
+    if (state.accountState === 'enabled' && !account.enabled) return false;
+    if (state.accountState === 'disabled' && account.enabled) return false;
+    if (!needle) return true;
+    return [String(account.id), account.name, account.siteName, account.siteId, account.siteName]
+      .some((value) => String(value).toLowerCase().includes(needle));
+  });
+}
+function tokensMatching(tokens, query, filter) {
+  const needle = query.trim().toLowerCase();
+  return tokens.filter((token) => {
+    if (filter === 'enabled' && !token.enabled) return false;
+    if (filter === 'disabled' && token.enabled) return false;
+    if (!needle) return true;
+    return [token.name, token.groupName || '', token.upstreamId == null ? '' : String(token.upstreamId)]
+      .some((value) => String(value).toLowerCase().includes(needle));
+  });
+}
+function ensureV1Selection() {
+  if (PAGE !== 'accounts' || (OPTION !== 1 && OPTION !== 4)) return;
+  const visible = getFilteredAccounts();
+  if (!visible.some((account) => account.id === state.selectedId)) {
+    state.selectedId = visible[0] ? visible[0].id : null;
+  }
+}
+
+function searchBox(id, placeholder, value) {
+  return `<div class="search-box">${IC.search}<input id="${id}" type="search" value="${esc(value)}" placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}" autocomplete="off" spellcheck="false"></div>`;
+}
+function siteFilters(extraClass = '') {
+  const counts = siteStatusCounts();
+  const chip = (value, label, count) => `<button type="button" class="chip${state.siteState === value ? ' is-active' : ''}" data-action="site-state" data-state="${value}" aria-pressed="${state.siteState === value}">${label} <b>${count}</b></button>`;
+  return `<div class="toolbar ${extraClass}">
+    ${searchBox('siteSearch', '按名称、平台或根地址搜索站点', state.siteQuery)}
+    <div class="chip-group" role="group" aria-label="按启停状态筛选站点">
+      ${chip('all', '全部', counts.total)}${chip('enabled', '启用', counts.enabled)}${chip('disabled', '停用', counts.total - counts.enabled)}
+    </div>
+    ${state.siteQuery || state.siteState !== 'all' ? '<button type="button" class="linklike" data-action="clear-site-filters">清除筛选</button>' : ''}
+    <div class="toolbar-spacer"></div>
+    <span class="toolbar-count">显示 <b>${getFilteredSites().length}</b> / ${counts.total} 个站点</span>
+  </div>`;
+}
+function accountFilters() {
+  const counts = accountStatusCounts();
+  const sites = DATA.sites.map((site) => `<option value="${site.id}"${String(site.id) === state.accountSite ? ' selected' : ''}>${esc(site.name)}</option>`).join('');
+  const chip = (value, label, count) => `<button type="button" class="chip${state.accountState === value ? ' is-active' : ''}" data-action="account-state" data-state="${value}" aria-pressed="${state.accountState === value}">${label} <b>${count}</b></button>`;
+  return `<div class="toolbar">
+    ${searchBox('accountSearch', '搜索账号或站点', state.accountQuery)}
+    <select id="accountSite" class="select" aria-label="按站点筛选账号">
+      <option value="all"${state.accountSite === 'all' ? ' selected' : ''}>全部站点</option>${sites}
+    </select>
+    <div class="chip-group" role="group" aria-label="按账号状态筛选">
+      ${chip('all', '全部账号', counts.total)}${chip('enabled', '启用', counts.enabled)}${chip('disabled', '停用', counts.total - counts.enabled)}
+    </div>
+    ${state.accountQuery || state.accountSite !== 'all' || state.accountState !== 'all' ? '<button type="button" class="linklike" data-action="clear-account-filters">清除筛选</button>' : ''}
+    <div class="toolbar-spacer"></div>
+    <span class="toolbar-count">显示 <b>${getFilteredAccounts().length}</b> / ${counts.total} 个账号</span>
+  </div>`;
+}
+
+/* --- Site table shared by 01 and 02 --------------------------------------- */
+function siteTableHead() {
+  return `<thead><tr>
+    <th style="width:180px">站点</th>
+    <th style="width:86px">平台</th>
+    <th>根地址</th>
+    <th class="right" style="width:60px">账号</th>
+    <th class="right" style="width:130px">余额 (USD)</th>
+    <th class="right" style="width:138px">今日消耗 (USD)</th>
+    <th style="width:150px">数据时间</th>
+    <th style="width:110px">状态</th>
+    <th class="right" style="width:104px">操作</th>
+  </tr></thead>`;
+}
+function siteTableRows(sites) {
+  return sites.map((site) => `<tr>
+    <td><div class="site-cell"><span class="site-mark" aria-hidden="true">${esc(initialOf(site.name))}</span><strong title="${esc(site.name)}">${esc(site.name)}</strong></div></td>
+    <td><span class="platform-tag">${esc(site.platform)}</span></td>
+    <td><div class="url-cell"><span title="${esc(site.baseUrl)}">${esc(site.baseUrl)}</span><button type="button" class="copy-btn" data-action="copy" data-text="${esc(site.baseUrl)}" aria-label="复制 ${esc(site.name)} 的根地址" title="复制根地址">${IC.copy}</button></div></td>
+    <td class="right num">${site.accounts === null || site.accounts === undefined ? '—' : site.accounts}</td>
+    <td class="right">${moneyHtml(site.balance)}</td>
+    <td class="right">${moneyHtml(site.todayCost, { cost: true })}</td>
+    <td>${dateTag(site.snapshotSyncedAt)}</td>
+    <td><div class="status-line">${statusOf(site.enabled)}<button type="button" class="switch" role="switch" aria-checked="${site.enabled}" aria-label="切换 ${esc(site.name)} 的启用状态" data-action="toggle-site" data-id="${site.id}"></button></div></td>
+    <td><div class="inline-actions" style="justify-content:flex-end"><button type="button" class="link-btn" data-action="sync-site" data-site-id="${site.id}">同步</button><button type="button" class="icon-btn" data-action="site-more" data-site-id="${site.id}" aria-label="${esc(site.name)} 的更多站点操作" title="更多站点操作">⋯</button></div></td>
+  </tr>`).join('');
+}
+function siteTableSection() {
+  const filtered = getFilteredSites();
+  if (!filtered.length) {
+    return `<div class="empty-box"><strong>没有匹配的站点</strong><p>换一个关键字，或清除当前筛选后再看。</p><button type="button" class="btn small" data-action="clear-site-filters">清除筛选</button></div>`;
+  }
+  const combinedPaged = OPTION === 4;
+  const pageSize = 5;
+  const pageCount = combinedPaged ? Math.max(1, Math.ceil(filtered.length / pageSize)) : 1;
+  const safePage = combinedPaged ? Math.min(Math.max(1, state.sitePage), pageCount) : 1;
+  if (combinedPaged) state.sitePage = safePage;
+  const sites = combinedPaged ? filtered.slice((safePage - 1) * pageSize, safePage * pageSize) : filtered;
+  const footer = combinedPaged
+    ? pagerHtml(filtered.length, safePage, pageSize, 'site-page', '个')
+    : `<div class="table-foot"><span>共 ${filtered.length} 个站点 · 当前第 1–${filtered.length} 个</span><span class="page-btns"><span class="page-btn is-current">1</span></span></div>`;
+  return `<div class="table-wrap"><table class="data-table sites-table" aria-label="站点列表">${siteTableHead()}<tbody>${siteTableRows(sites)}</tbody></table></div>${footer}`;
+}
+
+/* --- Account key workbench pieces ---------------------------------------- */
+function quotaHtml(token) {
+  const quota = decimalsText(token.quota);
+  const used = decimalsText(token.quotaUsed);
+  if (quota === null && used === null) return '<span class="muted">—</span>';
+  if (quota === null) return `<span class="quota"><span class="muted">已用</span> ${moneyHtml(used)}</span>`;
+  return `<span class="quota">${moneyHtml(quota)} <span class="muted">/</span> ${used === null ? '<span class="muted">—</span>' : moneyHtml(used)}</span>`;
+}
+function tokenStatus(token) {
+  return `<div class="status-line">${statusOf(token.enabled)}<button type="button" class="switch" role="switch" aria-checked="${token.enabled}" aria-label="切换上游 Key ${esc(token.name)} 的启用状态" data-action="toggle-token" data-id="${token.id}"></button></div>`;
+}
+function tokenRowsHtml(tokens) {
+  return tokens.map((token) => {
+    const upstream = token.upstreamId === null || token.upstreamId === undefined
+      ? '<span class="sub-unbound">未绑定</span>'
+      : `<span class="num">#${integerText(token.upstreamId)}</span><span> · </span><span class="sub-ok">${token.upstreamStatus === 'active' ? '上游正常' : esc(token.upstreamStatus || '状态未知')}</span>`;
+    const groupName = token.groupName || (token.groupId == null ? '—' : `#${token.groupId}`);
+    const rate = token.groupRate === null || token.groupRate === undefined ? '' : `<span class="group-rate">${esc(rateText(token.groupRate))}</span>`;
+    return `<tr>
+      <td class="token-name-cell"><span class="token-name" title="${esc(token.name)}">${esc(token.name)}${token.isDefault ? '<span class="token-default">默认</span>' : ''}</span><span class="token-cell-sub">${upstream}</span></td>
+      <td><span class="group-name" title="${esc(groupName)}">${esc(groupName)}</span>${rate}</td>
+      <td class="right">${quotaHtml(token)}</td>
+      <td><span class="muted">—</span></td>
+      <td>${tokenStatus(token)}</td>
+      <td><div class="token-actions"><button type="button" class="link-btn" data-action="demo" data-label="模型目录">模型目录</button><button type="button" class="link-btn" data-action="demo" data-label="计费与并发">计费与并发</button><button type="button" class="icon-btn" data-action="demo" data-label="更多 Key 操作" aria-label="${esc(token.name)} 的更多 Key 操作">⋯</button></div></td>
+    </tr>`;
+  }).join('');
+}
+function tokenTableHtml(tokens, label) {
+  return `<div class="table-wrap token-table-wrap"><table class="data-table token-table" aria-label="${esc(label || '上游 Key')}">
+    <thead><tr>
+      <th>Key</th>
+      <th style="width:166px">分组</th>
+      <th class="right" style="width:144px">配额 / 已用 (USD)</th>
+      <th style="width:90px">上游到期</th>
+      <th style="width:108px">状态</th>
+      <th class="right" style="width:184px">操作</th>
+    </tr></thead>
+    <tbody>${tokenRowsHtml(tokens)}</tbody>
+  </table></div>`;
+}
+
+/* --- 01 · Sites ----------------------------------------------------------- */
+function renderSites01() {
+  const totals = DATA.totals;
+  const counts = siteStatusCounts();
+  return `<section class="page-head hero">
+      <div>
+        <span class="eyebrow">UPSTREAM · SITES</span>
+        <div class="page-heading-title"><h1>站点</h1><span class="head-count">${counts.total} 个站点</span></div>
+        <p class="lead">站点接入与余额快照只在这里；账号和上游 Key 已归到独立的「账号」页。</p>
+      </div>
+      <div class="head-actions">
+        <button type="button" class="btn quiet" data-action="demo" data-label="刷新站点列表">刷新</button>
+        <button type="button" class="btn" data-action="sync-all-sites">同步全部</button>
+        <button type="button" class="btn primary" data-action="demo" data-label="新增站点">＋ 新增站点</button>
+      </div>
+    </section>
+    <section class="metric-grid" aria-label="站点概况">
+      <article class="metric"><div class="metric-label">站点总数</div><div class="metric-value">${counts.total}</div><div class="metric-note">已登记的接入站点</div></article>
+      <article class="metric"><div class="metric-label">已启用站点</div><div class="metric-value">${counts.enabled}</div><div class="metric-note">停用 ${counts.total - counts.enabled} 个 · 启用 ≠ 可用</div></article>
+      <article class="metric"><div class="metric-label">上游余额合计</div><div class="metric-value">${moneyHtml(totals.totalBalance)}</div><div class="metric-note">${siteSnapshotCount()} 个站点快照齐全</div></article>
+      <article class="metric"><div class="metric-label">今日消耗合计</div><div class="metric-value">${moneyHtml(totals.totalTodayCost, { cost: true })}</div><div class="metric-note">业务时区今日 · 上游管理快照</div></article>
+    </section>
+    <section class="panel sites-panel">${siteFilters()}${siteTableSection()}</section>`;
+}
+
+/* --- 01 · Accounts -------------------------------------------------------- */
+function accountCardHtml(account) {
+  const active = account.id === state.selectedId;
+  const counts = tokenCounts(account.id);
+  const site = siteById.get(account.siteId);
+  return `<button type="button" class="account-card${active ? ' is-active' : ''}" data-action="select-account" data-id="${account.id}" aria-pressed="${active}" title="${esc(account.name)} · ${esc(account.siteName)}">
+    <span class="acc-top"><span class="avatar">${esc(initialOf(account.name))}</span><span class="acc-name" title="${esc(account.name)}">${esc(account.name)}</span><span class="acc-state${account.enabled ? '' : ' off'}">${accountStateWord(account.enabled)}</span></span>
+    <span class="acc-stats">
+      <span><b>${counts.total}</b><small>Key</small></span>
+      <span><b>${counts.enabled}</b><small>启用</small></span>
+      <span><b>${moneyHtml(account.balance)}</b><small>余额 (USD)</small></span>
+    </span>
+    <span class="acc-foot"><span>${esc(account.siteName)}${site ? ` · ${esc(site.platform)}` : ''} · ${fmtShort(account.costSyncedAt)}</span><span aria-hidden="true">›</span></span>
+  </button>`;
+}
+function accountRailHtml() {
+  const visible = getFilteredAccounts();
+  if (!visible.length) {
+    return `<div class="empty-box" style="min-height:160px"><strong>没有匹配的账号</strong><p>换个关键字或清除筛选。</p><button type="button" class="btn small" data-action="clear-account-filters">清除筛选</button></div>`;
+  }
+  return visible.map(accountCardHtml).join('');
+}
+function tokenFilterBar(searchId, filter, counts, query, scope) {
+  const seg = (value, label, count) => `<button type="button" class="${filter === value ? 'is-active' : ''}" data-action="token-filter" data-filter="${value}" aria-pressed="${filter === value}">${label}<b>${count}</b></button>`;
+  return `<div class="segmented" role="group" aria-label="按 Key 状态筛选">${seg('all', '全部', counts.total)}${seg('enabled', '已启用', counts.enabled)}${seg('disabled', '已停用', counts.total - counts.enabled)}</div>
+    <div class="stage-search">${searchBox(searchId, '按名称搜索上游 Key', query)}</div>`;
+}
+const COMBINED_LEDGER_PAGE_SIZE = 5;
+function combinedKeyPageSize() {
+  const height = window.innerHeight;
+  if (height >= 920) return 7;
+  if (height >= 860) return 6;
+  if (height >= 820) return 5;
+  if (height >= 770) return 4;
+  return 3;
+}
+function pagerHtml(total, page, pageSize, action, unit = '项') {
+  if (!total) return '';
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  const safePage = Math.min(Math.max(1, page), pageCount);
+  const from = (safePage - 1) * pageSize + 1;
+  const to = Math.min(safePage * pageSize, total);
+  const numbers = Array.from({ length: pageCount }, (_, index) => index + 1).map((number) =>
+    `<button type="button" class="pager-btn${number === safePage ? ' is-active' : ''}" data-action="${action}" data-page="${number}"${number === safePage ? ' aria-current="page"' : ''} aria-label="第 ${number} 页">${number}</button>`).join('');
+  return `<nav class="list-pager" aria-label="分页">
+    <span class="pager-summary">第 ${from}–${to} ${unit} / 共 ${total} ${unit}</span>
+    <div class="pager-controls">
+      <button type="button" class="pager-btn pager-arrow" data-action="${action}" data-page="${safePage - 1}"${safePage <= 1 ? ' disabled' : ''}>‹ 上一页</button>
+      ${numbers}
+      <button type="button" class="pager-btn pager-arrow" data-action="${action}" data-page="${safePage + 1}"${safePage >= pageCount ? ' disabled' : ''}>下一页 ›</button>
+    </div>
+  </nav>`;
+}
+function renderAccountStage01() {
+  const account = state.selectedId == null ? null : accountById.get(state.selectedId);
+  if (!account) {
+    return `<div class="empty-box"><strong>没有匹配的账号</strong><p>左侧调整搜索或站点筛选，再选择一个账号。</p><button type="button" class="btn small" data-action="clear-account-filters">清除账号筛选</button></div>`;
+  }
+  const all = tokensByAccount.get(account.id) || [];
+  const counts = tokenCounts(account.id);
+  const filtered = tokensMatching(all, state.tokenQuery, state.tokenFilter);
+  const combinedPaged = OPTION === 4;
+  const pageSize = combinedPaged ? combinedKeyPageSize() : 7;
+  let preview;
+  let remaining = [];
+  let safePage = 1;
+  let pageCount = 1;
+  if (combinedPaged) {
+    pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+    safePage = Math.min(Math.max(1, state.keyPage), pageCount);
+    state.keyPage = safePage;
+    preview = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
+  } else {
+    preview = filtered.slice(0, 7);
+    remaining = filtered.slice(7);
+  }
+  const site = siteById.get(account.siteId);
+  const activeFilter = state.tokenQuery.trim() !== '' || state.tokenFilter !== 'all';
+  const listSummary = combinedPaged
+    ? `共 ${filtered.length} 个 Key${pageCount > 1 ? `，分 ${pageCount} 页` : ''}`
+    : `当前显示 ${preview.length} / ${filtered.length} 个；完整清单随时可查`;
+  const list = !all.length
+    ? '<div class="empty-box"><strong>这个账号还没有上游 Key</strong><p>新增第一个 Key 后，这里会显示它的分组、配额与状态。</p><button type="button" class="btn small" data-action="demo" data-label="新增上游 Key">＋ 新增上游 Key</button></div>'
+    : !filtered.length
+      ? '<div class="empty-box"><strong>没有匹配的 Key</strong><p>换一个名称，或清除当前筛选。</p><button type="button" class="btn small" data-action="clear-token-filters">清除 Key 筛选</button></div>'
+      : combinedPaged
+        ? `${tokenTableHtml(preview, `${account.name} 的上游 Key`)}${pagerHtml(filtered.length, safePage, pageSize, 'key-page', '个')}`
+        : `${tokenTableHtml(preview, `${account.name} 的上游 Key`)}
+         ${remaining.length ? `<button type="button" class="overflow" data-action="view-all-keys" data-account-id="${account.id}">
+             <span class="overflow-count">+${remaining.length}</span>
+             <span class="overflow-copy"><b>还有 ${remaining.length} 个 Key 未显示</b><small>${remaining.filter((token) => token.enabled).length} 个启用 · ${remaining.filter((token) => !token.enabled).length} 个停用</small></span>
+             <span class="overflow-action">查看全部 ${filtered.length} 个 →</span>
+           </button>` : `<div class="allshown">已显示${activeFilter ? '筛选出的' : '该账号的全部'} ${filtered.length} 个 Key</div>`}`;
+  return `<header class="stage-head">
+      <div class="stage-ident">
+        <span class="avatar avatar-lg" aria-hidden="true">${esc(initialOf(account.name))}</span>
+        <div>
+          <div class="stage-title"><h2>${esc(account.name)}</h2><span class="stage-site" title="所属站点">${esc(account.siteName)}</span>${statusOf(account.enabled)}</div>
+          <p class="stage-meta"><span>${account.hasManagementCredential ? '管理凭证已配置' : '管理凭证未配置'}</span><i></i><span>余额 ${moneyHtml(account.balance)}</span><i></i><span>今日消耗 ${moneyHtml(account.todayCost, { cost: true })}</span><i></i><span>同步于 ${fmtDateTime(account.costSyncedAt)}</span></p>
+        </div>
+      </div>
+      <div class="stage-actions"><button type="button" class="btn quiet small" data-action="demo" data-label="同步与设置">同步与设置</button><button type="button" class="btn small" data-action="demo" data-label="新增上游 Key">＋ 新增 Key</button></div>
+    </header>
+    <div class="stage-list-head">
+      <div class="listheading"><h3>Key 清单 <span class="count-badge">${filtered.length}</span></h3><p>${listSummary}</p></div>
+      <div class="stage-filters">${tokenFilterBar('tokenSearch', state.tokenFilter, counts, state.tokenQuery, 'main')}</div>
+    </div>
+    ${list}`;
+}
+function workbench01Html() {
+  const visibleAccounts = getFilteredAccounts();
+  const siteOptions = DATA.sites.map((site) => `<option value="${site.id}"${String(site.id) === state.accountSite ? ' selected' : ''}>${esc(site.name)}</option>`).join('');
+  return `<div class="workbench">
+      <aside class="account-rail" aria-label="账号列表与筛选">
+        <div class="rail-head"><h2>账号</h2><span class="count-badge">${visibleAccounts.length}</span><span class="rail-sub">按 Key 数排序</span></div>
+        <div class="rail-tools">
+          ${searchBox('accountSearch', '搜索账号或站点', state.accountQuery)}
+          <select id="accountSite" aria-label="按站点筛选账号"><option value="all"${state.accountSite === 'all' ? ' selected' : ''}>全部站点</option>${siteOptions}</select>
+        </div>
+        ${state.accountQuery.trim() !== '' || state.accountSite !== 'all' ? '<button type="button" class="linklike rail-clear" data-action="clear-account-filters">清除账号筛选</button>' : ''}
+        <div class="account-list">${accountRailHtml()}</div>
+      </aside>
+      <section class="account-stage" id="accountStage" aria-live="polite">${renderAccountStage01()}</section>
+    </div>`;
+}
+function renderAccounts01() {
+  ensureV1Selection();
+  const counts = accountStatusCounts();
+  return `<section class="page-head hero accounts-hero">
+      <div>
+        <span class="eyebrow">UPSTREAM · ACCOUNTS</span>
+        <div class="page-heading-title"><h1>账号</h1><span class="head-count">${counts.total} 个账号</span><span class="head-count quiet">${DATA.totals.tokenCount} 个 Key</span></div>
+        <p class="lead">集中查看 ${counts.total} 个站点下的账号与上游 Key；在左侧切换账号，右侧直接管理它的 Key。</p>
+      </div>
+      <div class="head-actions">
+        <button type="button" class="btn quiet" data-action="sync-all-accounts">同步全部账号</button>
+        <button type="button" class="btn primary" data-action="demo" data-label="新增账号">＋ 新增账号</button>
+      </div>
+    </section>
+    ${workbench01Html()}`;
+}
+
+/* --- 02 · Sites + Account ledger ----------------------------------------- */
+function siteRibbonHtml() {
+  const counts = siteStatusCounts();
+  const totals = DATA.totals;
+  return `<section class="ribbon" aria-label="站点概况">
+      <div class="ribbon-item"><div class="ribbon-label">站点总数</div><div class="ribbon-value">${counts.total}</div><div class="ribbon-note">已登记的接入站点</div></div>
+      <div class="ribbon-item"><div class="ribbon-label">已启用站点</div><div class="ribbon-value">${counts.enabled}</div><div class="ribbon-note">停用 ${counts.total - counts.enabled} 个 · 启用 ≠ 可用</div></div>
+      <div class="ribbon-item"><div class="ribbon-label">上游余额合计 (USD)</div><div class="ribbon-value">${moneyHtml(totals.totalBalance)}</div><div class="ribbon-note">${siteSnapshotCount()} 个站点快照齐全</div></div>
+      <div class="ribbon-item"><div class="ribbon-label">今日消耗合计 (USD)</div><div class="ribbon-value">${moneyHtml(totals.totalTodayCost, { cost: true })}</div><div class="ribbon-note">业务时区今日 · 上游管理快照</div></div>
+    </section>`;
+}
+function renderSites02() {
+  const counts = siteStatusCounts();
+  return `<section class="page-head">
+      <div>
+        <span class="eyebrow">UPSTREAM · SITE REGISTRY</span>
+        <div class="page-heading-title"><h1>站点</h1><span class="head-count">${counts.total} 个站点</span></div>
+        <p class="lead">先把站点看明白：接入、启停、上游余额与快照时间。账号和 Key 的明细不挤在这一页。</p>
+      </div>
+      <div class="head-actions">
+        <button type="button" class="btn" data-action="sync-all-sites">同步全部站点</button>
+        <button type="button" class="btn primary" data-action="demo" data-label="新增站点">＋ 新增站点</button>
+      </div>
+    </section>
+    ${siteRibbonHtml()}
+    <section class="panel list-panel">${siteFilters().replace('class="toolbar ', 'class="toolbar ')}${siteTableSection().replace('sites-table', 'site-table')}</section>`;
+}
+function renderSitesCombined() {
+  const counts = siteStatusCounts();
+  return `<section class="page-head hero combined-hero">
+      <div class="combined-hero-copy">
+        <div class="combined-hero-titlerow">
+          <span class="eyebrow">UPSTREAM · SITES</span>
+          <div class="page-heading-title"><h1>站点</h1><span class="head-count">${counts.total} 个站点</span><span class="head-count quiet">${counts.enabled} 个启用</span></div>
+        </div>
+        <p class="lead">站点接入与余额快照只在这里；账号和上游 Key 已归到独立的「账号」页，不在站点列表里下钻。</p>
+      </div>
+      <div class="head-actions">
+        <button type="button" class="btn quiet" data-action="sync-all-sites">同步全部站点</button>
+        <button type="button" class="btn primary" data-action="demo" data-label="新增站点">＋ 新增站点</button>
+      </div>
+    </section>
+    <div class="v2 combined-ribbon">${siteRibbonHtml()}</div>
+    <section class="panel sites-panel">${siteFilters()}${siteTableSection()}</section>`;
+}
+function accountTableHtml(accounts) {
+  if (!accounts.length) {
+    return `<div class="empty-box"><strong>没有匹配的账号</strong><p>换个关键字，或清除站点、状态筛选。</p><button type="button" class="btn small" data-action="clear-account-filters">清除筛选</button></div>`;
+  }
+  const combinedPaged = OPTION === 4;
+  const pageSize = combinedPaged ? COMBINED_LEDGER_PAGE_SIZE : accounts.length;
+  const pageCount = combinedPaged ? Math.max(1, Math.ceil(accounts.length / pageSize)) : 1;
+  const safePage = combinedPaged ? Math.min(Math.max(1, state.ledgerPage), pageCount) : 1;
+  if (combinedPaged) state.ledgerPage = safePage;
+  const visibleAccounts = combinedPaged
+    ? accounts.slice((safePage - 1) * pageSize, safePage * pageSize)
+    : accounts;
+  const rows = visibleAccounts.map((account) => {
+    const counts = tokenCounts(account.id);
+    return `<tr>
+      <td><div class="account-cell"><span class="account-avatar" aria-hidden="true">${esc(initialOf(account.name))}</span><div><strong title="${esc(account.name)}">${esc(account.name)}</strong><small>${esc(account.siteName)} · ${esc((siteById.get(account.siteId) || {}).platform || '')}</small></div></div></td>
+      <td><span class="credential${account.hasManagementCredential ? '' : ' missing'}">${account.hasManagementCredential ? '已配置' : '未配置'}</span></td>
+      <td class="right"><div class="balance-stack">${moneyHtml(account.balance)}<small>今日 ${moneyHtml(account.todayCost, { cost: true })}</small></div></td>
+      <td class="right"><div class="key-count"><strong>${counts.total}<small>个</small></strong><small>${counts.enabled} 启用 · ${counts.total - counts.enabled} 停用</small></div></td>
+      <td><div class="sync-cell"><span>${fmtDateTime(account.costSyncedAt)}</span><small>数据时间</small></div></td>
+      <td>${statusOf(account.enabled)}</td>
+      <td><div class="row-actions" style="justify-content:flex-end"><button type="button" class="link-btn" data-action="open-account-keys" data-account-id="${account.id}">查看 Key</button><button type="button" class="link-btn" data-action="demo" data-label="同步与设置">同步与设置</button><button type="button" class="icon-btn" data-action="demo" data-label="更多账号操作" aria-label="${esc(account.name)} 的更多账号操作">⋯</button></div></td>
+    </tr>`;
+  }).join('');
+  const footer = combinedPaged
+    ? pagerHtml(accounts.length, safePage, pageSize, 'ledger-page', '个')
+    : `<div class="table-foot"><span>共 ${accounts.length} 个账号 · 点「查看 Key」打开账号工作台</span><span class="page-btns"><span class="page-btn is-current">1</span></span></div>`;
+  return `<div class="table-wrap"><table class="data-table account-table" aria-label="账号列表">
+    <thead><tr>
+      <th>账号</th>
+      <th style="width:115px">管理凭证</th>
+      <th class="right" style="width:210px">余额 / 今日消耗 (USD)</th>
+      <th class="right" style="width:112px">Key 数</th>
+      <th style="width:165px">数据时间</th>
+      <th style="width:84px">状态</th>
+      <th class="right" style="width:210px">操作</th>
+    </tr></thead>
+    <tbody>${rows}</tbody>
+  </table></div>
+  ${footer}`;
+}
+function accountsRibbonHtml() {
+  const counts = accountStatusCounts();
+  return `<section class="ribbon" aria-label="账号概况">
+      <div class="ribbon-item"><div class="ribbon-label">账号总数</div><div class="ribbon-value">${counts.total}</div><div class="ribbon-note">跨 ${DATA.sites.length} 个站点</div></div>
+      <div class="ribbon-item"><div class="ribbon-label">上游 Key</div><div class="ribbon-value">${DATA.totals.tokenCount}</div><div class="ribbon-note">${totalEnabledTokens()} 个启用 · ${DATA.totals.tokenCount - totalEnabledTokens()} 个停用</div></div>
+      <div class="ribbon-item"><div class="ribbon-label">管理凭证</div><div class="ribbon-value">${DATA.totals.credentialConfiguredCount} / ${counts.total}</div><div class="ribbon-note">已配置管理凭证的账号</div></div>
+      <div class="ribbon-item"><div class="ribbon-label">今日消耗 (USD)</div><div class="ribbon-value">${moneyHtml(DATA.totals.totalTodayCost, { cost: true })}</div><div class="ribbon-note">业务时区今日 · 上游管理快照</div></div>
+    </section>`;
+}
+function ledger02Html(combined = false) {
+  const accounts = getFilteredAccounts();
+  return `<div class="v2 ledger-view">
+    <section class="panel list-panel accounts-panel">
+      ${accountFilters()}
+      ${accountTableHtml(accounts)}
+    </section>
+    <div class="inline-note"><b>Key 明细不塞进这张表。</b> ${combined ? '每行「查看 Key」会切回「双栏工作台」并选中这个账号；Key 清单底部用分页，每页按窗口高度显示 3–7 个。' : '每行「查看 Key」打开右侧的账号工作台；首屏只列 7 个 Key，其余数量与完整清单都会明确显示。'}</div>
+  </div>`;
+}
+function renderAccounts02() {
+  const counts = accountStatusCounts();
+  return `<section class="page-head">
+      <div>
+        <span class="eyebrow">UPSTREAM · ACCOUNT LEDGER</span>
+        <div class="page-heading-title"><h1>账号</h1><span class="head-count">${counts.total} 个账号</span><span class="head-count quiet">${DATA.totals.tokenCount} 个 Key</span></div>
+        <p class="lead">先按账号找：站点、余额、Key 数和数据时间都在这一张表里；点「查看 Key」后，用现布局的账号工作台看明细。</p>
+      </div>
+      <div class="head-actions">
+        <button type="button" class="btn" data-action="sync-all-accounts">同步全部账号</button>
+        <button type="button" class="btn primary" data-action="demo" data-label="新增账号">＋ 新增账号</button>
+      </div>
+    </section>
+    ${accountsRibbonHtml()}
+    ${ledger02Html()}`;
+}
+
+/* --- 04 · 01 + 02 combined view ----------------------------------------- */
+function viewSwitchHtml() {
+  const item = (view, label) => `<button type="button" class="${state.accountView === view ? 'is-active' : ''}" data-action="switch-account-view" data-view="${view}" aria-pressed="${state.accountView === view}">${label}</button>`;
+  return `<div class="view-switch" role="group" aria-label="账号页视图切换">${item('workbench', '双栏工作台')}${item('ledger', '账号台账')}</div>`;
+}
+function renderAccountsCombined() {
+  ensureV1Selection();
+  const counts = accountStatusCounts();
+  return `<section class="page-head hero accounts-hero combined-hero">
+      <div class="combined-hero-copy">
+        <div class="combined-hero-titlerow">
+          <span class="eyebrow">UPSTREAM · ACCOUNTS · 01 + 02</span>
+          <div class="page-heading-title"><h1>账号</h1><span class="head-count">${counts.total} 个账号</span><span class="head-count quiet">${DATA.totals.tokenCount} 个 Key</span></div>
+        </div>
+        <p class="lead">同一页手动切换：「双栏工作台」日常看 Key；「账号台账」横向找账号，点「查看 Key」会切回并选中这个账号。</p>
+      </div>
+      <div class="head-actions">
+        ${viewSwitchHtml()}
+        <button type="button" class="btn quiet" data-action="sync-all-accounts">同步全部账号</button>
+        <button type="button" class="btn primary" data-action="demo" data-label="新增账号">＋ 新增账号</button>
+      </div>
+    </section>
+    <div class="v2 combined-ribbon">${accountsRibbonHtml()}</div>
+    ${state.accountView === 'ledger' ? ledger02Html(true) : workbench01Html()}`;
+}
+
+/* --- 03 · Sites ---------------------------------------------------------- */
+function renderSiteCards(sites) {
+  return sites.map((site) => `<article class="site-card" style="--site-color:${siteColor(site.id)}">
+    <div class="site-card-top">
+      <div class="site-card-title"><h2 title="${esc(site.name)}">${esc(site.name)}</h2><span class="platform-tag">${esc(site.platform)}</span></div>
+      <div class="status-line">${statusOf(site.enabled)}<button type="button" class="switch" role="switch" aria-checked="${site.enabled}" aria-label="切换 ${esc(site.name)} 的启用状态" data-action="toggle-site" data-id="${site.id}"></button></div>
+    </div>
+    <div class="site-url"><span title="${esc(site.baseUrl)}">${esc(site.baseUrl)}</span><button type="button" class="copy-btn" data-action="copy" data-text="${esc(site.baseUrl)}" aria-label="复制 ${esc(site.name)} 的根地址" title="复制根地址">${IC.copy}</button></div>
+    <div class="site-card-metrics">
+      <div><small>账号</small><b>${site.accounts === null || site.accounts === undefined ? '—' : site.accounts}</b></div>
+      <div><small>余额 (USD)</small><b>${moneyHtml(site.balance)}</b></div>
+      <div><small>今日消耗 (USD)</small><b>${moneyHtml(site.todayCost, { cost: true })}</b></div>
+    </div>
+    <div class="site-card-foot"><span class="foot-time">数据时间 ${fmtShort(site.snapshotSyncedAt)}</span><div class="foot-actions"><button type="button" class="link-btn" data-action="sync-site" data-site-id="${site.id}">同步</button><button type="button" class="icon-btn" data-action="site-more" data-site-id="${site.id}" aria-label="${esc(site.name)} 的更多站点操作" title="更多站点操作">⋯</button></div></div>
+  </article>`).join('');
+}
+function renderSites03() {
+  const sites = getFilteredSites();
+  const counts = siteStatusCounts();
+  return `<section class="page-head">
+      <div>
+        <span class="eyebrow">UPSTREAM · SITE DIRECTORY</span>
+        <div class="page-heading-title"><h1>站点</h1><span class="head-count">${counts.total} 个站点</span></div>
+        <p class="lead">只展示站点本身的接入信息和快照；想管账号或 Key，从左侧「账号」进入，不在站点卡片里层层下钻。</p>
+      </div>
+      <div class="head-actions">
+        <button type="button" class="btn" data-action="sync-all-sites">同步全部站点</button>
+        <button type="button" class="btn primary" data-action="demo" data-label="新增站点">＋ 新增站点</button>
+      </div>
+    </section>
+    <div class="intro-strip" aria-label="站点概况"><span><b>${counts.total}</b> 个站点</span><i class="intro-sep"></i><span><b>${counts.enabled}</b> 个启用</span><i class="intro-sep"></i><span>余额合计 ${moneyHtml(DATA.totals.totalBalance)}</span><i class="intro-sep"></i><span>今日消耗 ${moneyHtml(DATA.totals.totalTodayCost, { cost: true })}</span></div>
+    <div class="card-toolbar">
+      ${searchBox('siteSearch', '按名称、平台或根地址搜索站点', state.siteQuery)}
+      <div class="chip-group" role="group" aria-label="按启停状态筛选站点">${['all', 'enabled', 'disabled'].map((value) => {
+        const label = value === 'all' ? '全部' : value === 'enabled' ? '启用' : '停用';
+        const count = value === 'all' ? counts.total : value === 'enabled' ? counts.enabled : counts.total - counts.enabled;
+        return `<button type="button" class="chip${state.siteState === value ? ' is-active' : ''}" data-action="site-state" data-state="${value}" aria-pressed="${state.siteState === value}">${label} <b>${count}</b></button>`;
+      }).join('')}</div>
+      ${state.siteQuery || state.siteState !== 'all' ? '<button type="button" class="linklike" data-action="clear-site-filters">清除筛选</button>' : ''}
+      <div class="toolbar-spacer"></div>
+      <span class="toolbar-count">显示 <b>${sites.length}</b> / ${counts.total} 个站点</span>
+    </div>
+    ${sites.length ? `<div class="site-grid">${renderSiteCards(sites)}</div>` : `<div class="panel"><div class="empty-box"><strong>没有匹配的站点</strong><p>换一个关键字，或清除当前筛选后再看。</p><button type="button" class="btn small" data-action="clear-site-filters">清除筛选</button></div></div>`}`;
+}
+
+/* --- 03 · Site-grouped accounts ----------------------------------------- */
+function accountTileHtml(account) {
+  const site = siteById.get(account.siteId);
+  const counts = tokenCounts(account.id);
+  const percentage = counts.total ? Math.round((counts.enabled / counts.total) * 100) : 0;
+  return `<div class="account-tile">
+    <div class="tile-head">
+      <span class="account-avatar" aria-hidden="true">${esc(initialOf(account.name))}</span>
+      <div class="tile-copy"><h3 title="${esc(account.name)}">${esc(account.name)}</h3><p>${account.hasManagementCredential ? '管理凭证已配置' : '管理凭证未配置'} · 同步于 ${fmtShort(account.costSyncedAt)}</p></div>
+      ${statusOf(account.enabled)}
+    </div>
+    <div class="tile-metrics">
+      <div><span>Key</span><strong>${counts.total}</strong></div>
+      <div><span>启用</span><strong>${counts.enabled}</strong></div>
+      <div><span>余额 (USD)</span><strong>${moneyHtml(account.balance)}</strong></div>
+      <div><span>今日消耗 (USD)</span><strong>${moneyHtml(account.todayCost, { cost: true })}</strong></div>
+    </div>
+    <div class="tile-usage"><div class="usage-track" aria-hidden="true"><i style="width:${percentage}%"></i></div><span class="usage-text">${counts.enabled} / ${counts.total} 启用</span></div>
+    <div class="tile-foot"><span class="tile-time">数据时间 ${fmtShort(account.costSyncedAt)}</span><div class="tile-actions"><button type="button" class="link-btn" data-action="demo" data-label="同步与设置">同步与设置</button><button type="button" class="btn small key-link" data-action="open-account-keys" data-account-id="${account.id}">查看 Key <span aria-hidden="true">→</span></button></div></div>
+  </div>`;
+}
+function renderAccounts03() {
+  const accounts = getFilteredAccounts();
+  const counts = accountStatusCounts();
+  const groups = DATA.sites.map((site) => ({ site, accounts: accounts.filter((account) => account.siteId === site.id) }))
+    .filter((group) => group.accounts.length);
+  const groupHtml = groups.map(({ site, accounts: groupAccounts }) => `<article class="group-card" style="--site-color:${siteColor(site.id)}">
+      <header class="group-head"><div class="group-title"><span class="site-swatch" aria-hidden="true">${esc(initialOf(site.name))}</span><h2>${esc(site.name)}</h2><span class="platform-tag">${esc(site.platform)}</span></div><span class="group-count">${groupAccounts.length} 个账号</span></header>
+      ${groupAccounts.map(accountTileHtml).join('')}
+    </article>`).join('');
+  return `<section class="page-head">
+      <div>
+        <span class="eyebrow">UPSTREAM · ACCOUNTS BY SITE</span>
+        <div class="page-heading-title"><h1>账号</h1><span class="head-count">${counts.total} 个账号</span><span class="head-count quiet">${DATA.totals.tokenCount} 个 Key</span></div>
+        <p class="lead">按站点分组看账号：每张卡先把 Key 数、启用数、余额和今日消耗放在表面；需要操作时再打开「查看 Key」工作台。</p>
+      </div>
+      <div class="head-actions">
+        <button type="button" class="btn" data-action="sync-all-accounts">同步全部账号</button>
+        <button type="button" class="btn primary" data-action="demo" data-label="新增账号">＋ 新增账号</button>
+      </div>
+    </section>
+    <div class="card-toolbar">
+      ${searchBox('accountSearch', '搜索账号或站点', state.accountQuery)}
+      <select id="accountSite" class="select" aria-label="按站点筛选账号"><option value="all"${state.accountSite === 'all' ? ' selected' : ''}>全部站点</option>${DATA.sites.map((site) => `<option value="${site.id}"${String(site.id) === state.accountSite ? ' selected' : ''}>${esc(site.name)}</option>`).join('')}</select>
+      <div class="chip-group" role="group" aria-label="按账号状态筛选">${['all', 'enabled', 'disabled'].map((value) => {
+        const label = value === 'all' ? '全部账号' : value === 'enabled' ? '启用' : '停用';
+        const count = value === 'all' ? counts.total : value === 'enabled' ? counts.enabled : counts.total - counts.enabled;
+        return `<button type="button" class="chip${state.accountState === value ? ' is-active' : ''}" data-action="account-state" data-state="${value}" aria-pressed="${state.accountState === value}">${label} <b>${count}</b></button>`;
+      }).join('')}</div>
+      ${state.accountQuery || state.accountSite !== 'all' || state.accountState !== 'all' ? '<button type="button" class="linklike" data-action="clear-account-filters">清除筛选</button>' : ''}
+      <div class="toolbar-spacer"></div>
+      <span class="toolbar-count">显示 <b>${accounts.length}</b> / ${counts.total} 个账号</span>
+    </div>
+    ${groupHtml ? `<div class="group-grid">${groupHtml}</div>` : `<div class="panel"><div class="empty-box"><strong>没有匹配的账号</strong><p>换个关键字，或清除站点、状态筛选。</p><button type="button" class="btn small" data-action="clear-account-filters">清除筛选</button></div></div>`}`;
+}
+
+/* --- Shared overlay workbench -------------------------------------------- */
+function overlayAccount() {
+  if (!state.overlay) return null;
+  return accountById.get(state.overlay.accountId) || null;
+}
+function renderOverlay() {
+  if (!state.overlay) return '';
+  const account = overlayAccount();
+  if (!account) return '';
+  const all = tokensByAccount.get(account.id) || [];
+  const counts = tokenCounts(account.id);
+  const filtered = tokensMatching(all, state.overlay.query, state.overlay.filter);
+  const remaining = filtered.slice(7);
+  const expanded = state.overlay.expanded;
+  const preview = expanded ? filtered : filtered.slice(0, 7);
+  const activeFilter = state.overlay.query.trim() !== '' || state.overlay.filter !== 'all';
+  const title = state.overlay.mode === 'all' ? '完整 Key 清单' : '账号工作台';
+  const meta = state.overlay.mode === 'all'
+    ? `${esc(account.name)} 的全部上游 Key`
+    : `${esc(account.siteName)} · ${counts.total} 个 Key · ${counts.enabled} 个启用`;
+  const keyList = !all.length
+    ? '<div class="empty-box"><strong>这个账号还没有上游 Key</strong><p>新增第一个 Key 后，这里会显示它的分组、配额与状态。</p></div>'
+    : !filtered.length
+      ? '<div class="empty-box"><strong>没有匹配的 Key</strong><p>换一个名称，或清除当前筛选。</p><button type="button" class="btn small" data-action="overlay-clear-filters">清除 Key 筛选</button></div>'
+      : `${tokenTableHtml(preview, `${account.name} 的上游 Key`)}
+         ${!expanded && remaining.length ? `<button type="button" class="drawer-overflow" data-action="expand-overlay"><span><b>还有 ${remaining.length} 个 Key 未显示</b><small>${remaining.filter((token) => token.enabled).length} 个启用 · ${remaining.filter((token) => !token.enabled).length} 个停用</small></span><span>查看全部 ${filtered.length} 个 →</span></button>` : ''}
+         ${expanded && filtered.length ? `<div class="drawer-allshown">已显示${activeFilter ? '筛选出的' : '全部'} ${filtered.length} 个 Key</div>` : ''}`;
+  return `<div class="overlay-backdrop" data-action="close-overlay" aria-hidden="true"></div>
+    <aside class="key-drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" tabindex="-1">
+      <header class="drawer-head">
+        <div><span class="eyebrow">UPSTREAM · KEY WORKBENCH</span><h2 id="drawerTitle">${title}</h2><p><span class="drawer-site">${esc(account.siteName)}</span>${meta}</p></div>
+        <button type="button" class="drawer-close" data-action="close-overlay" aria-label="关闭账号工作台">×</button>
+      </header>
+      <div class="drawer-accountbar">
+        <div class="account-line"><strong>${esc(account.name)}</strong><i></i>${statusOf(account.enabled)}<i></i><span>${account.hasManagementCredential ? '管理凭证已配置' : '管理凭证未配置'}</span><i></i><span>余额 ${moneyHtml(account.balance)}</span><i></i><span>今日消耗 ${moneyHtml(account.todayCost, { cost: true })}</span><i></i><span>同步于 ${fmtDateTime(account.costSyncedAt)}</span></div>
+        <div class="drawer-actions"><button type="button" class="btn quiet small" data-action="demo" data-label="同步与设置">同步与设置</button><button type="button" class="btn small" data-action="demo" data-label="新增上游 Key">＋ 新增 Key</button></div>
+      </div>
+      <div class="drawer-listhead">
+        <div><h3>Key 清单 <span class="count-badge">${filtered.length}</span></h3><p>当前显示 ${preview.length} / ${filtered.length} 个；完整清单随时可查</p></div>
+        <div class="drawer-tools">${tokenFilterBar('overlaySearch', state.overlay.filter, counts, state.overlay.query, 'overlay')}</div>
+      </div>
+      <div class="drawer-table-wrap">${keyList}</div>
+      <div class="drawer-footnote">这是本地设计原型：数据来自真实快照，金额与时间按原值展示，不含任何密钥或管理令牌。</div>
+    </aside>`;
+}
+
+/* --- Render + events ------------------------------------------------------ */
+function renderMain() {
+  if (PAGE === 'sites') {
+    if (OPTION === 1) return renderSites01();
+    if (OPTION === 2) return renderSites02();
+    if (OPTION === 4) return renderSitesCombined();
+    return renderSites03();
+  }
+  if (OPTION === 1) return renderAccounts01();
+  if (OPTION === 2) return renderAccounts02();
+  if (OPTION === 4) return renderAccountsCombined();
+  return renderAccounts03();
+}
+function renderAll() {
+  const main = document.getElementById('main');
+  main.innerHTML = renderMain();
+  const overlayRoot = document.getElementById('overlayRoot');
+  overlayRoot.innerHTML = renderOverlay();
+  document.body.classList.toggle('has-overlay', Boolean(state.overlay));
+}
+function rerenderKeepingFocus() {
+  const active = document.activeElement;
+  const activeId = active && active.id ? active.id : null;
+  let selectionStart = null;
+  let selectionEnd = null;
+  try {
+    if (active && typeof active.selectionStart === 'number') {
+      selectionStart = active.selectionStart;
+      selectionEnd = active.selectionEnd;
+    }
+  } catch (_) {
+    /* selection is not available on every input type */
+  }
+  const scrollY = window.scrollY;
+  renderAll();
+  if (activeId) {
+    const next = document.getElementById(activeId);
+    if (next) {
+      next.focus({ preventScroll: true });
+      if (selectionStart !== null) {
+        try { next.setSelectionRange(selectionStart, selectionEnd); } catch (_) { /* noop */ }
+      }
+    }
+  }
+  window.scrollTo({ top: scrollY, behavior: 'instant' });
+}
+function openOverlay(accountId, mode) {
+  state.overlay = mode === 'all'
+    ? { accountId, query: '', filter: 'all', expanded: true, mode: 'all' }
+    : { accountId, query: '', filter: 'all', expanded: false, mode: 'account' };
+  renderAll();
+  const drawer = document.querySelector('.key-drawer');
+  if (drawer) drawer.focus({ preventScroll: true });
+}
+function closeOverlay() {
+  state.overlay = null;
+  renderAll();
+}
+function syncViewUrl() {
+  if (OPTION !== 4 || PAGE !== 'accounts') return;
+  const next = new URL(window.location.href);
+  next.searchParams.delete('open');
+  if (state.accountView === 'ledger') {
+    next.searchParams.set('view', 'ledger');
+    next.searchParams.delete('account');
+  } else {
+    next.searchParams.set('view', 'workbench');
+    if (state.selectedId != null) next.searchParams.set('account', String(state.selectedId));
+  }
+  window.history.replaceState(null, '', next.href);
+}
+function notify(message) {
+  const toast = document.getElementById('toast');
+  if (!toast) return;
+  toast.textContent = message;
+  toast.classList.add('is-visible');
+  window.clearTimeout(notify.timer);
+  notify.timer = window.setTimeout(() => toast.classList.remove('is-visible'), 2300);
+}
+function copyText(text) {
+  const fallback = () => {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    try { document.execCommand('copy'); } catch (_) { /* noop */ }
+    area.remove();
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => notify('已复制根地址')).catch(() => {
+      fallback();
+      notify('已复制根地址');
+    });
+  } else {
+    fallback();
+    notify('已复制根地址');
+  }
+}
+
+document.addEventListener('click', (event) => {
+  const trigger = event.target.closest('[data-action]');
+  if (!trigger) return;
+  const action = trigger.dataset.action;
+  if (action === 'site-state') {
+    state.siteState = trigger.dataset.state;
+    state.sitePage = 1;
+    rerenderKeepingFocus();
+  } else if (action === 'account-state') {
+    state.accountState = trigger.dataset.state;
+    state.ledgerPage = 1;
+    rerenderKeepingFocus();
+  } else if (action === 'switch-account-view') {
+    const nextView = trigger.dataset.view === 'ledger' ? 'ledger' : 'workbench';
+    if (nextView === state.accountView) return;
+    state.accountView = nextView;
+    state.overlay = null;
+    if (nextView === 'workbench') {
+      state.accountState = 'all';
+      ensureV1Selection();
+    }
+    renderAll();
+    syncViewUrl();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  } else if (action === 'key-page') {
+    state.keyPage = Number(trigger.dataset.page);
+    renderAll();
+  } else if (action === 'ledger-page') {
+    state.ledgerPage = Number(trigger.dataset.page);
+    renderAll();
+  } else if (action === 'site-page') {
+    state.sitePage = Number(trigger.dataset.page);
+    renderAll();
+  } else if (action === 'clear-site-filters') {
+    state.siteQuery = '';
+    state.siteState = 'all';
+    state.sitePage = 1;
+    renderAll();
+  } else if (action === 'clear-account-filters') {
+    state.accountQuery = '';
+    state.accountSite = 'all';
+    state.accountState = 'all';
+    state.ledgerPage = 1;
+    rerenderKeepingFocus();
+  } else if (action === 'token-filter') {
+    if (state.overlay && trigger.closest('.key-drawer')) {
+      state.overlay.filter = trigger.dataset.filter;
+    } else {
+      state.tokenFilter = trigger.dataset.filter;
+      state.keyPage = 1;
+    }
+    rerenderKeepingFocus();
+  } else if (action === 'clear-token-filters') {
+    state.tokenQuery = '';
+    state.tokenFilter = 'all';
+    state.keyPage = 1;
+    rerenderKeepingFocus();
+  } else if (action === 'overlay-clear-filters') {
+    if (state.overlay) {
+      state.overlay.query = '';
+      state.overlay.filter = 'all';
+      rerenderKeepingFocus();
+    }
+  } else if (action === 'select-account') {
+    state.selectedId = Number(trigger.dataset.id);
+    state.tokenQuery = '';
+    state.tokenFilter = 'all';
+    state.keyPage = 1;
+    renderAll();
+    syncViewUrl();
+  } else if (action === 'toggle-site') {
+    const site = DATA.sites.find((item) => item.id === Number(trigger.dataset.id));
+    if (!site) return;
+    site.enabled = !site.enabled;
+    renderAll();
+    notify(`已${site.enabled ? '启用' : '停用'}站点「${site.name}」（原型进行本地状态切换）`);
+  } else if (action === 'toggle-token') {
+    const token = tokenList.find((item) => item.id === Number(trigger.dataset.id));
+    if (!token) return;
+    token.enabled = !token.enabled;
+    renderAll();
+    notify(`已${token.enabled ? '启用' : '停用'}上游 Key「${token.name}」（原型仅改本地状态）`);
+  } else if (action === 'view-all-keys') {
+    openOverlay(Number(trigger.dataset.accountId), 'all');
+  } else if (action === 'open-account-keys') {
+    if (OPTION === 4) {
+      const accountId = Number(trigger.dataset.accountId);
+      if (!accountById.has(accountId)) return;
+      state.selectedId = accountId;
+      state.accountView = 'workbench';
+      state.accountState = 'all';
+      state.tokenQuery = '';
+      state.tokenFilter = 'all';
+      state.keyPage = 1;
+      state.overlay = null;
+      renderAll();
+      syncViewUrl();
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    } else {
+      openOverlay(Number(trigger.dataset.accountId), 'account');
+    }
+  } else if (action === 'expand-overlay' && state.overlay) {
+    state.overlay.expanded = true;
+    renderAll();
+  } else if (action === 'close-overlay') {
+    closeOverlay();
+  } else if (action === 'copy') {
+    copyText(trigger.dataset.text || '');
+  } else if (action === 'sync-all-sites') {
+    notify('已触发「同步全部站点」（设计原型，无真实网络请求）');
+  } else if (action === 'sync-all-accounts') {
+    notify('已触发「同步全部账号」（设计原型，无真实网络请求）');
+  } else if (action === 'sync-site') {
+    const site = siteById.get(Number(trigger.dataset.siteId));
+    notify(`已触发「同步站点${site ? ` · ${site.name}` : ''}」（设计原型，无真实网络请求）`);
+  } else if (action === 'site-more') {
+    const site = siteById.get(Number(trigger.dataset.siteId));
+    notify(`「${site ? site.name : '站点'}」的更多菜单保留编辑、删除；原型不展开`);
+  } else if (action === 'demo') {
+    notify(`原型演示 · ${trigger.dataset.label || '该操作'}`);
+  }
+});
+
+document.addEventListener('input', (event) => {
+  const target = event.target;
+  if (!target || !target.id) return;
+  if (target.id === 'siteSearch') {
+    state.siteQuery = target.value;
+    state.sitePage = 1;
+    rerenderKeepingFocus();
+  } else if (target.id === 'accountSearch') {
+    state.accountQuery = target.value;
+    state.ledgerPage = 1;
+    rerenderKeepingFocus();
+  } else if (target.id === 'accountSite') {
+    state.accountSite = target.value;
+    state.ledgerPage = 1;
+    rerenderKeepingFocus();
+  } else if (target.id === 'tokenSearch') {
+    state.tokenQuery = target.value;
+    state.keyPage = 1;
+    rerenderKeepingFocus();
+  } else if (target.id === 'overlaySearch' && state.overlay) {
+    state.overlay.query = target.value;
+    rerenderKeepingFocus();
+  }
+});
+
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && state.overlay) {
+    event.preventDefault();
+    closeOverlay();
+  }
+});
+
+let resizeTimer = 0;
+window.addEventListener('resize', () => {
+  if (OPTION !== 4 || PAGE !== 'accounts') return;
+  window.clearTimeout(resizeTimer);
+  resizeTimer = window.setTimeout(() => renderAll(), 120);
+});
+
+renderAll();
+syncViewUrl();
+</script>
+</body>
+</html>
