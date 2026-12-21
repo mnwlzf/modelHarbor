@@ -77,7 +77,6 @@ const ISSUE_LABEL_KEYS: Record<LedgerIssue, string> = {
   'active-blocked': 'issues.active-blocked',
   traffic: 'issues.traffic',
   backoff: 'issues.backoff',
-  disabled: 'issues.disabled',
 };
 
 const ISSUE_TONES: Record<LedgerIssue, LedgerTone> = {
@@ -89,7 +88,6 @@ const ISSUE_TONES: Record<LedgerIssue, LedgerTone> = {
   'active-blocked': 'red',
   traffic: 'violet',
   backoff: 'red',
-  disabled: 'muted',
 };
 
 const SORT_LABEL_KEYS: Record<LedgerSort, string> = {
@@ -1313,9 +1311,7 @@ export default function ProbeLedgerPage() {
       tone: 'blue',
       label: tr('strip.firstPending'),
       value: stats.firstPending,
-      sub: tr('strip.subFirstPending', {
-        disabled: formatNumber(stats.firstPendingDisabled, locale),
-      }),
+      sub: tr('strip.subFirstPending'),
       active: ui.phase === 'first' && ui.issue === 'first-pending',
     },
     {

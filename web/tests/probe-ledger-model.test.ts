@@ -427,10 +427,10 @@ test('manual simulation: active bypasses nextAt/traffic, first cannot switch, ha
   assert.equal(simulationFor(gateModel, gated, AT + 2 * MIN + 1).state, 'ok');
   assert.equal(whyOf(gateModel, gated, AT + 2 * MIN + 1).code, 'backoff-row');
 
-  // Disabled is the first hard gate for manual too.
-  const disabledModel = buildLedgerModel(ledger(base), keySources({ token: false }));
-  const disabledUpcoming = disabledModel.targetByKey.get(targetKey(100, 'traffic-upcoming', 'responses'))!;
-  assert.deepEqual(simulationFor(disabledModel, disabledUpcoming, AT), {
+  // Disabled targets never enter the ledger list (FR-UI-030). The pure simulation
+  // helper still treats a disabled token as the first hard gate if called directly.
+  const disabledTarget = { ...plainTarget, token: { ...plainTarget.token!, enabled: false } };
+  assert.deepEqual(simulationFor(open, disabledTarget, AT), {
     state: 'blocked',
     code: 'disabled',
     until: null,
@@ -454,7 +454,7 @@ test('manual simulation: active bypasses nextAt/traffic, first cannot switch, ha
   });
 });
 
-test('disabled is the union of site/account/Key enabled, config.enabled and config.autoProbe', () => {
+test('disabled site/account/Key and config-off targets are not listed or counted', () => {
   const probeRow = probe({
     model: 'passed-on-disabled',
     status: 'passed',
@@ -475,29 +475,25 @@ test('disabled is the union of site/account/Key enabled, config.enabled and conf
   assert.equal(isTokenOperational(healthy, healthy.targets[0]), true);
   assert.equal(buildLedgerRows(healthy, AT)[0].stage.code, 'active-passed');
 
-  for (const [label, sourcesOrModel] of [
+  for (const [label, hidden] of [
     ['site disabled', buildLedgerModel(ledger({ probes: [probeRow] }), keySources({ site: false }))],
     ['account disabled', buildLedgerModel(ledger({ probes: [probeRow] }), keySources({ account: false }))],
     ['token disabled', buildLedgerModel(ledger({ probes: [probeRow] }), keySources({ token: false }))],
     ['config.enabled=false', cfgOff({ enabled: false })],
     ['config.autoProbe=false', cfgOff({ autoProbe: false })],
   ] as const) {
-    assert.equal(isTokenOperational(sourcesOrModel, sourcesOrModel.targets[0]), false, label);
-    const row = buildLedgerRows(sourcesOrModel, AT)[0];
-    assert.equal(row.why.code, 'disabled', label);
-    assert.equal(row.stage.code, 'disabled', label);
-    // Existing passed evidence is kept but must not be presented as healthy/routable.
-    assert.equal(row.target.status, 'passed', label);
-    assert.equal(simulationFor(sourcesOrModel, row.target, AT).state, 'blocked', label);
+    assert.equal(hidden.targets.length, 0, label);
+    assert.equal(hidden.targetByKey.size, 0, label);
+    assert.equal(buildLedgerRows(hidden, AT).length, 0, label);
+    assert.equal(stripStats(hidden, buildLedgerRows(hidden, AT)).total, 0, label);
   }
 
-  // A token missing from key-sources cannot be verified as enabled → disabled.
+  // A token missing from key-sources cannot be verified as enabled → not listed.
   const unknownToken = buildLedgerModel(ledger({ probes: [probe({ tokenId: 999, model: 'ghost' })] }), keySources());
-  assert.equal(unknownToken.targets[0].token, null);
-  assert.equal(isTokenOperational(unknownToken, unknownToken.targets[0]), false);
-  assert.equal(whyOf(unknownToken, unknownToken.targets[0], AT).code, 'disabled');
+  assert.equal(unknownToken.targets.length, 0);
+  assert.equal(unknownToken.targetByKey.size, 0);
 
-  // Disabled first-pending rows still count in the first-pending strip cell.
+  // A disabled first-pending target is not listed either, and cannot inflate the strip.
   const pendingDisabled = modelOf(
     {
       probes: [probe({ model: 'dp', owner: 'first', status: 'pending' })],
@@ -507,9 +503,9 @@ test('disabled is the union of site/account/Key enabled, config.enabled and conf
   );
   const rows = buildLedgerRows(pendingDisabled, AT);
   const stats = stripStats(pendingDisabled, rows);
-  assert.equal(stats.firstPending, 1);
-  assert.equal(stats.firstPendingDisabled, 1);
-  assert.equal(rows[0].why.code, 'disabled');
+  assert.equal(rows.length, 0);
+  assert.equal(stats.total, 0);
+  assert.equal(stats.firstPending, 0);
 });
 
 test('first-probe site budget: minute/hour limits come from settings.first* and siteUsage', () => {
@@ -644,30 +640,31 @@ test('overview strip, issue chips and decision aggregation derive from the same 
   const rows = buildLedgerRows(model, AT);
   const stats = stripStats(model, rows);
 
-  assert.equal(stats.total, 8);
-  assert.equal(stats.first, 3);
-  assert.equal(stats.active, 5);
-  assert.equal(stats.firstPending, 2);
-  assert.equal(stats.firstPendingDisabled, 1);
+  // Token 101 is disabled: its pending first row and passed active row do not appear.
+  assert.equal(rows.some((row) => row.target.tokenId === 101), false);
+  assert.equal(stats.total, 6);
+  assert.equal(stats.first, 2);
+  assert.equal(stats.active, 4);
+  assert.equal(stats.firstPending, 1);
   assert.equal(stats.firstRetry, 1);
-  // activeBlocked only counts operational failures/retries: acct + mdl + trans (not disabled-passed).
+  // activeBlocked counts operational failures/retries only: acct + mdl + trans.
   assert.equal(stats.activeBlocked, 3);
   assert.equal(stats.blockedAccount, 1);
   assert.equal(stats.blockedModel, 1);
   assert.equal(stats.blockedTransport, 1);
   assert.equal(stats.trafficRecords, 1);
-  assert.equal(stats.trafficHits, 1, 'the active row for (100, trans) is hit by the window');
+  assert.equal(stats.trafficHits, 1, 'the active row for (200, trans) is hit by the window');
   assert.equal(stats.decisionsTotal, 65);
   assert.deepEqual(stats.topDecision, { reason: 'first_rate_limited', count: 50 });
   assert.ok(Math.abs(stats.topDecisionShare - 50 / 65) < 1e-9);
 
   const allIssues = countIssues(rows);
-  assert.equal(allIssues.all, 8);
-  assert.equal(allIssues['first-pending'], 2);
+  assert.equal(allIssues.all, 6);
+  assert.equal(allIssues['first-pending'], 1);
   assert.equal(allIssues['first-retry'], 1);
   assert.equal(allIssues['active-blocked'], 3);
   assert.equal(allIssues.traffic, 1);
-  assert.equal(allIssues.disabled, 2, 'the disabled Key has one pending first row and one passed active row');
+  assert.equal(Object.hasOwn(allIssues, 'disabled'), false, 'the disabled chip is gone');
   assert.equal(allIssues.backoff, 2, 'every active row of the backed-off account reports backoff');
   assert.equal(allIssues.attention, 4);
 
@@ -679,8 +676,8 @@ test('overview strip, issue chips and decision aggregation derive from the same 
   assert.equal(sorted[1].why.code, 'backoff');
 
   // Phase + issue + search compose; a matching issue still requires the phase.
-  const firstRate = filterLedgerRows(rows, { phase: 'first', issue: 'first-pending', query: 'fp-2', sort: 'urgency' });
-  assert.deepEqual(firstRate.map((row) => row.target.model), ['fp-2']);
+  const firstRate = filterLedgerRows(rows, { phase: 'first', issue: 'first-pending', query: 'fp-1', sort: 'urgency' });
+  assert.deepEqual(firstRate.map((row) => row.target.model), ['fp-1']);
   const activeTraffic = filterLedgerRows(rows, { phase: 'active', issue: 'traffic', query: '', sort: 'urgency' });
   assert.equal(activeTraffic.length, 1);
 
@@ -731,6 +728,7 @@ test('deep-link state round-trips, invalid values fall back, and page size follo
     query: '',
     target: null,
   });
+  assert.equal(parseLedgerUrlState('?issue=disabled').issue, 'all', 'removed disabled chip falls back to all');
   assert.equal(parseLedgerUrlState('?page=abc').page, 1);
 
   const serialized = ledgerUrlSearch({
