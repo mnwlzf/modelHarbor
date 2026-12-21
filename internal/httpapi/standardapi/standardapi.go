@@ -27,7 +27,7 @@ type Deps struct {
 	Logger *slog.Logger
 	Worker *modelsdev.Worker
 	// Catalog 提供路由/渠道/上游 Key 的静态事实（启停、凭证、有效倍率），供下游 Key
-	// 倒挂映射使用（FR-BILL-040）；只读快照，不触发联网。
+	// 倒挂映射使用（FR-BILL-043）；只读快照，不触发联网。
 	Catalog *catalog.Catalog
 }
 
@@ -40,7 +40,7 @@ func Mount(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("GET /api/v1/admin/pricing/standards", h.handleStatus)
 	mux.HandleFunc("POST /api/v1/admin/pricing/standards/sync", h.handleSync)
 	mux.HandleFunc("GET /api/v1/admin/pricing/standard-check", h.handleCheck)
-	// FR-BILL-040：下游 Key 映射、默认标准计费与倒挂判定（窗口全量，只读）。
+	// FR-BILL-043：下游 Key 映射、默认标准计费与倒挂判定（窗口全量，只读）。
 	mux.HandleFunc("GET /api/v1/admin/pricing/downstream-check", h.handleDownstreamCheck)
 }
 
@@ -149,7 +149,7 @@ func (h *handlers) handleCheck(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, result)
 }
 
-// handleDownstreamCheck 返回窗口全量的下游 Key 映射、默认标准计费与倒挂判定（FR-BILL-040）。
+// handleDownstreamCheck 返回窗口全量的下游 Key 映射、默认标准计费与倒挂判定（FR-BILL-043）。
 // 只读本地库与目录快照：不联网、不写账本、不写标准价；只接受 start/end 窗口参数，
 // 站点/账号/上游 Key/模型/下游 Key 筛选一律忽略（映射是窗口全量视图）。
 func (h *handlers) handleDownstreamCheck(w http.ResponseWriter, r *http.Request) {

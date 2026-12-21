@@ -1,4 +1,4 @@
-# 方案 B 落地记录 · 价格核查（FR-BILL-040 / FR-UI-031）
+# 方案 B 落地记录 · 价格核查（FR-BILL-043 / FR-UI-033）
 
 - 日期：2026-12-21
 - 范围：采用离线方向稿 [方案 B · 上游报价台账](../mockups/pricing-redesign/option-b.html)，落地生产 `/pricing`、下游 Key 倒挂接口与相关测试/文档。
@@ -15,7 +15,7 @@
 | 前端组件 | 新增 `PricingLedger.tsx`、`PricingDownstream.tsx`、`PricingPage.css`；重写 `PricingPage.tsx`、`PricingModels.tsx`、`PricingRecords.tsx`、`pricing-utils.ts`；删除旧 `PricingChanges.tsx`、`PricingUpstreams.tsx`；`web/src/api/{types,endpoints}.ts` 增标准价/下游倒挂/标准价目录类型与请求。 |
 | 文案 | `web/src/locales/{zh-CN,en-US}/pricing.json` 重写、两语言键一致；补 `errors.json` 中 3 个既有 models.dev 同步错误码。 |
 | 测试 | 后端 `internal/downstreamcheck/downstreamcheck_test.go`（13 单测）、`real_snapshot_test.go`（真实快照 d7/today 全响应回归）、`internal/httpapi/standardapi/downstream_check_test.go`（5 HTTP 测试）、`internal/persistence/report_pricing_test.go`（实报/标牌/原始用量）；前端 `web/tests/pricing-ledger.test.ts`（10 单测）；`scripts/browser-smoke.mjs` 的 `/pricing` 段按方案 B 重写并新增 `SMOKE_SCOPE=pricing` 可选范围。 |
-| 文档 | 07 FR-BILL-040/08 FR-UI-030/031/10 §3.4/11 追踪矩阵与变更记录/README 索引同步为已实现，并记录已知偏差。 |
+| 文档 | 07 FR-BILL-043/08 FR-UI-032/031/10 §3.4/11 追踪矩阵与变更记录/README 索引同步为已实现，并记录已知偏差。 |
 
 ## 2. 关键口径
 

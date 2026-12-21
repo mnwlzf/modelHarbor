@@ -34,7 +34,7 @@ import {
   zeroHeadroomUnverifiedPairs,
 } from '../src/features/pricing/pricing-utils.ts';
 
-// FR-BILL-040 / FR-UI-031: pure helpers of the option-B ledger, standard-price anchor and
+// FR-BILL-043 / FR-UI-033: pure helpers of the option-B ledger, standard-price anchor and
 // downstream-key inversion tab. No React / alias imports, run directly by node:test.
 
 const cls = (overrides: Record<string, unknown> = {}) => ({

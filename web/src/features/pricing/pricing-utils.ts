@@ -150,7 +150,7 @@ export function filterPriceChanges<T extends ChangeLike>(
 }
 
 // ───────────────────────────── Option B · upstream price ledger ─────────────────────────────
-// FR-BILL-040 / FR-UI-031. The ledger is a window-only read model: the backend report,
+// FR-BILL-043 / FR-UI-033. The ledger is a window-only read model: the backend report,
 // standard-check and downstream-check are fetched for {start,end} only and every table
 // filter (site / account / upstream key / model / signal / search) runs locally, so the
 // summary bar stays the window total and never distorts under a filter.

@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>回填明细 · 三套子页面方案 · ModelHarbor 设计评审</title>
+  <style>
+    :root {
+      --bg: #0e0d17;
+      --panel: #171623;
+      --panel-2: #1e1c2e;
+      --line: rgba(230, 226, 255, .13);
+      --line-strong: rgba(230, 226, 255, .24);
+      --ink: #f1eeff;
+      --muted: #b1abc5;
+      --faint: #847e9c;
+      --violet: #a69bff;
+      --violet-2: #d1c9ff;
+      --green: #6fd0a1;
+      --red: #f18c9a;
+      --amber: #e9b56b;
+      --mono: "Cascadia Code", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html { background: var(--bg); }
+    body {
+      margin: 0; background:
+        radial-gradient(950px 480px at 8% -5%, rgba(108, 88, 255, .24), transparent 65%),
+        radial-gradient(800px 420px at 94% 10%, rgba(58, 177, 195, .12), transparent 60%),
+        var(--bg);
+      color: var(--ink); font-family: var(--sans); font-size: 14px; line-height: 1.65; -webkit-font-smoothing: antialiased;
+    }
+    a { color: inherit; }
+    .wrap { width: min(1340px, calc(100% - 48px)); margin: 0 auto; padding: 30px 0 48px; }
+    .topline { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding-bottom: 22px; border-bottom: 1px solid var(--line); }
+    .brand { display: flex; align-items: center; gap: 9px; color: var(--violet-2); font-size: 12px; letter-spacing: .08em; }
+    .brand-mark { display: grid; place-items: center; width: 27px; height: 27px; border-radius: 8px; color: #f5f2ff; background: linear-gradient(145deg, #7665ff, #4b3dc5); box-shadow: 0 8px 22px rgba(105, 86, 255, .3); }
+    .brand-mark svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+    .topline-right { color: var(--faint); font-family: var(--mono); font-size: 10.5px; letter-spacing: .03em; text-align: right; }
+    .hero { padding: 42px 0 26px; }
+    .eyebrow { color: var(--violet); font-family: var(--mono); font-size: 10px; font-weight: 650; letter-spacing: .14em; }
+    h1 { margin: 10px 0 9px; font-size: clamp(34px, 4.4vw, 58px); font-weight: 760; line-height: 1.13; letter-spacing: -.045em; }
+    h1 em { color: var(--violet-2); font-style: normal; }
+    .lede { max-width: 880px; margin: 0; color: var(--muted); font-size: 14px; line-height: 1.85; }
+    .lede b { color: var(--ink); font-weight: 650; }
+    .meta-row { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 18px; }
+    .meta { padding: 4px 9px; border: 1px solid var(--line); border-radius: 999px; background: rgba(25, 23, 40, .5); color: var(--muted); font-size: 10.5px; }
+    .meta strong { color: var(--ink); font-weight: 600; }
+    .snapshot {
+      display: grid; grid-template-columns: 1.35fr 1fr; gap: 16px; margin-top: 26px; padding: 19px 20px;
+      border: 1px solid var(--line); border-radius: 17px; background: linear-gradient(135deg, rgba(30, 27, 49, .92), rgba(19, 18, 31, .88));
+      box-shadow: 0 28px 65px -40px rgba(0, 0, 0, .7);
+    }
+    .snapshot-kicker { color: var(--red); font-family: var(--mono); font-size: 9.5px; letter-spacing: .1em; font-weight: 650; }
+    .snapshot h2 { margin: 5px 0 5px; font-size: 20px; font-weight: 700; line-height: 1.4; letter-spacing: -.015em; }
+    .snapshot p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.8; }
+    .snapshot p b { color: var(--ink); }
+    .snapshot-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-content: center; }
+    .stat { padding: 10px 12px; border: 1px solid var(--line); border-radius: 11px; background: rgba(12, 11, 21, .35); }
+    .stat small { display: block; color: var(--faint); font-size: 10px; }
+    .stat strong { display: block; margin-top: 1px; font-family: var(--mono); font-size: 23px; line-height: 1.2; letter-spacing: -.04em; font-weight: 600; }
+    .stat.is-red strong { color: var(--red); }
+    .stat.is-amber strong { color: var(--amber); }
+    .stat.is-green strong { color: var(--green); }
+    .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin: 34px 0 12px; }
+    .section-head h2 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.01em; }
+    .section-head span { color: var(--faint); font-size: 10.5px; }
+    .options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    .option { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); box-shadow: 0 30px 70px -45px rgba(0, 0, 0, .85); }
+    .option.is-pick { border-color: rgba(155, 139, 255, .5); box-shadow: 0 25px 70px -42px rgba(113, 91, 255, .55); }
+    .option-shot { display: block; padding: 10px 10px 0; background: #c8c1e8; }
+    .option-shot img { display: block; width: 100%; height: auto; border: 1px solid rgba(24, 17, 55, .18); border-radius: 8px 8px 2px 2px; }
+    .option-body { display: flex; flex-direction: column; flex: 1; padding: 13px 14px 14px; }
+    .option-top { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+    .option-no { color: var(--violet); font-family: var(--mono); font-size: 10px; font-weight: 650; letter-spacing: .08em; }
+    .pick-tag { padding: 2px 6px; border-radius: 5px; background: rgba(255, 255, 255, .08); color: var(--violet-2); font-size: 9.5px; }
+    .option h3 { margin: 5px 0 4px; font-size: 20px; font-weight: 710; line-height: 1.3; letter-spacing: -.02em; }
+    .option p { margin: 0; color: var(--muted); font-size: 11.5px; line-height: 1.75; }
+    .option p b { color: var(--ink); font-weight: 600; }
+    .fit { margin-top: 10px !important; padding-top: 9px; border-top: 1px dashed var(--line); color: var(--violet-2) !important; font-size: 10.5px !important; line-height: 1.7 !important; }
+    .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 9px; }
+    .chip { padding: 2px 6px; border: 1px solid var(--line); border-radius: 5px; color: var(--muted); font-size: 9.5px; line-height: 1.5; }
+    .tradeoff { margin-top: 9px !important; color: var(--faint) !important; font-size: 10px !important; }
+    .open { display: inline-flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; margin-top: auto; padding: 9px 10px; border: 1px solid var(--line-strong); border-radius: 9px; color: var(--ink); text-decoration: none; font-size: 11.5px; font-weight: 600; margin-top: 13px; }
+    a.open { margin-top: 14px; }
+    .open:hover { background: rgba(136, 119, 255, .12); border-color: rgba(167, 153, 255, .55); }
+    .open span:last-child { color: var(--violet-2); font-family: var(--mono); }
+    .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: rgba(23, 22, 35, .75); }
+    table { width: 100%; border-collapse: collapse; min-width: 760px; }
+    th, td { padding: 10px 13px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; font-size: 11.5px; line-height: 1.7; }
+    th { color: var(--faint); font-family: var(--mono); font-size: 9.5px; font-weight: 550; letter-spacing: .05em; background: rgba(11, 10, 20, .3); }
+    td:first-child { color: var(--faint); white-space: nowrap; width: 124px; }
+    td b { color: var(--ink); font-weight: 600; }
+    tr:last-child td { border-bottom: 0; }
+    .notes { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+    .note { padding: 17px 18px; border: 1px solid var(--line); border-radius: 14px; background: rgba(23, 22, 35, .68); }
+    .note h3 { margin: 0 0 8px; font-size: 13px; font-weight: 680; color: var(--ink); }
+    .note ul { margin: 0; padding-left: 1.25em; color: var(--muted); font-size: 11.5px; line-height: 1.85; }
+    .note li + li { margin-top: 4px; }
+    .note li b { color: var(--ink); font-weight: 600; }
+    code { padding: 1px 4px; border-radius: 4px; background: rgba(255, 255, 255, .07); color: var(--violet-2); font-family: var(--mono); font-size: .92em; }
+    .closing { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-top: 30px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--faint); font-size: 10.5px; }
+    .closing a { color: var(--violet-2); text-decoration: underline; text-underline-offset: 3px; }
+    .disclaimer { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border: 1px dashed var(--line-strong); border-radius: 6px; color: var(--faint); font-size: 10px; }
+    @media (max-width: 1040px) {
+      .options { grid-template-columns: 1fr; }
+      .option { display: grid; grid-template-columns: 1.15fr 1fr; }
+      .option-shot { padding: 10px; align-self: start; }
+      .option-body { padding-left: 4px; }
+      .snapshot { grid-template-columns: 1fr; }
+      .notes { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 700px) {
+      .wrap { width: min(100% - 26px, 1340px); padding-top: 18px; }
+      .topline-right { display: none; }
+      .option { display: block; }
+      .option-body { padding: 13px 14px 14px; }
+      .hero { padding-top: 28px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topline">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><path d="M17 14v6M14 17h6M10 7h4M7 10v4"/></svg></span>
+        <span>MODELHARBOR / DESIGN REVIEW</span>
+      </div>
+      <div class="topline-right">评审稿 · 2026-12-21 · 仅设计评审，不是站点入口</div>
+    </div>
+
+    <header class="hero">
+      <div class="eyebrow">LOG BACKFILL / DETAIL VIEW</div>
+      <h1>回填明细，<em>让每次读取都留下证据。</em></h1>
+      <p class="lede">同一份真实只读快照，<b>三套可交互的 ModelHarbor 子页面</b>。都沿用站点原生侧栏、顶栏、面包屑与明暗 token；位置是「探测与观测 › 日志探针 › 回填明细」，<b>不是独立站点，也不是新顶级导航</b>。打开任一份 HTML 即可交互，不需要服务或网络。</p>
+      <div class="meta-row">
+        <span class="meta"><strong>建议路由</strong> /runtime/log-probe/backfill</span>
+        <span class="meta"><strong>数据</strong> 服务器只读快照 · 2026-12-21 14:29:26 Asia/Shanghai</span>
+        <span class="meta"><strong>主题</strong> 浅色 / 深色可切换</span>
+        <span class="meta"><strong>页面</strong> 单文件、内联 CSS / JS / 快照</span>
+      </div>
+    </header>
+
+    <section class="snapshot" aria-label="快照结论">
+      <div>
+        <div class="snapshot-kicker">FIRST SCREEN · 先让人看到问题</div>
+        <h2>读取没有失败，但回填没有前进。</h2>
+        <p>45 个作用域里，<b>8 个在 P2 反复回读</b>；另 37 个已逾期（20 已读未续跑、17 从未首读）。待回写 <b>148 条</b>，最久 <b>54 分钟</b>。近段 82 条已提交读取的 <code>nextPage</code> 全都是 2；24h 回写事件为 0，账本 1,773 行中严格键可关联 pending 的为 0。</p>
+      </div>
+      <div class="snapshot-stats">
+        <div class="stat is-red"><small>停在 P2 · 反复回读</small><strong>8 / 45</strong></div>
+        <div class="stat is-amber"><small>待回写 · 最久 54 分钟</small><strong>148</strong></div>
+        <div class="stat is-green"><small>页读取失败 · 24h</small><strong>0</strong></div>
+        <div class="stat"><small>回写事件 · 24h</small><strong>0</strong></div>
+      </div>
+    </section>
+
+    <div class="section-head">
+      <h2>三套方案：同一个问题，三种看法</h2>
+      <span>下列截图即实际 HTML 首屏 · 1440 × 900（浅色）</span>
+    </div>
+    <section class="options" aria-label="三套方案">
+      <article class="option is-pick">
+        <a class="option-shot" href="option-a.html" aria-label="打开方案 01 分段调查台"><img src="shots/option-a.png" alt="方案 01：分段调查台首屏，左侧作用域队列，右侧游标证据与最近页读取" width="1440" height="900"></a>
+        <div class="option-body">
+          <div class="option-top"><span class="option-no">01 / 03</span><span class="pick-tag">建议先看</span></div>
+          <h3>分段调查台</h3>
+          <p>左侧风险队列 + <b>可输入、也可下拉直接选的筛选框</b>；右侧先用直白的话说明为什么卡住，再用游标、最近读取和逐页证据佐证。默认打开 <code>折云-zf / gpt-5.6-luna</code>。</p>
+          <p class="fit">最适合：值班逐个作用域深挖，不想在列表与抽屉之间来回跳。</p>
+          <div class="chips"><span class="chip">4 种状态筛选</span><span class="chip">可输入 / 可下拉选作用域</span><span class="chip">原因用中文直接写出</span><span class="chip">逐页读取撑满剩余高度</span><span class="chip">展开原始字段</span></div>
+          <p class="tradeoff">取舍：右侧信息更充足；窗口较矮时最近读取列表在卡片内滚动。</p>
+          <a class="open" href="option-a.html"><span>打开方案 01 · 分段调查台</span><span>↗</span></a>
+        </div>
+      </article>
+
+      <article class="option">
+        <a class="option-shot" href="option-b.html" aria-label="打开方案 02 链路诊断板"><img src="shots/option-b.png" alt="方案 02：链路诊断板首屏，顶部读取 / 游标 / 回写三段信号，下面作用域表" width="1440" height="900" loading="lazy"></a>
+        <div class="option-body">
+          <div class="option-top"><span class="option-no">02 / 03</span></div>
+          <h3>链路诊断板</h3>
+          <p>第一屏先看<b>读取 → 游标 → 回写</b>三段信号停在哪儿，下面才是 45 个作用域表；完整证据按需在右侧抽屉打开。</p>
+          <p class="fit">最适合：先汇报“哪一层坏了”，再带人下钻到某个作用域。</p>
+          <div class="chips"><span class="chip">三段链路</span><span class="chip">状态筛选</span><span class="chip">每页 10 行</span><span class="chip">抽屉 + Esc / 遮罩</span><span class="chip">复制作用域摘要</span></div>
+          <p class="tradeoff">取舍：比 01 多一次点击才看到完整详情。</p>
+          <a class="open" href="option-b.html"><span>打开方案 02 · 链路诊断板</span><span>↗</span></a>
+        </div>
+      </article>
+
+      <article class="option">
+        <a class="option-shot" href="option-c.html" aria-label="打开方案 03 读取事件流"><img src="shots/option-c.png" alt="方案 03：读取事件流首屏，左侧 82 条读取事件，右侧事件检查器" width="1440" height="900" loading="lazy"></a>
+        <div class="option-body">
+          <div class="option-top"><span class="option-no">03 / 03</span></div>
+          <h3>读取事件流</h3>
+          <p>把 82 条 <code>billing.page_committed</code> 事件排成时间流；右侧检查器看 <b>records、耗时、nextPage、checkpointHit</b>，以及同作用域连续事件。</p>
+          <p class="fit">最适合：核对一次读取为何回到原页；尤其适合抓“P1 命中检查点 → P2 空转”的瞬间。</p>
+          <div class="chips"><span class="chip">全部 / P2 重读 / P1 命中</span><span class="chip">作用域筛选</span><span class="chip">搜索 readId</span><span class="chip">事件切换</span><span class="chip">复制事件 JSON</span></div>
+          <p class="tradeoff">取舍：没有整页作用域总览；先选作用域或事件再看。</p>
+          <a class="open" href="option-c.html"><span>打开方案 03 · 读取事件流</span><span>↗</span></a>
+        </div>
+      </article>
+    </section>
+
+    <div class="section-head">
+      <h2>并排对比</h2>
+      <span>选择时只看你最先需要回答的那个问题</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>维度</th><th>01 分段调查台</th><th>02 链路诊断板</th><th>03 读取事件流</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>第一眼</td><td>总体告警 + 风险队列 + <b>已选作用域的全部证据</b></td><td><b>读取 / 游标 / 回写三段哪里停了</b> + 作用域表</td><td>最近 <b>82 条读取事件</b>的时间流</td></tr>
+          <tr><td>详情出现方式</td><td>右栏常驻，切行即换</td><td>点表格行，右侧抽屉按需打开</td><td>右侧检查器随选中事件切换</td></tr>
+          <tr><td>最适合</td><td>值班深度排障；希望“一屏看到因果”</td><td>先对齐阻塞层级，再逐个下钻；日常运营</td><td>核对单次读取 / 重复节拍 / 检查点命中前后</td></tr>
+          <tr><td>主要取舍</td><td>右侧信息密度最高，小屏需要滚动</td><td>查看完整详情多一次点击</td><td>需要先选 scope / 事件，缺全局作用域队列</td></tr>
+          <tr><td>关键交互</td><td>筛选、可输入下拉、选行、展开读取、明暗切换</td><td>三段信号、分页、抽屉、Esc、复制</td><td>事件筛选、scope 下拉、搜索、同域事件跳转</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="notes">
+      <section class="note">
+        <h3>从真实快照里看到的因果（页面已写进去）</h3>
+        <ul>
+          <li><b>8 个 P2 作用域</b>全部是 <code>lookback=1</code>、<code>checkpointHit=false</code>、<code>approximate=true</code>。游标没前进，<code>nextPage</code> 仍是 2。</li>
+          <li><b>6 个是空页</b>：total 为 2 / 7 / 9 / 15 / 28 / 37，都 ≤ 50，P2 根本读不到行；另外 2 个（137、255 条）读回 50 条，但行不早于 tail。</li>
+          <li><b>两个新卡住的作用域</b>（<code>gpt-6.2-sol</code>、<code>deepseek-v4-pro-0813</code>）在事件窗里留下“P1 命中检查点 → nextPage 变 2”的成功提交；再然后 P2 的 hit 一直是 false。</li>
+          <li><b>读取失败 0 不等于健康</b>：其余 37 个作用域已逾期，全部还在等。健康判断必须同时看读取、nextPage 和回写证据。</li>
+        </ul>
+      </section>
+      <section class="note">
+        <h3>原型边界与正式接入时要补的读侧信息</h3>
+        <ul>
+          <li><b>本目录只做评审。</b>没有改 <code>web/</code>、<code>docs/</code>、正式路由或后端；页面不发请求，不执行重扫/暂停/修复。</li>
+          <li>现有总览只有作用域摘要；详情需要读侧返回 <code>billing_tasks</code> 的 <code>head/tail/checkpoint/lookback</code> 等游标字段，以及页读取事件（<code>readId / records / total / elapsedMs / nextPage / checkpointHit</code>）。</li>
+          <li>建议新增只读接口，例如 <code>GET /api/v1/admin/billing/backfill/scopes</code> 与 <code>/backfill/reads</code>；不查上游、不写预算、不改变任务/账本。</li>
+          <li><b>01 本轮更新：</b>原因先写成人话（三段因果 + 一句话结论），参数移到证据区；右侧改为“原因卡 → 游标 / 本次读取并排 → 撑满剩余的全宽读取表”；筛选框保留输入并支持 45 个作用域的下拉直选与键盘操作。</li>
+          <li><b>01 空白收紧：</b>游标区底部补上“回看还没结束”的解释条；页读取表增加 readId 与 nextAt 两列，改用全宽自适应列宽。1440×900 可见 4 行、1600×1000 可见 8 行、1920×1080 可见 11 行，宽屏不再留下整块右侧空白。</li>
+          <li><b>通用交互：</b>亮暗切换、收起侧栏、复制摘要、刷新占位；视口 1440×900 / 1600×1000 / 1920×1080 与 1280×900 无页面级滚动或横向溢出。</li>
+        </ul>
+      </section>
+    </div>
+
+    <div class="closing">
+      <span class="disclaimer">此页是方案总览，不是产品导航；产品页面只包含三份 <code>option-*.html</code>。</span>
+      <span><a href="README.md">README：数据口径、文件地图与验证记录</a> · <a href="option-a.html">直接打开 01</a></span>
+    </div>
+  </div>
+</body>
+</html>

@@ -3,6 +3,7 @@ import type {
   Account,
   AccountBillingScopes,
   AccountSession,
+  BillingBackfillDetail,
   BillingOptionsResult,
   BillingOverview,
   BillingResumeResult,
@@ -40,6 +41,7 @@ import type {
   PricingReport,
   PricingSeries,
   PricingStandardsStatus,
+  ProbeFlowLedger,
   ProbeFlowMatrix,
   ProbeFlowOverview,
   ProbeSettings,
@@ -240,6 +242,8 @@ export const api = {
   probeFlowMatrix: () => get<ProbeFlowMatrix>(`${ADMIN}/probe-flow/matrix`),
   probeFlowTimeline: (query: { limit?: number; tokenId?: number } = {}) =>
     get<ProbeTimeline>(withQuery(`${ADMIN}/probe-flow/timeline`, query)),
+  // FR-UI-030: one read-only snapshot for /runtime/probe; no query params, no upstream call.
+  probeFlowLedger: () => get<ProbeFlowLedger>(`${ADMIN}/probe-flow/ledger`),
 
   // M2 billing reports (plan-m2 §4). Read-only; none of these triggers an upstream call.
   consumption: (query: ReportQuery) =>
@@ -263,6 +267,7 @@ export const api = {
     get<CacheTrend>(withQuery(`${ADMIN}/cache/trend`, query)),
   billingSync: () => get<BillingSync>(`${ADMIN}/billing-sync`),
   billingOverview: () => get<BillingOverview>(`${ADMIN}/billing/overview`),
+  billingBackfillDetail: () => get<BillingBackfillDetail>(`${ADMIN}/billing/backfill-detail`),
   accountBillingScopes: (id: number) =>
     get<AccountBillingScopes>(`${ADMIN}/accounts/${id}/billing-scopes`),
   resumeAccountBilling: (id: number) =>

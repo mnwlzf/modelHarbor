@@ -9,7 +9,7 @@ import (
 	"modelharbor/internal/domain"
 )
 
-// 金额/倍率小工具（FR-BILL-040）：一律精确十进制有理数，禁止用 float 承载金额。
+// 金额/倍率小工具（FR-BILL-043）：一律精确十进制有理数，禁止用 float 承载金额。
 // 浮点倍率（来自策略/快照的 float64）只按最短十进制表示转成字符串后再进 big.Rat。
 
 var (

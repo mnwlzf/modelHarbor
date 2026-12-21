@@ -275,7 +275,7 @@ type PricingUpstream struct {
 	Unpriced    int    `json:"unpriced"`
 
 	// ActualCostUSD 是该组已对账行的上游实报合计（逐行 Billing.ActualCostUSD 精确累加；
-	// 与四类 CostUSD 的「倍率前标牌」不是同一口径）。无已对账行为 null（FR-BILL-040）。
+	// 与四类 CostUSD 的「倍率前标牌」不是同一口径）。无已对账行为 null（FR-BILL-043）。
 	ActualCostUSD *string `json:"actualCostUsd"`
 	// ListedCostUSD 是该组已对账行的上游标牌合计（逐行 Billing.ListedCostUSD 精确累加）。
 	ListedCostUSD *string `json:"listedCostUsd"`

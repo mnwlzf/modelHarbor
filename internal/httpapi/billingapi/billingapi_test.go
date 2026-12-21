@@ -926,6 +926,8 @@ func TestReadEndpointsDoNotWriteBillingReads(t *testing.T) {
 		"/api/v1/admin/cache?" + f.windowQuery(),
 		"/api/v1/admin/cache/trend?" + f.windowQuery(),
 		"/api/v1/admin/billing-sync",
+		"/api/v1/admin/billing/overview",
+		"/api/v1/admin/billing/backfill-detail",
 		"/api/v1/admin/accounts/" + itoa64(f.accountID) + "/billing-scopes",
 	}
 	for _, target := range targets {

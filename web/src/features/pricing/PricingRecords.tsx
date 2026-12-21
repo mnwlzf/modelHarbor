@@ -246,7 +246,7 @@ export interface PricingRecordsProps {
   onOpenRequest: (requestId: number) => void;
 }
 
-// FR-BILL-028 / FR-UI-031: per-row reconciled unit prices with server-side paging and
+// FR-BILL-028 / FR-UI-033: per-row reconciled unit prices with server-side paging and
 // filters. Downstream key attribution maps record.keyId through the downstream-check key
 // list; unknown ids show a dash. Rows and request IDs keep the /requests deep link.
 export default function PricingRecords({

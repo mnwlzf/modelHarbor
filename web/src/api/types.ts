@@ -756,6 +756,125 @@ export interface ProbeTimeline {
   decisionsAvailable: boolean;
 }
 
+// FR-UI-030 / FR-POOL-034/035/038/039: read-only probe-flow ledger snapshot.
+// GET /api/v1/admin/probe-flow/ledger returns every fact the causal ledger needs in
+// one response; the browser only reads local records and never contacts upstream.
+// JSON names are the API contract (backend `internal/httpapi/routeapi/probe_ledger.go`).
+export interface ProbeFlowLedgerProbe {
+  tokenId: number;
+  model: string;
+  protocol: string;
+  status: string;
+  // `owner` is omitted by the Go zero value when the row predates the first-probe
+  // split; the page treats only an explicit `first` as the independent first queue.
+  owner?: string;
+  testedAt?: string;
+  validUntil?: string;
+  dueAt?: string;
+  nextAt?: string;
+  errorCode?: string;
+  failureClass?: string;
+  httpStatus?: number;
+  failCount?: number;
+  siteId?: number;
+  siteName?: string;
+  accountId?: number;
+  accountName?: string;
+  tokenName?: string;
+}
+
+export interface ProbeFlowLedgerFirstQueueRow {
+  tokenId: number;
+  model: string;
+  protocol: string;
+  status: string;
+  attempts: number;
+  nextAt: string;
+  enqueuedAt: string;
+  expiresAt: string;
+  lastError: string;
+  testedAt: string | null;
+}
+
+export interface ProbeFlowLedgerTrafficRow {
+  tokenId: number;
+  model: string;
+  protocol: string;
+  lastSuccessAt: string;
+}
+
+export interface ProbeFlowLedgerAccountBackoff {
+  accountId: number;
+  nextAt: string;
+  reason: string;
+}
+
+export interface ProbeFlowLedgerGate {
+  origin: string;
+  nextAt: string;
+}
+
+export interface ProbeFlowLedgerSiteUsage {
+  siteId: number;
+  minuteUsed: number;
+  hourUsed: number;
+}
+
+export interface ProbeFlowLedgerTokenConfigValues {
+  enabled: boolean;
+  autoProbe: boolean;
+  probeProfile?: string;
+  probeReasoning?: boolean;
+  probeContinuation?: boolean;
+  refreshMinutes?: number;
+  probeDailyLimit?: number;
+  probeValidityHours?: number;
+  probeRatePerMinute?: number;
+  discoveryDailyLimit?: number;
+  revalidateBeforeHours?: number;
+  trafficFreshMinutes?: number;
+  protocols?: string[];
+  strategy?: string;
+}
+
+export interface ProbeFlowLedgerTokenConfig {
+  tokenId: number;
+  config: ProbeFlowLedgerTokenConfigValues;
+}
+
+export interface ProbeFlowLedgerEvent {
+  id: number;
+  tokenId: number;
+  model: string;
+  protocol: string;
+  tier: string;
+  status: string;
+  httpStatus: number;
+  errorCode: string;
+  failureClass: string;
+  durationMs: number;
+  at: string;
+}
+
+export interface ProbeFlowLedgerDecisionCount {
+  reason: string;
+  count: number;
+}
+
+export interface ProbeFlowLedger {
+  generatedAt: string;
+  settings: ProbeSettings;
+  probes: ProbeFlowLedgerProbe[];
+  firstQueue: ProbeFlowLedgerFirstQueueRow[];
+  traffic: ProbeFlowLedgerTrafficRow[];
+  accountBackoffs: ProbeFlowLedgerAccountBackoff[];
+  gates: ProbeFlowLedgerGate[];
+  siteUsage: ProbeFlowLedgerSiteUsage[];
+  tokenConfigs: ProbeFlowLedgerTokenConfig[];
+  recentEvents: ProbeFlowLedgerEvent[];
+  decisions24h: ProbeFlowLedgerDecisionCount[];
+}
+
 export interface Usage {
   promptTokens?: number | null;
   completionTokens?: number | null;
@@ -1212,7 +1331,7 @@ export interface PricingUpstream {
   rows: number;
   priced: number;
   unpriced: number;
-  // FR-BILL-040: window totals of the group's reconciled rows. actualCostUsd is upstream
+// FR-BILL-043: window totals of the group's reconciled rows. actualCostUsd is upstream
   // reported cost; listedCostUsd is the pre-rate listed total. null = unknown, never 0.
   actualCostUsd: string | null;
   listedCostUsd: string | null;
@@ -1814,6 +1933,59 @@ export interface BillingOverview extends BillingSync {
   hourly: BillingOverviewHour[];
   ledger: BillingLedgerSummary;
   readTelemetry: BillingReadTelemetry | null;
+}
+
+// FR-UI-031 / FR-BILL-038: read-only backfill detail payload behind
+// GET /api/v1/admin/billing/backfill-detail. It adds cursor state and recent page-read
+// telemetry to the overview shapes; the endpoint never contacts upstream or writes state.
+export interface BillingBackfillScope extends BillingScope {
+  headTime: string | null;
+  headId: number;
+  tailTime: string | null;
+  tailId: number;
+  lookback: boolean;
+  checkpointTime: string | null;
+  checkpointId: number;
+  checkpointHit: boolean;
+  cursorVersion: number;
+  activeUntil: string | null;
+  /** All telemetry rows for this scope in the full rolling 24h window (not capped at 200). */
+  readsInWindow: number;
+}
+
+export interface BillingBackfillRead {
+  readId: string;
+  accountId: number;
+  accountName: string;
+  siteId: number;
+  siteName: string;
+  model: string;
+  day: string;
+  page: number;
+  pageSize: number;
+  /** "committed" | "failed" (unknown values are tolerated and shown via the raw outcome). */
+  outcome: string;
+  records: number;
+  total: number;
+  elapsedMs: number;
+  errorCode: string;
+  at: string;
+  nextPage: number | null;
+  scanCount: number;
+  checkpointHit: boolean;
+  approximate: boolean;
+  checkpointId: number;
+  checkpointTime: string | null;
+  nextAt: string | null;
+}
+
+export interface BillingBackfillDetail extends BillingSync {
+  pendingByModel: BillingPendingBucket[];
+  ledger: BillingLedgerSummary;
+  readTelemetry: BillingReadTelemetry | null;
+  scopes: BillingBackfillScope[];
+  /** Newest-first page reads from the last 24h, hard-capped at 200 rows. */
+  reads: BillingBackfillRead[];
 }
 
 export interface AccountBillingScopes {

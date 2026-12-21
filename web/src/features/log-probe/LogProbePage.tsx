@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   Alert,
@@ -38,8 +39,8 @@ import BillingScheduleModal from '@/features/cost/BillingScheduleModal';
 import { classifyScope, type ScopeStatus } from './log-probe-model.ts';
 import './LogProbePage.css';
 
-// FR-UI-029 / FR-BILL-037: read-only on-call overview for the usage-log probe.
-// The page only reads the local management API; it never contacts upstream or writes billing state.
+// FR-UI-029 / FR-BILL-037 / DEC-033: read-only on-call overview for the independent
+// 日志探测 subpage under 探测与观测. It never contacts upstream or writes billing state.
 type ScopeFilter = 'all' | 'stalled' | 'never' | 'error' | 'overdue';
 type TKey = (key: string, options?: Record<string, unknown>) => string;
 
@@ -165,6 +166,7 @@ export default function LogProbePage() {
   const { timeZone } = useRuntime();
   const { message } = App.useApp();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const [filter, setFilter] = useState<ScopeFilter>('all');
   const [account, setAccount] = useState<'all' | number>('all');
   const [search, setSearch] = useState('');
@@ -222,6 +224,7 @@ export default function LogProbePage() {
     <div className="mh-lp-page">
       <PageToolbar>
         <Button size="small" icon={<ReloadOutlined spin={query.isFetching} />} onClick={() => void refresh()}>{t('common:action.refresh')}</Button>
+        <Button size="small" icon={<ArrowRightOutlined />} onClick={() => navigate('/runtime/log-probe/backfill')}>{t('actions.backfill')}</Button>
         <Button size="small" icon={<SettingOutlined />} onClick={() => setSettingsOpen(true)}>{t('actions.settings')}</Button>
       </PageToolbar>
 

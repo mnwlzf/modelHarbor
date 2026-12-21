@@ -1,0 +1,334 @@
+{
+  "page": {
+    "title": "Backfill detail",
+    "subtitle": "Why is backfill stuck? Pick a scope on the left; the right side states the cause directly and keeps parameters as evidence only."
+  },
+  "actions": {
+    "copy": "Copy current summary"
+  },
+  "refresh": {
+    "success": "Backfill detail refreshed"
+  },
+  "load": {
+    "error": "Failed to load backfill detail"
+  },
+  "empty": {
+    "title": "No backfill scopes to inspect yet",
+    "description": "There are no billing scopes waiting for backfill right now; new scopes appear here once collection creates them."
+  },
+  "unit": {
+    "rows": "rows"
+  },
+  "fallback": {
+    "site": "Site #{{id}}",
+    "account": "Account #{{id}}"
+  },
+  "status": {
+    "replay": "P{{page}} repeated read",
+    "overdue": "Overdue",
+    "never": "Never read",
+    "waiting": "Waiting",
+    "paused": "Collection paused",
+    "error": "Read error"
+  },
+  "alert": {
+    "aria": "Backfill verdict",
+    "api": "API {{time}}",
+    "kicker": {
+      "replay": "Direct cause · snapshot verdict",
+      "collector": "Direct cause · collector state",
+      "backlog": "Verdict · still waiting",
+      "ok": "Verdict · pipeline healthy"
+    },
+    "pill": {
+      "danger": "Needs attention",
+      "warn": "Caution",
+      "ok": "Healthy"
+    },
+    "replay": {
+      "title": "P{{page}} spinning holds the read window and drags pending writebacks with it.",
+      "body": "{{replay}} scopes are stuck on P{{page}}: {{empty}} keep looking back at an empty page and {{nonEmpty}} never get past tail, yet all are still treated as in progress and read first. As a result, {{backlog}} ordinary scopes are overdue and {{pending}} pending rows get no new reads; read failures remain {{failures}}."
+    },
+    "disabled": {
+      "title": "Log collection is disabled, so backfill will not advance on its own.",
+      "body": "There are {{pending}} pending rows across {{scopes}} scopes; reads resume only after collection is enabled again."
+    },
+    "paused": {
+      "title": "Log collection is paused, so backfill will not advance on its own.",
+      "body": "There are {{pending}} pending rows across {{scopes}} scopes; reads resume only after collection is resumed.",
+      "bodyReason": "There are {{pending}} pending rows across {{scopes}} scopes; reads resume only after collection is resumed. Pause reason: {{reason}}."
+    },
+    "failures": {
+      "title": "{{failures}} page reads failed in the last 24 hours.",
+      "body": "{{samples}} page reads in total with {{failures}} failures; check the failure codes first, then the cursor."
+    },
+    "errors": {
+      "title": "{{count}} scopes recorded a read error.",
+      "body": "These scopes have a non-empty lastError; fix the underlying read problem before expecting backfill."
+    },
+    "backlog": {
+      "title": "No repeated reads, but {{backlog}} scopes are still waiting for a slot.",
+      "body": "{{overdue}} are overdue and {{never}} were never read; {{pending}} rows are pending writeback and reads failed {{failures}} times."
+    },
+    "ok": {
+      "title": "Nothing in the backfill pipeline needs attention right now.",
+      "body": "All {{scopes}} scopes are scheduled; {{pending}} rows are pending writeback and reads failed {{failures}} times."
+    }
+  },
+  "kpi": {
+    "aria": "Backfill key metrics",
+    "pending": "Pending writeback",
+    "pendingUnit": "rows",
+    "pendingSub": "oldest {{oldest}} min · target {{target}} min",
+    "pendingSubUnknown": "oldest wait unknown · target {{target}} min",
+    "replay": "P{{page}} repeated reads",
+    "replayUnit": "/ {{scopes}} scopes",
+    "replaySub": "{{reads}} page reads in 24h · {{stuck}} of {{sample}} sampled rows did not advance",
+    "failures": "Read failures",
+    "failuresUnit": "/ {{samples}} reads",
+    "failuresSub": "P95 {{p95}} ms · average {{avg}} ms",
+    "failuresUnknown": "No read latency samples yet; unknown is not shown as 0",
+    "writeback": "Latest writeback",
+    "writebackSub": "ledger {{rows}} rows · linkable {{matches}} · conflicts {{conflicts}} · expired {{expired}}"
+  },
+  "queue": {
+    "aria": "Scope list",
+    "title": "Scope queue",
+    "sub": "Type to filter, or pick directly from the dropdown",
+    "category": {
+      "all": "All",
+      "replay": "P{{page}} replay",
+      "overdue": "Overdue",
+      "never": "Never read"
+    },
+    "categoryAria": "Filter scopes by status",
+    "comboAria": "Search or directly pick a scope",
+    "comboPlaceholder": "Type to filter, or use the arrow to pick",
+    "comboClear": "Clear filter",
+    "comboDropdownTitle": "Pick a scope directly",
+    "comboResults": "{{count}} results",
+    "comboFoot": "Model or account text filters too; ↑ ↓ to move, Enter to pick",
+    "comboNoMatch": "No matching scopes",
+    "comboEmptyDesc": "Keep typing to filter manually, or clear the input to pick from the full list.",
+    "caption": "Showing {{shown}} / {{all}}",
+    "captionMeta": "Status · cursor · last read",
+    "listAria": "Filtered scopes",
+    "emptyTitle": "No matching scopes",
+    "emptyDesc": "Try another status or search term.",
+    "reads": "{{count}} reads",
+    "lastRead": "Last {{time}}",
+    "neverRead": "Never read",
+    "cursor": "P{{page}} · {{records}}/{{total}}"
+  },
+  "detail": {
+    "aria": "Cause and evidence for the selected scope",
+    "lastRead": "Last read {{time}}",
+    "neverRead": "Not read yet",
+    "selectScope": "Select a scope"
+  },
+  "cause": {
+    "aria": "Cause explanation",
+    "paused": {
+      "kicker": "Direct cause · collection paused",
+      "title": "Collection was paused first, so this scope will not continue by itself.",
+      "body": "The snapshot shows paused=true. It will not read usage logs again until collection resumes.",
+      "bodyReason": "The snapshot shows paused=true because {{reason}}. It will not read usage logs again until collection resumes.",
+      "conclusion": "This is not an API error; collection is paused and will continue after it resumes."
+    },
+    "error": {
+      "kicker": "Direct cause · the read returned an error",
+      "title": "The previous log read failed explicitly, so this round backed off.",
+      "body": "The system recorded lastError={{error}}, which pushes the next read back. This is different from spinning on a page that reads fine but never advances the cursor.",
+      "conclusion": "Fix the read problem behind {{error}} before expecting backfill to make progress."
+    },
+    "replay": {
+      "kicker": "Direct cause · stuck on P{{page}}",
+      "conclusion": "This is not a read failure and the logs were not missing; the lookback never reaches older data, so the cursor cannot move on.",
+      "history": "It entered lookback after hitting the old checkpoint #{{checkpointId}} on P{{hitPage}} at {{time}}: {{records}} rows were read and the next page was set to P{{nextPage}}. Every P{{stayPage}} read since reports checkpointHit=false, so the lookback has not finished."
+    },
+    "replayEmpty": {
+      "title": "P{{page}} is empty, yet the lookback keeps waiting for older data.",
+      "body": "The day has only {{total}} rows and each page holds {{pageSize}}, so P{{page}} starts at row {{start}} and has no data at all. After hitting the old checkpoint the system still needs to read one page of older data to look back; P{{page}} reads {{records}} rows, gets none of them, and stays on P{{page}}.",
+      "bodyNoRead": "The day has only {{total}} rows and each page holds {{pageSize}}, so P{{page}} starts at row {{start}} and has no data at all. After hitting the old checkpoint the system still needs to read one page of older data to look back; this read window captured no page-read rows for it, yet the cursor stays on P{{page}}."
+    },
+    "replayFull": {
+      "title": "P{{page}} reads {{records}} rows every time, but the lookback still cannot pass.",
+      "body": "The day has {{total}} rows and P{{page}} can read {{records}} of them. But the lookback needs rows older than tail (the oldest position read this round); these rows are all newer than tail, so they do not count as progress and the page stays on P{{page}}.",
+      "bodyNoRead": "The day has {{total}} rows, but the lookback needs rows older than tail (the oldest position read this round); this read window captured no page-read rows for it, so the page stays on P{{page}}."
+    },
+    "steps": {
+      "empty": {
+        "title": "P{{page}} has no data",
+        "detail": "total {{total}} < P{{page}} start (offset {{offset}})"
+      },
+      "full": {
+        "title": "P{{page}} has data, but none of it is old enough",
+        "detail": "total {{total}}; {{records}} rows read, all newer than tail"
+      },
+      "crossTail": {
+        "title": "Lookback must pass the oldest position",
+        "detail": "lookback={{lookback}}, tail at {{tail}}"
+      },
+      "stay": {
+        "title": "Not reached, so it stays on P{{page}}",
+        "detail": "nextPage={{page}}, checkpointHit=false, retried next round"
+      },
+      "never": {
+        "title": "Never read",
+        "detail": "lastAt is empty, scanCount={{scanCount}}"
+      },
+      "late": {
+        "title": "The schedule is long overdue",
+        "detail": "nextAt {{nextAt}} · {{overdue}}"
+      },
+      "notYet": {
+        "title": "The next slot is not due yet"
+      },
+      "noFailure": {
+        "title": "No failure recorded",
+        "backlogDetail": "{{replay}} P{{page}} lookback tasks hold high priority, so ordinary tasks wait",
+        "idleDetail": "No lookback task is occupying the read window; waiting for the scheduler to reach it",
+        "overdueDetail": "lastError is empty · {{reads}} page reads in the window"
+      }
+    },
+    "never": {
+      "kicker": "Direct cause · it has not had a turn yet",
+      "backlog": "{{replay}} P{{page}} lookback tasks are ahead in the scheduler, so ordinary tasks have not had a turn.",
+      "backlogIdle": "The scheduler has not reached it and no failure was recorded.",
+      "conclusion": "So it has no new rows to write back; this is not a failed request, the read task simply has not been scheduled yet."
+    },
+    "neverLate": {
+      "title": "Never read yet: not a failure, just no turn yet.",
+      "body": "The snapshot shows it was never read (lastAt is empty) and nextAt {{nextAt}} is overdue by {{gap}}. {{backlog}}"
+    },
+    "neverWaiting": {
+      "title": "Scheduled, waiting for its first read.",
+      "body": "nextAt is {{nextAt}}, which is not due yet; lastAt is empty, so the first read simply has not happened."
+    },
+    "overdue": {
+      "kicker": "Direct cause · not scheduled again",
+      "title": "It was read before, but has not had another turn since.",
+      "body": "The last read stopped at {{lastAt}} and no newer page read appears in the snapshot; nextAt {{nextAt}} is overdue by {{gap}} while lastError is empty. This is not an error, the scheduler gave it no new execution window.",
+      "step1Title": "Last read stopped at",
+      "step1Detail": "{{lastAt}} · scanCount {{scanCount}}",
+      "step2Title": "The next schedule is long overdue",
+      "conclusion": "So the problem is not an API error; it is not being scheduled again. No lookback task is occupying the read window right now.",
+      "conclusionBacklog": "So the problem is not an API error; it is not being scheduled again. {{replay}} P{{page}} lookback tasks have long held priority and the account gate."
+    },
+    "waiting": {
+      "kicker": "Current state",
+      "title": "Waiting for the next schedule; nothing wrong right now.",
+      "body": "nextAt {{nextAt}}; last read {{lastAt}}.",
+      "conclusion": "There is no blocking condition to explain in this snapshot."
+    }
+  },
+  "lane": {
+    "title": "Where the cursor stands",
+    "sub": "newest to oldest · lookback must pass tail",
+    "newer": "Newer",
+    "older": "Older · upstream descending",
+    "point": {
+      "head": "This round's head",
+      "checkpoint": "Previous checkpoint",
+      "tail": "Oldest read so far"
+    },
+    "empty": "No cursor yet: this scope has never been read.",
+    "markerTitle": "{{label}} · {{time}} · #{{id}}",
+    "status": {
+      "replay": "Lookback is not finished: it is still waiting for a row older than tail, so nextPage stays P{{page}}.",
+      "replayNoLookback": "The cursor stays on P{{page}} with no newer page read to move it.",
+      "never": "It has never been read, so no cursor exists yet.",
+      "overdue": "No new read happened after the last one, so the cursor stays where it was.",
+      "paused": "Collection is paused, so the cursor will not move.",
+      "error": "The previous read failed, so the cursor stops advancing.",
+      "waiting": "Nothing is blocked; waiting for the next schedule."
+    }
+  },
+  "now": {
+    "title": "Latest read",
+    "aria": "Latest read result",
+    "recordsUnit": "rows read",
+    "total": "total {{total}}",
+    "elapsedUnit": "elapsed · {{outcome}}",
+    "nextPageLabel": "Where it went next",
+    "advanced": "Advanced to P{{page}}",
+    "stuck": "Still on P{{page}}",
+    "unknownNext": "Next page not recorded",
+    "checkpointLabel": "Checkpoint",
+    "hit": "Hit",
+    "miss": "Miss",
+    "raw": "nextAt {{nextAt}} · scanCount {{scanCount}}",
+    "rawNext": "nextPage {{nextPage}} · lookback {{lookback}} · checkpointHit {{hit}}",
+    "rawFailed": "nextPage — · errorCode {{code}} · scanCount {{scanCount}}",
+    "noneWindow": "This read window captured no page-read rows for it.",
+    "noneNever": "This scope has not been read yet."
+  },
+  "outcome": {
+    "committed": "committed",
+    "failed": "failed"
+  },
+  "reads": {
+    "title": "Recent page reads",
+    "caption": "{{count}} page reads · max 200 in 24h · expand any row for raw fields",
+    "captionMixed": "{{count}} page reads ({{failed}} failed) · max 200 in 24h · expand any row for raw fields",
+    "captionEmpty": "This read window captured no page-read rows for this scope",
+    "emptyTitle": "No page reads recorded for this scope in the last 24 hours.",
+    "emptyDesc": "Only the cursor state above is available; new reads will appear here when they happen.",
+    "col": {
+      "time": "Time",
+      "page": "Page",
+      "count": "Read / total",
+      "elapsed": "Elapsed",
+      "verdict": "Result",
+      "readId": "readId",
+      "nextAt": "nextAt"
+    },
+    "expand": "Expand raw fields",
+    "collapse": "Collapse raw fields"
+  },
+  "verdict": {
+    "failed": "Read failed",
+    "checkpoint": "Hit old checkpoint",
+    "advanced": "Advanced to P{{page}}",
+    "stuck": "Did not advance",
+    "back": "Back to P{{page}}",
+    "unknown": "Next page not recorded"
+  },
+  "raw": {
+    "readId": "readId",
+    "at": "Committed at",
+    "page": "Page / page size / total",
+    "next": "nextPage / scanCount",
+    "hit": "checkpointHit",
+    "checkpoint": "checkpoint",
+    "approx": "approximate / lastError",
+    "nextAt": "nextAt"
+  },
+  "duration": {
+    "ms": "{{value}} ms",
+    "sec": "{{value}} s"
+  },
+  "gap": {
+    "seconds": "{{value}} s",
+    "minutes": "{{value}} min",
+    "hours": "{{hours}} h {{minutes}} min",
+    "days": "{{days}} d {{hours}} h"
+  },
+  "time": {
+    "overdue": "overdue by {{gap}}",
+    "remaining": "{{gap}} remaining",
+    "unscheduled": "Not scheduled"
+  },
+  "copy": {
+    "summary": "[ModelHarbor · backfill detail summary]\nSnapshot: {{time}} ({{timeZone}}), read-only\nScope: {{model}} / {{account}} / {{site}} / {{day}}\nStatus: {{status}}\nDirect cause: {{title}}\nIn one line: {{conclusion}}\nCursor: {{cursor}}\nLatest read: {{latest}}",
+    "cursor": "H {{head}} · C {{checkpoint}} · T {{tail}}",
+    "latestRead": "P{{page}} · read {{records}}/{{total}} rows · {{elapsed}} · {{verdict}}",
+    "latestNever": "Last read {{time}}",
+    "copied": "Diagnostic summary copied to clipboard",
+    "copyFailed": "Clipboard is unavailable; please copy manually"
+  },
+  "footer": {
+    "data": "Read-only data: API {{time}} · auto-refreshes every 30 seconds",
+    "evidence": "A successful read is not cursor progress · per-page evidence comes from billing.page_committed"
+  }
+}

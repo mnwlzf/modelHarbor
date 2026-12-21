@@ -972,7 +972,7 @@ func TestPricingNotApplicableExcluded(t *testing.T) {
 	}
 }
 
-// TestPricingUpstreamActualCostAndUsage 覆盖 FR-BILL-040 的聚合口径：
+// TestPricingUpstreamActualCostAndUsage 覆盖 FR-BILL-043 的聚合口径：
 //   - ActualCostUSD / ListedCostUSD 必须是逐行 Billing.ActualCostUSD / ListedCostUSD 精确累加，
 //     不是四类 CostUSD（倍率前标牌）之和；
 //   - UsageTokens 统计已对账行的原始用量（输入/输出扣图片 token），不依赖该类能否算出单价；

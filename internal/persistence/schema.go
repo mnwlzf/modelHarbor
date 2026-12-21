@@ -471,21 +471,30 @@ CREATE INDEX IF NOT EXISTS idx_token_log_rates_token ON token_log_rates(token_id
 
 -- FR-BILL-037 / FR-UI-029：日志探针值班总览的分页读取耗时遥测。
 -- 只记录耗时与结果分类，不保存凭证、请求正文或上游原始报文；保留 7 天由写入时清理。
+-- FR-BILL-038：补充本次读取后的游标结果（next_page/scan_count/checkpoint_hit/
+-- approximate/checkpoint_id/checkpoint_time/next_at）；旧行取 0/'' 默认值。
 CREATE TABLE IF NOT EXISTS billing_read_telemetry (
-	id         INTEGER PRIMARY KEY AUTOINCREMENT,
-	read_id    TEXT NOT NULL DEFAULT '',
-	account_id INTEGER NOT NULL DEFAULT 0,
-	site_id    INTEGER NOT NULL DEFAULT 0,
-	model      TEXT NOT NULL DEFAULT '',
-	day        TEXT NOT NULL DEFAULT '',
-	page       INTEGER NOT NULL DEFAULT 0,
-	page_size  INTEGER NOT NULL DEFAULT 0,
-	outcome    TEXT NOT NULL DEFAULT 'committed',
-	records    INTEGER NOT NULL DEFAULT 0,
-	total      INTEGER NOT NULL DEFAULT 0,
-	elapsed_ms INTEGER NOT NULL DEFAULT 0,
-	error_code TEXT NOT NULL DEFAULT '',
-	at         TEXT NOT NULL
+	id              INTEGER PRIMARY KEY AUTOINCREMENT,
+	read_id         TEXT NOT NULL DEFAULT '',
+	account_id      INTEGER NOT NULL DEFAULT 0,
+	site_id         INTEGER NOT NULL DEFAULT 0,
+	model           TEXT NOT NULL DEFAULT '',
+	day             TEXT NOT NULL DEFAULT '',
+	page            INTEGER NOT NULL DEFAULT 0,
+	page_size       INTEGER NOT NULL DEFAULT 0,
+	outcome         TEXT NOT NULL DEFAULT 'committed',
+	records         INTEGER NOT NULL DEFAULT 0,
+	total           INTEGER NOT NULL DEFAULT 0,
+	elapsed_ms      INTEGER NOT NULL DEFAULT 0,
+	error_code      TEXT NOT NULL DEFAULT '',
+	next_page       INTEGER NOT NULL DEFAULT 0,
+	scan_count      INTEGER NOT NULL DEFAULT 0,
+	checkpoint_hit  INTEGER NOT NULL DEFAULT 0,
+	approximate     INTEGER NOT NULL DEFAULT 0,
+	checkpoint_id   INTEGER NOT NULL DEFAULT 0,
+	checkpoint_time TEXT NOT NULL DEFAULT '',
+	next_at         TEXT NOT NULL DEFAULT '',
+	at              TEXT NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_billing_read_telemetry_at ON billing_read_telemetry(at);

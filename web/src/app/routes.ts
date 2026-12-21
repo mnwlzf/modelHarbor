@@ -16,8 +16,10 @@ const routeLoaders = {
   '/profit': () => import('@/features/profit/ProfitPage'),
   '/pricing': () => import('@/features/pricing/PricingPage'),
   '/cache': () => import('@/features/cache/CachePage'),
-  '/runtime': () => import('@/features/runtime/RuntimePage'),
+  '/runtime/probe': () => import('@/features/probe-ledger/ProbeLedgerPage'),
+  '/runtime/log-probe/backfill': () => import('@/features/log-probe/BackfillDetailPage'),
   '/runtime/log-probe': () => import('@/features/log-probe/LogProbePage'),
+  '/runtime': () => import('@/features/runtime/RuntimePage'),
   '/settings': () => import('@/features/settings/SettingsPage'),
   '/404': () => import('@/features/not-found/NotFoundPage'),
   '/login': () => import('@/features/auth/LoginPage'),
@@ -25,22 +27,26 @@ const routeLoaders = {
 
 export type RoutePath = keyof typeof routeLoaders;
 
-/** Insertion order matters for prefix matching when pages have sub-routes. */
-const ROUTE_PREFETCH_ORDER = Object.keys(routeLoaders) as RoutePath[];
+const ROUTE_PATHS = Object.keys(routeLoaders) as RoutePath[];
 
 export const routeChunks = routeLoaders;
 
-function resolveLoader(path: string): (() => Promise<unknown>) | undefined {
-  if (path === '/') return routeLoaders['/'];
-  const match = ROUTE_PREFETCH_ORDER.find(
-    (candidate) => candidate !== '/' && path.startsWith(candidate),
-  );
-  return match ? routeLoaders[match] : undefined;
+/** Resolve a pathname to the most specific page chunk. */
+export function routeForPath(path: string): RoutePath | undefined {
+  if (path === '/') return '/';
+  let match: RoutePath | undefined;
+  for (const candidate of ROUTE_PATHS) {
+    if (candidate === '/') continue;
+    if (path !== candidate && !path.startsWith(`${candidate}/`)) continue;
+    if (!match || candidate.length > match.length) match = candidate;
+  }
+  return match;
 }
 
 /** Warm one page chunk; a repeated call resolves from the module cache. */
 export function prefetchRoute(path: string): void {
-  const loader = resolveLoader(path);
+  const match = routeForPath(path);
+  const loader = match ? routeLoaders[match] : undefined;
   if (loader) void loader();
 }
 

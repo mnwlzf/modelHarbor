@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>探测运行 · 四套子页面方案 · ModelHarbor 设计评审</title>
+<style>
+:root{
+  --ink:#1d1a2b; --muted:#716b83; --faint:#9b95ab; --paper:#f2eee5; --card:#fffdf8;
+  --navy:#161627; --violet:#6257f5; --violet-soft:#e9e5ff; --coral:#f1694e; --mint:#0b9e80;
+  --line:#ded6c8; --line-dark:#cfc6b6; --shadow:0 26px 60px -40px rgba(32,22,66,.46);
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei","PingFang SC","Noto Sans CJK SC",Arial,sans-serif;
+  --mono:"Cascadia Code","SFMono-Regular",Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased;font-size:14px;line-height:1.55}
+a{color:inherit}
+button{font:inherit}
+.wrap{width:min(1420px,calc(100% - 56px));margin:0 auto}
+.top{background:var(--navy);color:#f9f6ed;border-bottom:1px solid #2e2c43}
+.top .wrap{display:flex;justify-content:space-between;align-items:center;min-height:42px;gap:20px;font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase}
+.top b{font-weight:600;color:#fff;letter-spacing:.08em}
+.top .meta{display:flex;gap:22px;color:#b8b3c8;align-items:center;white-space:nowrap}
+.top .dot{display:inline-block;width:5px;height:5px;border-radius:50%;background:#63d3a0;margin-right:7px;box-shadow:0 0 0 3px rgba(99,211,160,.13)}
+.hero{padding:62px 0 40px}
+.hero-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(280px,.65fr);gap:70px;align-items:end}
+.kicker{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;color:var(--violet);text-transform:uppercase;margin:0 0 18px;font-weight:600}
+h1{margin:0;font-size:clamp(38px,5vw,76px);line-height:1.06;letter-spacing:-.055em;font-weight:650;text-wrap:balance}
+h1 .lite{color:var(--muted);font-weight:400}
+.lede{max-width:560px;margin:25px 0 0;color:#57516a;font-size:16px;line-height:1.8}
+.hero-note{border-top:1px solid var(--line-dark);padding-top:18px;display:grid;gap:17px}
+.hero-note .stat{display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:16px}
+.hero-note .stat b{font-family:var(--mono);font-size:27px;line-height:1;letter-spacing:-.05em;font-weight:500}
+.hero-note .stat span{font-size:11px;color:var(--muted)}
+.hero-note .hint{font-size:11.5px;line-height:1.75;color:var(--muted);border-left:2px solid var(--coral);padding-left:13px}
+.stack-label{display:flex;align-items:center;gap:10px;margin:28px 0 14px;font-family:var(--mono);font-size:10px;letter-spacing:.12em;color:var(--faint);text-transform:uppercase}
+.stack-label:before,.stack-label:after{content:"";height:1px;background:var(--line);flex:1}
+.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;align-items:stretch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:15px;overflow:hidden;display:flex;flex-direction:column;box-shadow:var(--shadow);transition:transform .22s ease,box-shadow .22s ease}
+.card.featured{border-color:#9d8ff5;background:linear-gradient(180deg,#fffefb 0%,#f7f4ff 100%);box-shadow:0 30px 65px -36px rgba(78,60,207,.5)}
+.card.featured .no{background:var(--violet);border-color:transparent}
+.card:hover{transform:translateY(-4px);box-shadow:0 34px 70px -40px rgba(32,22,66,.6)}
+.shot{display:block;position:relative;background:#e5dfd4;aspect-ratio:1.44/1;overflow:hidden;border-bottom:1px solid var(--line)}
+.shot img{display:block;width:100%;height:100%;object-fit:cover;transition:transform .35s ease}
+.card:hover .shot img{transform:scale(1.018)}
+.shot:after{content:"";position:absolute;inset:0;border:1px solid rgba(0,0,0,.04);pointer-events:none}
+.shot .no{position:absolute;top:14px;left:14px;z-index:1;background:#171627e8;color:#fff;border:1px solid #ffffff24;border-radius:7px;padding:6px 9px;font-family:var(--mono);font-size:10px;letter-spacing:.1em;backdrop-filter:blur(6px)}
+.cardbody{padding:23px 24px 22px;display:flex;flex-direction:column;flex:1}
+.eyebrow{display:flex;justify-content:space-between;align-items:center;gap:12px;font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;color:var(--faint);text-transform:uppercase}
+.eyebrow .lane{color:var(--violet);font-weight:600}
+.card h2{font-size:25px;letter-spacing:-.035em;line-height:1.2;margin:10px 0 9px;font-weight:620}
+.card p{margin:0;font-size:12.5px;line-height:1.8;color:var(--muted)}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin:17px 0 21px}
+.tag{border:1px solid var(--line);border-radius:999px;padding:4px 9px;font-size:10px;color:#625b76;background:#faf7f0;white-space:nowrap}
+.card .rule{height:1px;background:var(--line);margin:0 0 16px}
+.tradeoff{font-size:11.5px;line-height:1.75;color:#736c80;flex:1}
+.tradeoff b{color:var(--ink);font-weight:600}
+.actions{display:flex;gap:8px;margin-top:18px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--line-dark);border-radius:8px;padding:10px 12px;font-size:11.5px;line-height:1;text-decoration:none;color:var(--ink);background:#fbf8f0;transition:.15s ease}
+.btn:hover{border-color:#9a8cff;background:var(--violet-soft)}
+.btn.primary{background:var(--ink);border-color:var(--ink);color:#fff;flex:1}
+.btn.primary:hover{background:var(--violet);border-color:var(--violet)}
+.btn:focus-visible,a:focus-visible{outline:3px solid #8176ff;outline-offset:3px}
+.compare{margin:64px 0 30px;border-top:1px solid var(--line-dark)}
+.compare-head{display:flex;justify-content:space-between;align-items:end;gap:30px;padding:30px 0 24px}
+.compare-head h2{margin:0;font-size:30px;letter-spacing:-.04em;font-weight:600}
+.compare-head p{margin:0;color:var(--muted);font-size:12px;max-width:440px}
+.table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:#fbf8f1}
+table{border-collapse:collapse;width:100%;min-width:800px;text-align:left;font-size:12.5px}
+th,td{padding:13px 18px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:var(--mono);font-size:9px;letter-spacing:.1em;font-weight:500;color:var(--muted);text-transform:uppercase;background:#f3eee4}
+tr:last-child td{border-bottom:0}
+td:first-child{font-family:var(--mono);font-size:10.5px;color:var(--violet);white-space:nowrap;font-weight:600}
+td:nth-child(2){font-weight:600}
+td:nth-child(3){color:var(--muted);max-width:450px;line-height:1.7}
+td:last-child{color:#6e4770;white-space:nowrap;font-size:11.5px}
+.footer{margin:56px 0 0;padding:26px 0 46px;border-top:1px solid var(--line-dark);display:flex;justify-content:space-between;gap:30px;color:var(--muted);font-size:11.5px}
+.footer strong{display:block;color:var(--ink);font-size:13px;font-weight:600;margin-bottom:5px}
+.footer code{font-family:var(--mono);font-size:10px;color:#79708d}
+.footer .right{text-align:right;max-width:420px}
+@media (max-width:1180px){
+  .cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+}
+@media (max-width:1080px){
+  .hero-grid{grid-template-columns:1fr;gap:35px}
+  .hero-note{grid-template-columns:repeat(3,1fr);border-top:0;border-bottom:1px solid var(--line-dark);padding:0 0 20px}
+  .hero-note .hint{grid-column:1/-1}
+}
+@media (max-width:680px){
+  .wrap{width:min(100% - 32px,1420px)}
+  .top .meta span:not(:first-child){display:none}
+  .hero{padding-top:38px}
+  h1{font-size:42px}
+  .hero-note{grid-template-columns:1fr 1fr}
+  .hero-note .stat:nth-child(3){display:none}
+  .cards{grid-template-columns:1fr;gap:22px}
+  .shot{aspect-ratio:1.68/1}
+  .cardbody{display:block}
+  .cardbody .tags{margin-top:17px}
+  .compare-head{align-items:flex-start;flex-direction:column;gap:10px}
+  .footer{flex-direction:column}
+  .footer .right{text-align:left}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <b>ModelHarbor / Design Review 004</b>
+    <div class="meta">
+      <span><i class="dot"></i>真实生产快照</span>
+      <span>2026-12-21 14:33 · Asia/Shanghai</span>
+      <span>4 proposals</span>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <div class="hero-grid">
+      <div>
+        <p class="kicker">运行 / 探测与观测 / 探测运行</p>
+        <h1>一次探测，<br><span class="lite">为什么还没发生？</span></h1>
+        <p class="lede">现在的探测页面能看总量和时间线，却看不清<strong>首探的独立队列、后续探测的退避，以及真实流量怎样把一次探测按下去</strong>。这四套方案，把决定“探不探、什么时候探”的细节放回到一个能查、能解释、能下钻的子页面里。</p>
+      </div>
+      <aside class="hero-note" aria-label="快照概况">
+        <div class="stat"><span>探测证据 / 目标</span><b>684</b></div>
+        <div class="stat"><span>首探仍待执行</span><b>421</b></div>
+        <div class="stat"><span>后续探测 / active</span><b>174</b></div>
+        <div class="hint">快照来自服务器上的管理 API 与同机 SQLite 一致性只读取样，不含凭据。四个 HTML 全部内联同一份数据，离线可开，只做本地交互。</div>
+      </aside>
+    </div>
+  </section>
+
+  <div class="stack-label"><span>Four ways into the same queue</span></div>
+  <section class="cards" aria-label="四套设计提案">
+    <article class="card">
+      <a class="shot" href="option-01-command.html" aria-label="打开方案 01 值班指挥台">
+        <span class="no">01 / COMMAND</span>
+        <img src="shots/option-01.png" alt="方案 01 值班指挥台首屏：四项结论、队列列表、拦截条件和最近调度事件">
+      </a>
+      <div class="cardbody">
+        <div class="eyebrow"><span class="lane">态势先行</span><span>for the night shift</span></div>
+        <h2>值班指挥台</h2>
+        <p>先回答“现在最该看哪条、为什么被挡住、什么时候会解”，再从一条目标下钻到现场记录。</p>
+        <div class="tags"><span class="tag">三栏工作台</span><span class="tag">拦截条件</span><span class="tag">实时倒计时</span></div>
+        <div class="rule"></div>
+        <div class="tradeoff"><b>适合：</b>接班、巡检、异常时快速定位。焦点最强，但一次只把一条目标放到台面中央。</div>
+        <div class="actions"><a class="btn primary" href="option-01-command.html">打开方案 01 <span aria-hidden="true">→</span></a><a class="btn" href="shots/option-01.png">看大图</a></div>
+      </div>
+    </article>
+
+    <article class="card">
+      <a class="shot" href="option-02-ledger.html" aria-label="打开方案 02 双队列台账">
+        <span class="no">02 / LEDGER</span>
+        <img src="shots/option-02.png" alt="方案 02 双队列台账首屏：高密度表格与固定详情检查器">
+      </a>
+      <div class="cardbody">
+        <div class="eyebrow"><span class="lane">全部可查</span><span>for the long watch</span></div>
+        <h2>双队列台账</h2>
+        <p>一屏就是完整队列。统一对象视图里保留清晰的“首次 / 后续”边界，筛选、排序、翻页和键盘流都不丢行。</p>
+        <div class="tags"><span class="tag">高密度表格</span><span class="tag">常驻检验器</span><span class="tag">真实分页</span></div>
+        <div class="rule"></div>
+        <div class="tradeoff"><b>适合：</b>把页面当作长期运营台账；信息最完整，第一眼的叙事性弱于 01 和 03。</div>
+        <div class="actions"><a class="btn primary" href="option-02-ledger.html">打开方案 02 <span aria-hidden="true">→</span></a><a class="btn" href="shots/option-02.png">看大图</a></div>
+      </div>
+    </article>
+
+    <article class="card">
+      <a class="shot" href="option-03-lifecycle.html" aria-label="打开方案 03 探测生命周期">
+        <span class="no">03 / LIFECYCLE</span>
+        <img src="shots/option-03.png" alt="方案 03 探测生命周期首屏：目标生命线、条件检查和流量窗口">
+      </a>
+      <div class="cardbody">
+        <div class="eyebrow"><span class="lane">因果解释</span><span>for the “why” question</span></div>
+        <h2>探测生命周期</h2>
+        <p>沿一条目标走完候选、归属、条件、流量窗口和执行。把“为什么还没轮到”变成可点击的节点，也能试推演一次人工触发。</p>
+        <div class="tags"><span class="tag">阶段时间线</span><span class="tag">流量窗口</span><span class="tag">只读推演</span></div>
+        <div class="rule"></div>
+        <div class="tradeoff"><b>适合：</b>解释流量延迟、退避与队列边界。概念最清楚，批量查数不如 02 直接。</div>
+        <div class="actions"><a class="btn primary" href="option-03-lifecycle.html">打开方案 03 <span aria-hidden="true">→</span></a><a class="btn" href="shots/option-03.png">看大图</a></div>
+      </div>
+    </article>
+
+    <article class="card featured">
+      <a class="shot" href="option-04-hybrid.html" aria-label="打开方案 04 因果台账">
+        <span class="no">04 / HYBRID</span>
+        <img src="shots/option-04.png" alt="方案 04 因果台账首屏：全量目标台账、因果链、流量窗口与人工触发推演">
+      </a>
+      <div class="cardbody">
+        <div class="eyebrow"><span class="lane">合并方案 · 02 + 03</span><span>the best of both</span></div>
+        <h2>因果台账</h2>
+        <p>把全部目标留在可查台账里；选中一条，右侧直接展开 5 个生命周期检查点、真实流量窗口与人工触发推演。</p>
+        <div class="tags"><span class="tag">全量台账</span><span class="tag">因果链</span><span class="tag">只读推演</span></div>
+        <div class="rule"></div>
+        <div class="tradeoff"><b>适合：</b>既要有 02 的全量查数，又不想切去另一页解释原因。底部卡片已移除；顶部压成单行，整页无需滚动，详细字段收在检验器折叠条里。</div>
+        <div class="actions"><a class="btn primary" href="option-04-hybrid.html">打开方案 04 <span aria-hidden="true">→</span></a><a class="btn" href="shots/option-04.png">看大图</a></div>
+      </div>
+    </article>
+  </section>
+
+  <section class="compare" aria-labelledby="compare-title">
+    <div class="compare-head">
+      <div>
+        <p class="kicker">Trade-offs / 怎么选</p>
+        <h2 id="compare-title">不是换皮，是四种工作方式</h2>
+      </div>
+      <p>四套都使用同一份真实快照、同一套 ModelHarbor 壳。04 把 02 的台账与 03 的生命线合成一个工作流；选定后只需保留一套主结构，其余方案里的局部交互可以迁移。</p>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>方案</th><th>一句话</th><th>最强的地方</th><th>要接受的代价</th><th>更适合放在</th></tr></thead>
+        <tbody>
+          <tr><td>01</td><td>值班指挥台</td><td>先给结论，再把阻塞原因、倒计时和事件流并置；异常找得快。</td><td>焦点集中，查看多条队列靠切换和筛选。</td><td>日常首页</td></tr>
+          <tr><td>02</td><td>双队列台账</td><td>所有目标都在同一台账，行内选中、固定详情、分页和排序适合长时操作。</td><td>信息密度高，新接手的人需要一秒适应。</td><td>完整数据页</td></tr>
+          <tr><td>03</td><td>探测生命周期</td><td>首次/后续归属、流量窗口和退避因果一眼解释清楚，可做只读推演。</td><td>一次聚焦一个目标，不适合作为全量查数页。</td><td>解释与下钻</td></tr>
+          <tr><td>04</td><td>因果台账</td><td>02 的全量台账保留筛选、分页和排序；右侧直接接入 03 的生命线、流量窗口与人工推演，不用换页解释。</td><td>详细数据默认折叠在检验器内；首屏信息密度最高。</td><td>主工作台</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <div><strong>同一份真实快照</strong>684 个探测目标 · 1,567 条事件 · 24 小时调度决策 · 8 个站点<br><code>data.json / source_time 2026-12-21T06:33:43.813693Z</code></div>
+    <div class="right"><strong>原型边界</strong>这是独立的评审 HTML，未改正式前端、接口或数据库。所有操作只在浏览器内存/URL 内；不是线上页面，不会触发真实探测。<br><a href="README.md">阅读交付说明 / 数据口径</a></div>
+  </footer>
+</main>
+</body>
+</html>

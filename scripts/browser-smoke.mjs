@@ -215,7 +215,7 @@ async function waitForApiPaths(description, paths, mark, timeoutMs = 20000) {
 // M2 billing reports: /cost, /pricing and /cache only render real data once these endpoints
 // exist. Check them before driving the browser so a missing backend produces a clear
 // failure instead of a page full of generic errors. Empty data is fine; the pages must
-// pass without any amounts. FR-UI-031 (option B) additionally needs the two read-only
+// pass without any amounts. FR-UI-033 (option B) additionally needs the two read-only
 // window checks: /pricing/standard-check and /pricing/downstream-check. They accept only
 // start/end (business timezone Asia/Shanghai by default, at most 31 days, ending today);
 // probe them with the same rolling 7-day window the pricing page opens with.
@@ -353,7 +353,7 @@ async function clickTabAndWait(label, paths) {
       ...document.querySelectorAll('.ant-layout-content .mh-dp-chip'),
       ...document.querySelectorAll('.cache-explore .ant-segmented-item'),
     ];
-    // FR-UI-031: the pricing tabs carry an aria-hidden count badge, so the accessible name
+// FR-UI-033: the pricing tabs carry an aria-hidden count badge, so the accessible name
     // (aria-label) or the visible text prefix identifies a role=tab control.
     const tab = candidates.find((element) => {
       const aria = (element.getAttribute('aria-label') || '').trim();
@@ -438,7 +438,7 @@ async function locationState() {
   })()`);
 }
 
-// FR-UI-031 option B: /pricing has four top-level tabs rendered as <button role="tab"
+// FR-UI-033 option B: /pricing has four top-level tabs rendered as <button role="tab"
 // aria-selected>; the active tab is read from aria-selected and matched by its accessible
 // name (or visible-text prefix), because a count badge may be appended to innerText.
 const PRICING_TABS_ZH = ['上游报价台账', '下游 Key 倒挂', '模型区间与口径', '逐行明细'];
@@ -686,6 +686,20 @@ try {
     ],
     ['/runtime', 'runtime-overview', true, ['转换探测', '调查近期事件'], { waitApi: ['/api/v1/admin/probe-flow/overview'] }],
     ['/runtime?view=timeline&kind=event', 'runtime-timeline', true, ['deepseek-v4-pro', '事件队列'], { waitApi: ['/api/v1/admin/probe-flow/timeline'] }],
+    [
+      '/runtime/log-probe',
+      'runtime-log-probe',
+      true,
+      ['采集作用域', '待回写队列'],
+      {
+        waitApi: ['/api/v1/admin/billing/overview'],
+        forbidApi: [
+          '/api/v1/admin/probe-flow/overview',
+          '/api/v1/admin/probe-flow/matrix',
+          '/api/v1/admin/probe-flow/timeline',
+        ],
+      },
+    ],
     ['/settings', 'settings', true, [], {}],
     [
       '/settings?tab=probe',
@@ -712,7 +726,7 @@ try {
       '/pricing',
       'pricing',
       true,
-      // FR-UI-031 option B: the default view is the upstream quote ledger, not a stacked
+// FR-UI-033 option B: the default view is the upstream quote ledger, not a stacked
       // price-change list; the four top-level tabs are present on first paint and the two
       // window-wide checks load with the report. The trend series must not be requested yet.
       ['上游报价台账', '下游 Key 倒挂', '模型区间与口径', '逐行明细', '下游倒挂', '下游未核验'],
@@ -748,7 +762,57 @@ try {
       ...options,
     });
   }
+  const runtimeChecks = [];
   if (!pricingOnly) {
+
+  // DEC-033: 探测与观测 has separate 模型探测, 探测运行 and 日志探测 child pages.
+  // Each owns the selected sidebar state and breadcrumb instead of sharing one entry.
+  const expectedProbeItems = ['模型探测', '探测运行', '日志探测'];
+  const readProbeNav = () => evaluate(`(() => {
+    const menu = document.querySelector('.mh-app-menu');
+    const submenu = menu?.querySelector('.ant-menu-submenu');
+    return {
+      section: submenu?.querySelector('.ant-menu-submenu-title')?.innerText.trim() ?? '',
+      items: [...(submenu?.querySelectorAll('.ant-menu-item') ?? [])].map((item) => item.innerText.trim()),
+      selected: menu?.querySelector('.ant-menu-item-selected')?.innerText.trim() ?? '',
+      open: submenu?.classList.contains('ant-menu-submenu-open') ?? false,
+      breadcrumb: document.querySelector('.ant-breadcrumb')?.innerText.replace(/\\s+/g, ' ').trim() ?? '',
+    };
+  })()`);
+  await navigate('/runtime', { expectedPath: '/runtime' });
+  const modelProbeNav = await poll('probe section shows its child pages', async () => {
+    const state = await readProbeNav();
+    return state.section === '探测与观测'
+      && JSON.stringify(state.items) === JSON.stringify(expectedProbeItems)
+      && state.selected === '模型探测'
+      && state.open
+      && state.breadcrumb.includes('探测与观测')
+      ? state : false;
+  });
+  if (!modelProbeNav.breadcrumb.includes('模型探测')) {
+    throw new Error(`model probe breadcrumb missing its page name: ${JSON.stringify(modelProbeNav)}`);
+  }
+  const openedLogProbe = await evaluate(`(() => {
+    const item = [...document.querySelectorAll('.mh-app-menu .ant-menu-submenu .ant-menu-item')]
+      .find((node) => node.innerText.trim() === '日志探测');
+    if (!item) return false;
+    item.click();
+    return true;
+  })()`);
+  if (!openedLogProbe) throw new Error('sidebar 日志探测 entry not found');
+  await expectLocation('sidebar 日志探测 opens /runtime/log-probe', { pathname: '/runtime/log-probe' });
+  const logProbeNav = await poll('log probe keeps its own sidebar selection', async () => {
+    const state = await readProbeNav();
+    return state.selected === '日志探测'
+      && state.open
+      && state.breadcrumb.includes('探测与观测')
+      && state.breadcrumb.includes('日志探测')
+      ? state : false;
+  });
+  if (JSON.stringify(logProbeNav.items) !== JSON.stringify(expectedProbeItems)) {
+    throw new Error(`probe section children changed: ${JSON.stringify(logProbeNav)}`);
+  }
+  runtimeChecks.push('probe-section-sidebar-model-ledger-log');
   const zhProfitSettings = await openPage('zh-settings-profit', '/settings?tab=profit', {
     mustContain: ['收益数据源与统计范围', '主机', '端口', '数据库名', '用户名', '密码', 'SSL 模式', '连接超时（秒）'],
     waitApi: ['/api/v1/admin/profit/settings'],
@@ -1935,7 +1999,7 @@ try {
   billingChecks.push('cost-records-tab');
   } // end of non-pricing walkthrough sections (/cost)
 
-  // /pricing (FR-UI-031 option B · 上游报价台账): the default view is the upstream quote
+// /pricing (FR-UI-033 option B · 上游报价台账): the default view is the upstream quote
   // ledger. The window-wide standard-price and downstream-key checks load with the report;
   // the records query is gated by the 逐行明细 tab, and the trend series is requested ONLY
   // after a ledger row is expanded and its 趋势 button is clicked. No request to
@@ -2429,6 +2493,20 @@ try {
       { waitApi: ['/api/v1/admin/probe-flow/matrix'] },
     ],
     ['/runtime', 'runtime-overview', true, ['Conversion probes'], { waitApi: ['/api/v1/admin/probe-flow/overview'] }],
+    [
+      '/runtime/log-probe',
+      'runtime-log-probe',
+      true,
+      ['Collection scopes', 'Pending writebacks'],
+      {
+        waitApi: ['/api/v1/admin/billing/overview'],
+        forbidApi: [
+          '/api/v1/admin/probe-flow/overview',
+          '/api/v1/admin/probe-flow/matrix',
+          '/api/v1/admin/probe-flow/timeline',
+        ],
+      },
+    ],
     ['/settings', 'settings', true, [], {}],
     [
       '/settings?tab=probe',
@@ -2454,7 +2532,7 @@ try {
       '/pricing',
       'pricing',
       true,
-      // FR-UI-031 option B: English tabs and the ledger summary; the trend series must not be
+// FR-UI-033 option B: English tabs and the ledger summary; the trend series must not be
       // requested on load. Deep links further down walk the other three tabs for CJK residue.
       [
         'Upstream price ledger',
@@ -2581,6 +2659,7 @@ try {
     pricingEvidence,
     requestsTimeChecks,
     upstreamChecks,
+    ...(runtimeChecks.length ? { runtimeChecks } : {}),
     darkTheme,
     htmlLang,
     externalRequests: [...new Set(externalRequests)],

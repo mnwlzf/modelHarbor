@@ -82,7 +82,7 @@ type builder struct {
 	benchByLane map[laneKey]*modelsdev.BenchmarkRow
 }
 
-// Build 按 FR-BILL-040 / 契约 §1.3 组装下游 Key 倒挂报告。纯计算、确定性排序：
+// Build 按 FR-BILL-043 / 契约 §1.3 组装下游 Key 倒挂报告。纯计算、确定性排序：
 // keys 按 id、pairs 按 (downstreamKeyId, upstreamTokenId)、excluded 按 tokenId。
 func Build(in Input) (Report, error) {
 	if in.Facts == nil {
@@ -147,7 +147,7 @@ func (b *builder) indexTokens() {
 		if !ok {
 			continue
 		}
-		// 上游 Key 事实：站点/账号/上游 Key 启用 + 有凭证（FR-BILL-040）。
+		// 上游 Key 事实：站点/账号/上游 Key 启用 + 有凭证（FR-BILL-043）。
 		ts := &tokenState{
 			id: id, facts: tf,
 			source: domain.Source{

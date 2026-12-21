@@ -152,7 +152,7 @@ export interface PricingDownstreamProps {
   locale: string;
 }
 
-// FR-BILL-040 / FR-UI-031: downstream key inversion tab. Unverified mappings are explained
+// FR-BILL-043 / FR-UI-033: downstream key inversion tab. Unverified mappings are explained
 // (nominal headroom only) and are never given fabricated quotes, margins or a pass verdict.
 export default function PricingDownstream({ data, loading, error, onRetry, retrying, locale }: PricingDownstreamProps) {
   const { t } = useTranslation(['pricing', 'common']);

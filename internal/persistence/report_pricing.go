@@ -384,10 +384,10 @@ type pricingGroup struct {
 	rateSeq                          int
 	rateSeen                         bool
 	// usage 是该组已对账行的原始用量 token（按 [input, output, cacheRead, cacheCreation]），
-	// 与「能否算出单价」无关；只有下游倒挂测算（FR-BILL-040）读取。
+	// 与「能否算出单价」无关；只有下游倒挂测算（FR-BILL-043）读取。
 	usage [pricingClassCount]int64
 	// actualCost / listedCost 是逐行 Billing.ActualCostUSD / ListedCostUSD 的精确累加
-	// （FR-BILL-040）。不能用四类 CostUSD 相加替代：四类是倍率前标牌，实报是上游账单金额。
+	// （FR-BILL-043）。不能用四类 CostUSD 相加替代：四类是倍率前标牌，实报是上游账单金额。
 	actualCost *big.Rat
 	listedCost *big.Rat
 }
@@ -424,7 +424,7 @@ func (g *pricingGroup) add(row *reportRow, at time.Time, seq int) bool {
 	} else {
 		g.unpriced++
 	}
-	// FR-BILL-040：上游实报/标牌按行累加；缺失的行不贡献金额（与快照「or 0」一致）。
+	// FR-BILL-043：上游实报/标牌按行累加；缺失的行不贡献金额（与快照「or 0」一致）。
 	g.actualCost = reportAddRat(g.actualCost, row.Actual)
 	g.listedCost = reportAddRat(g.listedCost, row.Listed)
 	if row.Rate != nil {
@@ -623,7 +623,7 @@ func buildPricingUpstream(g *pricingGroup, configured map[pricingConfiguredKey][
 			Rate:        g.rateView(), Flags: []string{},
 		},
 	}
-	// FR-BILL-040：有已对账行才给金额；逐行缺失的实报/标牌按 0 贡献，真实 0 输出 "0"。
+	// FR-BILL-043：有已对账行才给金额；逐行缺失的实报/标牌按 0 贡献，真实 0 输出 "0"。
 	if g.rows > 0 {
 		actual, listed := g.actualCost, g.listedCost
 		if actual == nil {

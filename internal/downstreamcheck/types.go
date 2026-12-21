@@ -1,4 +1,4 @@
-// Package downstreamcheck 实现 FR-BILL-040：下游 Key 映射、默认标准计费与倒挂判定。
+// Package downstreamcheck 实现 FR-BILL-043：下游 Key 映射、默认标准计费与倒挂判定。
 //
 // 纯计算：只读调用方传入的目录快照（catalog.Facts）、下游 Key 策略、窗口报表聚合
 // （PricingReport）与标准价锚点（modelsdev.BenchmarkReport），不联网、不写库、不改账本。
@@ -27,7 +27,7 @@ type Input struct {
 	Location  *time.Location
 }
 
-// 下游默认计费口径常量（FR-BILL-040）。
+// 下游默认计费口径常量（FR-BILL-043）。
 const (
 	BillingMode         = "default_standard"
 	BillingRateSource   = "downstream_key_max_rate"
@@ -59,7 +59,7 @@ const (
 	ReasonRateAboveCaps  = "rate_above_caps"
 	ReasonNoVisibleModel = "no_visible_model"
 
-	// 倒挂原因码（与 FR-BILL-039 原因码同风格；不可比沿用 benchmark 的原始原因码）。
+	// 倒挂原因码（与 FR-BILL-042 原因码同风格；不可比沿用 benchmark 的原始原因码）。
 	ReasonUpstreamCostAboveDownstreamRate         = "upstream_cost_above_downstream_rate"
 	ReasonWeightedUpstreamCostAboveDownstreamRate = "upstream_weighted_cost_above_downstream_rate"
 )

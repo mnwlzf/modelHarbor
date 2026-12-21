@@ -24,7 +24,10 @@
     "pricing": "Price audit",
     "cache": "Cache and reuse",
     "runtime": "Probing and observation",
-    "logProbe": "Log probe",
+    "modelProbe": "Model probing",
+    "probeLedger": "Probe runs",
+    "logProbe": "Log probing",
+    "logProbeBackfill": "Backfill detail",
     "settings": "Global settings"
   },
   "action": {

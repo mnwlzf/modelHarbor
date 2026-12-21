@@ -15,20 +15,32 @@ const (
 
 // BillingReadSample is one measured upstream usage page read. It is telemetry only:
 // no credential, response body or raw upstream error is stored here.
+//
+// FR-BILL-038: the cursor outcome fields (NextPage, ScanCount, CheckpointHit,
+// Approximate, CheckpointID, CheckpointTime, NextAt) record the task cursor as it
+// stood after the read. Failed reads leave NextPage at 0 (rendered as null) because
+// no page was committed; zero/empty values mean "not recorded" for legacy rows.
 type BillingReadSample struct {
-	ReadID    string
-	AccountID int64
-	SiteID    int64
-	Model     string
-	Day       string
-	Page      int
-	PageSize  int
-	Outcome   string
-	Records   int
-	Total     int
-	ElapsedMs int64
-	ErrorCode string
-	At        time.Time
+	ReadID         string
+	AccountID      int64
+	SiteID         int64
+	Model          string
+	Day            string
+	Page           int
+	PageSize       int
+	Outcome        string
+	Records        int
+	Total          int
+	ElapsedMs      int64
+	ErrorCode      string
+	NextPage       int
+	ScanCount      int
+	CheckpointHit  bool
+	Approximate    bool
+	CheckpointID   int64
+	CheckpointTime time.Time
+	NextAt         time.Time
+	At             time.Time
 }
 
 // RecordBillingReadSample persists one page-read latency sample and prunes samples
@@ -44,10 +56,13 @@ func (s *Store) RecordBillingReadSample(ctx context.Context, in BillingReadSampl
 	}
 	defer tx.Rollback()
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO billing_read_telemetry(read_id,account_id,site_id,model,day,page,page_size,outcome,records,total,elapsed_ms,error_code,at)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		INSERT INTO billing_read_telemetry(read_id,account_id,site_id,model,day,page,page_size,outcome,records,total,elapsed_ms,error_code,
+			next_page,scan_count,checkpoint_hit,approximate,checkpoint_id,checkpoint_time,next_at,at)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		in.ReadID, in.AccountID, in.SiteID, in.Model, in.Day, in.Page, in.PageSize, in.Outcome,
-		in.Records, in.Total, in.ElapsedMs, in.ErrorCode, billingTime(in.At)); err != nil {
+		in.Records, in.Total, in.ElapsedMs, in.ErrorCode,
+		in.NextPage, in.ScanCount, boolInt(in.CheckpointHit), boolInt(in.Approximate),
+		in.CheckpointID, billingTime(in.CheckpointTime), billingTime(in.NextAt), billingTime(in.At)); err != nil {
 		return wrap("insert billing read sample", err)
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM billing_read_telemetry WHERE at < ?`,

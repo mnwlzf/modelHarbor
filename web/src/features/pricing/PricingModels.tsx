@@ -31,7 +31,7 @@ export interface PricingModelsProps {
   locale: string;
 }
 
-// FR-BILL-040 / FR-UI-031: model ranges and the "how to read the ledger" card. Prices are
+// FR-BILL-043 / FR-UI-033: model ranges and the "how to read the ledger" card. Prices are
 // only comparable within one model across upstreams. Clicking a model switches back to the
 // ledger tab with that model filter; the trend button still opens PricingSeriesDrawer.
 export default function PricingModels({ models, loading, error, onPickModel, onOpenSeries, locale }: PricingModelsProps) {

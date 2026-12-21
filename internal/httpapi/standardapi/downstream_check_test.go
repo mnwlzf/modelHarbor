@@ -25,7 +25,7 @@ import (
 	"modelharbor/internal/persistence"
 )
 
-// 下游 Key 倒挂只读端点测试（FR-BILL-040）。
+// 下游 Key 倒挂只读端点测试（FR-BILL-043）。
 
 type downstreamSeed struct {
 	store   *persistence.Store

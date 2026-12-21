@@ -6,7 +6,7 @@
     "queueContext": "{{key}} · {{protocol}}",
     "selectRecord": "选择一条记录",
     "selectRecordHint": "从事件队列打开记录，查看目标、链路和诊断。",
-    "title": "探测与观测工作台",
+    "title": "模型探测工作台",
     "intro": "查看探测态势，定位异常模型，沿事件追查到上游 Key。",
     "inspectMatrix": "查看模型矩阵",
     "inspectTimeline": "调查近期事件",

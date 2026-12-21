@@ -163,7 +163,7 @@ export interface PricingLedgerProps {
   timeZone: string;
 }
 
-// FR-BILL-040 / FR-UI-031: the upstream quote ledger (option B). The window report is
+// FR-BILL-043 / FR-UI-033: the upstream quote ledger (option B). The window report is
 // fetched without entity filters; every control here filters in memory, so the summary
 // bar is always the window total and the standard/downstream read models never drift.
 export default function PricingLedger({

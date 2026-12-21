@@ -1,12 +1,13 @@
 {
   "actions": {
-    "settings": "采集设置"
+    "settings": "采集设置",
+    "backfill": "回填明细"
   },
   "refresh": {
     "success": "快照已刷新"
   },
   "load": {
-    "error": "日志探针总览加载失败"
+    "error": "日志探测总览加载失败"
   },
   "snapshot": {
     "label": "快照 {{time}}"
@@ -42,7 +43,7 @@
     },
     "warn": {
       "kicker": "ATTENTION · COLLECTION DELAYED",
-      "title": "日志探针采集暂时未运行或被暂停",
+      "title": "日志探测采集暂时未运行或被暂停",
       "desc": "后台采集未启用或已暂停，当前有 {{pending}} 条待回写；页面只读展示已落库的数据，不会自动恢复采集。",
       "pausedDesc": "后台采集已暂停，当前有 {{pending}} 条待回写；页面只读展示已落库的数据，恢复请前往金额与消费的采集状态。",
       "disabledDesc": "后台采集进程未启用，当前有 {{pending}} 条待回写；页面只读展示已落库的数据。",
@@ -50,13 +51,13 @@
     },
     "ok": {
       "kicker": "HEALTHY · WRITEBACK FLOWING",
-      "title": "日志探针采集中，回写链路未发现停滞",
+      "title": "日志探测采集中，回写链路未发现停滞",
       "desc": "探针最近心跳 {{heartbeat}}，当前待回写 {{pending}} 条。",
       "badge": "正常"
     }
   },
   "kpi": {
-    "aria": "日志探针关键指标",
+    "aria": "日志探测关键指标",
     "pending": "待回写队列",
     "pendingSub": "最久已等 {{age}} · 目标回写延迟 ≤{{target}} 分钟",
     "silence": "回写静默",
@@ -102,7 +103,7 @@
       "mismatchTitle": "关联不上：有账单，没命中",
       "mismatchBody": "账本缓存 {{rows}} 条上游记录，与待回写行的精确关联键命中 0；冲突 {{conflicts}}、过期 {{expired}}。数据停在缓存，金额写不回请求。",
       "emptyTitle": "账本缓存暂时为空",
-      "emptyBody": "当前没有缓存的账单行，待回写 {{pending}} 条。等待日志探针取回或核对上游用量日志。",
+      "emptyBody": "当前没有缓存的账单行，待回写 {{pending}} 条。等待日志探测取回或核对上游用量日志。",
       "readyTitle": "缓存中已有可关联的账单",
       "readyBody": "账本缓存 {{rows}} 条中，有 {{matches}} 条已命中待回写行的精确关联键；若业务回写仍为 0，请检查代次、唯一性与匹配事务。"
     }
@@ -161,7 +162,7 @@
     "copy": "复制摘要",
     "copied": "诊断摘要已复制到剪贴板",
     "copyFailed": "无法访问剪贴板，请手动复制",
-    "copyText": "[日志探针] {{model}} / {{account}} / {{site}} / {{day}}：当前 P{{page}}，scanCount={{scans}} 轮，状态：{{status}}。",
+    "copyText": "[日志探测] {{model}} / {{account}} / {{site}} / {{day}}：当前 P{{page}}，scanCount={{scans}} 轮，状态：{{status}}。",
     "cursor": "当前游标",
     "pageSize": "页大小 {{size}} 条",
     "scans": "已完成扫描轮次 · scanCount",
@@ -203,6 +204,6 @@
   },
   "footnote": {
     "data": "数据口径：只读本地库快照；趋势为近 24 个完整业务小时事件量，scanCount 表示历史已完成扫描轮次。",
-    "design": "日志探针 · 值班总览（方案 01）"
+    "design": "日志探测 · 值班总览（方案 01）"
   }
 }

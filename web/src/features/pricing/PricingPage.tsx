@@ -20,7 +20,7 @@ import ReportFilterToolbar from './ReportFilterToolbar';
 import { downstreamKeyLookup, recordDownstreamKeyName } from './pricing-utils';
 import './PricingPage.css';
 
-// FR-BILL-040 / FR-UI-031: price audit, option B. Four top-level tabs live in `priceTab`
+// FR-BILL-043 / FR-UI-033: price audit, option B. Four top-level tabs live in `priceTab`
 // (upstreams | downstream | models | records; default upstreams). Legacy `changes` links fall
 // back to upstreams. The window report, standard-price check and downstream-key check are
 // all fetched for {start,end} only and run in parallel; ledger filters are applied in memory
