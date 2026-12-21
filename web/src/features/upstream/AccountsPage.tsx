@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   App,
   Button,
@@ -62,6 +62,7 @@ import {
   UpstreamStatStrip,
 } from './shared';
 import { keyPageSizeForHeight, LEDGER_PAGE_SIZE } from './account-page-size';
+import { isInteractiveTarget } from './row-target';
 import './site-keys.css';
 import './upstream-split.css';
 
@@ -73,13 +74,6 @@ type AccountView = 'workbench' | 'ledger';
 type QuickState = 'enabled' | 'disabled' | null;
 type QuickBinding = 'bound' | 'unbound' | null;
 type AccountStateFilter = 'all' | 'enabled' | 'disabled';
-
-function isInteractiveTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return Boolean(
-    target.closest('button, a, input, textarea, .ant-switch, .ant-select, .ant-typography-copy'),
-  );
-}
 
 function accountInitial(name: string): string {
   return name.trim().slice(0, 1).toUpperCase() || '#';
@@ -134,6 +128,7 @@ export default function AccountsPage() {
   const [pickSiteOpen, setPickSiteOpen] = useState(false);
   const [newAccountSiteId, setNewAccountSiteId] = useState<number | null>(null);
   const [lastSync, setLastSync] = useState<SyncResponse | null>(null);
+  const stageRef = useRef<HTMLElement | null>(null);
 
   const sitesQuery = useQuery({ queryKey: upstreamQueryKeys.sites, queryFn: api.listSites });
   const sites = sitesQuery.data?.sites ?? [];
@@ -437,6 +432,26 @@ export default function AccountsPage() {
     updateParams((params) => params.set('account', String(accountId)));
   };
 
+  // FR-UX-020: the chevron is a real "open this account" control. Selecting a
+  // card already swaps the stage; on stacked layouts the stage sits below the
+  // account grid, so bring it into view and move focus there as well.
+  const openAccount = (accountId: number) => {
+    selectAccount(accountId);
+    requestAnimationFrame(() => {
+      const stage = stageRef.current;
+      if (!stage) return;
+      const { top, bottom } = stage.getBoundingClientRect();
+      const scroller = stage.closest('.mh-sk-page');
+      const visibleTop = scroller?.getBoundingClientRect().top ?? 0;
+      const visibleBottom = Math.min(window.innerHeight, scroller?.getBoundingClientRect().bottom ?? window.innerHeight);
+      if (top < visibleTop || bottom > visibleBottom) {
+        const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+        stage.scrollIntoView({ block: 'start', behavior: reduceMotion ? 'auto' : 'smooth' });
+      }
+      stage.focus({ preventScroll: true });
+    });
+  };
+
   const openAccountFromLedger = (account: Account) => {
     setSelectedAccountId(account.id);
     setAccountStateFilter('all');
@@ -565,7 +580,7 @@ export default function AccountsPage() {
   ];
 
   const tokenActions = (token: UpstreamToken) => (
-    <Space size={2} align="center" className="mh-sk-actions">
+    <Space size={2} align="center" className="mh-sk-actions" data-row-action="true">
       <Button type="text" size="small" onClick={() => setModelsToken(token)}>
         {t('token.actions.models')}
       </Button>
@@ -1107,58 +1122,71 @@ export default function AccountsPage() {
                   const accountState = toggleBusinessState(account.enabled);
                   const active = selectedAccount?.id === account.id;
                   const site = siteById.get(account.siteId);
+                  const accountTitle = t('accountsPage.workbench.accountTitle', {
+                    name: account.name,
+                    site: account.siteName ?? site?.name ?? DASH,
+                  });
                   return (
-                    <button
+                    <div
                       key={account.id}
-                      type="button"
-                      className={`mh-sk-account${active ? ' is-active' : ''}`}
-                      aria-pressed={active}
-                      title={t('accountsPage.workbench.accountTitle', {
-                        name: account.name,
-                        site: account.siteName ?? site?.name ?? DASH,
-                      })}
-                      onClick={() => selectAccount(account.id)}
+                      className={`mh-sk-account-shell${active ? ' is-active' : ''}`}
                     >
-                      <span className="mh-sk-account-top">
-                        <span className="mh-sk-account-avatar">{accountInitial(account.name)}</span>
-                        <span className="mh-sk-account-name">{account.name}</span>
-                        <span className="mh-sk-account-state" data-state={accountState}>
-                          <i />
-                          {businessLabel(accountState)}
+                      <button
+                        type="button"
+                        className={`mh-sk-account${active ? ' is-active' : ''}`}
+                        aria-pressed={active}
+                        title={accountTitle}
+                        onClick={() => selectAccount(account.id)}
+                      >
+                        <span className="mh-sk-account-top">
+                          <span className="mh-sk-account-avatar">{accountInitial(account.name)}</span>
+                          <span className="mh-sk-account-name">{account.name}</span>
+                          <span className="mh-sk-account-state" data-state={accountState}>
+                            <i />
+                            {businessLabel(accountState)}
+                          </span>
                         </span>
-                      </span>
-                      <span className="mh-sk-account-stats">
-                        <span>
-                          <b>{counts ? formatNumber(counts.total, locale) : DASH}</b>
-                          <small>{t('account.table.keyCount')}</small>
+                        <span className="mh-sk-account-stats">
+                          <span>
+                            <b>{counts ? formatNumber(counts.total, locale) : DASH}</b>
+                            <small>{t('account.table.keyCount')}</small>
+                          </span>
+                          <span>
+                            <b>{counts ? formatNumber(counts.enabled, locale) : DASH}</b>
+                            <small>{t('common:field.enabled')}</small>
+                          </span>
+                          <span>
+                            <b>{formatUsd(account.balance ?? null, locale)}</b>
+                            <small>{t('site.table.balanceWithUnit')}</small>
+                          </span>
                         </span>
-                        <span>
-                          <b>{counts ? formatNumber(counts.enabled, locale) : DASH}</b>
-                          <small>{t('common:field.enabled')}</small>
+                        <span className="mh-sk-account-foot">
+                          <span className="mh-sk-account-sync">
+                            {account.siteName ?? site?.name ?? DASH}
+                            {site ? ` · ${site.platform}` : ''}
+                            {' · '}
+                            {account.costSyncedAt
+                              ? formatDate(account.costSyncedAt, locale, timeZone)
+                              : t('account.table.costUnknown')}
+                          </span>
                         </span>
-                        <span>
-                          <b>{formatUsd(account.balance ?? null, locale)}</b>
-                          <small>{t('site.table.balanceWithUnit')}</small>
-                        </span>
-                      </span>
-                      <span className="mh-sk-account-foot">
-                        <span className="mh-sk-account-sync">
-                          {account.siteName ?? site?.name ?? DASH}
-                          {site ? ` · ${site.platform}` : ''}
-                          {' · '}
-                          {account.costSyncedAt
-                            ? formatDate(account.costSyncedAt, locale, timeZone)
-                            : t('account.table.costUnknown')}
-                        </span>
-                        <RightOutlined />
-                      </span>
-                    </button>
+                      </button>
+                      <button
+                        type="button"
+                        className="mh-sk-account-open"
+                        aria-label={t('accountsPage.workbench.openAccount', { name: account.name })}
+                        title={t('accountsPage.workbench.openAccount', { name: account.name })}
+                        onClick={() => openAccount(account.id)}
+                      >
+                        <RightOutlined aria-hidden="true" />
+                      </button>
+                    </div>
                   );
                 })}
               </div>
             </aside>
 
-            <section className="mh-sk-stage">
+            <section className="mh-sk-stage" ref={stageRef} tabIndex={-1}>
               {selectedAccount ? (
                 <>
                   <div className="mh-sk-stage-head">

@@ -599,7 +599,8 @@
     "workbench": {
       "railLabel": "Account list and filters",
       "title": "Accounts",
-      "accountTitle": "{{name}} · {{site}}"
+      "accountTitle": "{{name}} · {{site}}",
+      "openAccount": "Open the key list for {{name}}"
     },
     "keys": {
       "pageSummary": "{{total}} keys · page {{page}} of {{pages}}"

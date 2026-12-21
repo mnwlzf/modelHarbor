@@ -1,0 +1,29 @@
+/* FR-UI-012: models disabled in a token's catalog must read as disabled at a glance,
+   not as an ordinary row whose status dot happens to be grey. Colour stays on semantic
+   tokens so both themes work; the text label「停用」still carries the state (FR-PAL-012). */
+
+.mh-tm-table .ant-table-tbody > tr.mh-tm-row.is-disabled > td {
+  background: color-mix(in srgb, var(--mh-bg-sunken) 72%, var(--mh-bg-container));
+  color: var(--mh-text-tertiary);
+}
+
+.mh-tm-table .ant-table-tbody > tr.mh-tm-row.is-disabled > td:first-child {
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--mh-text-tertiary) 45%, var(--mh-border-subtle));
+}
+
+.mh-tm-table .ant-table-tbody > tr.mh-tm-row.is-disabled .ant-typography {
+  background: transparent;
+  color: var(--mh-text-tertiary);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--mh-text-tertiary) 60%, transparent);
+}
+
+.mh-tm-table .ant-table-tbody > tr.mh-tm-row.is-disabled .mh-dp-status,
+.mh-tm-table .ant-table-tbody > tr.mh-tm-row.is-disabled .mh-dp-time {
+  color: var(--mh-text-tertiary);
+}
+
+.mh-tm-table .ant-table-tbody > tr.mh-tm-row.is-disabled:hover > td,
+.mh-tm-table .ant-table-tbody > tr.mh-tm-row.is-disabled > td.ant-table-cell-row-hover {
+  background: color-mix(in srgb, var(--mh-bg-sunken) 82%, var(--mh-bg-container));
+}

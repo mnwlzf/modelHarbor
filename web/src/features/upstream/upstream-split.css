@@ -138,11 +138,68 @@
 .mh-ac-page .mh-sk-account-stats > span { min-width: 0; }
 .mh-ac-page .mh-sk-account-stats b { font-size: 11px; line-height: 1.12; }
 .mh-ac-page .mh-sk-account-stats small { margin-top: 0; font-size: 8px; line-height: 1.2; }
-.mh-ac-page .mh-sk-account-foot { font-size: 8.5px; line-height: 1.25; }
+.mh-ac-page .mh-sk-account-foot { padding-right: 19px; font-size: 8.5px; line-height: 1.25; }
 .mh-ac-page .mh-sk-account-site { color: var(--mh-text-tertiary); }
+
+/* FR-UX-020: the card chevron is its own button (24px hit target, labelled) rather
+   than a decorative icon inside the card button. The card body still selects the
+   account; the chevron additionally brings the detail stage into view. */
+.mh-sk-account-shell {
+  position: relative;
+  min-width: 0;
+}
+
+.mh-sk-account-shell:hover .mh-sk-account:not(.is-active) {
+  border-color: var(--mh-border);
+  background: var(--mh-bg-container);
+}
+
+.mh-sk-account-open {
+  position: absolute;
+  z-index: 2;
+  right: 5px;
+  bottom: 3px;
+  width: 24px;
+  height: 24px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--mh-text-tertiary);
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color .16s ease, color .16s ease;
+}
+
+.mh-sk-account-open:hover {
+  background: var(--sk-brand-soft);
+  color: var(--mh-brand);
+}
+
+.mh-sk-account-shell.is-active .mh-sk-account-open {
+  color: color-mix(in srgb, var(--mh-bg-container) 56%, transparent);
+}
+
+.mh-sk-account-shell.is-active .mh-sk-account-open:hover {
+  background: color-mix(in srgb, white 14%, transparent);
+  color: inherit;
+}
+
+[data-theme="dark"] .mh-sk-account-shell.is-active .mh-sk-account-open {
+  color: var(--mh-text-secondary);
+}
+
+[data-theme="dark"] .mh-sk-account-shell.is-active .mh-sk-account-open:hover {
+  color: var(--mh-text);
+}
 
 /* The stage inherits the existing workbench styles; keep only its first row tight. */
 .mh-ac-page .mh-sk-stage { padding: 12px 16px 11px; }
+.mh-ac-page .mh-sk-stage:focus { outline: none; }
+.mh-ac-page .mh-sk-stage:focus-visible { outline: 2px solid var(--mh-brand); outline-offset: 2px; }
 .mh-ac-page .mh-sk-stage-head { gap: 10px; }
 .mh-ac-page .mh-sk-stage-actions { gap: 4px; }
 .mh-ac-page .mh-sk-stage-actions .ant-btn { height: 27px; padding-inline: 7px; font-size: 10px; }
@@ -270,6 +327,7 @@
 
 @media (max-height: 820px) {
   .mh-ac-page .mh-sk-account-foot { display: none; }
+  .mh-ac-page .mh-sk-account-open { display: none; }
   .mh-ac-page .mh-sk-account { gap: 2px; }
 }
 

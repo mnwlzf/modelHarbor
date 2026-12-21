@@ -25,6 +25,7 @@ import {
   upstreamLocale,
   upstreamQueryKeys,
 } from './shared';
+import './token-models.css';
 
 interface TokenModelsDrawerProps {
   token: UpstreamToken | null;
@@ -187,7 +188,7 @@ export function TokenModelsDrawer({ token, onClose }: TokenModelsDrawerProps) {
         ) : null}
         {modelsQuery.isError && !modelsQuery.data ? null : (
           <Table<TokenModel>
-            className="mh-dp-table"
+            className="mh-dp-table mh-tm-table"
             rowKey="name"
             size="small"
             tableLayout="fixed"
@@ -196,6 +197,7 @@ export function TokenModelsDrawer({ token, onClose }: TokenModelsDrawerProps) {
             loading={modelsQuery.isFetching}
             pagination={false}
             scroll={{ x: 760 }}
+            rowClassName={(model) => (model.enabled ? 'mh-tm-row' : 'mh-tm-row is-disabled')}
             rowSelection={{
               selectedRowKeys,
               onChange: (keys) => setSelectedRowKeys(keys),
