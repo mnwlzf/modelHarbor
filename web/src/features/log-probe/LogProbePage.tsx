@@ -36,7 +36,7 @@ import { errorText } from '@/lib/errors';
 import { copyText } from '@/lib/clipboard';
 import { DASH, formatDateTime, formatNumber, formatShortTime } from '@/lib/format';
 import BillingScheduleModal from '@/features/cost/BillingScheduleModal';
-import { classifyScope, type ScopeStatus } from './log-probe-model.ts';
+import { classifyScope, isNormalWritebackStalled, splitPendingFreshness, type ScopeStatus } from './log-probe-model.ts';
 import './LogProbePage.css';
 
 // FR-UI-029 / FR-BILL-037 / DEC-033: read-only on-call overview for the independent
@@ -240,8 +240,18 @@ export default function LogProbePage() {
             <div className="mh-lp-alert-side"><span className={`mh-lp-sev mh-lp-sev-${model.alertTone}`}><i />{t(ALERT_KEYS[model.alertTone].badge)}</span><span className="mh-lp-snapshot"><ClockCircleOutlined />{t('snapshot.label', { time: formatDateTime(model.snapshot, locale, timeZone) })}</span></div>
           </section>
 
+          {model.upstreamFailedPendingRows > 0 ? (
+            <Alert
+              className="mh-lp-upstream-failed"
+              type="warning"
+              showIcon
+              message={t('upstreamFailed.title', { count: formatNumber(model.upstreamFailedPendingRows, locale) })}
+              description={t('upstreamFailed.desc', { count: formatNumber(model.upstreamFailedPendingRows, locale), age: model.oldestUpstreamFailedAgeText })}
+            />
+          ) : null}
+
           <section className="mh-lp-kpis" aria-label={t('kpi.aria')}>
-            <div className="mh-lp-card mh-lp-kpi mh-lp-kpi-amber"><div className="mh-lp-kpi-top"><span>{t('kpi.pending')}</span><span className="mh-lp-kpi-ico"><ClockCircleOutlined /></span></div><div className="mh-lp-kpi-val">{formatNumber(model.freshness.pendingRows, locale)}<small>{t('unit.rows')}</small></div><div className="mh-lp-kpi-sub">{t('kpi.pendingSub', { age: model.oldestAgeText, target: formatNumber(Math.round(model.freshness.targetDelaySeconds / 60), locale) })}</div></div>
+            <div className="mh-lp-card mh-lp-kpi mh-lp-kpi-amber"><div className="mh-lp-kpi-top"><span>{t('kpi.pending')}</span><span className="mh-lp-kpi-ico"><ClockCircleOutlined /></span></div><div className="mh-lp-kpi-val">{formatNumber(model.normalPendingRows, locale)}<small>{t('unit.rows')}</small></div><div className="mh-lp-kpi-sub">{model.normalPendingRows > 0 ? t('kpi.pendingSub', { age: model.oldestNormalAgeText, target: formatNumber(Math.round(model.freshness.targetDelaySeconds / 60), locale) }) : t('kpi.pendingClearSub', { target: formatNumber(Math.round(model.freshness.targetDelaySeconds / 60), locale) })}</div></div>
             <div className="mh-lp-card mh-lp-kpi mh-lp-kpi-red"><div className="mh-lp-kpi-top"><span>{t('kpi.silence')}</span><span className="mh-lp-kpi-ico"><WarningOutlined /></span></div><div className="mh-lp-kpi-val">{model.silentCompact}<small>{t('kpi.silenceUnit')}</small></div><div className="mh-lp-kpi-sub">{t('kpi.silenceSub', { time: model.lastMatchedTime })}</div></div>
             <div className="mh-lp-card mh-lp-kpi mh-lp-kpi-green"><div className="mh-lp-kpi-top"><span>{t('kpi.heartbeat')}</span><span className="mh-lp-kpi-ico"><CheckCircleOutlined /></span></div><div className="mh-lp-kpi-val mh-lp-kpi-word">{t(model.freshness.paused ? 'kpi.paused' : 'kpi.alive')}<small>{model.heartbeatTime}</small></div><div className="mh-lp-kpi-sub">{t(model.freshness.paused ? 'kpi.pausedSub' : 'kpi.aliveSub')}</div></div>
             <div className="mh-lp-card mh-lp-kpi mh-lp-kpi-blue"><div className="mh-lp-kpi-top"><span>{t('kpi.latency')}</span><span className="mh-lp-kpi-ico"><SettingOutlined /></span></div><div className="mh-lp-kpi-val">{model.p50Text}{model.readTelemetry ? <small>{t('unit.secPerPage')}</small> : null}</div><div className="mh-lp-kpi-sub">{model.readTelemetry ? t('kpi.latencySub', { p95: model.p95Text, avg: model.avgText, samples: formatNumber(model.readTelemetry.samples, locale), failures: formatNumber(model.readTelemetry.failures, locale) }) : t('kpi.latencyUnknown')}</div></div>
@@ -388,13 +398,15 @@ function buildModel(data: BillingOverview | undefined, t: TKey, locale: string, 
   const silentText = silentMs === null ? DASH : humanDuration(silentMs, t, locale);
   const lastMatchedTime = lastMatched ? formatShortTime(lastMatched, locale, timeZone) : DASH;
   const heartbeatTime = data.freshness.lastHeartbeatAt ? formatShortTime(data.freshness.lastHeartbeatAt, locale, timeZone) : DASH;
-  const stalled = !data.freshness.paused && data.freshness.pendingRows > 0 && (silentMs === null || silentMs > data.freshness.targetDelaySeconds * 1000 || (data.freshness.oldestPendingMinutes ?? 0) * 60 > data.freshness.targetDelaySeconds);
+  const pendingSplit = splitPendingFreshness(data.freshness);
+  const stalled = isNormalWritebackStalled(data.freshness, silentMs);
   const alertTone: 'error' | 'warn' | 'ok' = !data.enabled ? 'warn' : data.freshness.paused ? 'warn' : stalled ? 'error' : 'ok';
+  const normalPending = formatNumber(pendingSplit.normalRows, locale);
   const alertDescription = alertTone === 'warn'
-    ? t(data.freshness.paused ? 'alert.warn.pausedDesc' : 'alert.warn.disabledDesc', { pending: formatNumber(data.freshness.pendingRows, locale) })
+    ? t(data.freshness.paused ? 'alert.warn.pausedDesc' : 'alert.warn.disabledDesc', { pending: normalPending })
     : alertTone === 'error'
-      ? t('alert.error.desc', { heartbeat: heartbeatTime, last: lastMatchedTime, silent: silentText, pending: formatNumber(data.freshness.pendingRows, locale) })
-      : t('alert.ok.desc', { heartbeat: heartbeatTime, pending: formatNumber(data.freshness.pendingRows, locale) });
+      ? t('alert.error.desc', { heartbeat: heartbeatTime, last: lastMatchedTime, silent: silentText, pending: normalPending })
+      : t('alert.ok.desc', { heartbeat: heartbeatTime, pending: normalPending });
   const readRecently = scopes.filter((s) => s.lastAt && now - new Date(s.lastAt).getTime() <= 3_600_000).length;
   const hourly = data.hourly;
   const arrivals24h = hourly.reduce((n, h) => n + h.arrivals, 0);
@@ -404,19 +416,23 @@ function buildModel(data: BillingOverview | undefined, t: TKey, locale: string, 
   const rt = data.readTelemetry;
   const fmtMs = (ms: number) => (ms / 1000).toFixed(2);
   const ledger = data.ledger;
-  const issueCount = (counts.stalled > 0 ? 1 : 0) + (ledger.rows > 0 && ledger.pendingKeyMatch === 0 && data.freshness.pendingRows > 0 ? 1 : 0);
+  const hasNormalPending = pendingSplit.normalRows > 0;
+  const issueCount = (counts.stalled > 0 ? 1 : 0) + (ledger.rows > 0 && ledger.pendingKeyMatch === 0 && hasNormalPending ? 1 : 0);
   const cursorInsight = counts.stalled > 0
     ? { title: t('diag.cursor.title'), body: t('diag.cursor.body', { count: formatNumber(counts.stalled, locale), lookback: formatNumber(counts.lookback, locale) }) }
     : { title: t('diag.cursor.okTitle'), body: t('diag.cursor.okBody', { count: formatNumber(scopes.length, locale), lookback: formatNumber(counts.lookback, locale) }) };
-  const keyInsight = ledger.rows > 0 && ledger.pendingKeyMatch === 0 && data.freshness.pendingRows > 0
+  const keyInsight = ledger.rows > 0 && ledger.pendingKeyMatch === 0 && hasNormalPending
     ? { title: t('diag.key.mismatchTitle'), body: t('diag.key.mismatchBody', { rows: formatNumber(ledger.rows, locale), conflicts: formatNumber(ledger.conflicts, locale), expired: formatNumber(ledger.expired, locale) }) }
     : ledger.rows === 0
-      ? { title: t('diag.key.emptyTitle'), body: t('diag.key.emptyBody', { pending: formatNumber(data.freshness.pendingRows, locale) }) }
+      ? { title: t('diag.key.emptyTitle'), body: t('diag.key.emptyBody', { pending: normalPending }) }
       : { title: t('diag.key.readyTitle'), body: t('diag.key.readyBody', { matches: formatNumber(ledger.pendingKeyMatch, locale), rows: formatNumber(ledger.rows, locale) }) };
   const oldestMinutes = data.freshness.oldestPendingMinutes;
+  const ageText = (minutes: number | null) => minutes === null ? DASH : humanDuration(minutes * 60_000, t, locale);
   return {
     now, scopes, counts, filtered, paged, safePage, accounts, enabled: data.enabled, freshness: data.freshness, hourly, readTelemetry: rt, readRecently, arrivals24h, matched24h, netText, snapshot: data.generatedAt,
-    oldestAgeText: oldestMinutes === null ? DASH : humanDuration(oldestMinutes * 60_000, t, locale), silentText, silentCompact: silentMs === null ? DASH : compactDuration(silentMs), lastMatchedTime, heartbeatTime, alertTone, alertDescription, errorCount: counts.error, issueCount, cursorInsight, keyInsight,
+    normalPendingRows: pendingSplit.normalRows, upstreamFailedPendingRows: pendingSplit.failedRows,
+    oldestAgeText: ageText(oldestMinutes), oldestNormalAgeText: ageText(pendingSplit.oldestNormalMinutes), oldestUpstreamFailedAgeText: ageText(pendingSplit.oldestFailedMinutes),
+    silentText, silentCompact: silentMs === null ? DASH : compactDuration(silentMs), lastMatchedTime, heartbeatTime, alertTone, alertDescription, errorCount: counts.error, issueCount, cursorInsight, keyInsight,
     p50Text: rt ? fmtMs(rt.p50Ms) : DASH, p95Text: rt ? fmtMs(rt.p95Ms) : DASH, avgText: rt ? fmtMs(rt.avgMs) : DASH,
     from: filtered.length ? (safePage - 1) * PAGE_SIZE + 1 : 0, to: Math.min(safePage * PAGE_SIZE, filtered.length),
   };

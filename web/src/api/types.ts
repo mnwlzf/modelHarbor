@@ -1178,6 +1178,12 @@ export interface ConsumptionFreshness {
   nextQueryAt: string | null;
   targetDelaySeconds: number;
   pendingRows: number;
+  /** 正常待回写：来源尝试 succeeded，或尝试日志已清理而保守计入。 */
+  normalPendingRows: number;
+  oldestNormalPendingMinutes: number | null;
+  /** 来源尝试 failed/cancelled/outcome_unknown 的待确认行，不参与正常回写停滞 P0。 */
+  upstreamFailedPendingRows: number;
+  oldestUpstreamFailedPendingMinutes: number | null;
   paused: boolean;
   pauseReasons: string[];
 }

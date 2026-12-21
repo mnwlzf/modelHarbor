@@ -496,21 +496,42 @@ func (s *Store) reportFreshness(ctx context.Context, now time.Time, loc *time.Lo
 	}
 	v.LastHeartbeatAt = reportTimePtr(lastHeartbeat.String, loc)
 
-	var pending int
-	var oldest sql.NullString
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*), MIN(queued_at) FROM billing_pending WHERE status='pending'`).Scan(&pending, &oldest); err != nil {
+	// FR-BILL-018 / FR-UI-029：待回写按来源尝试状态拆成两类。failed/cancelled/
+	// outcome_unknown 是“上游失败待确认”，仍保留 pending 与未知金额，但不计入
+	// 正常回写积压；尝试日志已被清理（LEFT JOIN 无行）时保守归入正常积压。
+	var pending, normalPending, upstreamFailedPending int
+	var oldest, oldestNormal, oldestUpstreamFailed sql.NullString
+	if err := s.db.QueryRowContext(ctx, `
+		SELECT COUNT(*), MIN(p.queued_at),
+			COALESCE(SUM(CASE WHEN a.status IN ('failed','cancelled','outcome_unknown') THEN 0 ELSE 1 END),0),
+			MIN(CASE WHEN a.status IN ('failed','cancelled','outcome_unknown') THEN NULL ELSE p.queued_at END),
+			COALESCE(SUM(CASE WHEN a.status IN ('failed','cancelled','outcome_unknown') THEN 1 ELSE 0 END),0),
+			MIN(CASE WHEN a.status IN ('failed','cancelled','outcome_unknown') THEN p.queued_at ELSE NULL END)
+		FROM billing_pending p
+		LEFT JOIN proxy_attempts a ON a.request_id=p.request_id AND a.sequence=p.sequence
+		WHERE p.status='pending'`).Scan(&pending, &oldest, &normalPending, &oldestNormal, &upstreamFailedPending, &oldestUpstreamFailed); err != nil {
 		return v, wrap("read pending rows", err)
 	}
 	v.PendingRows = pending
-	if pending > 0 {
-		if t := reportParseTime(oldest.String); !t.IsZero() {
-			minutes := int(now.Sub(t) / time.Minute)
-			if minutes < 0 {
-				minutes = 0
-			}
-			v.OldestPendingMinutes = &minutes
+	v.NormalPendingRows = normalPending
+	v.UpstreamFailedPendingRows = upstreamFailedPending
+	pendingAge := func(raw sql.NullString) *int {
+		if !raw.Valid {
+			return nil
 		}
+		t := reportParseTime(raw.String)
+		if t.IsZero() {
+			return nil
+		}
+		minutes := int(now.Sub(t) / time.Minute)
+		if minutes < 0 {
+			minutes = 0
+		}
+		return &minutes
 	}
+	v.OldestPendingMinutes = pendingAge(oldest)
+	v.OldestNormalPendingMinutes = pendingAge(oldestNormal)
+	v.OldestUpstreamFailedPendingMinutes = pendingAge(oldestUpstreamFailed)
 
 	nextAt, err := s.reportNextQueryAt(ctx, now, loc)
 	if err != nil {
