@@ -2,7 +2,9 @@ import { Button, Alert, Space, Tooltip, Typography } from 'antd';
 import type { ReactNode } from 'react';
 import type { QueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import type { UpstreamToken } from '@/api/types';
 import { errorText, requestIdOf } from '@/lib/errors';
+import { mergeTokenRow } from './management-display';
 
 // FR-UI-004 / FR-UI-012: the upstream page owns this namespace; shared wording
 // comes from common, never from raw server or upstream messages.
@@ -52,6 +54,24 @@ export function invalidateUpstreamSurface(queryClient: QueryClient, accountId?: 
     queryClient.invalidateQueries({ queryKey: ['account-session'] });
     queryClient.invalidateQueries({ queryKey: ['account-key-groups'] });
   }
+}
+
+// FR-UI-012: apply a write's returned token to every cached account-token list right away.
+// The following invalidation still refetches the canonical enriched rows, but the row the
+// operator just changed no longer waits for that refetch (and stays correct while it is in
+// flight). Unknown ids are ignored; rows outside the update keep their identity.
+export function mergeAccountTokenCache(
+  queryClient: QueryClient,
+  update: Partial<UpstreamToken> & { id: number },
+): void {
+  queryClient.setQueriesData<{ tokens: UpstreamToken[]; total: number }>(
+    { queryKey: ['account-tokens'] },
+    (current) => {
+      if (!current?.tokens) return current;
+      const tokens = mergeTokenRow(current.tokens, update);
+      return tokens === current.tokens ? current : { ...current, tokens };
+    },
+  );
 }
 
 interface ErrorAlertProps {

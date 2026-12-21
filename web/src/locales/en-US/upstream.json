@@ -220,7 +220,9 @@
       "quotaUsedOnly": "Used {{used}}",
       "expiresAt": "Upstream expiry",
       "group": "Group",
-      "groupRate": "×{{rate}}"
+      "groupRate": "×{{rate}}",
+      "groupDeleted": "Group deleted",
+      "groupDeletedHint": "This key still points to this group, but the current upstream snapshot no longer lists it; the group may have been deleted."
     },
     "actions": {
       "models": "Models",
