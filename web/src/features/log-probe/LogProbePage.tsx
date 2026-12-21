@@ -32,6 +32,7 @@ import type { BillingOverview, BillingOverviewHour, BillingScope } from '@/api/t
 import { PageToolbar } from '@/app/page-toolbar';
 import { useRuntime } from '@/app/runtime';
 import { errorText } from '@/lib/errors';
+import { copyText } from '@/lib/clipboard';
 import { DASH, formatDateTime, formatNumber, formatShortTime } from '@/lib/format';
 import BillingScheduleModal from '@/features/cost/BillingScheduleModal';
 import './LogProbePage.css';
@@ -287,10 +288,9 @@ export default function LogProbePage() {
 
   async function copySelected(s: Row) {
     const text = t('drawer.copyText', { model: s.model, account: s.accountLabel, site: s.siteLabel, day: s.day, page: s.page, scans: s.scanCount, status: t(STATUS_KEYS[s.status]) });
-    try {
-      await navigator.clipboard.writeText(text);
+    if (await copyText(text)) {
       message.success(t('drawer.copied'));
-    } catch {
+    } else {
       message.warning(t('drawer.copyFailed'));
     }
   }

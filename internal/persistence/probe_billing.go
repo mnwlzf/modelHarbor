@@ -2,7 +2,8 @@
 //
 //  1. 探测也是真实的上游调用：拿到 X-Client-Request-ID 后，事件写入 account_id、
 //     external_id（原始值，不带 client: 前缀）、模型（原样）、用量 token，并为
-//     (账号, 小写模型, 业务日) 建/续一条 billing_tasks（active_until=+24h、首读 +90s 可配）；
+//     (账号, 上游原始拼写模型, 业务日) 建/续一条 billing_tasks（active_until=+24h、
+//     首读 +90s 可配）；pending/ledger 的账单键仍为小写；
 //  2. 账本缓存后按 (account_id, request_id='client:'||external_id) 把实报金额写回事件
 //     （cost_usd / rate_multiplier / cost_source='actual'）；未命中账本保持 cost_source=”，
 //     只计 token 不计金额，**不写 0**；
@@ -17,7 +18,6 @@ import (
 	"encoding/json"
 	"errors"
 	"math/big"
-	"strings"
 	"time"
 
 	"modelharbor/internal/domain"
@@ -134,7 +134,9 @@ func (s *Store) AddProbeBillingEvent(ctx context.Context, ev ProbeBillingEvent) 
 	// 探测是真实计费调用：拿到合法 client id 就让对账 worker 扫一次这个范围；
 	// 命中后实报金额写回这条事件（见 matchProbeBillingTx）。
 	if externalID != "" && ev.AccountID > 0 {
-		model := strings.ToLower(strings.TrimSpace(ev.Model))
+		// 任务 identity 与 usage 查询参数保留探测上游模型的原始拼写（大小写敏感过滤），
+		// 空值才回退规范小写；pending/ledger 的小写账单键不受影响。
+		model := billingTaskModel(ev.Model)
 		if model != "" {
 			var sitePlatform string
 			err := tx.QueryRowContext(ctx, `

@@ -333,10 +333,14 @@ func TestSeedBillingPendingClassifiesAttempts(t *testing.T) {
 	if b.ActualCostUSD != nil || b.ListedCostUSD != nil {
 		t.Fatalf("pending row must not carry amounts: %+v", b)
 	}
-	// 任务：next_at = now + 90s（首读延迟）、active_until = now + 24h、page_size 默认 50。
-	task, err := f.store.GetBillingTask(f.ctx, f.account.ID, "deepseek-v4-pro", "2026-12-15")
+	// 任务：identity 保留上游原始拼写（与 pending 小写 model 不同），next_at = now + 90s
+	// （首读延迟）、active_until = now + 24h、page_size 默认 50。
+	task, err := f.store.GetBillingTask(f.ctx, f.account.ID, "DeepSeek-V4-Pro", "2026-12-15")
 	if err != nil {
 		t.Fatalf("task missing: %v", err)
+	}
+	if task.Model != "DeepSeek-V4-Pro" {
+		t.Fatalf("task model = %q, want raw upstream spelling DeepSeek-V4-Pro", task.Model)
 	}
 	if got := task.NextAt.Sub(now); got != 90*time.Second {
 		t.Fatalf("task next_at = %s, want +90s", got)
@@ -414,14 +418,14 @@ func TestSeedBillingPendingClassifiesAttempts(t *testing.T) {
 
 	// 幂等：再播种一轮不新增行、不改任务 next_at（已存在任务只延活动窗口）。
 	before := f.count(t, "billing_pending")
-	taskBefore, _ := f.store.GetBillingTask(f.ctx, f.account.ID, "deepseek-v4-pro", "2026-12-15")
+	taskBefore, _ := f.store.GetBillingTask(f.ctx, f.account.ID, "DeepSeek-V4-Pro", "2026-12-15")
 	if err := f.store.SeedBillingPending(f.ctx, now); err != nil {
 		t.Fatalf("second seed: %v", err)
 	}
 	if got := f.count(t, "billing_pending"); got != before {
 		t.Fatalf("seed must be idempotent: rows %d -> %d", before, got)
 	}
-	taskAfter, _ := f.store.GetBillingTask(f.ctx, f.account.ID, "deepseek-v4-pro", "2026-12-15")
+	taskAfter, _ := f.store.GetBillingTask(f.ctx, f.account.ID, "DeepSeek-V4-Pro", "2026-12-15")
 	if !taskAfter.NextAt.Equal(taskBefore.NextAt) {
 		t.Fatalf("re-seed must not reset task next_at: %s -> %s", taskBefore.NextAt, taskAfter.NextAt)
 	}
@@ -1833,10 +1837,13 @@ func TestProbeBillingWritebackAndTask(t *testing.T) {
 	if ev.CostSource != "" || ev.CostUSD != nil || ev.RateMultiplier != nil {
 		t.Fatalf("probe event must start unpriced: %+v", ev)
 	}
-	// 任务：模型小写、next_at=+90s、active_until=+24h。
-	task, err := f.store.GetBillingTask(f.ctx, f.account.ID, "gpt-test", "2026-12-15")
+	// 任务：identity 保留上游探测模型原始拼写（GPT-Test）、next_at=+90s、active_until=+24h。
+	task, err := f.store.GetBillingTask(f.ctx, f.account.ID, "GPT-Test", "2026-12-15")
 	if err != nil {
 		t.Fatalf("probe task missing: %v", err)
+	}
+	if task.Model != "GPT-Test" {
+		t.Fatalf("probe task model = %q, want raw upstream spelling GPT-Test", task.Model)
 	}
 	if got := task.NextAt.Sub(now); got != 90*time.Second {
 		t.Fatalf("probe task next_at = +%s, want +90s", got)

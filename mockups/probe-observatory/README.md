@@ -103,4 +103,4 @@ node build.mjs
 - 数据来自只读接口 `GET /api/v1/admin/probe-flow/ledger`（`internal/httpapi/routeapi/probe_ledger.go` + `internal/persistence/probe_ledger.go`），不再使用 mock 数据。
 - 1440×1000 每页 10 条、1366×768 与 1280×800 每页 6 条，整页无滚动（1440×1000 默认态 inspector 也无需滚动；更矮视口仅 inspector 内部滚动）。
 - 正式实现走查：[1440×1000](shots/option-04-implemented-1440x1000.png) · [1366×768](shots/option-04-implemented-1366x768.png) · [1280×800](shots/option-04-implemented-1280x800.png) · [浏览器报告](option-04-browser-report.json)。
-- 验证：`go test ./...`、`npm --prefix web run check`（159 tests）、`npm --prefix web run build`、`node scripts/check-spec.mjs --strict` 全通过；FR-UI-030 已升 ✅，GAP-65 关闭。详见 `docs/08` FR-UI-030 与 `docs/11` §3.7。
+- 验证：`go test ./...`、`npm --prefix web run check`（168 tests）、`npm --prefix web run build`、`node scripts/check-spec.mjs --strict` 全通过；FR-UI-030 已升 ✅，GAP-65 关闭。详见 `docs/08` FR-UI-030 与 `docs/11` §3.7。

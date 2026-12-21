@@ -5,6 +5,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/endpoints';
 import type { UpstreamToken } from '@/api/types';
+import { copyText } from '@/lib/clipboard';
 import { errorToastText } from './shared';
 
 interface TokenSecretModalProps {
@@ -43,10 +44,9 @@ export function TokenSecretModal({ token, onClose }: TokenSecretModalProps) {
   const copySecret = async () => {
     const secret = secretMutation.data?.secret;
     if (!secret) return;
-    try {
-      await navigator.clipboard.writeText(secret);
+    if (await copyText(secret)) {
       message.success(t('common:message.copied'));
-    } catch {
+    } else {
       message.error(t('token.secret.copyFailed'));
     }
   };

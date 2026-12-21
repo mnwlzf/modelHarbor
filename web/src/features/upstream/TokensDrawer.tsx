@@ -22,6 +22,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/endpoints';
 import type { Account, Site, UpstreamToken } from '@/api/types';
+import { copyText } from '@/lib/clipboard';
 import { DASH, formatDateTime, formatNumber, formatRate, formatUsdValue } from '@/lib/format';
 import { businessColor, businessLabel, enumLabel, toggleBusinessState } from '@/lib/status';
 import { useRuntime } from '@/app/runtime';
@@ -109,10 +110,9 @@ export function TokensDrawer({ account, site, onClose }: TokensDrawerProps) {
   const copySecret = async () => {
     const secret = secretMutation.data?.secret;
     if (!secret) return;
-    try {
-      await navigator.clipboard.writeText(secret);
+    if (await copyText(secret)) {
       message.success(t('common:message.copied'));
-    } catch {
+    } else {
       message.error(t('token.secret.copyFailed'));
     }
   };

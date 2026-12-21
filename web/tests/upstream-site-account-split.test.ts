@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { keyPageSizeForHeight, LEDGER_PAGE_SIZE } from '../src/features/upstream/account-page-size.ts';
+import { isInteractiveTarget, ROW_INTERACTIVE_SELECTOR } from '../src/features/upstream/row-target.ts';
 import { sumCompleteUsd } from '../src/lib/format.ts';
 
 // FR-UI-012: sites and accounts are separate pages. The site page is list-only, while
@@ -220,4 +221,68 @@ test('the split copy exists in both languages and obsolete copy is gone', () => 
     assert.equal(typeof common.nav.accounts, 'string');
     assert.equal(common.nav.upstream, undefined);
   }
+});
+
+// FR-UX-020: a row shortcut must ignore clicks that belong to a control inside the row.
+// SVG glyphs are Elements (not HTMLElements), so the check goes through Element.closest;
+// the account card's chevron is its own labelled button that opens the detail stage.
+test('row shortcuts ignore SVG icon clicks and the account chevron is an explicit button', () => {
+  assert.match(ROW_INTERACTIVE_SELECTOR, /button/);
+  assert.match(ROW_INTERACTIVE_SELECTOR, /\[data-row-action\]/);
+
+  let selectorPassed = '';
+  const svgInsideButton = {
+    closest(selector: string) {
+      selectorPassed = selector;
+      return { tagName: 'BUTTON' };
+    },
+  };
+  assert.equal(isInteractiveTarget(svgInsideButton as unknown as EventTarget), true);
+  assert.equal(selectorPassed, ROW_INTERACTIVE_SELECTOR);
+  assert.equal(isInteractiveTarget({ closest: () => null } as unknown as EventTarget), false);
+  assert.equal(isInteractiveTarget(null), false);
+  assert.equal(isInteractiveTarget({} as EventTarget), false);
+
+  const page = source('features/upstream/AccountsPage.tsx');
+  assert.equal(page.includes('instanceof HTMLElement'), false, 'SVG icon targets must not fall through');
+  assert.ok(page.includes('data-row-action="true"'), 'the key action cell is marked as a row action');
+  assert.ok(page.includes('className="mh-sk-account-open"'), 'the account chevron is its own control');
+  assert.ok(page.includes("t('accountsPage.workbench.openAccount'"), 'the chevron has an accessible name');
+  assert.ok(page.includes('onClick={() => openAccount(account.id)}'));
+  assert.ok(page.includes('ref={stageRef} tabIndex={-1}'));
+  assert.ok(page.includes('stage.focus({ preventScroll: true })'));
+
+  const css = source('features/upstream/site-keys.css') + source('features/upstream/upstream-split.css');
+  for (const token of ['.mh-sk-account-shell', '.mh-sk-account-open', 'width: 24px;', 'height: 24px;']) {
+    assert.ok(css.includes(token), `account chevron styles missing ${token}`);
+  }
+  for (const language of ['zh-CN', 'en-US']) {
+    assert.equal(
+      typeof dictionary(language, 'upstream').accountsPage.workbench.openAccount,
+      'string',
+      `${language}: accountsPage.workbench.openAccount`,
+    );
+  }
+});
+
+// FR-UI-012: disabled rows in a token's model catalog must look disabled at a glance,
+// not only differ by the colour of a small status dot.
+test('disabled models are visually distinct in the token catalog', () => {
+  const drawer = source('features/upstream/TokenModelsDrawer.tsx');
+  assert.ok(drawer.includes("import './token-models.css'"));
+  assert.ok(drawer.includes('className="mh-dp-table mh-tm-table"'));
+  assert.ok(
+    drawer.includes("rowClassName={(model) => (model.enabled ? 'mh-tm-row' : 'mh-tm-row is-disabled')}"),
+  );
+  const css = source('features/upstream/token-models.css');
+  for (const token of [
+    'tr.mh-tm-row.is-disabled > td',
+    'tr.mh-tm-row.is-disabled .ant-typography',
+    'line-through',
+    'var(--mh-bg-sunken)',
+    'var(--mh-text-tertiary)',
+  ]) {
+    assert.ok(css.includes(token), `token-models.css missing ${token}`);
+  }
+  assert.equal(css.includes('#'), false, 'disabled model styling must stay on semantic theme tokens');
 });

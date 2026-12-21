@@ -2,7 +2,8 @@
 // docs/plan-m2.md §3.2）。
 //
 // 职责边界（与 billing.go 的本地额度结算互不混淆——两套账，AGENTS.md §3）：
-//   - 每轮：播种（SeedBillingPending）→ 本地缓存匹配（不联网）→ 到期任务（≤30）逐页读取；
+//   - 每轮：播种（SeedBillingPending）→ 本地缓存匹配（不联网）→ 到期任务（≤30，按 next_at
+//     先到先服务、同到期时间按账号轮转，并优先门打开的可服务任务）逐页读取；
 //   - 先扣预算（写 billing_reads）再联网；被门/预算挡住只记 billing.page_waiting（不是错误）；
 //   - 全局同一时刻只允许 1 个分页读；每页间隔 + 抖动、首读延迟、轮间隔、检查点缺失重扫
 //     由 WorkerOptions 控制（测试可设为 0）；
@@ -293,13 +294,15 @@ func (w *Worker) RunOnce(ctx context.Context) error {
 		w.logMatched(outcome.Matched, outcome.ProbeMatched)
 	}
 
-	// 3) 到期任务（≤MaxTasksPerTick）。
+	// 3) 到期任务（≤MaxTasksPerTick）：按真实到期时间 next_at 先到先服务、同到期时间按
+	//    账号轮转，并优先可服务（账号/同源门打开）的任务，避免被门挡住的在途旧任务占满
+	//    名额（FR-BILL-003/005）。旧的 DueBillingTasks 保留原排序语义，不再供 worker 使用。
 	opts, err := w.effectiveOptions(ctx)
 	if err != nil {
 		w.logger.Warn("billing.schedule_load_failed", "errorCode", "storage_error")
 		return errors.Join(append(errs, err)...)
 	}
-	tasks, err := w.store.DueBillingTasks(ctx, now, w.opts.MaxTasksPerTick)
+	tasks, err := w.store.DueBillingTasksFair(ctx, now, w.opts.MaxTasksPerTick)
 	if err != nil {
 		w.logger.Warn("billing.task_load_failed", "errorCode", "storage_error")
 		return errors.Join(append(errs, err)...)
