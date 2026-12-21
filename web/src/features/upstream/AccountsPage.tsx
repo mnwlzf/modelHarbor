@@ -52,11 +52,12 @@ import { TokenBillingDrawer } from './TokenBillingDrawer';
 import { TokenFormModal } from './TokenFormModal';
 import { TokenModelsDrawer } from './TokenModelsDrawer';
 import { TokenSecretModal } from './TokenSecretModal';
-import { tokenUpstreamBound } from './management-display';
+import { tokenGroupDeleted, tokenUpstreamBound } from './management-display';
 import {
   ErrorAlert,
   errorToastText,
   invalidateUpstreamSurface,
+  mergeAccountTokenCache,
   upstreamLocale,
   upstreamQueryKeys,
   UpstreamStatStrip,
@@ -118,10 +119,12 @@ export default function AccountsPage() {
 
   const [tokenFormOpen, setTokenFormOpen] = useState(false);
   const [formAccountId, setFormAccountId] = useState<number>(0);
-  const [editingToken, setEditingToken] = useState<UpstreamToken | null>(null);
-  const [modelsToken, setModelsToken] = useState<UpstreamToken | null>(null);
-  const [billingToken, setBillingToken] = useState<UpstreamToken | null>(null);
-  const [secretToken, setSecretToken] = useState<UpstreamToken | null>(null);
+  // Selected rows are tracked by id and resolved from the latest list data, so a drawer
+  // reopened while a write/refetch is in flight still shows the saved value (FR-UI-012).
+  const [editingTokenId, setEditingTokenId] = useState<number | null>(null);
+  const [modelsTokenId, setModelsTokenId] = useState<number | null>(null);
+  const [billingTokenId, setBillingTokenId] = useState<number | null>(null);
+  const [secretTokenId, setSecretTokenId] = useState<number | null>(null);
   const [groupCreatorOpen, setGroupCreatorOpen] = useState(false);
   const [managementAccount, setManagementAccount] = useState<Account | null>(null);
   const [accountForm, setAccountForm] = useState<{ site: Site; account: Account | null } | null>(null);
@@ -193,6 +196,11 @@ export default function AccountsPage() {
     });
     return rows;
   }, [accounts, siteById, tokenQueries]);
+  const tokenById = useMemo(() => new Map(allTokens.map((token) => [token.id, token])), [allTokens]);
+  const editingToken = editingTokenId === null ? null : tokenById.get(editingTokenId) ?? null;
+  const modelsToken = modelsTokenId === null ? null : tokenById.get(modelsTokenId) ?? null;
+  const billingToken = billingTokenId === null ? null : tokenById.get(billingTokenId) ?? null;
+  const secretToken = secretTokenId === null ? null : tokenById.get(secretTokenId) ?? null;
 
   const tokenStatsByAccount = useMemo(() => {
     const map = new Map<number, { total: number; enabled: number }>();
@@ -361,7 +369,8 @@ export default function AccountsPage() {
 
   const toggleTokenMutation = useMutation({
     mutationFn: (token: UpstreamToken) => api.setTokenEnabled(token.id, !token.enabled),
-    onSuccess: () => {
+    onSuccess: (result) => {
+      mergeAccountTokenCache(queryClient, result.token);
       invalidateUpstreamSurface(queryClient);
       message.success(t('token.message.localOnly'));
     },
@@ -481,13 +490,13 @@ export default function AccountsPage() {
 
   const openCreateToken = () => {
     if (!selectedAccount) return;
-    setEditingToken(null);
+    setEditingTokenId(null);
     setFormAccountId(selectedAccount.id);
     setTokenFormOpen(true);
   };
 
   const openEditToken = (token: UpstreamToken) => {
-    setEditingToken(token);
+    setEditingTokenId(token.id);
     setFormAccountId(token.accountId ?? selectedAccount?.id ?? 0);
     setTokenFormOpen(true);
   };
@@ -569,7 +578,7 @@ export default function AccountsPage() {
   ];
 
   const tokenMenuItems = (token: UpstreamToken): MenuProps['items'] => [
-    { key: 'reveal', label: t('token.actions.reveal'), onClick: () => setSecretToken(token) },
+    { key: 'reveal', label: t('token.actions.reveal'), onClick: () => setSecretTokenId(token.id) },
     { key: 'edit', label: t('common:action.edit'), onClick: () => openEditToken(token) },
     {
       key: 'delete',
@@ -581,10 +590,10 @@ export default function AccountsPage() {
 
   const tokenActions = (token: UpstreamToken) => (
     <Space size={2} align="center" className="mh-sk-actions" data-row-action="true">
-      <Button type="text" size="small" onClick={() => setModelsToken(token)}>
+      <Button type="text" size="small" onClick={() => setModelsTokenId(token.id)}>
         {t('token.actions.models')}
       </Button>
-      <Button type="text" size="small" onClick={() => setBillingToken(token)}>
+      <Button type="text" size="small" onClick={() => setBillingTokenId(token.id)}>
         {t('token.actions.billing')}
       </Button>
       <Dropdown trigger={['click']} menu={{ items: tokenMenuItems(token) }}>
@@ -620,6 +629,9 @@ export default function AccountsPage() {
       title: t('sitePage.table.key'),
       dataIndex: 'name',
       key: 'name',
+      // FR-UI-012: give the freed width to the group column; long names still keep
+      // their full text in the hover tooltip.
+      width: 150,
       render: (_, token) => (
         <div className="mh-sk-keycell">
           <span className="mh-sk-keyname-row">
@@ -645,19 +657,25 @@ export default function AccountsPage() {
     {
       title: t('token.table.group'),
       key: 'group',
-      width: 102,
-      ellipsis: true,
+      // FR-UI-012: group names wrap instead of clipping; the column is wider than the
+      // old 102px and takes the width the key column no longer needs.
+      width: 152,
       render: (_, token) => {
         if (!token.groupName && (token.groupId === null || token.groupId === undefined)) {
           return <span className="mh-sk-dash">{DASH}</span>;
         }
+        const deleted = tokenGroupDeleted(token);
         return (
-          <Tooltip title={token.groupName ?? undefined}>
-            <span className="mh-sk-groupcell">
+          <Tooltip title={token.groupName || (deleted ? t('token.table.groupDeletedHint') : undefined)}>
+            <span className={`mh-sk-groupcell${deleted ? ' is-deleted' : ''}`}>
               <span className="mh-sk-groupname">
                 {token.groupName || `#${formatNumber(token.groupId ?? null, locale)}`}
               </span>
-              {token.groupRate !== null && token.groupRate !== undefined ? (
+              {deleted ? (
+                <Tag color="error" className="mh-sk-groupdel">
+                  {t('token.table.groupDeleted')}
+                </Tag>
+              ) : token.groupRate !== null && token.groupRate !== undefined ? (
                 <span className="mh-sk-rate">
                   {t('token.table.groupRate', { rate: formatRate(token.groupRate, locale) })}
                 </span>
@@ -1406,13 +1424,13 @@ export default function AccountsPage() {
                             'aria-label': t('sitePage.row.label', { name: token.name }),
                             onClick: (event) => {
                               if (isInteractiveTarget(event.target)) return;
-                              setModelsToken(token);
+                              setModelsTokenId(token.id);
                             },
                             onKeyDown: (event) => {
                               if (event.target !== event.currentTarget) return;
                               if (event.key === 'Enter' || event.key === ' ') {
                                 event.preventDefault();
-                                setModelsToken(token);
+                                setModelsTokenId(token.id);
                               }
                             },
                           })}
@@ -1468,12 +1486,12 @@ export default function AccountsPage() {
         token={editingToken}
         onClose={() => {
           setTokenFormOpen(false);
-          setEditingToken(null);
+          setEditingTokenId(null);
         }}
       />
-      <TokenModelsDrawer token={modelsToken} onClose={() => setModelsToken(null)} />
-      <TokenBillingDrawer token={billingToken} onClose={() => setBillingToken(null)} />
-      <TokenSecretModal token={secretToken} onClose={() => setSecretToken(null)} />
+      <TokenModelsDrawer token={modelsToken} onClose={() => setModelsTokenId(null)} />
+      <TokenBillingDrawer token={billingToken} onClose={() => setBillingTokenId(null)} />
+      <TokenSecretModal token={secretToken} onClose={() => setSecretTokenId(null)} />
       {selectedAccount ? (
         <KeyGroupCreatorModal
           open={groupCreatorOpen}

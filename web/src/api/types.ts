@@ -59,6 +59,8 @@ export interface UpstreamToken {
   quotaUsed?: number | null;
   groupId?: number | null;
   groupName?: string;
+  // FR-UP-043: groupId still points at a group the snapshot no longer lists.
+  groupDeleted?: boolean;
   groupRate?: number | null;
   upstreamSyncedAt?: string;
 }

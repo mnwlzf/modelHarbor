@@ -74,6 +74,12 @@ func enrichTokens(tokens []domain.UpstreamToken, state domain.ManagementState, h
 							rate = group.UserRate
 						}
 						enriched.GroupRate = rate
+					} else {
+						// FR-UP-043: the key still points at a group id that the current
+						// snapshot no longer lists. Keep the id, never reuse a stale name,
+						// and mark the deletion explicitly so the UI can tell it apart from
+						// a key that simply has no group association.
+						enriched.GroupDeleted = true
 					}
 				}
 				enriched.UpstreamSyncedAt = snapshot.SyncedAt

@@ -196,8 +196,11 @@ type UpstreamToken struct {
 	QuotaUsed         *float64 `json:"quotaUsed,omitempty"`
 	GroupID           *int64   `json:"groupId,omitempty"`
 	GroupName         string   `json:"groupName,omitempty"`
-	GroupRate         *float64 `json:"groupRate,omitempty"`
-	UpstreamSyncedAt  string   `json:"upstreamSyncedAt,omitempty"`
+	// GroupDeleted 仅在 Key 仍指向某个上游分组 ID、但当前管理快照的 groups[]
+	// 已找不到该分组时输出（FR-UP-043）。未关联分组不标为已删除。
+	GroupDeleted     bool     `json:"groupDeleted,omitempty"`
+	GroupRate        *float64 `json:"groupRate,omitempty"`
+	UpstreamSyncedAt string   `json:"upstreamSyncedAt,omitempty"`
 }
 
 type TokenModel struct {

@@ -220,7 +220,9 @@
       "quotaUsedOnly": "已用 {{used}}",
       "expiresAt": "上游到期",
       "group": "分组",
-      "groupRate": "×{{rate}}"
+      "groupRate": "×{{rate}}",
+      "groupDeleted": "分组已删除",
+      "groupDeletedHint": "该 Key 仍指向此分组，但当前上游快照中已找不到它，分组可能已被删除。"
     },
     "actions": {
       "models": "模型目录",
