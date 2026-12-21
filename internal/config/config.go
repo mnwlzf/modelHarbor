@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -42,6 +43,11 @@ type Config struct {
 	BillingRoundInterval        time.Duration
 	BillingAccountBudgetPerHour int
 	BillingOriginBudgetPerHour  int
+
+	// models.dev 标准价目录定时同步（与请求路径无关；只在后台 worker 中访问公开目录）。
+	ModelsDevURL          string
+	ModelsDevSyncInterval time.Duration
+	ModelsDevTimeout      time.Duration
 }
 
 // BillingSchedule returns the environment-backed startup settings; a persisted
@@ -84,6 +90,9 @@ func Load() (Config, error) {
 		BillingRoundInterval:        time.Duration(schedule.RoundIntervalSeconds) * time.Second,
 		BillingAccountBudgetPerHour: schedule.AccountBudgetPerHour,
 		BillingOriginBudgetPerHour:  schedule.OriginBudgetPerHour,
+		ModelsDevURL:                "https://models.dev/api.json",
+		ModelsDevSyncInterval:       6 * time.Hour,
+		ModelsDevTimeout:            30 * time.Second,
 	}
 	if _, _, err := net.SplitHostPort(cfg.Address); err != nil {
 		return cfg, fmt.Errorf("MODELHARBOR_ADDRESS must be host:port: %w", err)
@@ -199,6 +208,26 @@ func Load() (Config, error) {
 			return cfg, fmt.Errorf("%s must be a positive integer", item.name)
 		}
 		*item.dst = v
+	}
+	if raw := strings.TrimSpace(os.Getenv("MODELHARBOR_MODELS_DEV_URL")); raw != "" {
+		cfg.ModelsDevURL = raw
+	}
+	if parsed, err := url.ParseRequestURI(cfg.ModelsDevURL); err != nil || parsed.Host == "" || (parsed.Scheme != "https" && parsed.Scheme != "http") {
+		return cfg, fmt.Errorf("MODELHARBOR_MODELS_DEV_URL must be an absolute http(s) URL")
+	}
+	if raw := strings.TrimSpace(os.Getenv("MODELHARBOR_MODELS_DEV_SYNC_INTERVAL_SECONDS")); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 30 || v > 7*24*3600 {
+			return cfg, fmt.Errorf("MODELHARBOR_MODELS_DEV_SYNC_INTERVAL_SECONDS must be an integer between 30 and 604800")
+		}
+		cfg.ModelsDevSyncInterval = time.Duration(v) * time.Second
+	}
+	if raw := strings.TrimSpace(os.Getenv("MODELHARBOR_MODELS_DEV_TIMEOUT_SECONDS")); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 1 || v > 300 {
+			return cfg, fmt.Errorf("MODELHARBOR_MODELS_DEV_TIMEOUT_SECONDS must be an integer between 1 and 300")
+		}
+		cfg.ModelsDevTimeout = time.Duration(v) * time.Second
 	}
 	return cfg, nil
 }

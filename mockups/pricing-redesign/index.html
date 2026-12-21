@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>价格核查 · 三套子页面方案 v2.2 · ModelHarbor</title>
+<style>
+:root{--primary:#655bff;--primary-soft:#efebff;--primary-line:#d3cbf7;--page:#f3effc;--surface:#fff;--ink:#28233c;--ink2:#514a68;--muted:#766e8e;--muted2:#938ba9;--border:#d5cbea;--soft:#e9e3f3;--faint:#f3eff8;--warn:#a55a08;--warnbg:#fff3df;--warnline:#f2d7a8;--ok:#187a61;--okbg:#e9f7f1;--sans:"Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Segoe UI",sans-serif;--num:"Bahnschrift","Segoe UI",sans-serif;--mono:"Cascadia Mono",Consolas,monospace}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;color:var(--ink);font-family:var(--sans);font-size:13px;line-height:1.7;background:var(--page);-webkit-font-smoothing:antialiased}
+a{color:inherit}
+button{font:inherit}
+.wrap{max-width:1504px;margin:0 auto;padding:0 32px 42px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:18px;height:60px;border-bottom:1px solid var(--border)}
+.brand{display:flex;align-items:center;gap:9px;text-decoration:none;color:var(--ink)}
+.brand svg{width:24px;height:24px;color:var(--primary)}
+.brand b{display:block;font-size:16px;line-height:1.2}
+.brand small{display:block;margin-top:2px;color:var(--muted);font-size:9.5px;letter-spacing:.5px}
+.top-meta{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:11px}
+.top-meta span{padding:2px 8px;border:1px solid var(--border);border-radius:6px;background:rgba(255,255,255,.55);font-size:10.5px}
+.intro{display:flex;align-items:flex-start;justify-content:space-between;gap:36px;padding:28px 0 18px}
+.intro h1{margin:0;font-size:25px;font-weight:700;line-height:1.45;letter-spacing:.1px}
+.intro p{max-width:860px;margin:6px 0 0;color:var(--muted);font-size:12.5px;line-height:1.9}
+.intro p b{color:var(--ink2);font-weight:600}
+.snapshot{flex:0 0 auto;margin-top:4px;padding:8px 12px;border:1px solid var(--border);border-radius:8px;background:rgba(255,255,255,.6);text-align:right;color:var(--muted);font-size:10.5px;line-height:1.7}
+.snapshot b{display:block;color:var(--ink2);font-family:var(--mono);font-size:10px;font-weight:500}
+.notes{display:grid;grid-template-columns:1.08fr .92fr;gap:12px;margin-bottom:21px}
+.note-card{padding:14px 16px;border:1px solid var(--border);border-radius:10px;background:rgba(255,255,255,.72)}
+.note-card h2{margin:0 0 5px;font-size:13px;font-weight:600;color:var(--ink)}
+.note-card p{margin:0;color:var(--muted);font-size:11.5px;line-height:1.85}
+.note-card p b{color:var(--ink2);font-weight:600}
+.note-list{display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--muted);font-size:11.5px}
+.note-list span::before{content:"·";margin-right:5px;color:var(--primary);font-weight:700}
+.section-head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin:0 0 10px}
+.section-head h2{margin:0;font-size:16px;font-weight:600}
+.section-head span{color:var(--muted2);font-size:11px}
+.options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:stretch}
+.option{display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--border);border-radius:12px;background:var(--surface);box-shadow:0 1px 2px rgba(44,32,92,.035)}
+.option.recommended{border-color:#bcb1f5;box-shadow:0 0 0 1px rgba(101,91,255,.13)}
+.shot{padding:12px 12px 0;background:#f8f6fd}
+.shot a{display:block;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:#fff;box-shadow:0 2px 6px rgba(48,35,92,.06)}
+.shot img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;object-position:top left}
+.body{display:flex;flex-direction:column;flex:1;padding:15px 16px 16px}
+.meta{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.no{color:var(--primary);font-family:var(--mono);font-size:10px;font-weight:700;letter-spacing:1px}
+.pick{padding:1px 7px;border:1px solid #d6cef8;border-radius:5px;color:#5347c7;background:var(--primary-soft);font-size:10px;font-weight:600}
+.option h3{margin:8px 0 3px;color:var(--ink);font-size:18px;font-weight:700;line-height:1.45}
+.one-line{min-height:42px;margin:0;color:var(--ink2);font-size:11.5px;line-height:1.8}
+.desc{margin:7px 0 0;color:var(--muted);font-size:11.5px;line-height:1.85}
+.feature-title{margin:12px 0 5px;color:var(--muted);font-size:10.5px;font-weight:500}
+.features{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:3px;color:var(--ink2);font-size:11.5px;line-height:1.75}
+.features li{position:relative;padding-left:12px}
+.features li::before{content:"";position:absolute;left:0;top:8px;width:4px;height:4px;border-radius:50%;background:#ada3cb}
+.tradeoff{margin:12px 0 0;padding-top:10px;border-top:1px solid var(--soft);color:var(--muted);font-size:11px;line-height:1.8}
+.tradeoff b{color:var(--ink2);font-weight:600}
+.actions{display:flex;align-items:center;gap:8px;margin-top:14px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;height:32px;padding:0 13px;border:1px solid var(--border);border-radius:7px;background:#fff;color:var(--ink2);font-size:12px;font-weight:500;text-decoration:none;transition:.15s}
+.btn:hover{color:var(--primary);border-color:var(--primary-line);background:var(--primary-soft)}
+.btn.primary{color:#fff;background:var(--primary);border-color:var(--primary);font-weight:600}
+.btn.primary:hover{background:#5549f4;color:#fff;border-color:#5549f4}
+.btn.soft{background:#faf8ff}
+.advice{display:grid;grid-template-columns:188px minmax(0,1fr);gap:22px;margin-top:18px;padding:17px 19px;border:1px solid var(--border);border-radius:10px;background:rgba(255,255,255,.75)}
+.advice h2{margin:0;font-size:14px;font-weight:600;line-height:1.7}
+.advice p{margin:0;color:var(--muted);font-size:11.5px;line-height:1.9}
+.advice p+p{margin-top:5px}
+.advice b{color:var(--ink2);font-weight:600}
+.advice .rec{color:var(--ink2)}
+.foot{display:flex;justify-content:space-between;gap:16px;margin-top:21px;padding-top:13px;border-top:1px solid var(--border);color:var(--muted2);font-size:10.5px;line-height:1.8}
+.foot a{color:var(--muted);text-underline-offset:3px}
+.foot a:hover{color:var(--primary)}
+@media(max-width:1120px){.wrap{padding:0 20px 34px}.intro{flex-direction:column;gap:8px}.snapshot{text-align:left}.notes{grid-template-columns:1fr}.options{grid-template-columns:1fr}.shot img{aspect-ratio:16/9}.advice{grid-template-columns:1fr;gap:6px}.top-meta{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition-duration:.01ms!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17.5 12 4l9 13.5-9 3z"/><path d="M12 4v16.5M7.5 11h9"/></svg><span><b>ModelHarbor</b><small>价格核查子页面 · 设计评审稿 v2.2</small></span></a>
+    <div class="top-meta"><span>浅紫管理台主题</span><span>下游 Key 倒挂</span><span>明细独立页签</span><span>离线交互稿</span></div>
+  </header>
+
+  <section class="intro">
+    <div>
+      <h1>价格核查 · 三套系统子页面方案 <span style="font-size:14px;color:var(--primary);font-weight:600;vertical-align:middle">v2.2</span></h1>
+      <p>三套都保留 v2 的管理台子页面定位，并回应本轮新增要求：<b>上游 Key 能被哪些下游 Key 使用</b>、<b>下游 Key 的倍率上限</b>、<b>下游默认按官方标准价计费</b>，据此定位<b>哪个上游 Key 在哪个下游 Key 出现倒挂</b>；同时把<b>逐行明细移到独立顶层页签</b>，压缩上下滚动。三套也已保留 models.dev 标准价锚点。</p>
+    </div>
+    <div class="snapshot"><b>2026-12-21 11:57:16 · Asia/Shanghai</b>10,850 条记录 · 2,790 行已对账 · 7 个模型 · 8 条链路<br>37 个上游 Key → 2 个下游 Key · 9 组可用映射</div>
+  </section>
+
+  <div class="notes">
+    <section class="note-card">
+      <h2>本轮三套共同新增与修正</h2>
+      <div class="note-list"><span>新增「下游 Key 倒挂」顶层页签：逐组列上游 Key → 可用下游 Key</span><span>下游 Key 倍率上限进入计费与倒挂判据（×0.10 / ×0.14）</span><span>下游默认按官方标准价 × 倍率上限计费</span><span>逐行明细移出主视图，独立成一屏页签，新增下游 Key 列</span><span>A 的首屏只留结论 / 下游摘要 / 关注报价 / 范围限制</span><span>B 台账默认全部收起；C 右侧新增下游对照</span><span>1600×1000 与 1440×900 所有页签均无纵向滚动</span></div>
+    </section>
+    <section class="note-card">
+      <h2>真实数据给三套稿件的共同事实</h2>
+      <p>近 7 天 10,850 行中 <b>2,790 行已对账（25.7%）</b>，8,050 行待补账；今日 0 行已对账、昨日 340 行。已对账报价仍集中在 8 条链路，<b>0 项确认调价</b>、3 个多档价类（magic gpt-6.3-astra）、1 条高于同侪；本地配置价仍全部未填写。<b>2,790 行已对账全部归属到 4 组可用映射，0 行未归属。</b></p>
+    </section>
+  </div>
+
+  <section class="note-card" style="margin-bottom:12px;border-color:#cfc5f4;background:linear-gradient(100deg,#f7f4ff,#fff)">
+    <h2>新增 · 下游 Key 倒挂（三套均已接入真实数据）</h2>
+    <p><b>映射怎么来：</b>下游 Key 的来源范围（站点 / 账号 / 上游 Key）、模型范围（glob / 正则，含排除）、倍率窗口与已启用路由共同决定「哪些上游 Key 能被它使用」。37 个上游 Key 中 <b>9 个可用</b>：<code>ds-0.1</code> 只能用 <code>spec · workbuddy-deepseek</code>（×0.05）；<code>open-0.14</code> 可用 8 个上游 Key（star 福利组 ×0.06；magic plus分组 ×0.12、限时特价 ×0.05、低价引流 ×0.05、Pro/Team ×0.14；sail 福利分组 ×0.05、astra不降智 ×0.10、不降智焚决 ×0.10）。其余 28 个不可用：倍率高于上限 18、停用 5、倍率未知 4、无可见模型 1。</p>
+    <p style="margin-top:6px"><b>计费与倒挂：</b>下游没有独立售价时默认按 <b>官方标准价 S × 下游 Key 倍率上限 r_d</b> 计费（<code>ds-0.1</code> 为 ×0.10、<code>open-0.14</code> 为 ×0.14；这是可收的最高倍率，实际售价更低时安全垫更薄）。上游成本 = <b>上游牌价 P × 上游有效倍率 r_u</b>；上游等效倍率 <b>E_u = (P × r_u) ÷ S</b>。<b>E_u &gt; r_d 才是对下游倒挂</b>，同时检查加权口径；= 为持平，&lt; 为未倒挂。没有已对账报价的组只给名义安全垫，标「未核验」，不计通过也不算倒挂。</p>
+    <p style="margin-top:6px"><b>真实结果（近 7 天）：</b>9 组映射中 <b>4 组已核验、5 组无对账样本、确认倒挂 0 组</b>；24 个可比价类当前档与加权口径均未倒挂，8 个价类不可比。窗口测算：上游实报 <b>$20.375959</b> → 按默认标准计费下游模型收入 <b>$44.246871</b> → 模型毛利 <b>+$23.870912（53.9%）</b>。<b>最薄安全垫：</b>star 福利组 gpt-6.2-sol 输入上游等效 <b>0.12×</b>，对 <code>open-0.14</code> 的 ×0.14 每 M 只余 <b>+$0.04（+0.02×）</b>；magic gpt-6.3-astra 输入 0.10×，余 +0.04×。<b>零安全垫：</b>magic Pro/Team ×0.14 已等于上限 ×0.14，但窗口内无已对账报价，只标未核验 + 零安全垫，不能报成已确认倒挂。<a href="shots/option-a-downstream.png" target="_blank" style="color:#5347c7;text-underline-offset:3px">看下游倒挂页实拍</a> · <a href="shots/option-a-inverted-synthetic.png" target="_blank" style="color:#5347c7;text-underline-offset:3px">合成倒挂告警（非真实数据）</a></p>
+  </section>
+
+  <section class="note-card" style="margin-bottom:21px;border-color:#e1d6f2;background:rgba(255,255,255,.8)">
+    <h2>布局调整 · 明细独立页签，主视图尽量一屏</h2>
+    <p><b>共享「逐行明细」页签：</b>每页 10 行、279 页，搜索可搜请求 / 模型 / 上游 / 下游 Key；筛选全部 2,790 / 校验偏差 7 / 长上下文 76 / Priority 144；新增下游 Key 列；点行在共享抽屉看单次算式与下游归属。三套的主视图都不再在底部堆明细表。<b>A</b> 拆成「核查总览 / 下游 Key 倒挂 / 标准价锚点 / 上游报价 / 逐行明细」，首屏只留结论、关键数字、下游摘要、关注报价与范围限制；<b>B</b> 拆成「上游报价台账 / 下游 Key 倒挂 / 模型区间与口径 / 逐行明细」，台账默认 8 行全部收起，行内展开保留下游对照 strip；<b>C</b> 拆成「分屏核对 / 下游 Key 倒挂 / 逐行明细」，首屏保留分屏工作台，右侧新增下游对照。1600×1000 与 1440×900 实测所有页签无横向溢出、无纵向滚动。</p>
+  </section>
+
+  <div class="section-head"><h2>三套方向</h2><span>点击截图或按钮直接打开独立 HTML（内置同一份真实快照）</span></div>
+  <section class="options">
+    <article class="option">
+      <div class="shot"><a href="option-a.html" target="_blank" rel="noopener"><img src="shots/option-a.png" alt="方案 A 核查总览首屏截图"></a></div>
+      <div class="body">
+        <div class="meta"><span class="no">方案 A</span><span class="muted" style="color:var(--muted2);font-size:10.5px">概览优先</span></div>
+        <h3>核查总览</h3>
+        <p class="one-line">首屏先给结论、下游摘要与关注报价；标准价、上游报价与逐行明细各自成页签。</p>
+        <p class="desc">最接近当前页的升级版：一句审慎结论 + 5 个关键数字（含下游倒挂 0 对），紧接下游 Key 摘要卡与零安全垫提醒，再列 magic 的 3 个多档价类与对账边界。</p>
+        <div class="feature-title">主要交互</div>
+        <ul class="features"><li>首屏新增下游 Key 倒挂摘要：两个下游 Key 的上限、默认标准计费、已核验 / 无样本 / 零安全垫与毛利，一键跳 9 组映射</li><li>「下游 Key 倒挂」「标准价锚点」「上游报价」各有独立页签；上游报价新增「可用下游」列</li><li>点关注价类或报价行打开模型抽屉；下游映射行打开逐模型×价类倒挂抽屉</li><li>「逐行明细」独立页签：一屏 10 行、搜索可搜下游 Key、点行看单次计价与下游归属</li></ul>
+        <p class="tradeoff"><b>取舍：</b>总览信息比 B 多一层；要查具体报价或标准价锚点需切页签，适合先看结论的人。</p>
+        <div class="actions"><a class="btn primary" href="option-a.html" target="_blank" rel="noopener">打开方案 A</a><a class="btn soft" href="shots/option-a-downstream.png" target="_blank">看下游倒挂页</a></div>
+      </div>
+    </article>
+
+    <article class="option recommended">
+      <div class="shot"><a href="option-b.html" target="_blank" rel="noopener"><img src="shots/option-b.png" alt="方案 B 上游报价台账首屏截图"></a></div>
+      <div class="body">
+        <div class="meta"><span class="no">方案 B</span><span class="pick">建议优先考虑</span></div>
+        <h3>上游报价台账</h3>
+        <p class="one-line">单表优先、信息密度最高；每条上游链路直接标出可用下游 Key、上限与是否倒挂。</p>
+        <p class="desc">最贴近现有系统的数据页习惯：8 条链路默认全部收起、一屏铺开；每行上游 Key 下方直接显示 `→ open-0.14 ×0.14 · 未倒挂` 或 `→ ds-0.1 ×0.1`，点开才看口径、档位与下游 strip。</p>
+        <div class="feature-title">主要交互</div>
+        <ul class="features"><li>窗口汇总新增「下游倒挂 0 对」「下游未核验 5 组」，可点击直达下游页签；原标准价倒挂、多档、同侪等保留</li><li>每行上游 Key 标出可用下游 Key、倍率上限与倒挂状态；搜索可搜下游 Key（open-0.14 命中 7 条、ds-0.1 命中 1 条）</li><li>行内展开保留四类五种读数与标准价锚点，并新增下游 strip：最高等效 0.10× / 安全垫 +0.04× / 未倒挂；star gpt-6.2-sol 显示 +0.02×</li><li>「模型区间与口径」移至页签；「逐行明细」独立页签新增下游 Key 列与共享抽屉</li></ul>
+        <p class="tradeoff"><b>取舍：</b>行内展开后仍会超出首屏（展开才看细账，属于按需）；深入逐项解释时工作台感仍弱于 C。</p>
+        <div class="actions"><a class="btn primary" href="option-b.html" target="_blank" rel="noopener">打开方案 B</a><a class="btn soft" href="shots/option-b-expanded.png" target="_blank">看展开实拍</a></div>
+      </div>
+    </article>
+
+    <article class="option">
+      <div class="shot"><a href="option-c.html" target="_blank" rel="noopener"><img src="shots/option-c.png" alt="方案 C 分屏核对首屏截图"></a></div>
+      <div class="body">
+        <div class="meta"><span class="no">方案 C</span><span class="muted" style="color:var(--muted2);font-size:10.5px">分析工作台</span></div>
+        <h3>分屏核对</h3>
+        <p class="one-line">左选链路，右看口径、档位、同侪与下游安全垫，不用在长表格里横向找列。</p>
+        <p class="desc">把成本口径与下游计费放在同一条核对动线里：左侧每条链路标出可用下游 Key，右侧在标准价锚点下方新增下游对照，直接回答“离倒挂还有多远”。</p>
+        <div class="feature-title">主要交互</div>
+        <ul class="features"><li>左侧 8 条链路逐条带「→ open-0.14 / → ds-0.1」；顶部提示同步下游映射：已核验 4 组、倒挂 0 组、5 组未核验</li><li>右侧新增下游 Key 对照：magic 输入标准 $8.00 × 上限 0.14 = $1.12/M，等效 0.10×，每 M +$0.32；加权 +0.0805×</li><li>切 star gpt-6.2-sol 输入：等效 0.12×，安全垫仅 +0.02×（+$0.04/M）；缺上游报价 / 缺标准价显示不可比原因，不算 0 或通过</li><li>口径说明新增第 8 条；倒挂时顶部、页签徽标、左栏标签、右栏对照同步红色告警；逐行明细独立页签</li></ul>
+        <p class="tradeoff"><b>取舍：</b>一次聚焦一条链路，横向扫全量映射要切「下游 Key 倒挂」页签；交互比纯表格多一层学习成本。</p>
+        <div class="actions"><a class="btn primary" href="option-c.html" target="_blank" rel="noopener">打开方案 C</a><a class="btn soft" href="shots/option-c-inverted-synthetic.png" target="_blank">看合成倒挂实拍</a></div>
+      </div>
+    </article>
+  </section>
+
+  <section class="advice">
+    <h2>如果只选一套</h2>
+    <div>
+      <p class="rec"><b>我仍建议优先考虑方案 B · 上游报价台账。</b> 加入下游信息后，它的单表结构最稳：每条上游链路直接标出下游 Key、上限与是否倒挂，展开才看细账；要看全部 37→2 的映射和未核验项时点独立页签。模型区间与读法移走后，8 条链路收起即一屏，改动最可控、最像现有系统原生页面。</p>
+      <p>如果主要给负责人快速看结论与新增风险，<b>方案 A · 核查总览</b> 最轻，首屏已有下游摘要与零安全垫提醒；如果每天逐条解释口径、判断“还能降多少 / 离倒挂多远”，<b>方案 C · 分屏核对</b> 的下游对照与标准价锚点并排最直接。三套也可组合，例如以 B 为主，借用 A 的下游摘要与 C 的右侧口径。</p>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <span>设计方向稿 · 数据快照 2026-12-21 11:57:16（Asia/Shanghai）· 原型只重读内置快照，不请求生产接口、不写入数据</span>
+    <span>152 / 152 项浏览器断言通过 · 1600×1000 与 1440×900 所有页签一屏 · <a href="README.md">口径与交付说明</a></span>
+  </footer>
+</div>
+</body>
+</html>

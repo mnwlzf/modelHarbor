@@ -2,7 +2,9 @@ package persistence
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -967,5 +969,119 @@ func TestPricingNotApplicableExcluded(t *testing.T) {
 	}
 	if page.Total != 1 || len(page.Items) != 1 || page.Items[0].Sequence != 1 {
 		t.Errorf("records = %+v, want only the matched row", page)
+	}
+}
+
+// TestPricingUpstreamActualCostAndUsage 覆盖 FR-BILL-043 的聚合口径：
+//   - ActualCostUSD / ListedCostUSD 必须是逐行 Billing.ActualCostUSD / ListedCostUSD 精确累加，
+//     不是四类 CostUSD（倍率前标牌）之和；
+//   - UsageTokens 统计已对账行的原始用量（输入/输出扣图片 token），不依赖该类能否算出单价；
+//   - 未对账/不适用行不计入；有已对账行但全部缺实报时按快照「or 0」口径输出真实 "0"；
+//   - /pricing 既有 JSON 语义不变（只新增 actualCostUsd/listedCostUsd，UsageTokens 不进 JSON）。
+func TestPricingUpstreamActualCostAndUsage(t *testing.T) {
+	f := newReportFixture(t)
+	seed := f.seedDefault()
+	req := f.newRequest(seed.keyID)
+	base := time.Date(2026, 12, 14, 1, 0, 0, 0, time.UTC)
+	mk := func(seq int, model, listed, actual, rate, inCost, outCost string, inTok, outTok, imgIn, imgOut, crTok int64, crCost *string) {
+		b := domain.UpstreamBilling{
+			InputCostUSD: rptStr(inCost), OutputCostUSD: rptStr(outCost),
+			CacheReadCostUSD: crCost, CacheCreationCostUSD: rptStr("0"),
+			ListedCostUSD: rptStrOrNil(listed), ActualCostUSD: rptStrOrNil(actual), RateMultiplier: rptStr(rate),
+			InputTokens: rptI64(inTok), OutputTokens: rptI64(outTok), CacheReadTokens: rptI64(crTok), CacheCreationTokens: rptI64(0),
+			ImageInputTokens: rptI64(imgIn), ImageOutputTokens: rptI64(imgOut),
+			CostSource: domain.CostSourceActual, CostCheck: domain.CostCheckOK,
+		}
+		f.insertBilling(rptBillingRow{
+			requestID: req, sequence: seq, keyID: seed.keyID, accountID: seed.accountID, siteID: seed.siteID, tokenID: seed.tokenID,
+			model: model, day: "2026-12-14", status: domain.BillingStatusMatched,
+			queuedAt: utcMinute(base, seq), startedAt: utcMinute(base, seq), matchedAt: utcMinute(base, seq), billing: b,
+		})
+	}
+	// 行 1：输入/输出各带图片 token（10/20）需扣除；实报 0.01、标牌 0.02。
+	mk(1, "m-actual", "0.0200", "0.0100", "0.5", "0.0100", "0.0100", 100, 200, 10, 20, 0, rptStr("0"))
+	// 行 2：实报 0.015、标牌 0.03。
+	mk(2, "m-actual", "0.0300", "0.0150", "0.5", "0.0150", "0", 300, 400, 0, 0, 0, rptStr("0"))
+	// 行 3：缓存读有 500 token 但缺该类费用（算不出单价）；实报 0.005、标牌 0.05。
+	mk(3, "m-actual", "0.0500", "0.0050", "0.1", "0.0010", "0", 1000, 0, 0, 0, 500, nil)
+	// 行 4：同组不适用行，金额与用量都不得计入。
+	f.insertBilling(rptBillingRow{
+		requestID: req, sequence: 4, keyID: seed.keyID, accountID: seed.accountID, siteID: seed.siteID, tokenID: seed.tokenID,
+		model: "m-actual", day: "2026-12-14", status: domain.BillingStatusNotApplicable,
+		queuedAt: utcMinute(base, 4), startedAt: utcMinute(base, 4),
+		billing: domain.UpstreamBilling{ActualCostUSD: rptStr("9.99"), ListedCostUSD: rptStr("9.99"), InputTokens: rptI64(999), CostSource: domain.CostSourceExplicitReject},
+	})
+	// 另一组：有已对账行但缺实报/标牌 → 按快照口径输出 "0"；挂起行不计入。
+	req2 := f.newRequest(seed.keyID)
+	f.insertBilling(rptBillingRow{
+		requestID: req2, sequence: 1, keyID: seed.keyID, accountID: seed.accountID, siteID: seed.siteID, tokenID: seed.tokenID,
+		model: "m-noactual", day: "2026-12-14", status: domain.BillingStatusMatched,
+		queuedAt: utcMinute(base, 10), startedAt: utcMinute(base, 10), matchedAt: utcMinute(base, 10),
+		billing: domain.UpstreamBilling{InputCostUSD: rptStr("0.0010"), InputTokens: rptI64(100), RateMultiplier: rptStr("0.5"), CostSource: domain.CostSourceActual, CostCheck: domain.CostCheckOK},
+	})
+	f.insertBilling(rptBillingRow{
+		requestID: req2, sequence: 2, keyID: seed.keyID, accountID: seed.accountID, siteID: seed.siteID, tokenID: seed.tokenID,
+		model: "m-noactual", day: "2026-12-14", status: domain.BillingStatusPending,
+		queuedAt: utcMinute(base, 11), startedAt: utcMinute(base, 11),
+		billing: domain.UpstreamBilling{ActualCostUSD: rptStr("9.99"), InputTokens: rptI64(999)},
+	})
+
+	report, err := f.store.PricingReport(context.Background(), ReportFilter{Start: "2026-12-14", End: "2026-12-14"}, f.now, f.loc)
+	if err != nil {
+		t.Fatalf("PricingReport: %v", err)
+	}
+	if len(report.Upstreams) != 2 {
+		t.Fatalf("upstreams = %d, want 2", len(report.Upstreams))
+	}
+	up := report.Upstreams[0]
+	if up.Model != "m-actual" || up.Rows != 3 || up.Priced != 3 {
+		t.Fatalf("first upstream = model %q rows %d priced %d, want m-actual/3/3", up.Model, up.Rows, up.Priced)
+	}
+	// 逐行实报/标牌累加：0.01+0.015+0.005=0.03；0.02+0.03+0.05=0.1（四类 CostUSD 之和为 0.036，不是实报）。
+	if up.ActualCostUSD == nil || *up.ActualCostUSD != "0.03" {
+		t.Errorf("ActualCostUSD = %v, want 0.03", up.ActualCostUSD)
+	}
+	if up.ListedCostUSD == nil || *up.ListedCostUSD != "0.1" {
+		t.Errorf("ListedCostUSD = %v, want 0.1", up.ListedCostUSD)
+	}
+	// 四类 CostUSD（倍率前标牌）仍按既有语义：输入 0.01+0.015+0.001=0.026、输出 0.01。
+	if up.Input.CostUSD == nil || *up.Input.CostUSD != "0.026" || up.Output.CostUSD == nil || *up.Output.CostUSD != "0.01" {
+		t.Errorf("class CostUSD = input %v output %v, want 0.026/0.01", up.Input.CostUSD, up.Output.CostUSD)
+	}
+	// 原始用量：[input]=(100-10)+300+1000=1390；[output]=(200-20)+400+0=580；[cacheRead]=500；[cacheCreation]=0。
+	if up.UsageTokens != [4]int64{1390, 580, 500, 0} {
+		t.Errorf("UsageTokens = %v, want [1390 580 500 0]", up.UsageTokens)
+	}
+	// 既有 PricingClass.Tokens 语义不变：只累计能算出单价的行；缓存读行缺费用算不出单价故为 0
+	// （这正是下游收入必须用原始用量 UsageTokens 的原因）。输出 580 = (200-20)+400；
+	// 缓存写无 token、费用 0 不算单价，故为 0。
+	if up.Input.Tokens != 1390 || up.Output.Tokens != 580 || up.CacheRead.Tokens != 0 || up.CacheCreation.Tokens != 0 {
+		t.Errorf("class Tokens = input %d output %d cacheRead %d cacheCreation %d, want 1390/580/0/0", up.Input.Tokens, up.Output.Tokens, up.CacheRead.Tokens, up.CacheCreation.Tokens)
+	}
+
+	na := report.Upstreams[1]
+	if na.Model != "m-noactual" || na.Rows != 1 {
+		t.Fatalf("second upstream = model %q rows %d, want m-noactual/1", na.Model, na.Rows)
+	}
+	if na.ActualCostUSD == nil || *na.ActualCostUSD != "0" || na.ListedCostUSD == nil || *na.ListedCostUSD != "0" {
+		t.Errorf("missing actual/listed should accumulate to real 0, got %v/%v", na.ActualCostUSD, na.ListedCostUSD)
+	}
+	if na.UsageTokens != [4]int64{100, 0, 0, 0} {
+		t.Errorf("m-noactual UsageTokens = %v, want [100 0 0 0]", na.UsageTokens)
+	}
+
+	// JSON：/pricing 上游行新增 actualCostUsd/listedCostUsd（字符串），不泄漏内部 UsageTokens。
+	raw, err := json.Marshal(report)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	text := string(raw)
+	for _, want := range []string{`"actualCostUsd":"0.03"`, `"listedCostUsd":"0.1"`} {
+		if !strings.Contains(text, want) {
+			t.Errorf("pricing JSON missing %s", want)
+		}
+	}
+	if strings.Contains(text, "usageTokens") {
+		t.Error("pricing JSON must not include internal UsageTokens")
 	}
 }

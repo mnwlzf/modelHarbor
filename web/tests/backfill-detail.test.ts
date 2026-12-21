@@ -41,6 +41,8 @@ function makeScope(over: Partial<BillingBackfillScope> = {}): BillingBackfillSco
     lastAt: null,
     lastError: '',
     approximate: false,
+    noProgressReads: 0,
+    stalled: false,
     paused: false,
     pausedReason: '',
     cooldownUntil: null,

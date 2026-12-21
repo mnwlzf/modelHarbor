@@ -94,10 +94,10 @@
     "issues": "{{count}} to investigate",
     "hint": "Local database, read-only",
     "cursor": {
-      "title": "Lookback cursor: scopes are stuck on page 2",
-      "body": "{{count}} scopes are on page 2, of which {{approx}} are marked approximate. The highest completed scanCount is {{max}} rounds. Reads still consume budget, yet this round makes no progress.",
-      "okTitle": "No concentrated cursor stall detected",
-      "okBody": "None of the {{count}} scopes is stuck in an approximate page-2 lookback."
+      "title": "Cursor not advancing: scopes are rereading the same page",
+      "body": "{{count}} scopes have committed repeated reads with no change to page, scan_count or checkpoint; those reads still consume budget. Another {{lookback}} scopes are in normal lookback and are not counted as an issue.",
+      "okTitle": "No no-progress rereads detected",
+      "okBody": "All {{count}} scopes are queued or advancing normally; {{lookback}} are in the normal lookback confirmation stage and will return to page 1 with scanCount incremented when finished."
     },
     "key": {
       "mismatchTitle": "Unmatched: bills arrived but hit nothing",
@@ -113,11 +113,13 @@
     "disabled": "Collection disabled",
     "errors": "{{count}} with errors",
     "noErrors": "No page error codes",
-    "page2": "{{count}} on P2"
+    "stalled": "{{count}} rereading without progress",
+    "noStalled": "No stalled rereads",
+    "lookback": "{{count}} in normal lookback"
   },
   "filter": {
     "all": "All",
-    "p2": "Stuck on P2",
+    "stalled": "Stalled rereads",
     "never": "Never started",
     "error": "Checkpoint missing",
     "overdue": "Overdue",
@@ -126,9 +128,11 @@
     "aria": "Filter scopes by status"
   },
   "status": {
-    "p2": "Stuck on P2",
+    "stalled": "Stalled reread",
     "checkpoint": "Checkpoint missing",
     "never": "Never started",
+    "lookback": "Lookback",
+    "scanning": "Paging",
     "queued": "Queued"
   },
   "scope": {
@@ -166,13 +170,19 @@
     "lastRead": "Last read",
     "nextRun": "Next planned run",
     "approximate": "Approximate cursor",
+    "lookback": "Lookback stage",
+    "noProgressReads": "Consecutive no-progress reads",
+    "noProgressUnit": "reads",
     "paused": "Paused",
     "lastError": "Latest error code",
     "noError": "None",
     "cooldown": "Cooling down until",
-    "noteP2": "Lookback is stuck on page 2",
-    "noteP2Approx": "Lookback backlog with the cursor on page 2",
-    "noteP2Body": "{{rounds}} scan rounds have completed historically; the task is still on page {{page}}. It must read older than the persisted tail to complete this round.",
+    "noteStalled": "Cursor not advancing: {{retries}} consecutive reads retried the same page",
+    "noteStalledBody": "The task is still on page {{page}} with {{rounds}} completed scan rounds. Page, scan_count, checkpoint and tail have not advanced while reads keep consuming budget. Check whether upstream paging keeps returning a full overlapping page.",
+    "noteLookback": "Normal lookback confirmation, not stalled",
+    "noteLookbackBody": "Page {{page}} is confirming the boundary after the old checkpoint; {{rounds}} scan rounds have completed. Once older rows or the end are reached, the task returns to page 1 and increments scanCount. Normal lookback is never counted as a no-progress read.",
+    "noteScanning": "Continuing to page {{page}}",
+    "noteScanningBody": "{{rounds}} scan rounds have completed and the current page is moving toward an older tail; advancing pages are normal scanning.",
     "noteCheckpoint": "Checkpoint missing; the task restarted a round",
     "noteCheckpointBody": "The end was reached without hitting the old checkpoint, so the task marked approximate and scheduled a later rescan.",
     "noteNever": "First read never started",
@@ -181,13 +191,15 @@
     "noteQueuedBody": "The task has not completed a full scan, so total records remain unknown. Compare the last read and next planned run to see whether scheduling is blocked.",
     "evidence": "Read evidence",
     "evidenceCursor": "The cursor is on page {{page}} with {{scans}} completed scan rounds (scanCount counts completed rounds, not retries).",
+    "evidenceNoProgress": "Consecutive no-progress reads: {{count}} (incremented only when a committed read stays on the same page with no cursor state advancing).",
     "evidenceLast": "Last read at {{time}}.",
     "evidenceNever": "No read recorded yet.",
     "evidenceNext": "Next planned run: {{time}} (relative to snapshot: {{relative}}).",
     "evidenceNoNext": "No next planned run time.",
     "meaning": "Field semantics",
-    "meaningP2": "On page 2 the task is in lookback and only advances after passing the persisted tail. Continuous insertion shifts OFFSET pages, so the page is reread while nextPage stays unchanged. Fix cursor progress first, then verify both sides use the same request correlation ID.",
-    "meaningOther": "Scheduling prioritises rounds already in progress, taking at most 30 due tasks per tick. If page-2 lookback tasks keep occupying reads, ordinary scopes rarely get their first read or follow-up pages.",
+    "meaningStalled": "A stalled reread requires at least 3 committed reads with no advance in page, scan_count, checkpoint or tail. Reads still consume budget; inspect whether upstream paging keeps being pushed back by new rows.",
+    "meaningLookback": "The page of lookback after hitting the old checkpoint confirms the boundary and is a normal compensating read. It can occur on page 2 or later pages; as long as pages keep advancing or the round completes and scanCount increments, it is not stuck.",
+    "meaningOther": "page=1 means waiting for the next round or queued. Seeing several scopes in lookback in one snapshot is normal staggered scheduling, not a failure.",
     "pausedReason": "Pause reason: {{reason}}."
   },
   "footnote": {

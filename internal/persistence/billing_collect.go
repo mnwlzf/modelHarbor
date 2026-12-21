@@ -471,6 +471,7 @@ func ensureBillingTaskTx(ctx context.Context, tx *sql.Tx, accountID int64, model
 			tail_time=CASE WHEN billing_tasks.account_epoch<>excluded.account_epoch THEN '' ELSE billing_tasks.tail_time END,
 			tail_id=CASE WHEN billing_tasks.account_epoch<>excluded.account_epoch THEN 0 ELSE billing_tasks.tail_id END,
 			lookback=CASE WHEN billing_tasks.account_epoch<>excluded.account_epoch THEN 0 ELSE billing_tasks.lookback END,
+			no_progress_reads=CASE WHEN billing_tasks.account_epoch<>excluded.account_epoch THEN 0 ELSE billing_tasks.no_progress_reads END,
 			last_error=CASE WHEN billing_tasks.account_epoch<>excluded.account_epoch THEN '' ELSE billing_tasks.last_error END,
 			checkpoint_time=CASE WHEN billing_tasks.account_epoch<>excluded.account_epoch THEN '' ELSE billing_tasks.checkpoint_time END,
 			checkpoint_id=CASE WHEN billing_tasks.account_epoch<>excluded.account_epoch THEN 0 ELSE billing_tasks.checkpoint_id END,
@@ -522,12 +523,15 @@ type BillingTask struct {
 	Approximate    bool
 	CursorVersion  int64
 	ActiveUntil    time.Time
+	// NoProgressReads 是连续多少次已提交读取仍原地重试同一页（见 BillingScope）。
+	// 正常前进/回看翻页/完成本轮/重开本轮都会清零，只有整页重叠保留当前页时递增。
+	NoProgressReads int
 }
 
 const billingTaskSelect = `SELECT t.account_id, s.id, COALESCE(s.base_url,''), t.model, t.day,
 	t.page, t.page_size, t.total, t.head_time, t.head_id, t.scan_count, t.next_at, t.last_at,
 	t.last_error, t.checkpoint_time, t.checkpoint_id, t.checkpoint_hit, t.approximate,
-	t.cursor_version, t.active_until, t.account_epoch, t.tail_time, t.tail_id, t.lookback
+	t.cursor_version, t.active_until, t.account_epoch, t.tail_time, t.tail_id, t.lookback, t.no_progress_reads
 FROM billing_tasks t
 JOIN accounts a ON a.id = t.account_id
 JOIN sites s ON s.id = a.site_id`
@@ -538,7 +542,7 @@ func scanBillingTask(row rowScanner) (BillingTask, error) {
 	if err := row.Scan(&t.AccountID, &t.SiteID, &baseURL, &t.Model, &t.Day,
 		&t.Page, &t.PageSize, &t.Total, &headTime, &t.HeadID, &t.ScanCount, &nextAt, &lastAt,
 		&t.LastError, &checkpointTime, &t.CheckpointID, &t.CheckpointHit, &t.Approximate,
-		&t.CursorVersion, &activeUntil, &t.AccountEpoch, &tailTime, &t.TailID, &t.Lookback); err != nil {
+		&t.CursorVersion, &activeUntil, &t.AccountEpoch, &tailTime, &t.TailID, &t.Lookback, &t.NoProgressReads); err != nil {
 		return t, err
 	}
 	t.BaseURL = baseURL
@@ -1147,6 +1151,7 @@ func (s *Store) ApplyBillingPage(ctx context.Context, t BillingTask, records []d
 	checkpointTime, checkpointID := t.CheckpointTime, t.CheckpointID
 	page, scans, nextTotal := t.Page+1, t.ScanCount, total
 	lookback := t.Lookback
+	noProgressReads := 0
 	nextAt := now.Add(timing.PageInterval + timing.Jitter)
 	approximate := t.Approximate
 	lastError := ""
@@ -1194,6 +1199,9 @@ func (s *Store) ApplyBillingPage(ctx context.Context, t BillingTask, records []d
 		// 普通非末页整页重叠：本页已缓存，但不可把页码继续加一；保持当前页重试，待上游
 		// 增长放缓后越过 tail。checkpoint/head/tail 均保持不变。
 		page, nextTotal = t.Page, total
+		// FR-BILL-037：记录连续无进展重试次数，供总览区分真正的反复回读与正常回看；
+		// 只影响观测，不改变重试/退避/预算语义。
+		noProgressReads = t.NoProgressReads + 1
 	case end && t.CheckpointID != 0:
 		// 到末页仍未认证旧检查点：没命中（包括页 1 为空、total=0），或命中但整页没有越过
 		// tail 无法认证。checkpoint_missing，+RoundGap，保留旧检查点，不计入 scan_count；
@@ -1209,11 +1217,11 @@ func (s *Store) ApplyBillingPage(ctx context.Context, t BillingTask, records []d
 
 	res, err := tx.ExecContext(ctx, `
 		UPDATE billing_tasks SET page=?, page_size=?, total=?, head_time=?, head_id=?, tail_time=?, tail_id=?, lookback=?,
-			scan_count=?, next_at=?, last_at=?, last_error=?, checkpoint_time=?, checkpoint_id=?,
+			no_progress_reads=?, scan_count=?, next_at=?, last_at=?, last_error=?, checkpoint_time=?, checkpoint_id=?,
 			checkpoint_hit=?, approximate=?, cursor_version=cursor_version+1
 		WHERE account_id=? AND model=? AND day=? AND page=? AND page_size=? AND cursor_version=?`,
 		page, t.PageSize, nextTotal, billingTime(head.At), head.ID, billingTime(tail.At), tail.ID, boolInt(lookback),
-		scans, billingTime(nextAt), billingTime(now), lastError, billingTime(checkpointTime), checkpointID,
+		noProgressReads, scans, billingTime(nextAt), billingTime(now), lastError, billingTime(checkpointTime), checkpointID,
 		boolInt(hit), boolInt(approximate),
 		t.AccountID, t.Model, t.Day, t.Page, t.PageSize, t.CursorVersion)
 	if err != nil {
@@ -1245,6 +1253,7 @@ func (s *Store) ApplyBillingPage(ctx context.Context, t BillingTask, records []d
 	out.Task.TailTime = tail.At
 	out.Task.TailID = tail.ID
 	out.Task.Lookback = lookback
+	out.Task.NoProgressReads = noProgressReads
 	out.Task.ScanCount = scans
 	out.Task.NextAt = nextAt
 	out.Task.LastAt = now
@@ -1649,7 +1658,7 @@ func (s *Store) SetBillingOptions(ctx context.Context, accountID int64, pageSize
 	// 页几何变了：该账号所有使用其它页大小的任务重开一轮（保留已提交检查点的时间/ID 边界）。
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE billing_tasks SET page=1, total=-1, head_time='', head_id=0, tail_time='', tail_id=0, lookback=0,
-			checkpoint_time='', checkpoint_id=0, checkpoint_hit=0, page_size=?,
+			no_progress_reads=0, checkpoint_time='', checkpoint_id=0, checkpoint_hit=0, page_size=?,
 			cursor_version=cursor_version+1
 		WHERE account_id=? AND page_size<>?`, pageSize, accountID, pageSize); err != nil {
 		return wrap("reset billing tasks for page size", err)
@@ -1671,7 +1680,7 @@ func migrateBillingDefaultPageSize(ctx context.Context, tx *sql.Tx) error {
 	}
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE billing_tasks SET page=1, page_size=?, total=-1, head_time='', head_id=0,
-			tail_time='', tail_id=0, lookback=0, checkpoint_time='', checkpoint_id=0,
+			tail_time='', tail_id=0, lookback=0, no_progress_reads=0, checkpoint_time='', checkpoint_id=0,
 			checkpoint_hit=0, approximate=0, cursor_version=cursor_version+1
 		WHERE page_size=20 AND account_id NOT IN (SELECT account_id FROM billing_options)`,
 		domain.DefaultBillingPageSize); err != nil {

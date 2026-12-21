@@ -426,6 +426,7 @@ CREATE TABLE IF NOT EXISTS billing_tasks (
 	tail_time        TEXT NOT NULL DEFAULT '',
 	tail_id          INTEGER NOT NULL DEFAULT 0,
 	lookback         INTEGER NOT NULL DEFAULT 0,
+	no_progress_reads INTEGER NOT NULL DEFAULT 0,
 	cursor_version   INTEGER NOT NULL DEFAULT 1,
 	active_until     TEXT NOT NULL DEFAULT '',
 	PRIMARY KEY (account_id, model, day)
@@ -497,4 +498,51 @@ CREATE TABLE IF NOT EXISTS billing_read_telemetry (
 );
 
 CREATE INDEX IF NOT EXISTS idx_billing_read_telemetry_at ON billing_read_telemetry(at);
+
+-- ----------------------------- 标准价目录（models.dev） -----------------------------
+-- 同步自 models.dev 的官方首方基础档价格，仅保存有官方标准价的规范模型。
+-- 金额为 USD / 百万 Token 的十进制字符串；缺失为 NULL（不写 0），真实 0 保留 '0'。
+-- 别名只用于把上游模型 ID 匹配到规范模型，不存任何凭证或第三方原始报文。
+CREATE TABLE IF NOT EXISTS model_standard_prices (
+	canonical_id       TEXT PRIMARY KEY,
+	lab                TEXT NOT NULL,
+	model_key          TEXT NOT NULL,
+	name               TEXT NOT NULL,
+	official_provider  TEXT NOT NULL,
+	official_model_id  TEXT NOT NULL,
+	input_usd          TEXT,
+	output_usd         TEXT,
+	cache_read_usd     TEXT,
+	cache_write_usd    TEXT,
+	currency           TEXT NOT NULL DEFAULT 'USD',
+	unit_tokens        INTEGER NOT NULL DEFAULT 1000000,
+	source_url         TEXT NOT NULL,
+	source_etag        TEXT NOT NULL DEFAULT '',
+	fetched_at         TEXT NOT NULL,
+	updated_at         TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS model_standard_aliases (
+	alias        TEXT NOT NULL,
+	canonical_id TEXT NOT NULL REFERENCES model_standard_prices(canonical_id) ON DELETE CASCADE,
+	PRIMARY KEY (alias, canonical_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_model_standard_aliases_canonical ON model_standard_aliases(canonical_id);
+
+CREATE TABLE IF NOT EXISTS modelsdev_sync_state (
+	id               INTEGER PRIMARY KEY CHECK (id = 1),
+	source_url       TEXT NOT NULL,
+	etag             TEXT NOT NULL DEFAULT '',
+	last_attempt_at  TEXT,
+	last_success_at  TEXT,
+	last_http_status INTEGER NOT NULL DEFAULT 0,
+	last_not_modified INTEGER NOT NULL DEFAULT 0,
+	last_error       TEXT NOT NULL DEFAULT '',
+	duration_ms      INTEGER NOT NULL DEFAULT 0,
+	canonical_count  INTEGER NOT NULL DEFAULT 0,
+	standard_count   INTEGER NOT NULL DEFAULT 0,
+	alias_count      INTEGER NOT NULL DEFAULT 0,
+	offer_count      INTEGER NOT NULL DEFAULT 0
+);
 `

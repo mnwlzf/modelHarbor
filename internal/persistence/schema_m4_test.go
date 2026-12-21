@@ -89,7 +89,7 @@ INSERT INTO billing_tasks(account_id,model,day) VALUES(7,'m','2026-12-14');
 		"account_tokens":  {"upstream_id"},
 		"billing_pending": {"account_epoch"},
 		"billing_matches": {"account_epoch"},
-		"billing_tasks":   {"account_epoch", "tail_time", "tail_id", "lookback"},
+		"billing_tasks":   {"account_epoch", "tail_time", "tail_id", "lookback", "no_progress_reads"},
 	}
 	for table, names := range columns {
 		for _, name := range names {
@@ -130,8 +130,9 @@ INSERT INTO billing_tasks(account_id,model,day) VALUES(7,'m','2026-12-14');
 	var tailTime string
 	var tailID int64
 	var lookback int
-	if err := store.db.QueryRow(`SELECT tail_time,tail_id,lookback FROM billing_tasks WHERE account_id=7 AND model='m' AND day='2026-12-14'`).Scan(&tailTime, &tailID, &lookback); err != nil || tailTime != "" || tailID != 0 || lookback != 0 {
-		t.Fatalf("legacy billing scan progress = %q/%d/%d, %v", tailTime, tailID, lookback, err)
+	var noProgress int
+	if err := store.db.QueryRow(`SELECT tail_time,tail_id,lookback,no_progress_reads FROM billing_tasks WHERE account_id=7 AND model='m' AND day='2026-12-14'`).Scan(&tailTime, &tailID, &lookback, &noProgress); err != nil || tailTime != "" || tailID != 0 || lookback != 0 || noProgress != 0 {
+		t.Fatalf("legacy billing scan progress = %q/%d/%d/%d, %v", tailTime, tailID, lookback, noProgress, err)
 	}
 
 	// 同站点同一上游用户唯一索引：第二条绑定必须被数据库拒绝。

@@ -2,6 +2,8 @@
 // presentation filter: they never change the backend's totals or the report window.
 // No UI or framework imports, so web/tests can import this module directly.
 
+import { DASH, formatDecimal, formatUsd } from '../../lib/format.ts';
+
 export type PriceFlag = 'raised' | 'lowered' | 'multi_level' | 'above_peers' | 'above_configured';
 
 export const PRICE_FLAGS: readonly PriceFlag[] = [
@@ -145,4 +147,501 @@ export function filterPriceChanges<T extends ChangeLike>(
   if (flag === 'lowered') return changes.filter((change) => change.direction === 'down');
   const allowed = new Set(filterPriceUpstreams(upstreams, flag).map((upstream) => upstreamIdentity(upstream)));
   return changes.filter((change) => allowed.has(upstreamIdentity(change)));
+}
+
+// ───────────────────────────── Option B · upstream price ledger ─────────────────────────────
+// FR-BILL-043 / FR-UI-033. The ledger is a window-only read model: the backend report,
+// standard-check and downstream-check are fetched for {start,end} only and every table
+// filter (site / account / upstream key / model / signal / search) runs locally, so the
+// summary bar stays the window total and never distorts under a filter.
+
+export const PRICE_CLASSES = ['input', 'output', 'cacheRead', 'cacheCreation'] as const;
+export type PriceClass = (typeof PRICE_CLASSES)[number];
+
+export const ALERT_DIRECTIONS: readonly string[] = ['tiered', 'mixed', 'up', 'down'];
+
+export interface LedgerClassLike {
+  rows: number;
+  tokens: number;
+  weighted: string | null;
+  min: string | null;
+  max: string | null;
+  baseline: string | null;
+  current: string | null;
+  currentEffective: string | null;
+  levels: number;
+  direction: string;
+}
+
+export interface LedgerUpstreamLike {
+  model: string;
+  siteId: number;
+  accountId: number;
+  tokenId: number;
+  siteName?: string;
+  accountName?: string;
+  tokenName?: string;
+  rows: number;
+  priced: number;
+  rate: { current: string | null; min?: string | null };
+  input: LedgerClassLike;
+  output: LedgerClassLike;
+  cacheRead: LedgerClassLike;
+  cacheCreation: LedgerClassLike;
+  flags?: string[] | null;
+}
+
+export interface LedgerFilterState {
+  siteId?: number;
+  accountId?: number;
+  tokenId?: number;
+  model?: string;
+  onlySignal?: boolean;
+  search?: string;
+}
+
+export function laneKeyOf(upstream: { model: string; tokenId: number }): string {
+  return `${upstream.model}|${upstream.tokenId}`;
+}
+
+export function classOf(upstream: LedgerUpstreamLike, cls: PriceClass): LedgerClassLike {
+  return upstream[cls];
+}
+
+// The current window rate: latest observed value, falling back to the window minimum when
+// the latest is unknown. Unknown stays null (never 0).
+export function effectiveRateOf(upstream: Pick<LedgerUpstreamLike, 'rate'>): string | null {
+  return upstream.rate.current ?? upstream.rate.min ?? null;
+}
+
+// "只看有信号": mirrors the mockup — a class whose price direction is an alert direction
+// (parallel tiers / mixed prices / raise / lower). above_peers and rate_changed are badges,
+// not per-class price signals, and stay visible through the status column.
+export function flaggedClasses(upstream: LedgerUpstreamLike): PriceClass[] {
+  return PRICE_CLASSES.filter((cls) => ALERT_DIRECTIONS.includes(upstream[cls].direction));
+}
+
+export function hasLedgerSignal(upstream: LedgerUpstreamLike): boolean {
+  return flaggedClasses(upstream).length > 0;
+}
+
+export function ledgerSearchText(upstream: LedgerUpstreamLike, downstreamNames: readonly string[] = []): string {
+  return [
+    upstream.model,
+    upstream.siteName ?? '',
+    upstream.accountName ?? '',
+    upstream.tokenName ?? '',
+    String(upstream.tokenId),
+    ...downstreamNames,
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+}
+
+// All query parts must match (AND), case-insensitive; empty query matches everything.
+export function matchesLedgerSearch(upstream: LedgerUpstreamLike, search: string, downstreamNames: readonly string[] = []): boolean {
+  const query = search.trim().toLowerCase();
+  if (!query) return true;
+  const haystack = ledgerSearchText(upstream, downstreamNames);
+  return query
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((part) => haystack.includes(part));
+}
+
+export function filterLedgerUpstreams<T extends LedgerUpstreamLike>(
+  upstreams: readonly T[],
+  state: LedgerFilterState,
+  downstreamNamesFor?: (upstream: T) => readonly string[],
+): T[] {
+  return upstreams.filter((upstream) => {
+    if (state.siteId !== undefined && upstream.siteId !== state.siteId) return false;
+    if (state.accountId !== undefined && upstream.accountId !== state.accountId) return false;
+    if (state.tokenId !== undefined && upstream.tokenId !== state.tokenId) return false;
+    if (state.model !== undefined && upstream.model !== state.model) return false;
+    if (state.onlySignal && !hasLedgerSignal(upstream)) return false;
+    if (!matchesLedgerSearch(upstream, state.search ?? '', downstreamNamesFor?.(upstream) ?? [])) return false;
+    return true;
+  });
+}
+
+// Model select options stay linked to the chosen site / account / upstream key.
+export function ledgerModelOptions<T extends Pick<LedgerUpstreamLike, 'model' | 'siteId' | 'accountId' | 'tokenId'>>(
+  upstreams: readonly T[],
+  state: Pick<LedgerFilterState, 'siteId' | 'accountId' | 'tokenId'>,
+): string[] {
+  const models = new Set<string>();
+  for (const upstream of upstreams) {
+    if (state.siteId !== undefined && upstream.siteId !== state.siteId) continue;
+    if (state.accountId !== undefined && upstream.accountId !== state.accountId) continue;
+    if (state.tokenId !== undefined && upstream.tokenId !== state.tokenId) continue;
+    if (upstream.model) models.add(upstream.model);
+  }
+  return [...models].sort((left, right) => left.localeCompare(right));
+}
+
+// ───────────────────────────── decimal display helpers (no float money) ─────────────────────────────
+
+function roundFixedDecimal(raw: string | null | undefined, digits: number): string | null {
+  if (raw === null || raw === undefined) return null;
+  const value = raw.trim();
+  if (!/^-?\d+(?:\.\d+)?$/.test(value)) return null;
+  const negativeRaw = value.startsWith('-');
+  const unsigned = negativeRaw ? value.slice(1) : value;
+  const [integerRaw, fractionRaw = ''] = unsigned.split('.');
+  let scaled = BigInt(integerRaw + (fractionRaw + '0'.repeat(digits)).slice(0, digits) || '0');
+  const nextDigit = fractionRaw.length > digits ? fractionRaw.charCodeAt(digits) - 48 : 0;
+  if (nextDigit >= 5) scaled += 1n;
+  const scale = 10n ** BigInt(digits);
+  const integer = scaled / scale;
+  const fraction = (scaled % scale).toString().padStart(digits, '0');
+  const zero = scaled === 0n;
+  return `${negativeRaw && !zero ? '-' : ''}${integer.toString()}${digits > 0 ? `.${fraction}` : ''}`;
+}
+
+// Mockup `mult`: 2–4 fraction digits, rounded half-up on the decimal string.
+export function formatMultiplier(raw: string | null | undefined, locale: string): string {
+  const fixed = roundFixedDecimal(raw, 4);
+  if (fixed === null) return DASH;
+  let [integer, fraction = ''] = fixed.split('.');
+  while (fraction.length > 2 && fraction.endsWith('0')) fraction = fraction.slice(0, -1);
+  if (integer === '-0' && !/[1-9]/.test(fraction)) integer = '0';
+  return formatDecimal(`${integer}${fraction ? `.${fraction}` : ''}`, locale, { minFractionDigits: 2 });
+}
+
+// Signed multiplier: "+0.02×", "0.00×", "-0.20×"; unknown → "—".
+export function signedMultiplierX(raw: string | null | undefined, locale: string): string {
+  const fixed = roundFixedDecimal(raw, 4);
+  if (fixed === null) return DASH;
+  const negative = fixed.startsWith('-');
+  const unsigned = negative ? fixed.slice(1) : fixed;
+  const isZero = !/[1-9]/.test(unsigned);
+  let [integer, fraction = ''] = unsigned.split('.');
+  while (fraction.length > 2 && fraction.endsWith('0')) fraction = fraction.slice(0, -1);
+  const body = formatDecimal(`${integer}${fraction ? `.${fraction}` : ''}`, locale, { minFractionDigits: 2 });
+  if (isZero) return `${body}×`;
+  return `${negative ? '-' : '+'}${body}×`;
+}
+
+function usdMaxDigits(raw: string): number {
+  const unsigned = raw.startsWith('-') ? raw.slice(1) : raw;
+  const numeric = Number(unsigned);
+  if (!Number.isFinite(numeric)) return 6;
+  return Math.abs(numeric) >= 1 ? 2 : numeric >= 0.01 ? 4 : 6;
+}
+
+// Mockup `costMoney`: compact USD for window totals, exact string formatting only.
+export function formatCostUsd(raw: string | null | undefined, locale: string): string {
+  if (raw === null || raw === undefined || raw === '') return DASH;
+  return formatUsd(raw, locale, { minFractionDigits: 2, maxFractionDigits: usdMaxDigits(raw) });
+}
+
+// Mockup `dSignedMoney`: "+$23.87", "-$1.20", "$0.00"; unknown → "—".
+export function signedUsd(raw: string | null | undefined, locale: string): string {
+  if (raw === null || raw === undefined || raw === '') return DASH;
+  const value = raw.trim();
+  if (!/^-?\d+(?:\.\d+)?$/.test(value)) return DASH;
+  const negative = value.startsWith('-');
+  const formatted = formatCostUsd(negative ? value.slice(1) : value, locale);
+  if (formatted === DASH) return DASH;
+  if (negative && /[1-9]/.test(value)) return `-${formatted}`;
+  return `+${formatted}`;
+}
+
+// Per-million unit price (USD) with up to 6 fraction digits; unknown → "—".
+export function formatPriceUsd(raw: string | null | undefined, locale: string): string {
+  if (raw === null || raw === undefined || raw === '') return DASH;
+  return formatUsd(raw, locale, { minFractionDigits: 2, maxFractionDigits: 6 });
+}
+
+// Margin percentage from a decimal string: "53.949…" → "53.9%"; unknown → "—".
+export function formatPercentText(raw: string | null | undefined): string {
+  const fixed = roundFixedDecimal(raw, 1);
+  if (fixed === null) return DASH;
+  return `${fixed}%`;
+}
+
+// Exact decimal product as a plain decimal string (display-only derived metrics such as
+// 加权实付 = 加权标牌 × 倍率). Returns null when either side is unknown.
+export function multiplyDecimalStrings(a: string | null | undefined, b: string | null | undefined): string | null {
+  if (a === null || a === undefined || b === null || b === undefined) return null;
+  const left = a.trim();
+  const right = b.trim();
+  if (!/^-?\d+(?:\.\d+)?$/.test(left) || !/^-?\d+(?:\.\d+)?$/.test(right)) return null;
+  const parse = (value: string) => {
+    const negative = value.startsWith('-');
+    const unsigned = negative ? value.slice(1) : value;
+    const [integer, fraction = ''] = unsigned.split('.');
+    return { negative, digits: BigInt(integer + fraction), scale: fraction.length };
+  };
+  const l = parse(left);
+  const r = parse(right);
+  const product = l.digits * r.digits;
+  const scale = l.scale + r.scale;
+  const negative = (l.negative !== r.negative) && product !== 0n;
+  const text = product.toString().padStart(scale + 1, '0');
+  const integer = text.slice(0, text.length - scale);
+  const fraction = scale > 0 ? text.slice(text.length - scale).replace(/0+$/, '') : '';
+  return `${negative ? '-' : ''}${integer}${fraction ? `.${fraction}` : ''}`;
+}
+
+// Exact decimal subtraction (a − b) for display-only lane headroom: downstream billing
+// rate minus the lane's worst upstream equivalent. Unknown on either side stays null.
+export function subtractDecimalStrings(a: string | null | undefined, b: string | null | undefined): string | null {
+  if (a === null || a === undefined || b === null || b === undefined) return null;
+  const left = a.trim();
+  const right = b.trim();
+  if (!/^-?\d+(?:\.\d+)?$/.test(left) || !/^-?\d+(?:\.\d+)?$/.test(right)) return null;
+  const parse = (value: string) => {
+    const negative = value.startsWith('-');
+    const unsigned = negative ? value.slice(1) : value;
+    const [integer, fraction = ''] = unsigned.split('.');
+    return { negative, digits: BigInt(integer + fraction), scale: fraction.length };
+  };
+  const l = parse(left);
+  const r = parse(right);
+  const scale = Math.max(l.scale, r.scale);
+  const leftScaled = l.digits * 10n ** BigInt(scale - l.scale) * (l.negative ? -1n : 1n);
+  const rightScaled = r.digits * 10n ** BigInt(scale - r.scale) * (r.negative ? -1n : 1n);
+  const result = leftScaled - rightScaled;
+  const negative = result < 0n;
+  const text = (negative ? -result : result).toString().padStart(scale + 1, '0');
+  const integer = text.slice(0, text.length - scale);
+  const fraction = scale > 0 ? text.slice(text.length - scale).replace(/0+$/, '') : '';
+  return `${negative ? '-' : ''}${integer}${fraction ? `.${fraction}` : ''}`;
+}
+
+export function classEffectivePrice(upstream: LedgerUpstreamLike, cls: PriceClass): string | null {
+  const item = upstream[cls];
+  if (item.current === null || item.current === undefined) return null;
+  if (item.currentEffective !== null && item.currentEffective !== undefined) return item.currentEffective;
+  return multiplyDecimalStrings(item.current, effectiveRateOf(upstream));
+}
+
+// Derived only: weighted pre-rate price × current rate. Never replaces reported cost.
+export function classWeightedEffectivePrice(upstream: LedgerUpstreamLike, cls: PriceClass): string | null {
+  return multiplyDecimalStrings(upstream[cls].weighted, effectiveRateOf(upstream));
+}
+
+// ───────────────────────────── standard-price anchor (models.dev) ─────────────────────────────
+
+export interface BenchmarkClassLike {
+  class: string;
+  standardPrice: string | null;
+  discountedCurrent: string | null;
+  equivalentMultiplier: string | null;
+  weightedEquivalentMultiplier: string | null;
+  status: string;
+  reason?: string;
+  weightedStatus: string;
+  weightedReason?: string;
+}
+
+export interface BenchmarkRowLike {
+  model: string;
+  siteId?: number;
+  accountId?: number;
+  tokenId: number;
+  matchStatus?: string;
+  classes: readonly BenchmarkClassLike[];
+  comparable?: boolean;
+  inverted?: boolean;
+  weightedInverted?: boolean;
+  maxEquivalentMultiplier: string | null;
+  maxEquivalentClass?: string;
+  maxWeightedEquivalentMultiplier?: string | null;
+  maxWeightedEquivalentClass?: string;
+}
+
+// Standard-check rows are keyed by (model, upstream token) just like the ledger lane.
+export function matchAuditRow<T extends BenchmarkRowLike>(
+  rows: readonly T[],
+  upstream: { model: string; tokenId: number; siteId?: number; accountId?: number },
+): T | null {
+  const candidates = rows.filter((row) => row.model === upstream.model && row.tokenId === upstream.tokenId);
+  if (candidates.length === 0) return null;
+  const exact = candidates.find(
+    (row) =>
+      (upstream.siteId === undefined || row.siteId === undefined || row.siteId === upstream.siteId) &&
+      (upstream.accountId === undefined || row.accountId === undefined || row.accountId === upstream.accountId),
+  );
+  return exact ?? candidates[0];
+}
+
+export function auditClassOf<T extends BenchmarkClassLike>(
+  row: { classes: readonly T[] } | null | undefined,
+  cls: string,
+): T | null {
+  if (!row) return null;
+  return (row.classes as readonly T[]).find((item) => item.class === cls) ?? null;
+}
+
+// The first unavailable reason wins; a row that never matched the synced catalogue is
+// "standard_not_found" (mockup fallback), ambiguous matches stay explicit.
+export function auditRowReason(row: BenchmarkRowLike | null | undefined): string {
+  if (!row) return 'standard_not_found';
+  const unavailable = row.classes.find((item) => item.status === 'unavailable' && item.reason);
+  if (unavailable?.reason) return unavailable.reason;
+  if (row.matchStatus === 'ambiguous') return 'standard_ambiguous';
+  return 'standard_not_found';
+}
+
+// ───────────────────────────── downstream Key inversion ─────────────────────────────
+
+export const DOWNSTREAM_FILTERS = ['all', 'inverted', 'clear', 'unverified'] as const;
+export type DownstreamFilter = (typeof DOWNSTREAM_FILTERS)[number];
+
+export interface DownstreamPairLike {
+  id: string;
+  upstreamTokenId: number;
+  downstreamKeyId: number;
+  upstream: {
+    tokenId: number;
+    tokenName: string;
+    siteId?: number;
+    siteName: string;
+    accountId?: number;
+    accountName: string;
+    rate: string | null;
+    rateSource?: string;
+  };
+  downstream: { keyId: number; name: string; prefix?: string; maxRate: string | null; billingRate?: string | null };
+  eligibleModels: readonly string[];
+  pricedModels?: readonly string[];
+  unpricedModels?: readonly string[];
+  evidence: string;
+  status?: string;
+  inverted: boolean;
+  weightedInverted?: boolean;
+  comparableClasses?: number;
+  invertedClasses?: number;
+  weightedInvertedClasses?: number;
+  maxEquivalent?: string | null;
+  maxEquivalentModel?: string | null;
+  maxEquivalentClass?: string | null;
+  maxWeightedEquivalent?: string | null;
+  minHeadroom?: string | null;
+  nominalHeadroom?: string | null;
+  zeroHeadroom?: boolean;
+  actualCostUsd?: string | null;
+  downstreamRevenueUsd?: string | null;
+  modeledMarginUsd?: string | null;
+  modeledMarginPct?: string | null;
+}
+
+export function isPairVerified(pair: Pick<DownstreamPairLike, 'evidence'>): boolean {
+  return pair.evidence === 'priced';
+}
+
+export function downstreamVerdict(pair: Pick<DownstreamPairLike, 'evidence' | 'inverted'>): 'inverted' | 'clear' | 'unverified' {
+  if (pair.inverted) return 'inverted';
+  return pair.evidence === 'priced' ? 'clear' : 'unverified';
+}
+
+export function downstreamFilterCounts(pairs: readonly DownstreamPairLike[]): Record<DownstreamFilter, number> {
+  const counts: Record<DownstreamFilter, number> = { all: pairs.length, inverted: 0, clear: 0, unverified: 0 };
+  for (const pair of pairs) counts[downstreamVerdict(pair)] += 1;
+  return counts;
+}
+
+export function downstreamPairSearchText(pair: DownstreamPairLike, statusWords: readonly string[] = []): string {
+  return [
+    pair.upstream.siteName,
+    pair.upstream.accountName,
+    pair.upstream.tokenName,
+    String(pair.upstream.tokenId),
+    pair.downstream.name,
+    ...pair.eligibleModels,
+    ...statusWords,
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+}
+
+export function filterDownstreamPairs<T extends DownstreamPairLike>(
+  pairs: readonly T[],
+  filter: DownstreamFilter,
+  query: string,
+  statusWordsFor?: (pair: T) => readonly string[],
+): T[] {
+  const parts = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  return pairs.filter((pair) => {
+    if (filter !== 'all' && downstreamVerdict(pair) !== filter) return false;
+    if (parts.length === 0) return true;
+    const haystack = downstreamPairSearchText(pair, statusWordsFor?.(pair) ?? []);
+    return parts.every((part) => haystack.includes(part));
+  });
+}
+
+// Which downstream pairs a ledger lane belongs to: same upstream token and the lane model
+// is in the pair's eligible model set. A token can be eligible for more than one key.
+export function pairsForLane<T extends Pick<DownstreamPairLike, 'upstreamTokenId' | 'eligibleModels'>>(
+  pairs: readonly T[],
+  upstream: { model: string; tokenId: number },
+): T[] {
+  return pairs.filter((pair) => pair.upstreamTokenId === upstream.tokenId && pair.eligibleModels.includes(upstream.model));
+}
+
+export function pairForLane<T extends Pick<DownstreamPairLike, 'upstreamTokenId' | 'eligibleModels'>>(
+  pairs: readonly T[],
+  upstream: { model: string; tokenId: number },
+): T | null {
+  return pairsForLane(pairs, upstream)[0] ?? null;
+}
+
+export function laneDownstreamNames(
+  pairs: readonly Pick<DownstreamPairLike, 'upstreamTokenId' | 'eligibleModels' | 'downstream'>[],
+  upstream: { model: string; tokenId: number },
+): string[] {
+  return pairsForLane(pairs, upstream).map((pair) => pair.downstream.name);
+}
+
+// Unverified pairs whose nominal margin is zero: they are explained, never counted as passed.
+export function zeroHeadroomUnverifiedPairs(pairs: readonly DownstreamPairLike[]): number {
+  return pairs.filter((pair) => pair.zeroHeadroom === true && pair.evidence !== 'priced').length;
+}
+
+// Verified pairs use the measured minimum headroom; unverified pairs only have the nominal
+// rate difference and must not be presented as a verified result.
+export function pairHeadroomValue(pair: DownstreamPairLike): string | null {
+  if (pair.evidence === 'priced' && pair.minHeadroom !== null && pair.minHeadroom !== undefined) {
+    return pair.minHeadroom;
+  }
+  return pair.nominalHeadroom ?? null;
+}
+
+// The downstream billing rate used for comparisons: the configured cap, or ×1 when the key
+// has no cap (backend `billingRate` already applies this rule; fall back to 1).
+export function downstreamBillingRateOf(pair: Pick<DownstreamPairLike, 'downstream'>): string {
+  return pair.downstream.billingRate ?? pair.downstream.maxRate ?? '1';
+}
+
+export function downstreamCapText(pair: Pick<DownstreamPairLike, 'downstream'>): string | null {
+  return pair.downstream.maxRate ?? null;
+}
+
+export function downstreamKeyLookup(keys: readonly { id: number; name: string }[]): Record<number, string> {
+  const lookup: Record<number, string> = {};
+  for (const key of keys) lookup[key.id] = key.name;
+  return lookup;
+}
+
+// Records carry `keyId`; the downstream-check `keys` array is the only key list the pricing
+// page fetches. Unknown / missing ids display an em dash and are never guessed.
+export function recordDownstreamKeyName(keyId: number | null | undefined, lookup: Record<number, string>): string {
+  if (keyId === null || keyId === undefined || !Number.isFinite(keyId) || keyId <= 0) return DASH;
+  return lookup[keyId] ?? DASH;
+}
+
+// Scope display lists: explicit allow/exclude, with the legacy `models` allow fallback.
+export function scopeLists(scope: { mode?: string; allow?: readonly string[]; exclude?: readonly string[]; models?: readonly string[] } | null | undefined): {
+  all: boolean;
+  allow: string[];
+  exclude: string[];
+} {
+  const allow = [...(scope?.allow ?? scope?.models ?? [])];
+  const exclude = [...(scope?.exclude ?? [])];
+  return { all: (scope?.mode ?? 'all') === 'all' && allow.length === 0 && exclude.length === 0, allow, exclude };
 }

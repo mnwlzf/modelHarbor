@@ -383,6 +383,13 @@ type pricingGroup struct {
 	rateAt                           time.Time
 	rateSeq                          int
 	rateSeen                         bool
+	// usage 是该组已对账行的原始用量 token（按 [input, output, cacheRead, cacheCreation]），
+	// 与「能否算出单价」无关；只有下游倒挂测算（FR-BILL-043）读取。
+	usage [pricingClassCount]int64
+	// actualCost / listedCost 是逐行 Billing.ActualCostUSD / ListedCostUSD 的精确累加
+	// （FR-BILL-043）。不能用四类 CostUSD 相加替代：四类是倍率前标牌，实报是上游账单金额。
+	actualCost *big.Rat
+	listedCost *big.Rat
 }
 
 // add 加入一条已对账行；返回该行是否至少有一类能算出单价。
@@ -401,6 +408,7 @@ func (g *pricingGroup) add(row *reportRow, at time.Time, seq int) bool {
 	priced := false
 	for class := 0; class < pricingClassCount; class++ {
 		tokens := row.pricingTokens(class)
+		g.usage[class] += tokens
 		cost := row.Costs[class]
 		price := reportUnitPrice(cost, tokens)
 		if price == nil {
@@ -416,6 +424,9 @@ func (g *pricingGroup) add(row *reportRow, at time.Time, seq int) bool {
 	} else {
 		g.unpriced++
 	}
+	// FR-BILL-043：上游实报/标牌按行累加；缺失的行不贡献金额（与快照「or 0」一致）。
+	g.actualCost = reportAddRat(g.actualCost, row.Actual)
+	g.listedCost = reportAddRat(g.listedCost, row.Listed)
 	if row.Rate != nil {
 		if !g.rateSeen || row.Rate.Cmp(g.rateMin) < 0 {
 			g.rateMin = row.Rate
@@ -608,8 +619,21 @@ func buildPricingUpstream(g *pricingGroup, configured map[pricingConfiguredKey][
 			Model: key.model, SiteID: key.siteID, AccountID: key.accountID, TokenID: key.tokenID,
 			SiteName: g.siteLabel(), AccountName: g.accountLabel(), TokenName: g.tokenLabel(),
 			Rows: g.rows, Priced: g.priced, Unpriced: g.unpriced,
-			Rate: g.rateView(), Flags: []string{},
+			UsageTokens: g.usage,
+			Rate:        g.rateView(), Flags: []string{},
 		},
+	}
+	// FR-BILL-043：有已对账行才给金额；逐行缺失的实报/标牌按 0 贡献，真实 0 输出 "0"。
+	if g.rows > 0 {
+		actual, listed := g.actualCost, g.listedCost
+		if actual == nil {
+			actual = new(big.Rat)
+		}
+		if listed == nil {
+			listed = new(big.Rat)
+		}
+		entry.item.ActualCostUSD = reportRatText(actual)
+		entry.item.ListedCostUSD = reportRatText(listed)
 	}
 	changes := []domain.PricingChange{}
 	for class := 0; class < pricingClassCount; class++ {

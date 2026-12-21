@@ -94,10 +94,10 @@
     "issues": "{{count}} 处待排查",
     "hint": "只读本地库",
     "cursor": {
-      "title": "游标回看：作用域停在第 2 页",
-      "body": "有 {{count}} 个作用域停在第 2 页，其中 {{approx}} 个标记为近似游标；历史已完成 scanCount 最高 {{max}} 轮。读取仍在消耗预算，但这一轮没有推进。",
-      "okTitle": "游标未发现集中停页",
-      "okBody": "当前 {{count}} 个作用域没有停在第 2 页的近似回看任务。"
+      "title": "游标无进展：作用域在反复回读同一页",
+      "body": "有 {{count}} 个作用域连续多次读取后页码、scan_count 与检查点均未推进，读取仍在消耗预算。另有 {{lookback}} 个作用域正在正常回看，不计入问题。",
+      "okTitle": "未发现无进展的反复回读",
+      "okBody": "当前 {{count}} 个作用域都在正常排队或推进；其中 {{lookback}} 个处于正常的回看补偿阶段，完成后会回到第 1 页并递增 scanCount。"
     },
     "key": {
       "mismatchTitle": "关联不上：有账单，没命中",
@@ -113,11 +113,13 @@
     "disabled": "采集未启用",
     "errors": "{{count}} 个有错误",
     "noErrors": "无页面错误码",
-    "page2": "{{count}} 个在 P2"
+    "stalled": "{{count}} 个反复回读无进展",
+    "noStalled": "未发现反复回读",
+    "lookback": "{{count}} 个正常回看中"
   },
   "filter": {
     "all": "全部",
-    "p2": "卡在 P2",
+    "stalled": "反复回读",
     "never": "从未首读",
     "error": "检查点缺失",
     "overdue": "已超期",
@@ -126,9 +128,11 @@
     "aria": "按状态筛选作用域"
   },
   "status": {
-    "p2": "卡在 P2",
+    "stalled": "反复回读",
     "checkpoint": "检查点缺失",
     "never": "从未首读",
+    "lookback": "回看中",
+    "scanning": "翻页中",
     "queued": "排队未推进"
   },
   "scope": {
@@ -166,13 +170,19 @@
     "lastRead": "最近读取",
     "nextRun": "下次计划",
     "approximate": "近似游标 approximate",
+    "lookback": "回看阶段 lookback",
+    "noProgressReads": "连续无进展重读",
+    "noProgressUnit": "次",
     "paused": "已暂停 paused",
     "lastError": "最近错误码",
     "noError": "无",
     "cooldown": "冷却至",
-    "noteP2": "回看阶段停在第 2 页",
-    "noteP2Approx": "有回看积压，游标停在第 2 页",
-    "noteP2Body": "历史已完成 {{rounds}} 个扫描轮次；当前任务仍在第 {{page}} 页，要读到比持久化 tail 更旧的位置才算完成这一轮。",
+    "noteStalled": "游标无进展：连续 {{retries}} 次读取仍在原地重试",
+    "noteStalledBody": "当前停在第 {{page}} 页，已完成 {{rounds}} 个扫描轮次；页码、scan_count、检查点与 tail 都没有推进，读取仍在消耗预算。请检查上游分页是否持续整页重叠。",
+    "noteLookback": "正常回看补偿中，不属于卡死",
+    "noteLookbackBody": "当前在第 {{page}} 页确认旧检查点之后的边界；本轮已完成 {{rounds}} 个扫描轮次。读到更旧记录或末页后会回到第 1 页并令 scanCount 加 1，正常回看不计入无进展重读。",
+    "noteScanning": "正在继续翻页读取第 {{page}} 页",
+    "noteScanningBody": "已连续完成 {{rounds}} 个扫描轮次，当前页正在向更旧的 tail 推进；只要每页仍在前进就属于正常扫描。",
     "noteCheckpoint": "检查点缺失，任务已重开一轮",
     "noteCheckpointBody": "到达末页仍未命中旧检查点，任务把 approximate 置为真并延后重扫。",
     "noteNever": "从未发起首读",
@@ -181,13 +191,15 @@
     "noteQueuedBody": "任务还没有完成完整扫描，总记录数仍未知；请对照最近读取与下次计划判断是否排期受阻。",
     "evidence": "读取证据",
     "evidenceCursor": "当前游标在第 {{page}} 页，累计已完成 {{scans}} 个扫描轮次（scanCount 是已完成轮次，不是重试次数）。",
+    "evidenceNoProgress": "连续无进展重读：{{count}} 次（只有已提交读取仍停留原页、游标状态完全未推进时才累计）。",
     "evidenceLast": "最近读取时间：{{time}}。",
     "evidenceNever": "尚无读取记录。",
     "evidenceNext": "下次计划：{{time}}（相对快照 {{relative}}）。",
     "evidenceNoNext": "没有下次计划时间。",
     "meaning": "字段口径",
-    "meaningP2": "第 2 页处于回看（lookback）阶段时必须越过持久化 tail 才推进；高流量持续前插会让 OFFSET 页漂移，页面反复读取而 nextPage 不变。先让游标推进，再核对上下游关联 ID 是否一致。",
-    "meaningOther": "调度优先处理进行中的一轮，每 tick 最多取 30 个到期任务。若第 2 页回看任务长期占用读取机会，普通作用域会迟迟轮不到首读或后续页。",
+    "meaningStalled": "连续至少 3 次已提交读取后页码、scan_count、检查点与 tail 都未前进，才算反复回读。读取仍在消耗预算，应先检查上游分页是否被新记录持续顶回。",
+    "meaningLookback": "命中旧检查点后的一页 lookback 用于确认边界，是正常补偿读取。它可能出现在第 2 页或更后面的页；只要继续翻页或完成本轮、scanCount 最终递增，就不属于卡死。",
+    "meaningOther": "page=1 表示等待下一轮或排队；同一时刻的快照看到多个作用域处于回看中，是错峰调度的正常现象，不代表故障。",
     "pausedReason": "暂停原因：{{reason}}。"
   },
   "footnote": {

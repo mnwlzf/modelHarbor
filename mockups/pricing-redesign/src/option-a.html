@@ -1,0 +1,91 @@
+<div class="page">
+  <div class="page-head">
+    <div>
+      <h1>价格核查</h1>
+      <p class="page-desc">先看核查结论与下游倒挂，再核对上游报价和逐行凭证明细；明细已独立成页签，不再堆在页面底部。</p>
+    </div>
+    <div class="head-actions">
+      <div class="seg" id="aPeriod" role="tablist" aria-label="统计窗口">
+        <button type="button" data-win="today">今日</button><button type="button" data-win="yesterday">昨日</button><button type="button" data-win="d7" class="is-active">近 7 天</button><button type="button" data-win="d30">近 30 天</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="page-tabs" role="tablist" aria-label="价格核查视图">
+    <button class="page-tab is-active" type="button" data-ptab="primary" role="tab" aria-selected="true">核查总览</button>
+    <button class="page-tab" type="button" data-ptab="downstream" role="tab">下游 Key 倒挂 <span class="pt-count" data-down-badge>0 倒挂</span></button>
+    <button class="page-tab" type="button" data-ptab="anchor" role="tab">标准价锚点</button>
+    <button class="page-tab" type="button" data-ptab="quotes" role="tab">上游报价</button>
+    <button class="page-tab" type="button" data-ptab="records" role="tab">逐行明细 <span class="pt-count" data-rec-badge>0</span></button>
+  </div>
+
+  <div class="tab-scope">
+    <div class="tab-panel" data-ppanel="primary">
+      <section class="card overview" aria-label="核查结论与关键数字">
+        <div class="verdict-side" id="aVerdictSide">
+          <span class="verdict-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v5c0 4.6 2.9 8.1 7 10 4.1-1.9 7-5.4 7-10V6z"/><path d="m8.7 12 2.2 2.2 4.4-4.5"/></svg></span>
+          <div class="verdict-copy"><div class="eyebrow" id="aVerdictScope">近 7 天 · 核查结论</div><h2 id="aVerdictTitle">未发现确认调价</h2><p id="aVerdictSub"></p></div>
+        </div>
+        <div class="overview-metrics" id="aMetrics"></div>
+      </section>
+
+      <section class="card downstream-brief" id="aDownstreamBrief" aria-label="下游 Key 倒挂摘要"></section>
+
+      <div class="a-grid">
+        <section class="card attention" aria-label="需要关注的报价">
+          <div class="card-head"><div><h2 class="card-title section-title">需要关注的报价 <span class="count" id="aAttentionCount">1 条上游</span></h2></div><span class="head-note">按核查优先级排列</span></div>
+          <div class="attention-body" id="aAttention"></div>
+        </section>
+        <aside class="card limits" aria-label="核对范围与限制">
+          <div class="card-head"><h2 class="card-title">核对范围与限制</h2><span class="head-note">先看口径再看数</span></div>
+          <div class="limit-list" id="aLimits"></div>
+          <div class="limits-foot"><span>单价均为倍率前，除特别注明「实付」</span><button class="link-btn" type="button" id="aOpenPeer">核对实付口径 →</button></div>
+        </aside>
+      </div>
+      <div class="a-page-foot"><span>数据快照 2026-12-21 11:57:18（Asia/Shanghai）· 仅统计已对账行 · 待补账与无法对账行不参与单价计算</span><span>逐行明细、标准价锚点与上游报价在各自页签中查看</span></div>
+    </div>
+
+    <div class="tab-panel" data-ppanel="anchor" hidden>
+      <section class="card anchor-card" aria-label="models.dev 标准价锚点与倒挂检查">
+        <div class="card-head">
+          <div><h2 class="card-title section-title">标准价锚点 · 对标准检查 <span class="count" id="aAuditCount">0 条倒挂</span></h2><p class="card-sub">上游分组倍率折后实付 ÷ models.dev 标准价 = <b>等效分组倍率</b>；大于 1 即相对标准价倒挂。这是成本侧检查；对下游 Key 的倒挂见「下游 Key 倒挂」页签。</p></div>
+          <div class="audit-source" id="aAuditSource"></div>
+        </div>
+        <div class="audit-summary" id="aAuditSummary"></div>
+        <div class="table-wrap"><table class="data-table audit-table">
+          <thead><tr><th>上游链路</th><th>名义分组倍率</th><th>输入 · 折后实付 / 标准价</th><th>输出 · 折后实付 / 标准价</th><th>缓存读 · 折后实付 / 标准价</th><th>缓存写 · 折后实付 / 标准价</th><th>链路结论</th></tr></thead>
+          <tbody id="aAuditRows"></tbody>
+        </table></div>
+      </section>
+      <div class="a-page-foot"><span>数据快照 2026-12-21 11:57:18（Asia/Shanghai）· 仅统计已对账行 · 待补账与无法对账行不参与单价计算</span><span>这是对官方标准价的成本侧检查；对下游 Key 的倒挂见「下游 Key 倒挂」页签</span></div>
+    </div>
+
+    <div class="tab-panel" data-ppanel="quotes" hidden>
+      <section class="card data-card" aria-label="上游单价">
+        <div class="data-head">
+          <div class="title-wrap"><h2 class="card-title section-title" style="margin:0">上游单价 <span class="count" id="aQuoteCount">8 条链路</span></h2></div>
+          <div class="data-tools" id="aQuoteTools">
+            <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input class="input" id="aQuoteSearch" type="search" placeholder="搜索模型 / 站点 / 账号 / Key" aria-label="搜索上游单价"></label>
+            <div class="chips" id="aQuoteFilters" role="group" aria-label="报价筛选"></div>
+          </div>
+        </div>
+        <div id="aQuotesPane">
+          <div class="table-wrap"><table class="data-table quote-table">
+            <thead><tr><th>模型</th><th>上游 · 站点 / 账号 / 上游 Key</th><th>倍率</th><th>可用下游</th><th>输入 · 现价 / 基线 / 实付</th><th>输出 · 现价 / 基线 / 实付</th><th>缓存读 · 现价 / 基线 / 实付</th><th>缓存写 · 现价 / 实付</th><th>已对账</th><th>标记</th></tr></thead>
+            <tbody id="aQuoteRows"></tbody>
+          </table></div>
+          <div class="quote-foot"><span id="aQuoteSummary"></span><span class="hint">点击任意行查看该模型的三种实付口径与档位构成</span></div>
+        </div>
+      </section>
+      <div class="a-page-foot"><span>数据快照 2026-12-21 11:57:18（Asia/Shanghai）· 仅统计已对账行 · 待补账与无法对账行不参与单价计算</span><span>加权实付为派生指标：窗口加权标牌 × 当前倍率；逐行实报取上游实际返回金额</span></div>
+    </div>
+
+    <section class="tab-panel" data-ppanel="downstream" id="downstreamPanel" hidden></section>
+    <section class="tab-panel" data-ppanel="records" id="recordsPanel" hidden></section>
+  </div>
+</div>
+
+<div class="overlay-root" id="aDrawer" hidden>
+  <div class="overlay-mask" data-close></div>
+  <aside class="drawer" role="dialog" aria-modal="true" aria-label="模型价格档案"></aside>
+</div>

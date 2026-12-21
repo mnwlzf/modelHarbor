@@ -1,0 +1,78 @@
+<div class="page">
+  <div class="page-head">
+    <div>
+      <h1>价格核查</h1>
+      <p class="page-desc">上游报价台账。每条模型 × 上游链路一行，展开核对当前价、实付口径与档位；下游倒挂、模型区间和逐行明细各自独立成页签。</p>
+    </div>
+    <div class="head-actions"><span class="head-note">只统计已对账行 · 窗口内若无已对账记录将不会生成报价行</span></div>
+  </div>
+
+  <div class="page-tabs" role="tablist" aria-label="价格核查视图">
+    <button class="page-tab is-active" type="button" data-ptab="primary" role="tab" aria-selected="true">上游报价台账</button>
+    <button class="page-tab" type="button" data-ptab="downstream" role="tab">下游 Key 倒挂 <span class="pt-count" data-down-badge>0 倒挂</span></button>
+    <button class="page-tab" type="button" data-ptab="secondary" role="tab">模型区间与口径</button>
+    <button class="page-tab" type="button" data-ptab="records" role="tab">逐行明细 <span class="pt-count" data-rec-badge>0</span></button>
+  </div>
+
+  <div class="tab-scope">
+    <div class="tab-panel" data-ppanel="primary">
+      <section class="card ledger" aria-label="上游报价台账">
+        <div class="ledger-toolbar">
+          <div class="seg small" id="bPeriod" role="tablist" aria-label="统计窗口">
+            <button type="button" data-win="today">今日</button><button type="button" data-win="yesterday">昨日</button><button type="button" data-win="d7" class="is-active">近 7 天</button><button type="button" data-win="d30">近 30 天</button>
+          </div>
+          <span class="tool-sep"></span>
+          <label class="filter-field">站点 <select class="select" id="bSite" aria-label="筛选站点"></select></label>
+          <label class="filter-field">账号 <select class="select" id="bAccount" aria-label="筛选账号"></select></label>
+          <label class="filter-field">模型 <select class="select" id="bModel" aria-label="筛选模型"></select></label>
+          <label class="check-switch"><input type="checkbox" id="bOnlySignal"> 只看有信号</label>
+          <span class="toolbar-spacer"></span>
+          <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input class="input" id="bSearch" type="search" placeholder="搜索站点 / Key / 下游" aria-label="搜索报价台账"></label>
+        </div>
+        <div class="ledger-summary" id="bSummary"></div>
+        <div class="table-wrap">
+          <table class="data-table ledger-table">
+            <thead>
+              <tr><th rowspan="2">模型</th><th rowspan="2">上游 · 站点 / 账号 / 上游 Key · 可用下游</th><th rowspan="2">倍率</th><th colspan="4" class="group-head">单价（USD / 百万 Token）· 末档牌价 / 基线 / 实付</th><th rowspan="2">已对账</th><th rowspan="2">标准价等效<br><span style="font-weight:400;color:#938ba9">折后 ÷ 官方标准</span></th><th rowspan="2">状态</th><th rowspan="2"><span class="sr-only" style="position:absolute;left:-9999px">展开明细</span></th></tr>
+              <tr><th>输入</th><th>输出</th><th>缓存读</th><th>缓存写</th></tr>
+            </thead>
+            <tbody id="bRows"></tbody>
+          </table>
+        </div>
+        <div class="ledger-foot"><span id="bLedgerSummary"></span><span class="hint" id="bAuditStamp">点击任意行展开：口径、档位、标准价与下游倒挂检查</span></div>
+      </section>
+      <div class="b-foot"><span>数据快照 2026-12-21 11:57:18（Asia/Shanghai）· 仅统计已对账行 · 加权实付为派生指标</span><span>逐行实报取自上游 usage，不由牌价反推；逐行明细在独立页签查看</span></div>
+    </div>
+
+    <div class="tab-panel" data-ppanel="secondary" hidden>
+      <div class="secondary" style="margin-top:0">
+        <section class="card model-summary" aria-label="模型价格区间">
+          <div class="card-head"><div><h2 class="card-title">模型价格区间</h2><p class="card-sub">同一模型下各上游当前牌价的区间；不同模型之间不比较单价。</p></div><span class="head-note">点击模型可切回台账并筛选</span></div>
+          <div class="table-wrap"><table class="data-table">
+            <thead><tr><th>模型</th><th>上游数</th><th>已对账行</th><th>输入现价区间</th><th>输出现价区间</th><th>确认涨价</th><th>说明</th></tr></thead>
+            <tbody id="bModelRows"></tbody>
+          </table></div>
+        </section>
+        <aside class="card reading-card" aria-label="台账读法">
+          <div class="card-head"><h2 class="card-title">台账读法</h2><span class="head-note">口径速览</span></div>
+          <div class="reading-body">
+            <div class="reading-item"><span class="reading-no">1</span><div><strong>牌价与实付分开看</strong><p>“末档牌价”是倍率前的上游标价；乘上倍率后才是当前档实付，例如 magic 输入 <b>$16.00 × 0.05 = $0.80</b>。</p></div></div>
+            <div class="reading-item"><span class="reading-no">2</span><div><strong>“持平”不等于只有一档</strong><p>star 输入窗口内有 2 档，但末档与基线都为 <b>$8.00</b>，没有发生档位替换，因此不报警。</p></div></div>
+            <div class="reading-item"><span class="reading-no">3</span><div><strong>整体成本看加权实付</strong><p>加权实付 = 窗口加权标牌价 × 当前倍率。它按真实 Token 结构加权，用于解释整段账单，是派生展示指标。</p></div></div>
+            <div class="reading-item"><span class="reading-no">4</span><div><strong>下游倒挂看安全垫</strong><p>下游默认按官方标准价 × 下游 Key 倍率上限计费；上游等效倍率高于该计费倍率才是倒挂。无对账样本只给名义安全垫，不计为通过。</p></div></div>
+          </div>
+          <div class="reading-foot">所有行均为已对账且可算单价；待补账与无法对账只计入窗口汇总，不出现在台账。</div>
+        </aside>
+      </div>
+      <div class="b-foot"><span>模型区间与读法来自同一份只读快照</span><span>下游 Key 倒挂与逐行明细已拆为独立页签</span></div>
+    </div>
+
+    <section class="tab-panel" data-ppanel="downstream" id="downstreamPanel" hidden></section>
+    <section class="tab-panel" data-ppanel="records" id="recordsPanel" hidden></section>
+  </div>
+</div>
+
+<div class="overlay-root" id="bDrawer" hidden>
+  <div class="overlay-mask" data-close></div>
+  <aside class="drawer" role="dialog" aria-modal="true" aria-label="逐行计价详情"></aside>
+</div>

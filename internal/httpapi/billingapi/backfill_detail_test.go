@@ -109,7 +109,8 @@ func TestBackfillDetailEndpointShape(t *testing.T) {
 	wantScope := []string{
 		"accountId", "accountName", "siteId", "siteName", "model", "day", "page", "pageSize", "total",
 		"scanCount", "nextAt", "lastAt", "lastError", "approximate", "paused", "pausedReason", "cooldownUntil",
-		"headTime", "headId", "tailTime", "tailId", "lookback", "checkpointTime", "checkpointId",
+		"lookback", "noProgressReads", "stalled",
+		"headTime", "headId", "tailTime", "tailId", "checkpointTime", "checkpointId",
 		"checkpointHit", "cursorVersion", "activeUntil", "readsInWindow",
 	}
 	assertKeys(t, "scope", scope, wantScope)
