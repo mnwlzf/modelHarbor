@@ -27,8 +27,25 @@ jobs:
       - name: 提交信息（中文 Conventional Commits）
         shell: bash
         env:
-          RANGE: ${{ github.event_name == 'pull_request' && format('{0}..{1}', github.event.pull_request.base.sha, github.event.pull_request.head.sha) || format('{0}..{1}', github.event.before, github.sha) }}
-        run: node scripts/check-commit-msg.mjs --range "$RANGE"
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_HEAD: ${{ github.sha }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            RANGE="$PR_BASE..$PR_HEAD"
+          elif [ "$PUSH_BEFORE" = "0000000000000000000000000000000000000000" ]; then
+            # 新建分支的 push 事件 before 全零；不能拿它扫全部历史。
+            # 以默认分支与该提交的 merge-base 为界，只检查本分支带来的提交。
+            BASE="$(git merge-base "origin/$DEFAULT_BRANCH" "$PUSH_HEAD")"
+            RANGE="$BASE..$PUSH_HEAD"
+            echo "新建分支提交范围：$RANGE"
+          else
+            RANGE="$PUSH_BEFORE..$PUSH_HEAD"
+          fi
+          node scripts/check-commit-msg.mjs --range "$RANGE"
 
       - name: 安装前端依赖
         working-directory: web
