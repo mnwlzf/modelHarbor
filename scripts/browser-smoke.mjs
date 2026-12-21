@@ -251,6 +251,10 @@ async function openPage(name, path, options = {}) {
   } else {
     await sleep(options.waitMs ?? 900);
   }
+  if (options.ready) {
+    await poll(`ready ${path}`, options.ready);
+    await sleep(options.settleMs ?? 350);
+  }
   for (const forbidden of options.forbidApi ?? []) {
     if (apiResponses.slice(mark).some((item) => item.path === forbidden)) {
       throw new Error(`${path} requested ${forbidden} on load, before any row was selected`);
@@ -282,8 +286,12 @@ async function openPage(name, path, options = {}) {
     return {
       left: Math.round(inner.left - outer.left),
       right: Math.round(outer.right - inner.right),
-      expected: Math.round(Math.max(16, Math.min(40,
-        /^\\/upstream\\/?$/.test(location.pathname) ? (outer.width - 1204) / 2 : innerWidth / 40))),
+      // FR-UI-012: the split upstream pages use the tighter 16–24px gutter of the
+      // flush upstream content area; every other data page keeps the 16–40px clamp.
+      expected: Math.round((() => {
+        const upstreamSplit = /^\\/upstream\\/(?:sites|accounts)\\/?$/.test(location.pathname);
+        return Math.max(16, Math.min(upstreamSplit ? 24 : 40, upstreamSplit ? innerWidth * 0.025 : innerWidth / 40));
+      })()),
       top: Math.round(inner.top - outer.top),
     };
   })()`);
@@ -334,6 +342,101 @@ async function closeDrawer() {
   if (!closed) throw new Error('drawer close button not found');
   await poll('drawer close', async () => !(await evaluate("Boolean(document.querySelector('.ant-drawer-open'))")));
   await sleep(300);
+}
+
+// FR-UI-012: the upstream surface is split into a list-only sites page (/upstream/sites)
+// and an accounts page (/upstream/accounts) that switches between the two-column key
+// workbench and the account ledger. These helpers seed the fixtures needed by that walk
+// and check the URL state, the height-adaptive key pager and the no-scroll layout.
+async function adminJson(method, path, body) {
+  const response = await fetch(new URL(path, baseUrl), {
+    method,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/json',
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error(`${method} ${path} returned HTTP ${response.status}`);
+  return response.json();
+}
+
+async function locationState() {
+  return evaluate(`(() => {
+    const params = new URLSearchParams(location.search);
+    return {
+      pathname: location.pathname,
+      search: location.search,
+      params: Object.fromEntries(params.entries()),
+    };
+  })()`);
+}
+
+async function expectLocation(description, expected, timeoutMs = 15000) {
+  let lastLocation = null;
+  try {
+    return await poll(description, async () => {
+      const current = await locationState();
+      lastLocation = current;
+      if (expected.pathname !== undefined && current.pathname !== expected.pathname) return false;
+      if (expected.search !== undefined && current.search !== expected.search) return false;
+      for (const [key, value] of Object.entries(expected.params ?? {})) {
+        if ((current.params[key] ?? null) !== value) return false;
+      }
+      return current;
+    }, timeoutMs);
+  } catch (error) {
+    // A failed location wait is usually a redirect/normalization race; report what the
+    // URL actually was at the last poll so the failure explains itself.
+    throw new Error(
+      `${description}: ${error instanceof Error ? error.message : String(error)}; lastLocation=${JSON.stringify(lastLocation)}; expected=${JSON.stringify(expected)}`,
+    );
+  }
+}
+
+async function setViewport(width, height) {
+  await send('Emulation.setDeviceMetricsOverride', {
+    width,
+    height,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  await poll(`viewport ${width}x${height}`, async () =>
+    (await evaluate('innerWidth + "x" + innerHeight')) === `${width}x${height}`);
+  // Give the resize listener a frame to re-render the adaptive key pagination.
+  await sleep(450);
+}
+
+async function upstreamScrollState() {
+  return evaluate(`(() => {
+    const metrics = (node) => node ? {
+      clientHeight: node.clientHeight,
+      scrollHeight: node.scrollHeight,
+      clientWidth: node.clientWidth,
+      scrollWidth: node.scrollWidth,
+    } : null;
+    return {
+      viewport: { width: innerWidth, height: innerHeight },
+      page: metrics(document.querySelector('.mh-content-flush-body .mh-us-page')),
+      menu: metrics(document.querySelector('.mh-app-menu')),
+      sider: metrics(document.querySelector('.mh-app-sider .ant-layout-sider-children')),
+    };
+  })()`);
+}
+
+function assertUpstreamNoScroll(state, context) {
+  if (!state.page) throw new Error(`${context}: the upstream page container was not rendered`);
+  if (state.page.scrollHeight > state.page.clientHeight + 1) {
+    throw new Error(`${context}: the page scrolls vertically (${state.page.scrollHeight} > ${state.page.clientHeight})`);
+  }
+  if (!state.menu) throw new Error(`${context}: the sidebar menu was not rendered`);
+  if (state.menu.scrollHeight > state.menu.clientHeight + 1) {
+    throw new Error(`${context}: the sidebar menu scrolls vertically (${state.menu.scrollHeight} > ${state.menu.clientHeight})`);
+  }
+  if (state.sider && state.sider.scrollHeight > state.sider.clientHeight + 1) {
+    throw new Error(`${context}: the sidebar column scrolls vertically (${state.sider.scrollHeight} > ${state.sider.clientHeight})`);
+  }
 }
 
 try {
@@ -427,7 +530,23 @@ try {
   const zhPages = [
     ['/reports', 'reports', true, ['用量与费用报表', '流量去向', '每日活动', '用量构成', '账单对账'], { waitApi: ['/api/v1/admin/consumption', '/api/v1/admin/cache'] }],
     ['/', 'overview', true, [], { waitApi: ['/api/v1/admin/consumption'] }],
-    ['/upstream', 'upstream', true, ['Demo Site'], {}],
+    ['/upstream/sites', 'sites', true, ['Demo Site', '站点总数', '新增站点'], {}],
+    [
+      '/upstream/accounts',
+      'accounts',
+      true,
+      ['双栏工作台', '账号台账', '账号总数', 'Key 清单'],
+      {
+        ready: async () => evaluate(`(() => {
+          const page = document.querySelector('.mh-ac-page');
+          return Boolean(
+            page?.querySelector('.mh-sk-layout .mh-sk-account')
+              && page.querySelector('.mh-sk-stage h2')?.innerText.trim()
+              && page.querySelector('.mh-sk-table-wrap tbody tr.ant-table-row'),
+          );
+        })()`),
+      },
+    ],
     ['/routing', 'routing', true, ['deepseek-v4-pro'], {}],
     ['/keys', 'keys', true, ['demo-key'], {}],
     ['/requests', 'requests', true, ['deepseek-v4-pro'], {}],
@@ -783,119 +902,819 @@ try {
   }
   await closeDrawer();
 
-  // /upstream/sites/{id}: the site detail is a page (DEC-019), with keys grouped by account.
-  const siteListResponse = await fetch(new URL('/api/v1/admin/sites', baseUrl), {
-    headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
-  });
-  const siteList = await siteListResponse.json();
-  const firstSiteId = siteList?.sites?.[0]?.id;
-  if (!firstSiteId) throw new Error('no site available for the site detail page check');
-  // Seed one account with more than seven keys so the redesigned workbench is
-  // exercised across its preview limit instead of only in the one-key state.
-  const accountsResponse = await fetch(new URL(`/api/v1/admin/sites/${firstSiteId}/accounts`, baseUrl), {
-    headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
-  });
-  const siteAccounts = (await accountsResponse.json())?.accounts ?? [];
-  const mainAccount = siteAccounts.find((account) => account.name === 'Main Account') ?? siteAccounts[0];
-  if (!mainAccount) throw new Error('no account available for the multi-key site detail check');
+  // FR-UI-012: /upstream is now a split surface. /upstream/sites is a list-only site
+  // table (no 查看 Key, no row navigation, five rows per page); /upstream/accounts
+  // combines the two-column key workbench with the account ledger in one page.
+  // Seed enough fixtures for both list pagers and the height-adaptive key pager.
+  const upstreamChecks = [];
+  const siteList = (await adminJson('GET', '/api/v1/admin/sites')).sites ?? [];
+  const demoSite = siteList.find((site) => site.name === 'Demo Site');
+  const managedSite = siteList.find((site) => site.name === 'Managed Site');
+  if (!demoSite || !managedSite) throw new Error('the seeded Demo Site / Managed Site fixtures are missing');
+  const demoSiteId = demoSite.id;
+  const managedSiteId = managedSite.id;
+
+  // Five extra sites push the sites list past its default five-row page.
+  for (let index = 3; index <= 7; index += 1) {
+    const name = `Smoke Site ${String(index).padStart(2, '0')}`;
+    if (siteList.some((site) => site.name === name)) continue;
+    await adminJson('POST', '/api/v1/admin/sites', {
+      name, platform: 'sub2api', baseUrl: demoSite.baseUrl, enabled: true,
+    });
+  }
+  const listSiteAccounts = async (siteId) =>
+    (await adminJson('GET', `/api/v1/admin/sites/${siteId}/accounts`)).accounts ?? [];
+  const listAccountTokens = async (accountId) =>
+    (await adminJson('GET', `/api/v1/admin/accounts/${accountId}/tokens`)).tokens ?? [];
+  const demoAccounts = await listSiteAccounts(demoSiteId);
+  const mainAccount = demoAccounts.find((account) => account.name === 'Main Account');
+  if (!mainAccount) throw new Error('the seeded Main Account fixture is missing');
+  let batchAccount = demoAccounts.find((account) => account.name === 'Batch Account');
+  if (!batchAccount) {
+    batchAccount = (await adminJson('POST', `/api/v1/admin/sites/${demoSiteId}/accounts`, {
+      name: 'Batch Account', credential: 'sk-batch-account', enabled: true,
+    })).account;
+  }
+  if (!batchAccount?.id) throw new Error('the Batch Account fixture has no id');
+
+  // Nine keys on Main Account (seven on the first page at 1440x1000, two on page 2).
+  const existingMainKeys = await listAccountTokens(mainAccount.id);
   for (let index = 2; index <= 9; index += 1) {
-    const created = await fetch(new URL(`/api/v1/admin/accounts/${mainAccount.id}/tokens`, baseUrl), {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        name: `Preview Key ${String(index).padStart(2, '0')}`,
-        credential: `sk-preview-${index}`,
-        enabled: index % 3 !== 0,
-      }),
+    const name = `Page Key ${String(index).padStart(2, '0')}`;
+    if (existingMainKeys.some((item) => item.name === name)) continue;
+    await adminJson('POST', `/api/v1/admin/accounts/${mainAccount.id}/tokens`, {
+      name, credential: `sk-page-${index}`, enabled: index % 3 !== 0,
     });
-    if (!created.ok) throw new Error(`could not seed preview key ${index}: ${created.status}`);
   }
-  const secondAccountResponse = await fetch(new URL(`/api/v1/admin/sites/${firstSiteId}/accounts`, baseUrl), {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      Accept: 'application/json',
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ name: 'Batch Account', credential: 'sk-batch-account', enabled: true }),
-  });
-  if (!secondAccountResponse.ok) throw new Error(`could not seed the second account: ${secondAccountResponse.status}`);
-  const secondAccount = (await secondAccountResponse.json())?.account;
-  if (!secondAccount?.id) throw new Error('the second account response did not include an id');
+  const existingBatchKeys = await listAccountTokens(batchAccount.id);
   for (let index = 1; index <= 3; index += 1) {
-    const created = await fetch(new URL(`/api/v1/admin/accounts/${secondAccount.id}/tokens`, baseUrl), {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        name: `Batch Key ${String(index).padStart(2, '0')}`,
-        credential: `sk-batch-${index}`,
-        enabled: index !== 2,
-      }),
+    const name = `Batch Key ${String(index).padStart(2, '0')}`;
+    if (existingBatchKeys.some((item) => item.name === name)) continue;
+    await adminJson('POST', `/api/v1/admin/accounts/${batchAccount.id}/tokens`, {
+      name, credential: `sk-batch-${index}`, enabled: index !== 2,
     });
-    if (!created.ok) throw new Error(`could not seed batch key ${index}: ${created.status}`);
   }
-  await openPage('zh-site-detail', `/upstream/sites/${firstSiteId}`, {
-    screenshot: 'zh-site-detail.png',
-    mustContain: ['上游 Key', '账号'],
+
+  // Five more accounts under Managed Site (the last one disabled) give the ledger a
+  // second page without growing the Demo Site rail used by the no-scroll checks.
+  const managedAccounts = await listSiteAccounts(managedSiteId);
+  for (let index = 1; index <= 5; index += 1) {
+    const name = `Ledger Account ${String(index).padStart(2, '0')}`;
+    if (managedAccounts.some((account) => account.name === name)) continue;
+    await adminJson('POST', `/api/v1/admin/sites/${managedSiteId}/accounts`, {
+      name, credential: `sk-ledger-${index}`, enabled: index !== 5,
+    });
+  }
+  const seededSites = (await adminJson('GET', '/api/v1/admin/sites')).sites ?? [];
+  const seededAccounts = [];
+  for (const site of seededSites) seededAccounts.push(...await listSiteAccounts(site.id));
+  const siteTotal = seededSites.length;
+  const enabledSiteTotal = seededSites.filter((site) => site.enabled).length;
+  const disabledSiteTotal = siteTotal - enabledSiteTotal;
+  const accountTotal = seededAccounts.length;
+  const enabledAccountTotal = seededAccounts.filter((account) => account.enabled).length;
+  const mainKeyTotal = (await listAccountTokens(mainAccount.id)).length;
+  const batchKeyTotal = (await listAccountTokens(batchAccount.id)).length;
+  if (siteTotal <= 5) throw new Error(`expected more than five sites to exercise the default site page size, got ${siteTotal}`);
+  if (accountTotal <= 5) throw new Error(`expected more than five accounts to exercise ledger pagination, got ${accountTotal}`);
+  if (mainKeyTotal < 8) throw new Error(`expected at least eight keys on Main Account for pagination, got ${mainKeyTotal}`);
+  const sitePages = Math.max(1, Math.ceil(siteTotal / 5));
+  const firstSiteRows = Math.min(5, siteTotal);
+  const lastSiteRows = siteTotal - 5 * (sitePages - 1);
+  const lastSiteStart = 5 * (sitePages - 1) + 1;
+  const keyPagesAt1000 = Math.max(1, Math.ceil(mainKeyTotal / 7));
+  const firstKeyRows = Math.min(7, mainKeyTotal);
+  const compactPages = Math.max(1, Math.ceil(mainKeyTotal / 3));
+  const compactLastRows = mainKeyTotal - 3 * (compactPages - 1);
+  const compactLastStart = 3 * (compactPages - 1) + 1;
+  const ledgerPages = Math.max(1, Math.ceil(accountTotal / 5));
+  const firstLedgerRows = Math.min(5, accountTotal);
+  const lastLedgerRows = accountTotal - 5 * (ledgerPages - 1);
+  const lastLedgerStart = 5 * (ledgerPages - 1) + 1;
+
+  // /upstream lands on the list-only sites page; table rows no longer open a detail.
+  await navigate('/upstream');
+  await expectLocation('/upstream redirects to /upstream/sites', { pathname: '/upstream/sites' });
+  const siteRowCount = () => evaluate(
+    `document.querySelectorAll('.mh-us-site-page .mh-us-site-table .ant-table-tbody > tr.ant-table-row').length`,
+  );
+  await poll('sites list renders after the /upstream redirect', async () => (await siteRowCount()) > 0);
+  await poll(`sites page 1 shows ${firstSiteRows} rows`, async () => (await siteRowCount()) === firstSiteRows);
+  const sitePager = await evaluate(`(() => {
+    const page = document.querySelector('.mh-us-site-page');
+    const buttons = [...(page?.querySelectorAll('.mh-us-site-pager .mh-us-pagearrow') ?? [])];
+    const headers = [...(page?.querySelectorAll('.mh-us-site-table thead th') ?? [])]
+      .map((node) => node.innerText.trim());
+    return {
+      headers,
+      summary: page?.querySelector('.mh-us-site-pager-summary')?.innerText.trim() ?? '',
+      showCount: page?.querySelector('.mh-us-site-showcount')?.innerText.trim() ?? '',
+      selectionColumns: page?.querySelectorAll('.mh-us-site-table .ant-table-selection-column').length ?? -1,
+      oldFooter: page?.querySelectorAll('.mh-dp-table-footer').length ?? -1,
+      pageSizeControls: page?.querySelectorAll('.mh-dp-page-size, .mh-dp-page-jump-wrap').length ?? -1,
+      notes: page?.querySelectorAll('.mh-dp-notes').length ?? -1,
+      viewKeys: [...(page?.querySelectorAll('button') ?? [])].filter((button) => button.innerText.trim() === '查看 Key').length,
+      workbench: Boolean(page?.querySelector('.mh-sk-layout')),
+      viewSwitch: Boolean(page?.querySelector('.mh-us-view-switch')),
+      prevDisabled: buttons.find((button) => button.innerText.includes('上一页'))?.disabled ?? null,
+      nextDisabled: buttons.find((button) => button.innerText.includes('下一页'))?.disabled ?? null,
+    };
+  })()`);
+  const expectedSiteHeaders = ['站点', '平台', '根地址', '账号', '余额 (USD)', '今日消耗 (USD)', '数据时间', '状态', '操作'];
+  if (JSON.stringify(sitePager.headers) !== JSON.stringify(expectedSiteHeaders)) {
+    throw new Error(`sites table should match the approved nine-column design: ${JSON.stringify(sitePager.headers)}`);
+  }
+  if (sitePager.summary !== `第 1–${firstSiteRows} 个 / 共 ${siteTotal} 个`) {
+    throw new Error(`sites footer summary is wrong: ${JSON.stringify(sitePager)}`);
+  }
+  if (sitePager.showCount !== `显示 ${siteTotal} / ${siteTotal} 个站点`) {
+    throw new Error(`sites toolbar count is wrong: ${JSON.stringify(sitePager)}`);
+  }
+  if (sitePager.viewKeys !== 0 || sitePager.workbench || sitePager.viewSwitch) {
+    throw new Error(`sites page should be list-only without 查看 Key / workbench / view switch: ${JSON.stringify(sitePager)}`);
+  }
+  if (sitePager.selectionColumns !== 0 || sitePager.oldFooter !== 0 || sitePager.pageSizeControls !== 0 || sitePager.notes !== 0) {
+    throw new Error(`sites page still has retired table/footer/notes chrome: ${JSON.stringify(sitePager)}`);
+  }
+  if (sitePager.prevDisabled !== true || sitePager.nextDisabled !== false) {
+    throw new Error(`sites pager button states are wrong on page 1: ${JSON.stringify(sitePager)}`);
+  }
+  upstreamChecks.push('sites-list-only-default-page-size');
+
+  // The approved combined site screen is one panel holding the toolbar (search + status
+  // chips + clear + count), the nine-column table and the custom text pager. Row
+  // selection, sorting, page-size/jump chrome, the column picker, the toolbar refresh
+  // button, the platform filter and the old notes block are all gone.
+  const siteChrome = await evaluate(`(() => {
+    const page = document.querySelector('.mh-us-site-page');
+    const panel = page?.querySelector('.mh-us-sites-panel');
+    const buttonTexts = [...(page?.querySelectorAll('button') ?? [])].map((button) => button.innerText.trim());
+    const pagerButtons = [...(panel?.querySelectorAll('.mh-us-site-pager .mh-us-pagebtn') ?? [])];
+    return {
+      panels: page?.querySelectorAll('.mh-us-sites-panel').length ?? -1,
+      legacyPanels: page?.querySelectorAll('.mh-dp-panel, .mh-dp-filters, .mh-dp-card, .mh-dp-notes, .mh-dp-table-footer').length ?? -1,
+      panelHasToolbar: Boolean(panel?.querySelector('.mh-us-site-toolbar')),
+      panelHasTable: Boolean(panel?.querySelector('.mh-us-site-table-wrap .mh-us-site-table')),
+      panelHasPager: Boolean(panel?.querySelector('.mh-us-site-pager')),
+      chips: [...(panel?.querySelectorAll('.mh-us-site-chipgroup .mh-us-site-chip') ?? [])].map((chip) => ({
+        label: chip.querySelector('span')?.innerText.trim() ?? '',
+        count: chip.querySelector('b')?.innerText.trim() ?? '',
+        active: chip.classList.contains('is-active'),
+        pressed: chip.getAttribute('aria-pressed'),
+      })),
+      clearLinks: panel?.querySelectorAll('.mh-us-site-clear').length ?? -1,
+      sorters: page?.querySelectorAll('.ant-table-column-sorter, .ant-table-column-sorters, th.ant-table-column-has-sorters').length ?? -1,
+      antPagers: page?.querySelectorAll('.ant-pagination').length ?? -1,
+      pagerArrows: pagerButtons.filter((button) => button.classList.contains('mh-us-pagearrow'))
+        .map((button) => ({ text: button.innerText.replace(/\\s+/g, ' ').trim(), disabled: button.disabled })),
+      pagerNumbers: pagerButtons.filter((button) => !button.classList.contains('mh-us-pagearrow'))
+        .map((button) => button.innerText.trim()),
+      checkboxes: page?.querySelectorAll('.ant-checkbox, .ant-table-selection-column').length ?? -1,
+      hasColumnPicker: buttonTexts.some((text) => text.includes('列显示')),
+      hasRefreshButton: buttonTexts.some((text) => text === '刷新'),
+      hasPlatformFilter: Boolean(page?.querySelector('.mh-dp-quickgroup, .mh-dp-chip')),
+      hasCreateTimeHeader: (page?.querySelector('.mh-us-site-table thead')?.innerText ?? '').includes('创建时间'),
+    };
+  })()`);
+  const expectedChips = [
+    { label: '全部', count: String(siteTotal), active: true },
+    { label: '启用', count: String(enabledSiteTotal), active: false },
+    { label: '停用', count: String(disabledSiteTotal), active: false },
+  ];
+  if (siteChrome.panels !== 1 || siteChrome.legacyPanels !== 0
+      || !siteChrome.panelHasToolbar || !siteChrome.panelHasTable || !siteChrome.panelHasPager) {
+    throw new Error(`sites page is not the approved single panel: ${JSON.stringify(siteChrome)}`);
+  }
+  if (siteChrome.chips.length !== expectedChips.length || siteChrome.chips.some((chip, index) =>
+    chip.label !== expectedChips[index].label || chip.count !== expectedChips[index].count
+      || chip.active !== expectedChips[index].active || chip.pressed !== String(expectedChips[index].active))) {
+    throw new Error(`sites status chips are wrong: ${JSON.stringify(siteChrome.chips)}`);
+  }
+  if (siteChrome.clearLinks !== 0) throw new Error('the sites clear link should stay hidden without filters');
+  if (siteChrome.sorters !== 0 || siteChrome.checkboxes !== 0
+      || siteChrome.hasCreateTimeHeader || siteChrome.hasPlatformFilter) {
+    throw new Error(`sites table still has retired selection/sort/platform/created-at chrome: ${JSON.stringify(siteChrome)}`);
+  }
+  if (siteChrome.antPagers !== 0 || siteChrome.hasColumnPicker || siteChrome.hasRefreshButton) {
+    throw new Error(`sites page still has a retired antd pager, column picker or toolbar refresh: ${JSON.stringify(siteChrome)}`);
+  }
+  const expectedPagerNumbers = Array.from({ length: sitePages }, (_, index) => String(index + 1)).join(',');
+  if (siteChrome.pagerNumbers.join(',') !== expectedPagerNumbers) {
+    throw new Error(`sites text pager page buttons are wrong: ${JSON.stringify(siteChrome.pagerNumbers)}`);
+  }
+  if (!siteChrome.pagerArrows[0]?.text.includes('上一页') || siteChrome.pagerArrows[0]?.disabled !== true
+      || !siteChrome.pagerArrows[1]?.text.includes('下一页') || siteChrome.pagerArrows[1]?.disabled !== false) {
+    throw new Error(`sites text pager arrows are wrong: ${JSON.stringify(siteChrome.pagerArrows)}`);
+  }
+  upstreamChecks.push('sites-single-panel-nine-columns-text-pager');
+
+  const siteRowClicked = await evaluate(`(() => {
+    const row = document.querySelector('.mh-us-site-page .mh-us-site-table .ant-table-tbody > tr.ant-table-row');
+    const cell = row?.querySelector('td:nth-child(1)');
+    if (!cell) return false;
+    cell.click();
+    return true;
+  })()`);
+  if (!siteRowClicked) throw new Error('the first site row has no site cell to click');
+  await sleep(450);
+  const afterSiteRowClick = await evaluate(`(() => {
+    // AntD keeps a once-mounted Modal in the DOM with display:none; only a visible
+    // overlay proves that clicking the row opened something.
+    const visible = (selector) => [...document.querySelectorAll(selector)]
+      .some((node) => node.getClientRects().length > 0 && getComputedStyle(node).visibility !== 'hidden');
+    return {
+      path: location.pathname + location.search,
+      modal: visible('.ant-modal'),
+      drawer: visible('.ant-drawer-open'),
+    };
+  })()`);
+  if (afterSiteRowClick.path !== '/upstream/sites' || afterSiteRowClick.modal || afterSiteRowClick.drawer) {
+    throw new Error(`a sites table row still opens a site detail or overlay: ${JSON.stringify(afterSiteRowClick)}`);
+  }
+  upstreamChecks.push('sites-row-does-not-navigate');
+
+  const nextSitePage = await evaluate(`(() => {
+    const button = [...document.querySelectorAll('.mh-us-site-page .mh-us-site-pager .mh-us-pagearrow')]
+      .find((item) => item.innerText.includes('下一页'));
+    if (!button || button.disabled) return false;
+    button.click();
+    return true;
+  })()`);
+  if (!nextSitePage) throw new Error('the sites next-page button was not available on page 1');
+  await poll('sites bottom pager reaches the final page', async () => (await siteRowCount()) === lastSiteRows);
+  const sitePageTwo = await evaluate(`(() => ({
+    activePage: document.querySelector('.mh-us-site-page .mh-us-site-pager .mh-us-pagebtn.is-active')?.innerText.trim() ?? '',
+    summary: document.querySelector('.mh-us-site-page .mh-us-site-pager-summary')?.innerText.trim() ?? '',
+  }))()`);
+  if (sitePageTwo.activePage !== String(sitePages)) {
+    throw new Error(`sites final page button is wrong: ${JSON.stringify(sitePageTwo)}`);
+  }
+  if (sitePageTwo.summary !== `第 ${lastSiteStart}–${siteTotal} 个 / 共 ${siteTotal} 个`) {
+    throw new Error(`sites final page summary is wrong: ${JSON.stringify(sitePageTwo)}`);
+  }
+  await screenshot('zh-sites-page2.png');
+  upstreamChecks.push('sites-bottom-pager');
+  await evaluate(`(() => {
+    const button = [...document.querySelectorAll('.mh-us-site-page .mh-us-site-pager .mh-us-pagearrow')]
+      .find((item) => item.innerText.includes('上一页'));
+    if (button && !button.disabled) button.click();
+  })()`);
+  await poll('sites pager returns to page 1', async () => (await siteRowCount()) === firstSiteRows);
+  assertUpstreamNoScroll(await upstreamScrollState(), 'sites list at 1440x1000');
+  upstreamChecks.push('sites-no-page-scroll');
+
+  // Status chips and the debounced search write URL state, narrow the list, and the
+  // clear link restores the unfiltered first page.
+  const clickSiteChip = async (label) => {
+    const clicked = await evaluate(`(() => {
+      const chip = [...document.querySelectorAll('.mh-us-site-page .mh-us-site-chipgroup .mh-us-site-chip')]
+        .find((node) => node.querySelector('span')?.innerText.trim() === ${JSON.stringify(label)});
+      if (!chip || chip.disabled) return false;
+      chip.click();
+      return true;
+    })()`);
+    if (!clicked) throw new Error(`site status chip not found or disabled: ${label}`);
+  };
+  await clickSiteChip('停用');
+  await poll('sites 停用 chip filters to the empty state and writes state=disabled', async () => {
+    const state = await locationState();
+    if (state.pathname !== '/upstream/sites' || state.params.state !== 'disabled') return false;
+    const view = await evaluate(`(() => {
+      const page = document.querySelector('.mh-us-site-page');
+      const activeChip = [...(page?.querySelectorAll('.mh-us-site-chip.is-active') ?? [])]
+        .find((node) => node.querySelector('span')?.innerText.trim() === '停用');
+      return {
+        rows: page?.querySelectorAll('.mh-us-site-table .ant-table-tbody > tr.ant-table-row').length ?? -1,
+        empty: page?.querySelector('.mh-us-site-table .ant-empty')?.innerText.includes('没有匹配的站点') ?? false,
+        activeLabel: page?.querySelector('.mh-us-site-chip.is-active span')?.innerText.trim() ?? '',
+        activePressed: activeChip?.getAttribute('aria-pressed') ?? null,
+        showCount: page?.querySelector('.mh-us-site-showcount')?.innerText.replace(/\\s+/g, ' ').trim() ?? '',
+        clear: Boolean(page?.querySelector('.mh-us-site-clear')),
+        pager: Boolean(page?.querySelector('.mh-us-site-pager')),
+      };
+    })()`);
+    return view.rows === 0 && view.empty && view.activeLabel === '停用' && view.activePressed === 'true'
+      && view.showCount === `显示 0 / ${siteTotal} 个站点` && view.clear && !view.pager ? view : false;
   });
-  await poll('site detail account workbench', async () => evaluate(`(() => {
-    const layout = document.querySelector('.mh-sk-layout');
+  upstreamChecks.push('sites-status-chip-filters-and-writes-url');
+
+  await clickSiteChip('全部');
+  await poll('sites 全部 chip clears state and restores page 1', async () => {
+    const state = await locationState();
+    return state.pathname === '/upstream/sites' && !('state' in state.params)
+      && (await siteRowCount()) === firstSiteRows;
+  });
+
+  const typedSiteSearch = await evaluate(`(() => {
+    const input = document.querySelector('.mh-us-site-page input[aria-label="搜索站点"]');
+    if (!input) return false;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Demo');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  })()`);
+  if (!typedSiteSearch) throw new Error('the sites search input was not found');
+  await poll('sites search debounces into siteSearch and narrows the list', async () => {
+    const state = await locationState();
+    if (state.pathname !== '/upstream/sites' || state.params.siteSearch !== 'Demo') return false;
+    const view = await evaluate(`(() => {
+      const page = document.querySelector('.mh-us-site-page');
+      return {
+        rows: [...(page?.querySelectorAll('.mh-us-site-table .ant-table-tbody > tr.ant-table-row') ?? [])]
+          .map((row) => row.innerText.replace(/\\s+/g, ' ').trim()),
+        summary: page?.querySelector('.mh-us-site-pager-summary')?.innerText.replace(/\\s+/g, ' ').trim() ?? '',
+        showCount: page?.querySelector('.mh-us-site-showcount')?.innerText.replace(/\\s+/g, ' ').trim() ?? '',
+        clear: Boolean(page?.querySelector('.mh-us-site-clear')),
+        activeChip: page?.querySelector('.mh-us-site-chip.is-active span')?.innerText.trim() ?? '',
+      };
+    })()`);
+    return view.rows.length === 1 && view.rows[0].includes('Demo Site')
+      && view.summary === '第 1–1 个 / 共 1 个'
+      && view.showCount === `显示 1 / ${siteTotal} 个站点`
+      && view.activeChip === '全部' && view.clear ? view : false;
+  });
+  upstreamChecks.push('sites-search-debounce-filters-and-writes-url');
+
+  const clearedSiteFilters = await evaluate(`(() => {
+    const button = document.querySelector('.mh-us-site-page .mh-us-site-clear');
+    if (!button) return false;
+    button.click();
+    return true;
+  })()`);
+  if (!clearedSiteFilters) throw new Error('the sites clear-filters link was not found');
+  await poll('sites clear link restores the unfiltered page and URL', async () => {
+    const state = await locationState();
+    if (state.pathname !== '/upstream/sites' || 'siteSearch' in state.params || 'state' in state.params) return false;
+    const view = await evaluate(`(() => {
+      const page = document.querySelector('.mh-us-site-page');
+      return {
+        rows: page?.querySelectorAll('.mh-us-site-table .ant-table-tbody > tr.ant-table-row').length ?? -1,
+        value: page?.querySelector('input[aria-label="搜索站点"]')?.value ?? null,
+        summary: page?.querySelector('.mh-us-site-pager-summary')?.innerText.replace(/\\s+/g, ' ').trim() ?? '',
+        showCount: page?.querySelector('.mh-us-site-showcount')?.innerText.replace(/\\s+/g, ' ').trim() ?? '',
+        clear: Boolean(page?.querySelector('.mh-us-site-clear')),
+        activeChip: page?.querySelector('.mh-us-site-chip.is-active span')?.innerText.trim() ?? '',
+      };
+    })()`);
+    return view.rows === firstSiteRows && view.value === '' && !view.clear && view.activeChip === '全部'
+      && view.summary === `第 1–${firstSiteRows} 个 / 共 ${siteTotal} 个`
+      && view.showCount === `显示 ${siteTotal} / ${siteTotal} 个站点` ? view : false;
+  });
+  upstreamChecks.push('sites-search-clear-restores-list');
+
+  // The sidebar exposes independent 站点 / 账号 entries and keeps only the active one lit.
+  const sidebarState = await evaluate(`(() => {
+    const menu = document.querySelector('.mh-app-menu');
+    return {
+      items: [...(menu?.querySelectorAll('.ant-menu-item') ?? [])].map((item) => item.innerText.trim()),
+      selected: menu?.querySelector('.ant-menu-item-selected')?.innerText.trim() ?? '',
+    };
+  })()`);
+  for (const label of ['站点', '账号']) {
+    if (!sidebarState.items.includes(label)) throw new Error(`sidebar lacks the ${label} entry: ${JSON.stringify(sidebarState.items)}`);
+  }
+  if (sidebarState.selected !== '站点') throw new Error(`sites page highlights the wrong sidebar entry: ${sidebarState.selected}`);
+  const clickSidebar = async (label) => {
+    const clicked = await evaluate(`(() => {
+      const item = [...document.querySelectorAll('.mh-app-menu .ant-menu-item')]
+        .find((node) => node.innerText.trim() === ${JSON.stringify(label)});
+      if (!item) return false;
+      item.click();
+      return true;
+    })()`);
+    if (!clicked) throw new Error(`sidebar entry not found: ${label}`);
+  };
+  await clickSidebar('账号');
+  await expectLocation('sidebar 账号 opens /upstream/accounts', { pathname: '/upstream/accounts' });
+  await poll('accounts page renders from the sidebar', () => evaluate(`(() => {
+    const page = document.querySelector('.mh-ac-page');
+    return Boolean(page?.querySelector('.mh-sk-layout .mh-sk-account') && page.querySelector('.mh-sk-stage h2'));
+  })()`));
+  // The accounts page normalizes the URL to view=workbench&account=<id> once its token
+  // queries settle. Let that replace-navigation finish before leaving, otherwise the
+  // pending normalization can race the next sidebar click and pull the URL back to the
+  // accounts path.
+  await poll('sidebar accounts URL normalizes to view=workbench', async () => {
+    const state = await locationState();
+    return state.pathname === '/upstream/accounts'
+      && state.params.view === 'workbench'
+      && typeof state.params.account === 'string' && state.params.account.length > 0;
+  });
+  const accountsSidebarSelected = await evaluate(
+    `document.querySelector('.mh-app-menu .ant-menu-item-selected')?.innerText.trim() ?? ''`,
+  );
+  if (accountsSidebarSelected !== '账号') {
+    throw new Error(`accounts page highlights the wrong sidebar entry: ${accountsSidebarSelected}`);
+  }
+  upstreamChecks.push('sidebar-sites-accounts-entries');
+  await clickSidebar('站点');
+  await expectLocation('sidebar 站点 opens /upstream/sites', { pathname: '/upstream/sites' });
+  await poll('sites page returns from the sidebar', async () => (await siteRowCount()) > 0);
+
+  // Two-column workbench: rail + focused account stage, bottom key pager, no old drawer.
+  await navigate(`/upstream/accounts?view=workbench&site=${demoSiteId}`);
+  const workbenchReady = () => evaluate(`(() => {
+    const page = document.querySelector('.mh-ac-page');
     return Boolean(
-      layout?.querySelector('.mh-sk-account-list .mh-sk-account')
-      && layout.querySelector('.mh-sk-stage .mh-sk-table-wrap table')
-      && document.querySelector('.mh-sk-hero'),
+      page?.querySelector('.mh-sk-layout .mh-sk-account')
+        && page.querySelector('.mh-sk-stage h2')?.innerText.trim() === 'Main Account'
+        && page.querySelectorAll('.mh-sk-table-wrap tbody tr.ant-table-row').length > 0,
     );
-  })()`));
-  await poll('seven-key preview', async () => evaluate(`(() => {
-    const rows = document.querySelectorAll('.mh-sk-table-wrap .ant-table-tbody > tr.ant-table-row');
-    const overflow = document.querySelector('.mh-sk-overflow');
-    return rows.length === 7 && Boolean(overflow?.innerText.includes('还有 2 个 Key'));
-  })()`));
-  const switchedAccount = await evaluate(`(() => {
-    const button = [...document.querySelectorAll('.mh-sk-account')]
+  })()`);
+  await poll('Demo Site workbench renders Main Account', workbenchReady);
+  await expectLocation('workbench keeps view/site and writes account into the URL', {
+    pathname: '/upstream/accounts',
+    params: { view: 'workbench', account: String(mainAccount.id), site: String(demoSiteId) },
+  });
+  const keyRowCount = () => evaluate(
+    `document.querySelectorAll('.mh-ac-page .mh-sk-table-wrap .ant-table-tbody > tr.ant-table-row').length`,
+  );
+  const keyRowTexts = () => evaluate(
+    `[...document.querySelectorAll('.mh-ac-page .mh-sk-table-wrap .ant-table-tbody > tr.ant-table-row')].map((row) => row.innerText)`,
+  );
+  const keyPagerState = () => evaluate(`(() => {
+    const page = document.querySelector('.mh-ac-page');
+    const pager = page?.querySelector('.mh-sk-table-wrap + .mh-us-pager');
+    const table = page?.querySelector('.mh-sk-table-wrap');
+    return {
+      summary: page?.querySelector('.mh-sk-listheading p')?.innerText.trim() ?? '',
+      range: pager?.querySelector('span')?.innerText.trim() ?? '',
+      indicator: pager?.querySelector('.ant-pagination-item-active')?.innerText.trim() ?? '',
+      pages: pager?.querySelectorAll('.ant-pagination-item').length ?? 0,
+      pagerTop: pager?.getBoundingClientRect().top ?? null,
+      tableBottom: table?.getBoundingClientRect().bottom ?? null,
+      overflow: page?.querySelectorAll('.mh-sk-overflow').length ?? 0,
+    };
+  })()`);
+  const clickKeyPager = async (pageNumber) => {
+    const clicked = await evaluate(`(() => {
+      const item = document.querySelector('.mh-ac-page .mh-us-pager .ant-pagination-item-${pageNumber}');
+      if (!item) return false;
+      item.click();
+      return true;
+    })()`);
+    if (!clicked) throw new Error(`key pager page ${pageNumber} was not rendered`);
+  };
+  await poll(`Main Account key pager shows ${firstKeyRows} rows at 1440x1000`, async () => (await keyRowCount()) === firstKeyRows);
+  const mainPagerOne = await keyPagerState();
+  if (mainPagerOne.summary !== `共 ${mainKeyTotal} 个 Key · 第 1 / ${keyPagesAt1000} 页`) {
+    throw new Error(`Main Account key page summary is wrong: ${JSON.stringify(mainPagerOne)}`);
+  }
+  if (mainPagerOne.range !== `第 1–${firstKeyRows} 个 / 共 ${mainKeyTotal} 个`) {
+    throw new Error(`Main Account key range is wrong: ${JSON.stringify(mainPagerOne)}`);
+  }
+  if (mainPagerOne.pages !== keyPagesAt1000 || mainPagerOne.indicator !== '1') {
+    throw new Error(`Main Account key pager is wrong: ${JSON.stringify(mainPagerOne)}`);
+  }
+  if (mainPagerOne.pagerTop === null || mainPagerOne.tableBottom === null || mainPagerOne.pagerTop < mainPagerOne.tableBottom - 1) {
+    throw new Error(`the key pager is not at the bottom of the table: ${JSON.stringify(mainPagerOne)}`);
+  }
+  if (mainPagerOne.overflow !== 0) throw new Error('the retired overflow-drawer trigger still exists in the workbench');
+  upstreamChecks.push('workbench-two-column-and-bottom-pager');
+
+  await clickKeyPager(2);
+  const secondKeyRows = mainKeyTotal - 7 * (keyPagesAt1000 - 1);
+  await poll('key pager reaches the last page', async () => (await keyRowCount()) === secondKeyRows);
+  const mainPagerTwo = await keyPagerState();
+  if (mainPagerTwo.summary !== `共 ${mainKeyTotal} 个 Key · 第 ${keyPagesAt1000} / ${keyPagesAt1000} 页`) {
+    throw new Error(`Main Account key page 2 summary is wrong: ${JSON.stringify(mainPagerTwo)}`);
+  }
+  if (mainPagerTwo.range !== `第 ${firstKeyRows + 1}–${mainKeyTotal} 个 / 共 ${mainKeyTotal} 个`) {
+    throw new Error(`Main Account key page 2 range is wrong: ${JSON.stringify(mainPagerTwo)}`);
+  }
+  const lastKeyTexts = await keyRowTexts();
+  if (!lastKeyTexts.some((text) => text.includes('Page Key 08')) || !lastKeyTexts.some((text) => text.includes('Page Key 09'))) {
+    throw new Error(`the last key page does not expose the tail keys: ${JSON.stringify(lastKeyTexts)}`);
+  }
+  if (lastKeyTexts.some((text) => text.includes('Page Key 02'))) {
+    throw new Error('key page 2 still lists a page-1 key');
+  }
+  await sleep(250);
+  await screenshot('zh-accounts-keys-page2.png');
+  upstreamChecks.push('workbench-key-pagination-reaches-tail');
+  await clickKeyPager(1);
+  await poll('key pager returns to page 1', async () => (await keyRowCount()) === firstKeyRows);
+
+  // Switching accounts in the rail updates the stage and the ?account= URL state.
+  const switchedToBatch = await evaluate(`(() => {
+    const button = [...document.querySelectorAll('.mh-ac-page .mh-sk-account')]
       .find((item) => item.innerText.includes('Batch Account'));
     if (!button) return false;
     button.click();
     return true;
   })()`);
-  if (!switchedAccount) throw new Error('the second account button was not found');
-  await poll('account switch in the key workbench', async () => evaluate(`
-    document.querySelectorAll('.mh-sk-account.is-active').length === 1
-      && document.querySelector('.mh-sk-account.is-active')?.innerText.includes('Batch Account')
-      && document.querySelectorAll('.mh-sk-table-wrap .ant-table-tbody > tr.ant-table-row').length === 3
-  `));
-  await evaluate(`(() => {
-    const button = [...document.querySelectorAll('.mh-sk-account')]
+  if (!switchedToBatch) throw new Error('the Batch Account rail entry is missing');
+  await poll('account switch selects Batch Account in the workbench', () => evaluate(`(() => {
+    const page = document.querySelector('.mh-ac-page');
+    const active = page?.querySelector('.mh-sk-account.is-active');
+    return Boolean(
+      page?.querySelectorAll('.mh-sk-account.is-active').length === 1
+        && active?.innerText.includes('Batch Account')
+        && page.querySelector('.mh-sk-stage h2')?.innerText.trim() === 'Batch Account',
+    );
+  })()`));
+  await expectLocation('account switch writes the account id into the URL', {
+    pathname: '/upstream/accounts',
+    params: { view: 'workbench', account: String(batchAccount.id), site: String(demoSiteId) },
+  });
+  await poll('Batch Account key list renders', async () => (await keyRowCount()) === Math.min(7, batchKeyTotal));
+  const batchPager = await keyPagerState();
+  if (batchPager.summary !== `共 ${batchKeyTotal} 个 Key · 第 1 / 1 页` || batchPager.pages !== 1) {
+    throw new Error(`Batch Account key pagination is wrong: ${JSON.stringify(batchPager)}`);
+  }
+  await screenshot('zh-accounts-batch-account.png');
+  upstreamChecks.push('workbench-account-switch');
+  const switchedBack = await evaluate(`(() => {
+    const button = [...document.querySelectorAll('.mh-ac-page .mh-sk-account')]
       .find((item) => item.innerText.includes('Main Account'));
     if (!button) return false;
     button.click();
     return true;
   })()`);
-  await poll('switch back to the main account', async () => evaluate(`
-    document.querySelector('.mh-sk-account.is-active')?.innerText.includes('Main Account')
-      && document.querySelectorAll('.mh-sk-table-wrap .ant-table-tbody > tr.ant-table-row').length === 7
-  `));
-  const allKeysOpened = await evaluate(`(() => {
-    const button = document.querySelector('.mh-sk-overflow');
+  if (!switchedBack) throw new Error('the Main Account rail entry is missing');
+  await poll('account switch returns to Main Account', () => evaluate(`(() => {
+    const page = document.querySelector('.mh-ac-page');
+    return Boolean(
+      page?.querySelector('.mh-sk-account.is-active')?.innerText.includes('Main Account')
+        && page.querySelector('.mh-sk-stage h2')?.innerText.trim() === 'Main Account',
+    );
+  })()`));
+  await poll('Main Account key pager resets to page 1', async () => (await keyRowCount()) === firstKeyRows);
+
+  // Key page size follows window height (7 / 6 / 3 at 1000 / 900 / 768); both upstream
+  // pages and the sidebar stay inside common desktop viewports.
+  const keyResponsiveChecks = [];
+  for (const [width, height, expectedSize] of [[1440, 1000, 7], [1440, 900, 6], [1366, 768, 3]]) {
+    await setViewport(width, height);
+    const expectedRows = Math.min(expectedSize, mainKeyTotal);
+    const expectedPages = Math.max(1, Math.ceil(mainKeyTotal / expectedSize));
+    await poll(`key rows adapt to ${width}x${height}`, async () => (await keyRowCount()) === expectedRows);
+    const pager = await keyPagerState();
+    if (pager.summary !== `共 ${mainKeyTotal} 个 Key · 第 1 / ${expectedPages} 页`) {
+      throw new Error(`key pager summary at ${width}x${height}: ${JSON.stringify(pager)}`);
+    }
+    if (pager.pages !== expectedPages || pager.indicator !== '1') {
+      throw new Error(`key pager pages at ${width}x${height}: ${JSON.stringify(pager)}`);
+    }
+    assertUpstreamNoScroll(await upstreamScrollState(), `accounts workbench at ${width}x${height}`);
+    keyResponsiveChecks.push(`${width}x${height}:${expectedRows}rows/${expectedPages}pages`);
+    if (height !== 1000) await screenshot(`zh-accounts-workbench-${width}x${height}.png`);
+  }
+  upstreamChecks.push(`key-adaptive-pagination:${keyResponsiveChecks.join(',')}`);
+  await clickKeyPager(compactPages);
+  await poll('key pager reaches the final compact page at 1366x768', async () => (await keyRowCount()) === compactLastRows);
+  const compactPager = await keyPagerState();
+  if (compactPager.summary !== `共 ${mainKeyTotal} 个 Key · 第 ${compactPages} / ${compactPages} 页`
+      || compactPager.range !== `第 ${compactLastStart}–${mainKeyTotal} 个 / 共 ${mainKeyTotal} 个`) {
+    throw new Error(`1366x768 final key page state is wrong: ${JSON.stringify(compactPager)}`);
+  }
+  upstreamChecks.push('key-adaptive-pagination-tail');
+  await clickKeyPager(1);
+  await poll('key pager returns to page 1 at 1366x768', async () => (await keyRowCount()) === Math.min(3, mainKeyTotal));
+  await setViewport(1440, 1000);
+  await poll('key pager restores seven rows at 1440x1000', async () => (await keyRowCount()) === firstKeyRows);
+
+  // Explicit view switch: URL view=ledger|workbench, account and site follow the switch.
+  const switchAccountView = async (label) => {
+    const clicked = await evaluate(`(() => {
+      const item = [...document.querySelectorAll('.mh-ac-page .mh-us-view-switch .ant-segmented-item')]
+        .find((node) => node.innerText.trim() === ${JSON.stringify(label)});
+      if (!item) return false;
+      item.click();
+      return true;
+    })()`);
+    if (!clicked) throw new Error(`account view switch not found: ${label}`);
+  };
+  const ledgerRowCount = () => evaluate(
+    `document.querySelectorAll('.mh-ac-page .mh-us-ledger-panel tbody tr.ant-table-row').length`,
+  );
+  await switchAccountView('账号台账');
+  await expectLocation('账号台账 switch writes view=ledger and drops account', {
+    pathname: '/upstream/accounts',
+    params: { view: 'ledger', account: null, site: String(demoSiteId) },
+  });
+  await poll('ledger shows the two Demo Site accounts', async () => (await ledgerRowCount()) === 2);
+  const demoLedger = await evaluate(`(() => {
+    const page = document.querySelector('.mh-ac-page');
+    const table = page?.querySelector('.mh-us-ledger-panel .ant-table');
+    return {
+      text: table?.innerText ?? '',
+      workbench: Boolean(page?.querySelector('.mh-sk-layout')),
+      keyTable: Boolean(page?.querySelector('.mh-sk-table-wrap')),
+    };
+  })()`);
+  if (!demoLedger.text.includes('Main Account') || !demoLedger.text.includes('Batch Account') || demoLedger.text.includes('Managed Account')) {
+    throw new Error(`Demo Site ledger rows are wrong: ${JSON.stringify(demoLedger)}`);
+  }
+  if (demoLedger.workbench || demoLedger.keyTable) throw new Error('the ledger still renders the workbench key table');
+  // AntD Segmented moves the selected class at the end of its switch transition; wait for it
+  // instead of reading the class right after the URL and rows have already changed.
+  await poll('ledger view switch marks 账号台账 selected', () => evaluate(
+    `document.querySelector('.mh-ac-page .mh-us-view-switch .ant-segmented-item-selected')?.innerText.trim() === '账号台账'`,
+  ));
+  upstreamChecks.push('ledger-view-switch-url');
+  await switchAccountView('双栏工作台');
+  await expectLocation('双栏工作台 switch restores view=workbench and the account', {
+    pathname: '/upstream/accounts',
+    params: { view: 'workbench', account: String(mainAccount.id), site: String(demoSiteId) },
+  });
+  await poll('workbench returns with Main Account selected', workbenchReady);
+  await poll('workbench view switch marks 双栏工作台 selected', () => evaluate(
+    `document.querySelector('.mh-ac-page .mh-us-view-switch .ant-segmented-item-selected')?.innerText.trim() === '双栏工作台'`,
+  ));
+
+  const ledgerState = () => evaluate(`(() => {
+    const page = document.querySelector('.mh-ac-page');
+    const panel = page?.querySelector('.mh-us-ledger-panel');
+    const pager = panel?.querySelector('.mh-us-pager');
+    const table = panel?.querySelector('.ant-table');
+    return {
+      count: page?.querySelector('.mh-us-ledger-count')?.innerText.trim() ?? '',
+      range: pager?.querySelector('span')?.innerText.trim() ?? '',
+      indicator: pager?.querySelector('.ant-pagination-item-active')?.innerText.trim() ?? '',
+      pages: pager?.querySelectorAll('.ant-pagination-item').length ?? 0,
+      pagerTop: pager?.getBoundingClientRect().top ?? null,
+      tableBottom: table?.getBoundingClientRect().bottom ?? null,
+      stateSelected: page?.querySelector('.mh-us-ledger-toolbar .ant-segmented-item-selected')?.innerText.trim() ?? '',
+      selectedView: page?.querySelector('.mh-us-view-switch .ant-segmented-item-selected')?.innerText.trim() ?? '',
+      rows: [...(panel?.querySelectorAll('tbody tr.ant-table-row') ?? [])].map((row) => row.innerText),
+    };
+  })()`);
+  const ledgerPageClick = async (pageNumber) => {
+    const clicked = await evaluate(`(() => {
+      const item = document.querySelector('.mh-ac-page .mh-us-ledger-panel .mh-us-pager .ant-pagination-item-${pageNumber}');
+      if (!item) return false;
+      item.click();
+      return true;
+    })()`);
+    if (!clicked) throw new Error(`ledger pager page ${pageNumber} was not rendered`);
+  };
+  const clickLedgerState = async (label) => {
+    const clicked = await evaluate(`(() => {
+      const item = [...document.querySelectorAll('.mh-ac-page .mh-us-ledger-toolbar .ant-segmented-item')]
+        .find((node) => node.innerText.trim() === ${JSON.stringify(label)});
+      if (!item) return false;
+      item.click();
+      return true;
+    })()`);
+    if (!clicked) throw new Error(`ledger state filter not found: ${label}`);
+  };
+
+  // The ledger pages accounts five at a time at the bottom of its table.
+  await navigate('/upstream/accounts?view=ledger');
+  const ledgerReady = () => evaluate(`(() => {
+    const page = document.querySelector('.mh-ac-page');
+    return Boolean(page?.querySelector('.mh-us-ledger-panel .ant-table-tbody tr.ant-table-row'));
+  })()`);
+  await poll('all-accounts ledger renders', ledgerReady);
+  await poll(`ledger page 1 shows ${firstLedgerRows} accounts`, async () => (await ledgerRowCount()) === firstLedgerRows);
+  await expectLocation('ledger deep link keeps view=ledger', { pathname: '/upstream/accounts', params: { view: 'ledger' } });
+  const ledgerOne = await ledgerState();
+  if (ledgerOne.count !== `显示 ${accountTotal} / ${accountTotal} 个账号`) {
+    throw new Error(`ledger account count is wrong: ${JSON.stringify(ledgerOne)}`);
+  }
+  if (ledgerOne.range !== `第 1–${firstLedgerRows} 个 / 共 ${accountTotal} 个`) {
+    throw new Error(`ledger page 1 range is wrong: ${JSON.stringify(ledgerOne)}`);
+  }
+  if (ledgerOne.pages !== ledgerPages || ledgerOne.indicator !== '1') {
+    throw new Error(`ledger pager is wrong: ${JSON.stringify(ledgerOne)}`);
+  }
+  if (ledgerOne.pagerTop === null || ledgerOne.tableBottom === null || ledgerOne.pagerTop < ledgerOne.tableBottom - 1) {
+    throw new Error(`the ledger pager is not at the bottom of its table: ${JSON.stringify(ledgerOne)}`);
+  }
+  if (ledgerOne.stateSelected !== '全部账号' || ledgerOne.selectedView !== '账号台账') {
+    throw new Error(`ledger filter state is wrong: ${JSON.stringify(ledgerOne)}`);
+  }
+  assertUpstreamNoScroll(await upstreamScrollState(), 'accounts ledger at 1440x1000');
+  await screenshot('zh-accounts-ledger.png');
+  upstreamChecks.push('ledger-five-per-page-bottom-pager');
+  await ledgerPageClick(2);
+  await poll('ledger pager reaches its final page', async () => (await ledgerRowCount()) === lastLedgerRows);
+  const ledgerTwo = await ledgerState();
+  if (ledgerTwo.range !== `第 ${lastLedgerStart}–${accountTotal} 个 / 共 ${accountTotal} 个` || ledgerTwo.indicator !== String(ledgerPages)) {
+    throw new Error(`ledger final page state is wrong: ${JSON.stringify(ledgerTwo)}`);
+  }
+  await screenshot('zh-accounts-ledger-page2.png');
+  await ledgerPageClick(1);
+  await poll('ledger pager returns to page 1', async () => (await ledgerRowCount()) === firstLedgerRows);
+  upstreamChecks.push('ledger-pagination-reaches-tail');
+
+  // The enabled-state filter narrows the ledger and resets after leaving the ledger view.
+  await clickLedgerState('已启用');
+  await poll('ledger enabled filter narrows the list', async () => {
+    const state = await ledgerState();
+    return state.count === `显示 ${enabledAccountTotal} / ${accountTotal} 个账号`
+      && state.stateSelected === '已启用'
+      && state.rows.length === Math.min(5, enabledAccountTotal)
+      && !state.rows.join('\n').includes('Ledger Account 05') ? state : false;
+  });
+  if (enabledAccountTotal > 5) {
+    await ledgerPageClick(2);
+    await poll('enabled ledger page 2 excludes the disabled account', async () => {
+      const state = await ledgerState();
+      return state.rows.length === enabledAccountTotal - 5
+        && state.rows.every((text) => !text.includes('Ledger Account 05')) ? state : false;
+    });
+  }
+  await switchAccountView('双栏工作台');
+  await expectLocation('view switch from the filtered ledger lands on the default account', {
+    pathname: '/upstream/accounts',
+    params: { view: 'workbench', account: String(mainAccount.id), site: null },
+  });
+  await poll('unfiltered workbench opens after the filtered ledger', workbenchReady);
+  await switchAccountView('账号台账');
+  await expectLocation('returning to the ledger drops the account param again', {
+    pathname: '/upstream/accounts',
+    params: { view: 'ledger', account: null },
+  });
+  await poll('ledger state filter resets to all when the view is re-entered', async () => {
+    const state = await ledgerState();
+    return state.stateSelected === '全部账号'
+      && state.rows.length === firstLedgerRows
+      && state.count === `显示 ${accountTotal} / ${accountTotal} 个账号` ? state : false;
+  });
+  upstreamChecks.push('ledger-enabled-filter-resets-on-view-switch');
+
+  // 查看 Key in the ledger returns to the workbench, selects that account and keeps the
+  // account search + site filter that were active in the ledger.
+  await navigate(`/upstream/accounts?view=ledger&site=${demoSiteId}`);
+  await poll('site-filtered ledger lists the Demo Site accounts', async () => {
+    const state = await ledgerState();
+    return state.rows.length === 2
+      && state.rows.join('\n').includes('Main Account')
+      && state.rows.join('\n').includes('Batch Account') ? state : false;
+  });
+  const typedLedgerSearch = await evaluate(`(() => {
+    const input = document.querySelector('.mh-ac-page .mh-us-ledger-toolbar input[aria-label="搜索账号或站点"]')
+      || document.querySelector('.mh-ac-page .mh-us-ledger-toolbar .ant-input-affix-wrapper input');
+    if (!input) return false;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Main');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  })()`);
+  if (!typedLedgerSearch) throw new Error('the ledger account search input was not found');
+  await poll('ledger search keeps only Main Account', async () => {
+    const state = await ledgerState();
+    return state.rows.length === 1 && state.rows[0].includes('Main Account')
+      && state.count === `显示 1 / ${accountTotal} 个账号` ? state : false;
+  });
+  const openedFromLedger = await evaluate(`(() => {
+    const row = [...document.querySelectorAll('.mh-ac-page .mh-us-ledger-panel tbody tr.ant-table-row')]
+      .find((item) => item.innerText.includes('Main Account'));
+    const button = [...(row?.querySelectorAll('button') ?? [])]
+      .find((item) => item.innerText.trim() === '查看 Key');
     if (!button) return false;
     button.click();
     return true;
   })()`);
-  if (!allKeysOpened) throw new Error('site detail overflow button not found');
-  await poll('complete upstream key drawer', async () => evaluate(`
-    document.querySelectorAll('.mh-sk-drawer-table .ant-table-tbody > tr.ant-table-row').length === 9
-  `));
-  await sleep(350);
-  await screenshot('zh-site-detail-all.png');
-  await closeDrawer();
+  if (!openedFromLedger) throw new Error('the ledger 查看 Key action was not found');
+  await expectLocation('查看 Key returns to the workbench with the account and filters kept', {
+    pathname: '/upstream/accounts',
+    params: { view: 'workbench', account: String(mainAccount.id), site: String(demoSiteId) },
+  });
+  await poll('ledger drill-down preserves search and selects the account', () => evaluate(`(() => {
+    const page = document.querySelector('.mh-ac-page');
+    const active = page?.querySelector('.mh-sk-account.is-active');
+    const railSearch = page?.querySelector('.mh-us-rail-tools .ant-input-affix-wrapper input');
+    return Boolean(
+      page
+        && page.querySelectorAll('.mh-sk-account').length === 1
+        && active?.innerText.includes('Main Account')
+        && page.querySelector('.mh-sk-stage h2')?.innerText.trim() === 'Main Account'
+        && railSearch?.value === 'Main'
+        && page.querySelectorAll('.mh-sk-table-wrap tbody tr.ant-table-row').length === ${firstKeyRows},
+    );
+  })()`));
+  await sleep(250);
+  await screenshot('zh-accounts-ledger-to-workbench.png');
+  assertUpstreamNoScroll(await upstreamScrollState(), 'filtered accounts workbench at 1440x1000');
+  upstreamChecks.push('ledger-view-keys-selects-account-and-keeps-filters');
+
+  // Bookmarked upstream addresses keep working: ?site= and the old site detail both
+  // land on /upstream/accounts?site=<id> with the workbench filtered to that site.
+  await navigate(`/upstream?site=${demoSiteId}`);
+  await expectLocation('/upstream?site= redirects to accounts with the site filter', {
+    pathname: '/upstream/accounts',
+    params: { site: String(demoSiteId), view: 'workbench' },
+  });
+  await poll('legacy ?site= opens the workbench for that site', () => evaluate(`(() => {
+    const page = document.querySelector('.mh-ac-page');
+    return Boolean(page?.querySelector('.mh-sk-layout .mh-sk-account')
+      && page.querySelector('.mh-sk-stage h2')?.innerText.trim() === 'Main Account'
+      && page.querySelectorAll('.mh-sk-account').length === 2);
+  })()`));
+  upstreamChecks.push('legacy-upstream-site-query-redirect');
+  await navigate(`/upstream/sites/${demoSiteId}`);
+  await expectLocation('old /upstream/sites/:siteId redirects to accounts with the site filter', {
+    pathname: '/upstream/accounts',
+    params: { site: String(demoSiteId), view: 'workbench' },
+  });
+  await poll('old site detail address opens the workbench for that site', () => evaluate(`(() => {
+    const page = document.querySelector('.mh-ac-page');
+    return Boolean(page?.querySelector('.mh-sk-layout .mh-sk-account')
+      && page.querySelector('.mh-sk-stage h2')?.innerText.trim() === 'Main Account'
+      && page.querySelectorAll('.mh-sk-account').length === 2);
+  })()`));
+  upstreamChecks.push('legacy-site-detail-redirect');
 
   // /cost: methodology drawer, reconciliation tab (billing-sync) and ledger detail tab
   // (consumption/records). Empty data is fine; no amount is required.
@@ -1045,7 +1864,7 @@ try {
   billingChecks.push('cache-analysis-views');
 
   // Tailwind preflight must not erase antd component styling (DEC-003 risk).
-  await navigate('/upstream');
+  await navigate('/upstream/sites');
   const antdPrimary = await evaluate(`(() => {
     const button = document.querySelector('button.ant-btn-primary');
     if (!button) return null;
@@ -1058,7 +1877,7 @@ try {
 
   // Old addresses keep the whole query string (FR-UI-008).
   const legacyRedirects = [
-    ['/sites?filter=x', '/upstream', '?filter=x'],
+    ['/sites?filter=x', '/upstream/sites', '?filter=x'],
     ['/logs?page=2', '/requests', '?page=2'],
     ['/consumption?start=2026-01-01', '/cost', '?start=2026-01-01'],
     ['/probe-flow?tab=obs-events&trace=x', '/runtime', '?tab=obs-events&trace=x'],
@@ -1105,7 +1924,23 @@ try {
   const enPages = [
     ['/reports', 'reports', true, ['Usage and cost report', 'Traffic breakdown', 'Daily activity', 'Token composition', 'Billing reconciliation'], { waitApi: ['/api/v1/admin/consumption', '/api/v1/admin/cache'] }],
     ['/', 'overview', true, [], { waitApi: ['/api/v1/admin/consumption'] }],
-    ['/upstream', 'upstream', true, ['Demo Site'], {}],
+    ['/upstream/sites', 'sites', true, ['Demo Site', 'Total sites'], {}],
+    [
+      '/upstream/accounts',
+      'accounts',
+      true,
+      ['Workbench', 'Account ledger', 'Upstream keys', 'Key list'],
+      {
+        ready: async () => evaluate(`(() => {
+          const page = document.querySelector('.mh-ac-page');
+          return Boolean(
+            page?.querySelector('.mh-sk-layout .mh-sk-account')
+              && page.querySelector('.mh-sk-stage h2')?.innerText.trim()
+              && page.querySelector('.mh-sk-table-wrap tbody tr.ant-table-row'),
+          );
+        })()`),
+      },
+    ],
     ['/routing', 'routing', true, ['deepseek-v4-pro'], {}],
     ['/keys', 'keys', true, ['demo-key'], {}],
     ['/requests', 'requests', true, ['deepseek-v4-pro'], {}],
@@ -1205,6 +2040,7 @@ try {
     pages: pageReports,
     billingChecks,
     requestsTimeChecks,
+    upstreamChecks,
     darkTheme,
     htmlLang,
     externalRequests: [...new Set(externalRequests)],

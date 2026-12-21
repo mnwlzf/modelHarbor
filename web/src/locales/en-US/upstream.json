@@ -1,13 +1,14 @@
 {
   "page": {
-    "title": "Sites and accounts",
+    "title": "Sites",
     "createSite": "Add site",
-    "syncAll": "Sync all",
+    "syncAll": "Sync all sites",
     "searchLabel": "Search sites",
-    "searchPlaceholder": "Search by name, ID, platform or base URL",
+    "searchPlaceholder": "Search sites by name, platform or base URL",
     "toolbar": {
       "count": "{{count}} sites",
-      "countHint": "Total sites under the current filters"
+      "showPrefix": "Showing",
+      "showSuffix": "sites"
     },
     "summary": {
       "title": "Site overview",
@@ -17,34 +18,17 @@
       "enabled": "Enabled sites",
       "enabledHint": "Definition: sites with enabled=true; the denominator is the total site count. Disabled sites take part in neither sync nor routing.",
       "enabledNote": "{{count}} disabled · enabled ≠ available",
-      "accounts": "Total accounts",
-      "accountsHint": "Definition: the sum of per-site account counts; if any site returns no count the whole figure shows — instead of counting it as 0.",
-      "accountsNote": "Across {{count}} sites",
-      "syncFailed": "Sync failures",
-      "syncFailedHint": "Definition: upstream keys whose latest catalog refresh failed, taken from the sync-job snapshot (/sync-jobs) rather than derived from site rows; shown as — while not loaded.",
-      "syncFailedNote": "From the sync-job snapshot",
-      "updated": "Updated at {{time}}"
-    },
-    "quick": {
-      "platformHint": "Filter by platform; click again to clear.",
-      "stateHint": "Filter by enabled state; click again to clear."
+      "balance": "Total upstream balance (USD)",
+      "balanceNote": "{{count}} sites with snapshots",
+      "todayCost": "Total today's spend (USD)",
+      "todayCostNote": "Today in business time · upstream management snapshot"
     },
     "error": {
       "troubleshoot": "Open probes and observability"
     },
-    "batch": {
-      "selected": "{{count}} sites selected",
-      "selectRow": "Select site \"{{name}}\"",
-      "clear": "Clear selection",
-      "disableTitle": "Disable the selected {{count}} sites?",
-      "disableContent": "Once disabled, the accounts and upstream keys under these sites stop taking part in sync and routing immediately; in-flight requests are unaffected and you can re-enable them at any time.",
-      "resultTitle": "Batch result",
-      "resultSummary": "Succeeded {{succeeded}} / failed {{failed}}",
-      "resultItem": "{{name}}: {{reason}}"
-    },
     "empty": {
       "title": "No sites yet",
-      "description": "Add an upstream site first, then open it to add accounts and keys.",
+      "description": "Add an upstream site first; manage accounts and upstream keys on the Accounts page.",
       "action": "Add site"
     },
     "noMatch": {
@@ -52,27 +36,22 @@
       "description": "Adjust the search or clear it to see all sites."
     },
     "footer": {
-      "summary": "{{total}} sites · showing {{start}}–{{end}}",
-      "empty": "{{total}} sites",
-      "pageSizePrefix": "Per page",
-      "pageSizeSuffix": "sites",
-      "pageSizeAria": "Sites per page",
-      "jumpPrefix": "Go to",
-      "jumpSuffix": "page",
-      "jumpAria": "Jump to page",
+      "aria": "Site pagination",
+      "pageAria": "Page {{page}}",
       "prev": "Previous",
-      "next": "Next",
-      "pageIndicator": "Page {{page}} / {{pages}}"
+      "next": "Next"
+    },
+    "eyebrow": "UPSTREAM · SITES",
+    "lead": "Site access and balance snapshots live here; accounts and upstream keys live on the separate Accounts page, not nested under this list.",
+    "enabledCount": "{{count}} enabled",
+    "copyFailed": "Copy failed; copy the base URL manually.",
+    "filter": {
+      "all": "All",
+      "stateAria": "Filter sites by enabled state"
     },
     "table": {
-      "endOfList": "All {{count}} sites shown"
-    },
-    "notes": {
-      "title": "Reading the table",
-      "click": "Click any row or the name link to open that site's upstream key page.",
-      "status": "The status column shows the business state and the enable switch; disabling a site stops it taking part in sync and routing immediately.",
-      "amounts": "Account counts, balances and today's cost show — when they are unavailable, never 0.",
-      "filters": "Search and filters are stored in the URL, so refreshing or sharing the link keeps the current view."
+      "site": "Site",
+      "accounts": "Accounts"
     }
   },
   "site": {
@@ -87,8 +66,7 @@
       "snapshotAt": "Data time",
       "snapshotAtHint": "Definition: balance and today's cost both come from the upstream management snapshots of the site's accounts; this shows the most recent sync time among the snapshots that were summed (business time zone). When any account has no snapshot or no value, both the amounts and this column show — instead of counting it as 0.",
       "moreActions": "More actions for site \"{{name}}\"",
-      "toggleAria": "Toggle site \"{{name}}\"",
-      "rowLabel": "Open the upstream keys of site \"{{name}}\""
+      "toggleAria": "Toggle site \"{{name}}\""
     },
     "disable": {
       "title": "Disable site \"{{name}}\"?",
@@ -116,29 +94,13 @@
       "irreversible": "This action cannot be undone.",
       "impact": "Deleting the site also deletes all of its accounts, upstream keys, model catalogs and billing settings. Affected accounts: {{count}}.",
       "impactUnknown": "Deleting the site also deletes all of its accounts, upstream keys, model catalogs and billing settings. The account count is currently unknown; deletion still cascades to every account and upstream key under this site."
-    },
-    "detail": {
-      "notFound": "Site not found"
     }
   },
   "sitePage": {
-    "back": "Back to sites",
-    "viewKeys": "View keys",
-    "hero": {
-      "eyebrow": "UPSTREAM · KEYS",
-      "summary": "{{accounts}} accounts · {{total}} keys · {{enabled}} enabled"
-    },
     "header": {
-      "syncAll": "Sync all accounts",
-      "siteDisabled": "The site is disabled; enable it before syncing"
-    },
-    "tabs": {
-      "keys": "Upstream keys",
-      "accounts": "Accounts",
-      "sync": "Sync and settings"
+      "syncAll": "Sync all accounts"
     },
     "filter": {
-      "account": "Account",
       "namePlaceholder": "Search upstream keys by name"
     },
     "table": {
@@ -158,33 +120,9 @@
     "row": {
       "label": "Open the model catalog of upstream key \"{{name}}\""
     },
-    "notes": {
-      "title": "About this page",
-      "click": "Click a row to open the model catalog of that key; buttons and switches inside a row keep their own actions.",
-      "unknown": "Quota, rate and balance show — when unknown; unknown is never 0.",
-      "groups": "Pick an account on the left and its keys appear on the right. The first seven are shown first; the rest open from “View all”. Search and filters apply to the selected account."
-    },
-    "accountsRail": {
-      "noteTitle": "What happens after seven?",
-      "noteBody": "Seven keys show first by default. The rest open from “View all”."
-    },
-    "drawer": {
-      "eyebrow": "ACCOUNT KEYS",
-      "title": "All upstream keys",
-      "searchPlaceholder": "Search key name, group or upstream ID"
-    },
     "keys": {
-      "noAccountTitle": "This site has no accounts yet",
-      "noAccountDescription": "Add an account first, then add upstream keys.",
       "listTitle": "Key list",
-      "previewHint": "Showing {{shown}} of {{total}}; the full list is always available",
-      "moreTitle": "{{count}} more keys not shown",
-      "moreHint": "{{enabled}} enabled · {{disabled}} disabled",
-      "moreAction": "View all {{count}}",
-      "allShown": "All {{count}} keys for this account are shown",
-      "filteredShown": "All {{count}} filtered keys are shown",
       "group": {
-        "summary": "{{count}} keys · {{enabled}} enabled",
         "balance": "Balance {{amount}}",
         "todayCost": "Today's cost {{amount}}"
       }
@@ -254,7 +192,10 @@
     "delete": {
       "title": "Delete account",
       "content": "Deleting account \"{{name}}\" also deletes its upstream keys, model catalogs and billing settings, and cannot be undone."
-    }
+    },
+    "chooseSiteTitle": "Choose site",
+    "chooseSiteHint": "An account belongs to one site.",
+    "chooseSitePlaceholder": "Select a site"
   },
   "token": {
     "list": {
@@ -614,6 +555,54 @@
       "ok": "OK",
       "failed": "Failed",
       "empty": "No catalog refresh cursors yet. Run a site sync and records will appear here."
+    }
+  },
+  "accountsPage": {
+    "eyebrow": "UPSTREAM · ACCOUNTS",
+    "title": "Accounts",
+    "lead": "Switch on this page: Workbench for day-to-day key work; Ledger to compare accounts. View keys in the ledger to return to the workbench with that account selected.",
+    "viewSwitchLabel": "Account page view",
+    "views": {
+      "workbench": "Workbench",
+      "ledger": "Account ledger"
+    },
+    "counts": {
+      "accounts": "{{count}} accounts",
+      "keys": "{{count}} keys"
+    },
+    "summary": {
+      "label": "Account summary",
+      "accounts": "Accounts",
+      "accountsNote": "Across {{count}} sites",
+      "tokens": "Upstream keys",
+      "tokensNote": "{{enabled}} enabled · {{disabled}} disabled",
+      "credentialsNote": "Accounts with management credentials configured",
+      "todayCost": "Today's spend (USD)",
+      "todayCostHint": "Sum of today's spend from each account's upstream management snapshot (USD). If any account is unknown, the total shows —.",
+      "todayCostNote": "Today in business time · upstream management snapshot"
+    },
+    "range": "{{start}}–{{end}} of {{total}}",
+    "ledger": {
+      "account": "Account",
+      "todayCost": "Today {{amount}}",
+      "keySummary": "{{total}} keys · {{enabled}} enabled · {{disabled}} disabled",
+      "moreActions": "More actions for account \"{{name}}\"",
+      "searchPlaceholder": "Search accounts or sites",
+      "searchAria": "Search accounts or sites",
+      "siteFilterAria": "Filter accounts by site",
+      "allSites": "All sites",
+      "allAccounts": "All accounts",
+      "count": "Showing {{visible}} / {{total}} accounts",
+      "noteTitle": "Key details do not live in this table.",
+      "noteBody": "View keys switches to the Workbench with that account selected; the key list uses pagination at the bottom."
+    },
+    "workbench": {
+      "railLabel": "Account list and filters",
+      "title": "Accounts",
+      "accountTitle": "{{name}} · {{site}}"
+    },
+    "keys": {
+      "pageSummary": "{{total}} keys · page {{page}} of {{pages}}"
     }
   }
 }

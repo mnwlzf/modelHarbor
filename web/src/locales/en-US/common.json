@@ -13,7 +13,8 @@
       "settings": "Settings"
     },
     "overview": "Runtime overview",
-    "upstream": "Sites and accounts",
+    "sites": "Sites",
+    "accounts": "Accounts",
     "routing": "Model pools and routes",
     "keys": "Distribution keys",
     "requests": "Request log",

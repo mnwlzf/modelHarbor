@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { App as AntdApp, Skeleton } from 'antd';
 import { AuthProvider, useAuth } from './auth';
@@ -11,8 +11,8 @@ import { queryClient } from '@/lib/query-client';
 
 const LoginPage = lazy(routeChunks['/login']);
 const OverviewPage = lazy(routeChunks['/']);
-const UpstreamPage = lazy(routeChunks['/upstream']);
-const SiteKeysPage = lazy(routeChunks['/upstream/sites']);
+const UpstreamPage = lazy(routeChunks['/upstream/sites']);
+const AccountsPage = lazy(routeChunks['/upstream/accounts']);
 const RoutingPage = lazy(routeChunks['/routing']);
 const KeysPage = lazy(routeChunks['/keys']);
 const RequestsPage = lazy(routeChunks['/requests']);
@@ -47,6 +47,23 @@ function TrafficRedirect() {
   return <Navigate to={{ pathname: tab === 'cost' ? '/cost' : '/requests', search: location.search }} replace />;
 }
 
+// FR-UI-012: the old combined page is split into sites and accounts. Keep bookmarks
+// working: the legacy ?site= shortcut and /upstream/sites/:id route land on the account
+// ledger's site filter instead of an already-retired site detail page.
+function UpstreamRedirect() {
+  const location = useLocation();
+  const site = new URLSearchParams(location.search).get('site');
+  if (site && /^\d+$/.test(site)) {
+    return <Navigate to={`/upstream/accounts?site=${site}`} replace />;
+  }
+  return <Navigate to={{ pathname: '/upstream/sites', search: location.search }} replace />;
+}
+
+function LegacySiteRedirect() {
+  const { siteId } = useParams();
+  return <Navigate to={`/upstream/accounts?site=${siteId ?? ''}`} replace />;
+}
+
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
@@ -58,15 +75,17 @@ export default function App() {
                 <Routes>
                   <Route path="/login" element={<PublicOnly />} />
                   <Route element={<RequireAuth />}>
-                    <Route path="/sites" element={<LegacyRedirect to="/upstream" />} />
+                    <Route path="/sites" element={<LegacyRedirect to="/upstream/sites" />} />
                     <Route path="/logs" element={<LegacyRedirect to="/requests" />} />
                     <Route path="/consumption" element={<LegacyRedirect to="/cost" />} />
                     <Route path="/probe-flow" element={<LegacyRedirect to="/runtime" />} />
                     <Route path="/traffic" element={<TrafficRedirect />} />
                     <Route element={<AppShell />}>
                       <Route index element={<OverviewPage />} />
-                      <Route path="/upstream" element={<UpstreamPage />} />
-                      <Route path="/upstream/sites/:siteId" element={<SiteKeysPage />} />
+                      <Route path="/upstream" element={<UpstreamRedirect />} />
+                      <Route path="/upstream/sites" element={<UpstreamPage />} />
+                      <Route path="/upstream/accounts" element={<AccountsPage />} />
+                      <Route path="/upstream/sites/:siteId" element={<LegacySiteRedirect />} />
                       <Route path="/routing" element={<RoutingPage />} />
                       <Route path="/keys" element={<KeysPage />} />
                       <Route path="/requests" element={<RequestsPage />} />
