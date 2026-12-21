@@ -111,6 +111,7 @@ export default function RuntimePage() {
               <Button type="primary" ghost icon={<AimOutlined />} onClick={() => navigate('/runtime/probe')}>
                 {t('common:nav.probeLedger')}
               </Button>
+              <Button onClick={() => navigate('/runtime/log-probe')}>{t('common:nav.logProbe')}</Button>
               <Button icon={<ReloadOutlined />} loading={refreshing} onClick={() => void refreshAll()}>{t('common:action.refresh')}</Button>
             </Flex>
           </Flex>

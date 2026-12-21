@@ -1630,6 +1630,59 @@ export interface BillingOverview extends BillingSync {
   readTelemetry: BillingReadTelemetry | null;
 }
 
+// FR-UI-031 / FR-BILL-038: read-only backfill detail payload behind
+// GET /api/v1/admin/billing/backfill-detail. It adds cursor state and recent page-read
+// telemetry to the overview shapes; the endpoint never contacts upstream or writes state.
+export interface BillingBackfillScope extends BillingScope {
+  headTime: string | null;
+  headId: number;
+  tailTime: string | null;
+  tailId: number;
+  lookback: boolean;
+  checkpointTime: string | null;
+  checkpointId: number;
+  checkpointHit: boolean;
+  cursorVersion: number;
+  activeUntil: string | null;
+  /** All telemetry rows for this scope in the full rolling 24h window (not capped at 200). */
+  readsInWindow: number;
+}
+
+export interface BillingBackfillRead {
+  readId: string;
+  accountId: number;
+  accountName: string;
+  siteId: number;
+  siteName: string;
+  model: string;
+  day: string;
+  page: number;
+  pageSize: number;
+  /** "committed" | "failed" (unknown values are tolerated and shown via the raw outcome). */
+  outcome: string;
+  records: number;
+  total: number;
+  elapsedMs: number;
+  errorCode: string;
+  at: string;
+  nextPage: number | null;
+  scanCount: number;
+  checkpointHit: boolean;
+  approximate: boolean;
+  checkpointId: number;
+  checkpointTime: string | null;
+  nextAt: string | null;
+}
+
+export interface BillingBackfillDetail extends BillingSync {
+  pendingByModel: BillingPendingBucket[];
+  ledger: BillingLedgerSummary;
+  readTelemetry: BillingReadTelemetry | null;
+  scopes: BillingBackfillScope[];
+  /** Newest-first page reads from the last 24h, hard-capped at 200 rows. */
+  reads: BillingBackfillRead[];
+}
+
 export interface AccountBillingScopes {
   accountId: number;
   accountName: string;

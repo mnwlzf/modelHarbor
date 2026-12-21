@@ -149,6 +149,19 @@ func (s *Store) migrate(ctx context.Context) error {
 	}); err != nil {
 		return fmt.Errorf("migrate billing task scan progress: %w", err)
 	}
+	// FR-BILL-038：回填明细遥测补充本次读取后的游标结果列；旧遥测行取默认 0/''，
+	// 读取侧把 next_page<=0 与空时间渲染为 null（不伪造未知数据）。
+	if err := ensureColumns(ctx, tx, "billing_read_telemetry", []columnDef{
+		{"next_page", "INTEGER NOT NULL DEFAULT 0"},
+		{"scan_count", "INTEGER NOT NULL DEFAULT 0"},
+		{"checkpoint_hit", "INTEGER NOT NULL DEFAULT 0"},
+		{"approximate", "INTEGER NOT NULL DEFAULT 0"},
+		{"checkpoint_id", "INTEGER NOT NULL DEFAULT 0"},
+		{"checkpoint_time", "TEXT NOT NULL DEFAULT ''"},
+		{"next_at", "TEXT NOT NULL DEFAULT ''"},
+	}); err != nil {
+		return fmt.Errorf("migrate billing read telemetry cursor columns: %w", err)
+	}
 	// FR-BILL-011 / DEC-030：默认页大小从 20 升到 50。只升级从未保存过
 	// billing_options 的账号（显式保存过的 20/50/100 不动），并按页大小变更语义
 	// 重置这些账号的任务游标。守卫保证只执行一次。

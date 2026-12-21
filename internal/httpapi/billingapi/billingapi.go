@@ -7,6 +7,7 @@
 //   - GET  /cache、/cache/trend                          缓存与复用（FR-BILL-029~034）
 //   - GET  /billing-sync                                采集状态（FR-BILL-012/018）
 //   - GET  /billing/overview                            日志探针值班总览（FR-BILL-037）
+//   - GET  /billing/backfill-detail                     日志回填明细只读聚合（FR-BILL-038 / FR-UI-031）
 //   - GET/PUT /billing/schedule                          全局采集设置（FR-BILL-003）
 //   - GET  /accounts/{id}/billing-scopes                作用域进度
 //   - POST /accounts/{id}/billing-resume                恢复（只清 paused，FR-BILL-008）
@@ -85,6 +86,7 @@ func Mount(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("GET /api/v1/admin/cache/trend", h.handleCacheTrend)
 	mux.HandleFunc("GET /api/v1/admin/billing-sync", h.handleBillingSync)
 	mux.HandleFunc("GET /api/v1/admin/billing/overview", h.handleBillingOverview)
+	mux.HandleFunc("GET /api/v1/admin/billing/backfill-detail", h.handleBillingBackfillDetail)
 	mux.HandleFunc("GET /api/v1/admin/billing/schedule", h.handleGetBillingSchedule)
 	mux.HandleFunc("PUT /api/v1/admin/billing/schedule", h.handlePutBillingSchedule)
 	mux.HandleFunc("GET /api/v1/admin/accounts/{id}/billing-scopes", h.handleBillingScopes)
@@ -298,6 +300,23 @@ func (h *handlers) handleBillingOverview(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	h.writeJSON(w, overview)
+}
+
+// handleBillingBackfillDetail 返回日志探针「回填明细」的只读聚合（FR-BILL-038 / FR-UI-031）：
+// 以值班总览为基，补充游标作用域与最近 24 小时页读取事件（最新在前，最多 200 条）。
+// 只查本地库，不触发上游请求、不改任务游标/账本，也不增加 billing_reads。
+func (h *handlers) handleBillingBackfillDetail(w http.ResponseWriter, r *http.Request) {
+	if !h.storageReady(w) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), queryTimeout)
+	defer cancel()
+	detail, err := h.store.BillingBackfillDetail(ctx, h.clock.Now(), h.clock.Location, h.workersEnabled)
+	if err != nil {
+		h.writeReportError(w, r, "management.billing_backfill_detail_failed", err)
+		return
+	}
+	h.writeJSON(w, detail)
 }
 
 // handleBillingScopes 返回指定账号的采集作用域与页大小；账号不存在 → 404。

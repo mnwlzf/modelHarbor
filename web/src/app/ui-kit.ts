@@ -33,6 +33,7 @@ export const ROUTE_KITS: UiKitEntry[] = [
   { route: '/runtime', file: 'features/runtime/RuntimePage', kit: 'antd', reason: 'Probe overview, matrix and timeline tables.' },
   { route: '/runtime/probe', file: 'features/probe-ledger/ProbeLedgerPage', kit: 'antd', reason: 'Probe-run causal ledger: dense table, causal inspector and traffic-window detail.' },
   { route: '/runtime/log-probe', file: 'features/log-probe/LogProbePage', kit: 'antd', reason: 'Log probe on-call overview: cards, SVG trends and a paginated scope table.' },
+  { route: '/runtime/log-probe/backfill', file: 'features/log-probe/BackfillDetailPage', kit: 'antd', reason: 'Backfill detail workbench: searchable scope selector, cause cards, cursor lane and expandable read table.' },
   { route: '/settings', file: 'features/settings/SettingsPage', kit: 'antd', reason: 'Global settings and appearance forms.' },
   { route: '/404', file: 'features/not-found/NotFoundPage', kit: 'antd', reason: 'Simple result page.' },
 ];

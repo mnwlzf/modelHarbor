@@ -26,6 +26,7 @@
     "runtime": "探测与观测",
     "probeLedger": "探测运行",
     "logProbe": "日志探针",
+    "logProbeBackfill": "回填明细",
     "settings": "全局设置"
   },
   "action": {

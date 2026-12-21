@@ -30,11 +30,22 @@ type reportBillingTaskRow struct {
 	lastError   string
 	approximate bool
 	headID      int64
+	// FR-BILL-038：回填明细页需要的游标列（/billing-sync 的 BillingScope 不暴露这些）。
+	headTime       string
+	tailTime       string
+	tailID         int64
+	lookback       bool
+	checkpointTime string
+	checkpointID   int64
+	checkpointHit  bool
+	cursorVersion  int64
+	activeUntil    string
 }
 
 // reportBillingTasks 读取采集任务；accountID>0 时只读该账号。
 func (s *Store) reportBillingTasks(ctx context.Context, accountID int64) ([]reportBillingTaskRow, error) {
-	query := `SELECT account_id, model, day, page, page_size, total, scan_count, next_at, last_at, last_error, approximate, head_id
+	query := `SELECT account_id, model, day, page, page_size, total, scan_count, next_at, last_at, last_error, approximate, head_id,
+		head_time, tail_time, tail_id, lookback, checkpoint_time, checkpoint_id, checkpoint_hit, cursor_version, active_until
 		FROM billing_tasks`
 	args := []any{}
 	if accountID > 0 {
@@ -49,12 +60,16 @@ func (s *Store) reportBillingTasks(ctx context.Context, accountID int64) ([]repo
 	out := make([]reportBillingTaskRow, 0, 8)
 	for rows.Next() {
 		var t reportBillingTaskRow
-		var approximate int
+		var approximate, lookback, checkpointHit int
 		if err := rows.Scan(&t.accountID, &t.model, &t.day, &t.page, &t.pageSize, &t.total,
-			&t.scanCount, &t.nextAt, &t.lastAt, &t.lastError, &approximate, &t.headID); err != nil {
+			&t.scanCount, &t.nextAt, &t.lastAt, &t.lastError, &approximate, &t.headID,
+			&t.headTime, &t.tailTime, &t.tailID, &lookback, &t.checkpointTime, &t.checkpointID,
+			&checkpointHit, &t.cursorVersion, &t.activeUntil); err != nil {
 			return nil, wrap("scan billing task", err)
 		}
 		t.approximate = approximate != 0
+		t.lookback = lookback != 0
+		t.checkpointHit = checkpointHit != 0
 		out = append(out, t)
 	}
 	return out, wrap("iterate billing tasks", rows.Err())

@@ -437,10 +437,26 @@ func (w *Worker) processTask(ctx context.Context, task persistence.BillingTask, 
 			"retryAfterSeconds", int64(failure.Retry/time.Second),
 			"paused", failure.Pause,
 			"elapsedMs", time.Since(started).Milliseconds())...)
+		// FR-BILL-038: the failure path pushes task.next_at to the cooldown, while the
+		// caller's snapshot still holds the old due time. Reload the persisted task so
+		// the telemetry row records the real next attempt; if the reload fails, leave
+		// next_at unknown (zero → null) rather than persisting a stale due time.
+		// next_page stays 0 (null): a failed read commits no page.
+		failed := task
+		failed.NextAt = time.Time{}
+		reloadCtx, reloadCancel := context.WithTimeout(context.WithoutCancel(ctx), commitTimeout)
+		latest, lerr := w.store.GetBillingTask(reloadCtx, task.AccountID, task.Model, task.Day)
+		reloadCancel()
+		if lerr == nil {
+			failed = latest
+		}
 		w.recordReadSample(ctx, persistence.BillingReadSample{
 			ReadID: readID, AccountID: task.AccountID, SiteID: task.SiteID, Model: task.Model,
 			Day: task.Day, Page: task.Page, PageSize: task.PageSize, Outcome: "failed",
 			ErrorCode: failure.Code, ElapsedMs: time.Since(started).Milliseconds(), At: w.clock.Now(),
+			ScanCount: failed.ScanCount, Approximate: failed.Approximate,
+			CheckpointID: failed.CheckpointID, CheckpointTime: failed.CheckpointTime,
+			NextAt: failed.NextAt,
 		})
 		return "", nil
 	}
@@ -477,6 +493,11 @@ func (w *Worker) processTask(ctx context.Context, task persistence.BillingTask, 
 		ReadID: readID, AccountID: task.AccountID, SiteID: task.SiteID, Model: task.Model,
 		Day: task.Day, Page: task.Page, PageSize: task.PageSize, Outcome: "committed",
 		Records: len(page.Records), Total: page.Total, ElapsedMs: time.Since(started).Milliseconds(), At: w.clock.Now(),
+		// FR-BILL-038: persist the post-commit cursor outcome for the detail page.
+		NextPage: outcome.Task.Page, ScanCount: outcome.Task.ScanCount,
+		CheckpointHit: outcome.Task.CheckpointHit, Approximate: outcome.Task.Approximate,
+		CheckpointID: outcome.Task.CheckpointID, CheckpointTime: outcome.Task.CheckpointTime,
+		NextAt: outcome.Task.NextAt,
 	})
 
 	w.logger.Info("billing.page_committed", append(base,

@@ -50,3 +50,73 @@ type BillingOverview struct {
 	Ledger         BillingLedgerSummary   `json:"ledger"`
 	ReadTelemetry  *BillingReadTelemetry  `json:"readTelemetry"`
 }
+
+// BillingBackfillScope 是回填明细页的游标作用域：在 BillingScope 的全部字段之上，
+// 补充 billing_tasks 的头部/尾部/检查点/回看游标与窗口读取计数。
+// 内嵌 BillingScope 由 encoding/json 展平，字段名与 /billing-sync 的 scope 一致。
+type BillingBackfillScope struct {
+	BillingScope
+	// 头部（本轮冻结的最高位置）：head_time 为空 → null；headId 0 表示尚未首读。
+	HeadTime *time.Time `json:"headTime"`
+	HeadID   int64      `json:"headId"`
+	// 尾部（上一次扫描到的最旧位置）：尚未扫描到尾部时 tailTime 为 null、tailId 为 0。
+	TailTime *time.Time `json:"tailTime"`
+	TailID   int64      `json:"tailId"`
+	// Lookback 表示本轮正在从尾部回看，直到越过 checkpoint。
+	Lookback bool `json:"lookback"`
+	// 检查点（命中后用于结束本轮回看）：未建立检查点时 checkpointTime 为 null、checkpointId 为 0。
+	CheckpointTime *time.Time `json:"checkpointTime"`
+	CheckpointID   int64      `json:"checkpointId"`
+	CheckpointHit  bool       `json:"checkpointHit"`
+	// CursorVersion 是 optimistic CAS 版本；任何游标重置都会递增。
+	CursorVersion int64 `json:"cursorVersion"`
+	// ActiveUntil 是任务活动窗口截止时间；为空 → null。
+	ActiveUntil *time.Time `json:"activeUntil"`
+	// ReadsInWindow 是该 (accountId, model, day) 在最近 24 小时内的全部遥测读取条数
+	// （committed + failed），不受 reads 的 200 条上限影响。
+	ReadsInWindow int `json:"readsInWindow"`
+}
+
+// BillingBackfillRead 是回填明细页的一条页读取遥测事件（最近 24 小时，最新在前，最多 200 条）。
+// 游标结果字段来自 worker 提交/失败落状态时的采样；旧遥测行缺列时：
+// nextPage=null、checkpointId=0、checkpointTime=null、nextAt=null、scanCount=0、
+// checkpointHit=false、approximate=false，不伪造数据。
+type BillingBackfillRead struct {
+	ReadID         string     `json:"readId"`
+	AccountID      int64      `json:"accountId"`
+	AccountName    string     `json:"accountName"`
+	SiteID         int64      `json:"siteId"`
+	SiteName       string     `json:"siteName"`
+	Model          string     `json:"model"`
+	Day            string     `json:"day"`
+	Page           int        `json:"page"`
+	PageSize       int        `json:"pageSize"`
+	Outcome        string     `json:"outcome"`
+	Records        int        `json:"records"`
+	Total          int        `json:"total"`
+	ElapsedMs      int64      `json:"elapsedMs"`
+	ErrorCode      string     `json:"errorCode"`
+	At             time.Time  `json:"at"`
+	NextPage       *int       `json:"nextPage"`
+	ScanCount      int        `json:"scanCount"`
+	CheckpointHit  bool       `json:"checkpointHit"`
+	Approximate    bool       `json:"approximate"`
+	CheckpointID   int64      `json:"checkpointId"`
+	CheckpointTime *time.Time `json:"checkpointTime"`
+	NextAt         *time.Time `json:"nextAt"`
+}
+
+// BillingBackfillDetail 是 GET /api/v1/admin/billing/backfill-detail 的只读响应。
+// 以 BillingOverview 的聚合（enabled/freshness/generatedAt/pendingByModel/ledger/readTelemetry）
+// 为基础，补充游标作用域 scopes 与最近 24 小时的页读取事件 reads；不写库、不联网。
+// 注意：与 BillingOverview 不同，这里不返回 hourly 事件序列。
+type BillingBackfillDetail struct {
+	Enabled        bool                   `json:"enabled"`
+	Freshness      ConsumptionFreshness   `json:"freshness"`
+	GeneratedAt    string                 `json:"generatedAt"`
+	PendingByModel []BillingPendingBucket `json:"pendingByModel"`
+	Ledger         BillingLedgerSummary   `json:"ledger"`
+	ReadTelemetry  *BillingReadTelemetry  `json:"readTelemetry"`
+	Scopes         []BillingBackfillScope `json:"scopes"`
+	Reads          []BillingBackfillRead  `json:"reads"`
+}

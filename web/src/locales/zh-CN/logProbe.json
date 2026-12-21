@@ -1,6 +1,7 @@
 {
   "actions": {
-    "settings": "采集设置"
+    "settings": "采集设置",
+    "backfill": "回填明细"
   },
   "refresh": {
     "success": "快照已刷新"

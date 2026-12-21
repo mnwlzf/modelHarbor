@@ -68,6 +68,7 @@ const pageLabelKeys: Record<string, string> = {
   '/runtime': 'nav.runtime',
   '/runtime/probe': 'nav.probeLedger',
   '/runtime/log-probe': 'nav.logProbe',
+  '/runtime/log-probe/backfill': 'nav.logProbeBackfill',
   '/settings': 'nav.settings',
   '/404': 'notFound.title',
 };
@@ -220,6 +221,8 @@ export default function AppShell() {
         (key) => key !== '/' && location.pathname.startsWith(`${key}/`),
       ) ?? '/404';
   const pageLabel = t(pageLabelKeys[currentPath]);
+  const logProbeSection = currentPath === '/runtime/log-probe' || currentPath === '/runtime/log-probe/backfill';
+  const isBackfillDetail = currentPath === '/runtime/log-probe/backfill';
   // FR-UX-019: data pages render a full-height table whose own body scrolls, so their
   // content area must start at the very top of the render area: no divider and no padding
   // between the shell utility bar (theme switch) and the first pixel of page content.
@@ -285,9 +288,7 @@ export default function AppShell() {
               mode="inline"
               items={menuItems}
               selectedKeys={[
-                currentPath === '/runtime/probe' || currentPath === '/runtime/log-probe'
-                  ? '/runtime'
-                  : currentPath,
+                currentPath === '/runtime/probe' || logProbeSection ? '/runtime' : currentPath,
               ]}
               onClick={({ key }) => navigate(key)}
               className="mh-app-menu min-h-0 flex-1 overflow-auto"
@@ -321,9 +322,13 @@ export default function AppShell() {
                       { title: t('nav.runtime') },
                       { title: pageLabel },
                     ]
-                  : currentPath === '/runtime/log-probe'
-                  ? [{ title: t('nav.runtime') }, { title: pageLabel }]
-                  : [{ title: pageLabel }]),
+                  : logProbeSection
+                    ? [
+                        { title: t('nav.runtime') },
+                        ...(isBackfillDetail ? [{ title: t('nav.logProbe') }] : []),
+                        { title: pageLabel },
+                      ]
+                    : [{ title: pageLabel }]),
               ]}
             />
           </div>
