@@ -3,6 +3,7 @@ import type {
   Account,
   AccountBillingScopes,
   AccountSession,
+  BillingBackfillDetail,
   BillingOptionsResult,
   BillingOverview,
   BillingResumeResult,
@@ -256,6 +257,7 @@ export const api = {
     get<CacheTrend>(withQuery(`${ADMIN}/cache/trend`, query)),
   billingSync: () => get<BillingSync>(`${ADMIN}/billing-sync`),
   billingOverview: () => get<BillingOverview>(`${ADMIN}/billing/overview`),
+  billingBackfillDetail: () => get<BillingBackfillDetail>(`${ADMIN}/billing/backfill-detail`),
   accountBillingScopes: (id: number) =>
     get<AccountBillingScopes>(`${ADMIN}/accounts/${id}/billing-scopes`),
   resumeAccountBilling: (id: number) =>

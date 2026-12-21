@@ -24,6 +24,7 @@ const CachePage = lazy(routeChunks['/cache']);
 const RuntimePage = lazy(routeChunks['/runtime']);
 const ProbeLedgerPage = lazy(routeChunks['/runtime/probe']);
 const LogProbePage = lazy(routeChunks['/runtime/log-probe']);
+const BackfillDetailPage = lazy(routeChunks['/runtime/log-probe/backfill']);
 const SettingsPage = lazy(routeChunks['/settings']);
 const NotFoundPage = lazy(routeChunks['/404']);
 
@@ -98,6 +99,7 @@ export default function App() {
                       <Route path="/runtime" element={<RuntimePage />} />
                       <Route path="/runtime/probe" element={<ProbeLedgerPage />} />
                       <Route path="/runtime/log-probe" element={<LogProbePage />} />
+                      <Route path="/runtime/log-probe/backfill" element={<BackfillDetailPage />} />
                       <Route path="/settings" element={<SettingsPage />} />
                       <Route path="/404" element={<NotFoundPage />} />
                       <Route path="*" element={<NotFoundPage />} />

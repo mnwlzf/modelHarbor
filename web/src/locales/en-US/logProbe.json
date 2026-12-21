@@ -1,6 +1,7 @@
 {
   "actions": {
-    "settings": "Collection settings"
+    "settings": "Collection settings",
+    "backfill": "Backfill detail"
   },
   "refresh": {
     "success": "Snapshot refreshed"

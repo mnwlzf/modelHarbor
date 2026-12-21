@@ -1,0 +1,334 @@
+{
+  "page": {
+    "title": "回填明细",
+    "subtitle": "为什么回填没动？左边选作用域，右边直接给出原因；参数只作为证据。"
+  },
+  "actions": {
+    "copy": "复制当前摘要"
+  },
+  "refresh": {
+    "success": "回填明细已刷新"
+  },
+  "load": {
+    "error": "回填明细加载失败"
+  },
+  "empty": {
+    "title": "还没有可查看的回填作用域",
+    "description": "当前没有需要回填的账期作用域；采集产生新作用域后会出现在这里。"
+  },
+  "unit": {
+    "rows": "条"
+  },
+  "fallback": {
+    "site": "站点 #{{id}}",
+    "account": "账号 #{{id}}"
+  },
+  "status": {
+    "replay": "P{{page}} 反复回读",
+    "overdue": "到期未跑",
+    "never": "从未首读",
+    "waiting": "等待排期",
+    "paused": "采集暂停",
+    "error": "读取报错"
+  },
+  "alert": {
+    "aria": "回填总体判定",
+    "api": "API {{time}}",
+    "kicker": {
+      "replay": "直接原因 · 快照判定",
+      "collector": "直接原因 · 采集状态",
+      "backlog": "整体判定 · 仍有等待",
+      "ok": "整体判定 · 链路正常"
+    },
+    "pill": {
+      "danger": "需排查",
+      "warn": "注意",
+      "ok": "正常"
+    },
+    "replay": {
+      "title": "P{{page}} 空转占住读取窗口，待回写被一起拖住。",
+      "body": "{{replay}} 个作用域卡在 P{{page}}：{{empty}} 个去回看空页，另 {{nonEmpty}} 个也越不过 tail，却一直被算作“进行中”并优先占用读取。结果 {{backlog}} 个普通作用域逾期，{{pending}} 条待回写拿不到新读取；读取失败仍是 {{failures}}。"
+    },
+    "disabled": {
+      "title": "日志采集未启用，回填不会自行推进。",
+      "body": "当前有 {{pending}} 条待回写、{{scopes}} 个作用域；采集重新启用后才会继续读取。"
+    },
+    "paused": {
+      "title": "日志采集已暂停，回填不会自行推进。",
+      "body": "当前有 {{pending}} 条待回写、{{scopes}} 个作用域；恢复采集后才会继续读取。",
+      "bodyReason": "当前有 {{pending}} 条待回写、{{scopes}} 个作用域；恢复采集后才会继续读取。暂停原因：{{reason}}。"
+    },
+    "failures": {
+      "title": "近 24 小时有 {{failures}} 次页读取失败。",
+      "body": "共 {{samples}} 次页读取，失败 {{failures}} 次；先核对失败错误码，再看游标。"
+    },
+    "errors": {
+      "title": "{{count}} 个作用域记录了读取错误。",
+      "body": "这些作用域的 lastError 非空，先解决对应读取问题，再谈回填。"
+    },
+    "backlog": {
+      "title": "没有反复回读，但还有 {{backlog}} 个作用域在等排期。",
+      "body": "{{overdue}} 个到期未跑、{{never}} 个从未首读；当前待回写 {{pending}} 条，读取失败 {{failures}}。"
+    },
+    "ok": {
+      "title": "回填链路当前没有需要排查的阻塞。",
+      "body": "{{scopes}} 个作用域均有排期；当前待回写 {{pending}} 条，读取失败 {{failures}}。"
+    }
+  },
+  "kpi": {
+    "aria": "回填关键指标",
+    "pending": "待回写",
+    "pendingUnit": "条",
+    "pendingSub": "最久 {{oldest}} 分钟 · 目标 {{target}} 分钟",
+    "pendingSubUnknown": "最久等待未知 · 目标 {{target}} 分钟",
+    "replay": "P{{page}} 反复回读",
+    "replayUnit": "/ {{scopes}} 作用域",
+    "replaySub": "近 24h {{reads}} 条页读取 · 样本 {{sample}} 条中 {{stuck}} 条未推进",
+    "failures": "读取失败",
+    "failuresUnit": "/ {{samples}} 次",
+    "failuresSub": "P95 {{p95}} ms · 均值 {{avg}} ms",
+    "failuresUnknown": "暂无读取耗时样本；未知不补 0",
+    "writeback": "最近回写",
+    "writebackSub": "账本 {{rows}} 行 · 可关联 {{matches}} · 冲突 {{conflicts}} · 过期 {{expired}}"
+  },
+  "queue": {
+    "aria": "作用域列表",
+    "title": "作用域队列",
+    "sub": "可输入筛选，也可从下拉直接选",
+    "category": {
+      "all": "全部",
+      "replay": "P{{page}} 复读",
+      "overdue": "到期未跑",
+      "never": "从未首读"
+    },
+    "categoryAria": "按状态筛选作用域",
+    "comboAria": "搜索或直接选择作用域",
+    "comboPlaceholder": "输入筛选，或点右侧选择",
+    "comboClear": "清空筛选",
+    "comboDropdownTitle": "直接选择作用域",
+    "comboResults": "{{count}} 个结果",
+    "comboFoot": "输入模型、账号也能手动筛选；↑ ↓ 选择，Enter 确认",
+    "comboNoMatch": "没有匹配的作用域",
+    "comboEmptyDesc": "保留当前输入，可按关键词手动筛选；清空后即可重新选择。",
+    "caption": "显示 {{shown}} / {{all}}",
+    "captionMeta": "状态 · 游标 · 最近读",
+    "listAria": "筛选后的作用域",
+    "emptyTitle": "没有匹配的作用域",
+    "emptyDesc": "换一个状态或搜索词试试。",
+    "reads": "{{count}} 次读",
+    "lastRead": "上次 {{time}}",
+    "neverRead": "未首读",
+    "cursor": "P{{page}} · {{records}}/{{total}}"
+  },
+  "detail": {
+    "aria": "选中作用域的原因与证据",
+    "lastRead": "最近读取 {{time}}",
+    "neverRead": "尚未读取",
+    "selectScope": "请选择一个作用域"
+  },
+  "cause": {
+    "aria": "原因说明",
+    "paused": {
+      "kicker": "直接原因 · 采集已暂停",
+      "title": "采集先被暂停了，这个作用域不会自己继续。",
+      "body": "快照里 paused=true。在恢复采集前，它不会再去读取用量日志。",
+      "bodyReason": "快照里 paused=true，原因是 {{reason}}。在恢复采集前，它不会再去读取用量日志。",
+      "conclusion": "这不是接口报错；是采集被暂停，恢复后才会继续。"
+    },
+    "error": {
+      "kicker": "直接原因 · 读取返回了错误",
+      "title": "上一轮读日志时明确报错了，本轮被暂时退避。",
+      "body": "系统记录了 lastError={{error}}，会把下一次读取往后推。它和“读取成功但游标不前进”的空转不是同一种问题。",
+      "conclusion": "要先解决 {{error}} 对应的读取问题，再谈回填。"
+    },
+    "replay": {
+      "kicker": "直接原因 · 卡在 P{{page}}",
+      "conclusion": "不是读取失败，也不是日志没拉到；是回看永远等不到更旧数据，游标走不出去。",
+      "history": "它是 {{time}} 在 P{{hitPage}} 命中旧检查点 #{{checkpointId}} 后进入回看的：当时读回 {{records}} 条，下一页被设为 P{{nextPage}}。之后每次读 P{{stayPage}} 都是 checkpointHit=false，回看没有结束。"
+    },
+    "replayEmpty": {
+      "title": "P{{page}} 是空页，回看却一直等不到更旧的数据。",
+      "body": "当天总数只有 {{total}} 条，每页 {{pageSize}} 条——P{{page}} 从第 {{start}} 条开始，本来就没有数据。命中旧检查点后，系统还要再读一页更旧数据来“回看”；P{{page}} 读回 {{records}} 条，等不到，页码就被留在 P{{page}}。",
+      "bodyNoRead": "当天总数只有 {{total}} 条，每页 {{pageSize}} 条——P{{page}} 从第 {{start}} 条开始，本来就没有数据。命中旧检查点后，系统还要再读一页更旧数据来“回看”；这段读取窗里没有捕获到它的页读取明细，但游标仍停在 P{{page}}。"
+    },
+    "replayFull": {
+      "title": "P{{page}} 每次能读回 {{records}} 条，回看还是过不去。",
+      "body": "当天总数 {{total}} 条，P{{page}} 能读到 {{records}} 条。但回看要的是比 tail（本轮已扫到的最旧位置）更旧的行；这些行都比 tail 新，不算前进，页码就留在 P{{page}}。",
+      "bodyNoRead": "当天总数 {{total}} 条，但回看要的是比 tail（本轮已扫到的最旧位置）更旧的行；这段读取窗里没有捕获到它的页读取明细，页码仍留在 P{{page}}。"
+    },
+    "steps": {
+      "empty": {
+        "title": "P{{page}} 没有数据",
+        "detail": "total {{total}} < P{{page}} 起点（偏移 {{offset}}）"
+      },
+      "full": {
+        "title": "P{{page}} 有数据，但都不够旧",
+        "detail": "total {{total}}；读回 {{records}} 条，都晚于 tail"
+      },
+      "crossTail": {
+        "title": "回看要越过最旧位置",
+        "detail": "lookback={{lookback}}，tail 在 {{tail}}"
+      },
+      "stay": {
+        "title": "等不到，就留在 P{{page}}",
+        "detail": "nextPage={{page}}，checkpointHit=false，下轮重读"
+      },
+      "never": {
+        "title": "从未读取",
+        "detail": "lastAt 为空，scanCount={{scanCount}}"
+      },
+      "late": {
+        "title": "排期早就过了",
+        "detail": "nextAt {{nextAt}} · {{overdue}}"
+      },
+      "notYet": {
+        "title": "下一轮还没到"
+      },
+      "noFailure": {
+        "title": "没有失败记录",
+        "backlogDetail": "{{replay}} 个 P{{page}} 回读任务占着高优先级，普通任务在等",
+        "idleDetail": "当前没有回读任务占用读取窗口，等待调度轮到它",
+        "overdueDetail": "lastError 为空 · 读取窗内 {{reads}} 条页读取"
+      }
+    },
+    "never": {
+      "kicker": "直接原因 · 还没轮到它",
+      "backlog": "{{replay}} 个 P{{page}} 回读任务排在调度前面，普通任务还没轮到。",
+      "backlogIdle": "调度尚未轮到它，没有看到失败记录。",
+      "conclusion": "所以它没有新账可回写，不是请求失败，而是读取任务没被调度到。"
+    },
+    "neverLate": {
+      "title": "还没首读：不是失败，是还没轮到它。",
+      "body": "它在快照里从未读取（lastAt 为空），nextAt {{nextAt}} 已经逾期 {{gap}}。{{backlog}}"
+    },
+    "neverWaiting": {
+      "title": "已排期，等待首次读取。",
+      "body": "nextAt 是 {{nextAt}}，还没到；lastAt 为空，只是首次读取尚未发生。"
+    },
+    "overdue": {
+      "kicker": "直接原因 · 没被继续调度",
+      "title": "上次读过，但后面再也没轮到。",
+      "body": "上次读取停在 {{lastAt}}，此后快照里没有新的页读取；nextAt {{nextAt}} 已经逾期 {{gap}}，lastError 却是空。不是报错，是调度没有给它新的执行窗口。",
+      "step1Title": "上次读取停在",
+      "step1Detail": "{{lastAt}} · scanCount {{scanCount}}",
+      "step2Title": "下一次排期早过了",
+      "conclusion": "所以问题不是接口报错，是它没被继续调度；当前没有反复回读任务占用读取窗口。",
+      "conclusionBacklog": "所以问题不是接口报错，是它没被继续调度；{{replay}} 个 P{{page}} 回读任务长期占着优先级和账号门。"
+    },
+    "waiting": {
+      "kicker": "当前状态",
+      "title": "等待下一轮排期，目前没有异常。",
+      "body": "nextAt {{nextAt}}；上次读取 {{lastAt}}。",
+      "conclusion": "这次快照里没有需要解释的阻塞。"
+    }
+  },
+  "lane": {
+    "title": "游标走到哪了",
+    "sub": "从新到旧 · 回看要越过 tail",
+    "newer": "较新",
+    "older": "较旧 · 上游倒序",
+    "point": {
+      "head": "本轮最新",
+      "checkpoint": "上轮确认点",
+      "tail": "已读到最旧"
+    },
+    "empty": "尚未形成游标：这个作用域还没有首读。",
+    "markerTitle": "{{label}} · {{time}} · #{{id}}",
+    "status": {
+      "replay": "回看还没结束：还在等比 tail 更旧的一行，所以 nextPage 一直是 P{{page}}。",
+      "replayNoLookback": "游标停在 P{{page}}，没有新的页读取推进它。",
+      "never": "还没首读，所以还没有形成游标。",
+      "overdue": "上次读取之后没有新读取，游标停在原处。",
+      "paused": "采集已暂停，游标不会继续变化。",
+      "error": "上一轮读取报错，游标暂停推进。",
+      "waiting": "当前没有阻塞，等待下一轮排期。"
+    }
+  },
+  "now": {
+    "title": "最近一次读取",
+    "aria": "最近一次读取的结果",
+    "recordsUnit": "条读回",
+    "total": "total {{total}}",
+    "elapsedUnit": "耗时 · {{outcome}}",
+    "nextPageLabel": "读完去了哪一页",
+    "advanced": "前进到 P{{page}}",
+    "stuck": "仍停在 P{{page}}",
+    "unknownNext": "未记录下一页",
+    "checkpointLabel": "检查点",
+    "hit": "命中",
+    "miss": "没命中",
+    "raw": "nextAt {{nextAt}} · scanCount {{scanCount}}",
+    "rawNext": "nextPage {{nextPage}} · lookback {{lookback}} · checkpointHit {{hit}}",
+    "rawFailed": "nextPage — · errorCode {{code}} · scanCount {{scanCount}}",
+    "noneWindow": "这段读取窗没有捕获到它的页读取明细。",
+    "noneNever": "这个作用域还没有读取过。"
+  },
+  "outcome": {
+    "committed": "已提交",
+    "failed": "读取失败"
+  },
+  "reads": {
+    "title": "最近页读取",
+    "caption": "{{count}} 条页读取 · 近 24h 最多 200 条 · 点开任意一行看原始字段",
+    "captionMixed": "{{count}} 条页读取（含 {{failed}} 条失败） · 近 24h 最多 200 条 · 点开任意一行看原始字段",
+    "captionEmpty": "这段读取窗没有捕获到该作用域的页读取明细",
+    "emptyTitle": "最近 24 小时没有该作用域的页读取记录。",
+    "emptyDesc": "只能看到上面的游标状态；有新读取后会出现在这里。",
+    "col": {
+      "time": "时间",
+      "page": "页",
+      "count": "读回 / 总数",
+      "elapsed": "耗时",
+      "verdict": "结果",
+      "readId": "readId",
+      "nextAt": "nextAt"
+    },
+    "expand": "展开原始字段",
+    "collapse": "收起原始字段"
+  },
+  "verdict": {
+    "failed": "读取失败",
+    "checkpoint": "命中旧检查点",
+    "advanced": "前进到 P{{page}}",
+    "stuck": "未推进",
+    "back": "回到 P{{page}}",
+    "unknown": "未记录下一页"
+  },
+  "raw": {
+    "readId": "readId",
+    "at": "提交时间",
+    "page": "页 / 每页 / 总数",
+    "next": "nextPage / scanCount",
+    "hit": "checkpointHit",
+    "checkpoint": "checkpoint",
+    "approx": "approximate / lastError",
+    "nextAt": "nextAt"
+  },
+  "duration": {
+    "ms": "{{value}} ms",
+    "sec": "{{value}} s"
+  },
+  "gap": {
+    "seconds": "{{value}} 秒",
+    "minutes": "{{value}} 分钟",
+    "hours": "{{hours}} 小时 {{minutes}} 分钟",
+    "days": "{{days}} 天 {{hours}} 小时"
+  },
+  "time": {
+    "overdue": "已逾期 {{gap}}",
+    "remaining": "还有 {{gap}}",
+    "unscheduled": "未排期"
+  },
+  "copy": {
+    "summary": "【ModelHarbor · 回填明细摘要】\n快照：{{time}}（{{timeZone}}），只读\n作用域：{{model}} / {{account}} / {{site}} / {{day}}\n状态：{{status}}\n直接原因：{{title}}\n一句话：{{conclusion}}\n游标：{{cursor}}\n最近一次读取：{{latest}}",
+    "cursor": "H {{head}} · C {{checkpoint}} · T {{tail}}",
+    "latestRead": "P{{page}} · 读回 {{records}}/{{total}} 条 · {{elapsed}} · {{verdict}}",
+    "latestNever": "上次读取 {{time}}",
+    "copied": "诊断摘要已复制到剪贴板",
+    "copyFailed": "无法访问剪贴板，请手动复制"
+  },
+  "footer": {
+    "data": "只读数据：API {{time}} · 每 30 秒自动刷新",
+    "evidence": "读取成功 ≠ 游标前进 · 逐页证据来自 billing.page_committed"
+  }
+}

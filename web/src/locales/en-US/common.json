@@ -26,6 +26,7 @@
     "runtime": "Probing and observation",
     "probeLedger": "Probe runs",
     "logProbe": "Log probe",
+    "logProbeBackfill": "Backfill detail",
     "settings": "Global settings"
   },
   "action": {
