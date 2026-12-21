@@ -380,6 +380,7 @@
 }
 
 .mh-sk-account:focus-visible,
+.mh-sk-account-open:focus-visible,
 .mh-sk-overflow:focus-visible,
 .mh-sk-chip:focus-visible,
 .mh-sk-segment button:focus-visible {

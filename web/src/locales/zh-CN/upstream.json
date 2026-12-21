@@ -599,7 +599,8 @@
     "workbench": {
       "railLabel": "账号列表与筛选",
       "title": "账号",
-      "accountTitle": "{{name}} · {{site}}"
+      "accountTitle": "{{name}} · {{site}}",
+      "openAccount": "打开账号 {{name}} 的 Key 清单"
     },
     "keys": {
       "pageSummary": "共 {{total}} 个 Key · 第 {{page}} / {{pages}} 页"
