@@ -1,10 +1,11 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Alert, App, Button, Flex, Input, Modal, Typography } from 'antd';
 import { CopyOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
+import { copyText } from '@/lib/clipboard';
 import { ErrorDetail } from './parts';
 
-export type SecretKind = 'created' | 'revealed' | 'rotated';
+export type SecretKind = 'revealed' | 'rotated';
 
 interface SecretModalProps {
   kind: SecretKind;
@@ -19,18 +20,25 @@ interface SecretModalProps {
 export function SecretModal({ kind, name, secret, onClose }: SecretModalProps) {
   const { t } = useTranslation(['keys', 'common']);
   const { message } = App.useApp();
-  const title =
-    kind === 'created'
-      ? t('secret.title.created')
-      : kind === 'rotated'
-        ? t('secret.title.rotated')
-        : t('secret.title.revealed');
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const title = kind === 'rotated' ? t('secret.title.rotated') : t('secret.title.revealed');
+
+  // The modal focus trap takes focus when it opens; move it back to the plaintext
+  // afterwards so a failed copy can be finished with Ctrl+C.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const area = bodyRef.current?.querySelector('textarea');
+      if (!area) return;
+      area.focus({ preventScroll: true });
+      area.select();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [kind, name, secret]);
 
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(secret);
+    if (await copyText(secret)) {
       message.success(t('common:action.copied'));
-    } catch {
+    } else {
       message.error(t('secret.copyFailed'));
     }
   };
@@ -52,21 +60,23 @@ export function SecretModal({ kind, name, secret, onClose }: SecretModalProps) {
         </Flex>
       }
     >
-      <Flex vertical gap="middle">
-        <Typography.Text>{t('secret.forKey', { name })}</Typography.Text>
-        <Alert type="warning" showIcon message={t('secret.warning')} />
-        <Input.TextArea
-          readOnly
-          onFocus={(event) => event.target.select()}
-          value={secret}
-          autoSize={{ minRows: 2 }}
-          autoComplete="off"
-          spellCheck={false}
-          aria-label={t('secret.fieldLabel')}
-        />
-        <Typography.Text code>{t('footer.authHint')}</Typography.Text>
-        <Typography.Text type="secondary">{t('secret.hint')}</Typography.Text>
-      </Flex>
+      <div ref={bodyRef}>
+        <Flex vertical gap="middle">
+          <Typography.Text>{t('secret.forKey', { name })}</Typography.Text>
+          <Alert type="warning" showIcon message={t('secret.warning')} />
+          <Input.TextArea
+            readOnly
+            onFocus={(event) => event.target.select()}
+            value={secret}
+            autoSize={{ minRows: 2 }}
+            autoComplete="off"
+            spellCheck={false}
+            aria-label={t('secret.fieldLabel')}
+          />
+          <Typography.Text code>{t('footer.authHint')}</Typography.Text>
+          <Typography.Text type="secondary">{t('secret.hint')}</Typography.Text>
+        </Flex>
+      </div>
     </Modal>
   );
 }

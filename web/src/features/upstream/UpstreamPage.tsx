@@ -22,6 +22,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/endpoints';
 import type { Site, SyncResponse } from '@/api/types';
+import { copyText } from '@/lib/clipboard';
 import {
   DASH,
   formatDateTime,
@@ -274,22 +275,9 @@ export default function UpstreamPage() {
   const busy = sitesQuery.isFetching;
 
   const copyBaseUrl = async (value: string) => {
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(value);
-      } else {
-        const area = document.createElement('textarea');
-        area.value = value;
-        area.style.position = 'fixed';
-        area.style.opacity = '0';
-        document.body.appendChild(area);
-        area.select();
-        const copied = document.execCommand('copy');
-        document.body.removeChild(area);
-        if (!copied) throw new Error('copy failed');
-      }
+    if (await copyText(value)) {
       message.success(t('common:message.copied'));
-    } catch {
+    } else {
       message.error(t('page.copyFailed'));
     }
   };

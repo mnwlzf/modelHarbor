@@ -251,3 +251,39 @@ test('reference key table labels exist in both languages and superseded keys are
   assert.equal(locale('zh-CN').table.nameScope, '名称与范围');
   assert.equal(locale('en-US').table.nameScope, 'Name and scope');
 });
+
+test('issuing a key closes the editor with a toast and never reopens a secret dialog', () => {
+  const source = readFileSync(join(srcRoot, 'features/keys/KeysPage.tsx'), 'utf8');
+  const modals = readFileSync(join(srcRoot, 'features/keys/KeysModals.tsx'), 'utf8');
+  assert.equal(source.includes("kind: 'created'"), false, 'creation must not enter the secret dialog');
+  assert.equal(modals.includes("'created'"), false, 'the created secret kind is gone');
+  const start = source.indexOf('const handleSave = async');
+  const end = source.indexOf('const reloadEditingKey', start);
+  const save = source.slice(start, end);
+  assert.ok(save.includes('await api.createKey(draft)'), 'creation still calls the issue API');
+  assert.equal(save.includes('setSecretState'), false, 'creation must not store the issued secret for a modal');
+  assert.ok(save.includes("message.success(t('messages.created'))"), 'creation reports success with a toast');
+  assert.ok(save.includes('setEditor(null)'), 'creation closes the editor');
+  for (const language of ['zh-CN', 'en-US']) {
+    const dictionary = locale(language);
+    assert.equal(typeof dictionary.messages.created, 'string', `${language}: messages.created`);
+    assert.ok(dictionary.messages.created.trim().length > 0, `${language}: messages.created is empty`);
+    assert.equal(dictionary.secret.title.created, undefined, `${language}: obsolete created dialog title remains`);
+  }
+});
+
+test('key copy uses the shared fallback and reveals the secret when copying is denied', () => {
+  const source = readFileSync(join(srcRoot, 'features/keys/KeysPage.tsx'), 'utf8');
+  const modals = readFileSync(join(srcRoot, 'features/keys/KeysModals.tsx'), 'utf8');
+  assert.ok(source.includes("import { copyText } from '@/lib/clipboard';"));
+  assert.ok(source.includes('if (await copyText(result.secret))'), 'the list copy button awaits the shared helper');
+  assert.ok(
+    source.includes("setSecretState({ kind: 'revealed', name: key.name, secret: result.secret })"),
+    'a denied copy opens the reveal dialog so the secret can still be copied by hand',
+  );
+  assert.equal(source.includes('navigator.clipboard'), false, 'no raw Clipboard API call remains in the list');
+  assert.ok(modals.includes('if (await copyText(secret))'), 'the secret dialog copy button uses the shared helper');
+  assert.equal(modals.includes('navigator.clipboard'), false, 'no raw Clipboard API call remains in the dialog');
+  assert.ok(modals.includes('area.focus('), 'the revealed secret is focused for manual copy');
+  assert.ok(modals.includes('area.select()'), 'the revealed secret is fully selected for manual copy');
+});

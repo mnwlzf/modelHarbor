@@ -266,7 +266,6 @@
   },
   "secret": {
     "title": {
-      "created": "分发 Key 已签发",
       "revealed": "分发 Key 密钥",
       "rotated": "分发 Key 已轮换"
     },
@@ -299,6 +298,7 @@
     }
   },
   "messages": {
+    "created": "已创建该分发 Key，可在列表中查看或复制密钥",
     "enabled": "已启用该分发 Key",
     "disabled": "已停用该分发 Key",
     "revoked": "已吊销该分发 Key，无法恢复"
