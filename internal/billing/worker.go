@@ -35,13 +35,7 @@ import (
 // 默认节拍与上限（MH-SPEC-07 FR-BILL-003；docs/plan-m2.md §3.2）。
 const (
 	DefaultInterval        = 10 * time.Second
-	DefaultFirstReadDelay  = 90 * time.Second
-	DefaultPageInterval    = 60 * time.Second
-	DefaultPageJitter      = 20 * time.Second
-	DefaultRoundInterval   = 5 * time.Minute
 	DefaultRoundGap        = 30 * time.Minute
-	DefaultAccountBudget   = 12
-	DefaultOriginBudget    = 30
 	DefaultHTTPTimeout     = 20 * time.Second
 	DefaultMaxTasksPerTick = 30
 	DefaultMaxSeedPerRound = 500
@@ -55,25 +49,37 @@ const (
 	commitTimeout = 10 * time.Second
 )
 
+// 采集节拍与预算默认值取自 domain.DefaultBillingSchedule（FR-BILL-003 / DEC-026），
+// 与持久层回退默认、配置层默认共用同一份数值，避免三处各写一组数字后漂移。
+var (
+	billingScheduleDefaults = domain.DefaultBillingSchedule()
+	DefaultFirstReadDelay   = time.Duration(billingScheduleDefaults.FirstReadDelaySeconds) * time.Second
+	DefaultPageInterval     = time.Duration(billingScheduleDefaults.PageIntervalSeconds) * time.Second
+	DefaultPageJitter       = time.Duration(billingScheduleDefaults.JitterSeconds) * time.Second
+	DefaultRoundInterval    = time.Duration(billingScheduleDefaults.RoundIntervalSeconds) * time.Second
+	DefaultAccountBudget    = billingScheduleDefaults.AccountBudgetPerHour
+	DefaultOriginBudget     = billingScheduleDefaults.OriginBudgetPerHour
+)
+
 // WorkerOptions 是可调节拍与上限。语义（docs/plan-m2.md §3.2）：
 //
 //   - Interval / AccountBudget / OriginBudget / HTTPTimeout / MaxTasksPerTick / MaxSeedPerRound：
 //     零值（或负值）取规格默认；
 //   - RoundGap：零值取默认 30 分钟，负值表示 0（测试把检查点缺失重扫设成立即）；
 //   - FirstReadDelay / PageInterval / PageJitter / RoundInterval：按字面值生效（0 即不等待），
-//     方便验收把间隔设小；生产值来自 config（Load 已填默认 90s/60s/20s/300s）。
+//     方便验收把间隔设小；生产值来自 config（Load 已填默认 90s/2s/1s/300s）。
 //     负值一律按 0 处理。
 //
 // 需要规格默认值时用 DefaultWorkerOptions()；从配置装配用 OptionsFromConfig(cfg)。
 type WorkerOptions struct {
 	Interval        time.Duration // tick 间隔，默认 10s
 	FirstReadDelay  time.Duration // 播种/探测建任务后的首读延迟，默认 90s
-	PageInterval    time.Duration // 相邻两次上游分页读的最小间隔，默认 60s
-	PageJitter      time.Duration // 0–PageJitter 抖动，默认 20s
+	PageInterval    time.Duration // 相邻两次上游分页读的最小间隔，默认 2s
+	PageJitter      time.Duration // 0–PageJitter 抖动，默认 1s
 	RoundInterval   time.Duration // 一轮扫完到下一轮，默认 5min
 	RoundGap        time.Duration // 检查点缺失重扫，默认 30min
-	AccountBudget   int           // 每账号每小时读预算，默认 12
-	OriginBudget    int           // 每同源每小时读预算，默认 30
+	AccountBudget   int           // 每账号每小时读预算，默认 1200
+	OriginBudget    int           // 每同源每小时读预算，默认 1800
 	HTTPTimeout     time.Duration // 分页读取 HTTP 超时，默认 20s
 	MaxTasksPerTick int           // 单 tick 任务数上限，默认 30
 	MaxSeedPerRound int           // 每轮播种上限，默认 500（只能调低）
@@ -169,7 +175,6 @@ type Worker struct {
 
 	// jitter 可被测试替换；nil 时用 crypto/rand 在 [0, PageJitter] 取抖动。
 	jitter func() time.Duration
-
 }
 
 // NewWorker 构造采集 worker；logger/clock 为空时取安全默认值。

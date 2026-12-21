@@ -333,7 +333,7 @@ func TestSeedBillingPendingClassifiesAttempts(t *testing.T) {
 	if b.ActualCostUSD != nil || b.ListedCostUSD != nil {
 		t.Fatalf("pending row must not carry amounts: %+v", b)
 	}
-	// 任务：next_at = now + 90s（首读延迟）、active_until = now + 24h、page_size 默认 20。
+	// 任务：next_at = now + 90s（首读延迟）、active_until = now + 24h、page_size 默认 50。
 	task, err := f.store.GetBillingTask(f.ctx, f.account.ID, "deepseek-v4-pro", "2026-12-15")
 	if err != nil {
 		t.Fatalf("task missing: %v", err)
@@ -344,7 +344,7 @@ func TestSeedBillingPendingClassifiesAttempts(t *testing.T) {
 	if got := task.ActiveUntil.Sub(now); got != 24*time.Hour {
 		t.Fatalf("task active_until = %s, want +24h", got)
 	}
-	if task.Page != 1 || task.PageSize != 20 || task.Total != -1 {
+	if task.Page != 1 || task.PageSize != domain.DefaultBillingPageSize || task.Total != -1 {
 		t.Fatalf("task cursor = %+v", task)
 	}
 
@@ -1045,6 +1045,9 @@ func TestCheckpointHitAndAdvance(t *testing.T) {
 	f := newBillingFixture(t)
 	now := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
 	base := now.Add(-2 * time.Hour)
+	if err := f.store.SetBillingOptions(f.ctx, f.account.ID, 20); err != nil {
+		t.Fatalf("set page size 20: %v", err)
+	}
 	f.seedProbeTask(t, "deepseek-v4-pro", base, "probe-checkpoint")
 	task, err := f.store.GetBillingTask(f.ctx, f.account.ID, "deepseek-v4-pro", "2026-12-15")
 	if err != nil {
@@ -1188,6 +1191,9 @@ func TestTotalShrinkResetsRound(t *testing.T) {
 	f := newBillingFixture(t)
 	now := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
 	base := now.Add(-2 * time.Hour)
+	if err := f.store.SetBillingOptions(f.ctx, f.account.ID, 20); err != nil {
+		t.Fatalf("set page size 20: %v", err)
+	}
 	f.seedProbeTask(t, "deepseek-v4-pro", base, "probe-drift")
 	task, _ := f.store.GetBillingTask(f.ctx, f.account.ID, "deepseek-v4-pro", "2026-12-15")
 
@@ -1229,6 +1235,9 @@ func TestWholePageOverlapPersistsTailAndContinues(t *testing.T) {
 	f := newBillingFixture(t)
 	now := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
 	base := now.Add(-2 * time.Hour)
+	if err := f.store.SetBillingOptions(f.ctx, f.account.ID, 20); err != nil {
+		t.Fatalf("set page size 20: %v", err)
+	}
 	f.seedProbeTask(t, "deepseek-v4-pro", base, "probe-overlap")
 	missingCheckpointAt := billingTime(base.Add(-time.Hour))
 	if _, err := f.store.db.ExecContext(f.ctx, `UPDATE billing_tasks SET checkpoint_time=?,checkpoint_id=1 WHERE account_id=? AND model=? AND day=?`, missingCheckpointAt, f.account.ID, "deepseek-v4-pro", "2026-12-15"); err != nil {
@@ -1283,6 +1292,9 @@ func TestWholePageOverlapPersistsTailAndContinues(t *testing.T) {
 	}
 	// 正常推进的下一页（更旧的行）不标 approximate，tail 随之向旧位置推进。
 	f2 := newBillingFixture(t)
+	if err := f2.store.SetBillingOptions(f2.ctx, f2.account.ID, 20); err != nil {
+		t.Fatalf("set page size 20 (f2): %v", err)
+	}
 	f2.seedProbeTask(t, "deepseek-v4-pro", base, "probe-progress")
 	task2, _ := f2.store.GetBillingTask(f2.ctx, f2.account.ID, "deepseek-v4-pro", "2026-12-15")
 	out2, err := f2.store.ApplyBillingPage(f2.ctx, task2, rows[:20], 100, now, testTiming())
@@ -1412,7 +1424,7 @@ func TestReserveBillingReadBudgets(t *testing.T) {
 	}
 }
 
-// FR-BILL-003：同源小时预算（默认 30 次）由同一站点的所有账号共享；不足时同源门与任务
+// FR-BILL-003：同源小时预算（本测试显式设为 30 次）由同一站点的所有账号共享；不足时同源门与任务
 // next_at 一起推到「本小时首读 + 3600s」，且不新增读取审计。
 func TestReserveBillingReadOriginBudget(t *testing.T) {
 	f := newBillingFixture(t)
@@ -1606,13 +1618,17 @@ func TestBillingReadFailedBackoffScopesAndResume(t *testing.T) {
 	}
 }
 
-// FR-BILL-011：页大小默认 20、仅 20/50/100；值变化才重置该账号任务；非法值 → invalid_page_size。
+// FR-BILL-011：页大小默认 50、仅 20/50/100；值变化才重置该账号任务；非法值 → invalid_page_size。
 func TestBillingOptionsGetSetReset(t *testing.T) {
 	f := newBillingFixture(t)
 	now := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
 
-	if got, err := f.store.GetBillingOptions(f.ctx, f.account.ID); err != nil || got != 20 {
-		t.Fatalf("default options = %d, %v; want 20", got, err)
+	if got, err := f.store.GetBillingOptions(f.ctx, f.account.ID); err != nil || got != domain.DefaultBillingPageSize {
+		t.Fatalf("default options = %d, %v; want %d", got, err, domain.DefaultBillingPageSize)
+	}
+	// 后续游标推进沿用页大小 20 的小页场景；默认值断言在上面单独完成。
+	if err := f.store.SetBillingOptions(f.ctx, f.account.ID, 20); err != nil {
+		t.Fatalf("set page size 20: %v", err)
 	}
 	// 建一个任务并把它推进到第 2 页 + 检查点，模拟进行中的一轮。
 	started := now.Add(-10 * time.Minute)
@@ -1702,6 +1718,89 @@ func TestBillingOptionsGetSetReset(t *testing.T) {
 	}
 	if newTask.PageSize != 50 {
 		t.Fatalf("new task page_size = %d, want 50", newTask.PageSize)
+	}
+}
+
+// FR-BILL-011 / DEC-026：默认页大小 20 → 50 的一次性迁移。只重置从未保存过
+// billing_options 的账号任务；显式保存过页大小的账号保持原值与原游标；守卫保证只执行一次。
+func TestBillingDefaultPageSizeMigration(t *testing.T) {
+	f := newBillingFixture(t)
+	ctx := f.ctx
+	const insertTask = `INSERT INTO billing_tasks(account_id, model, day, page, page_size, total,
+		head_time, head_id, tail_time, tail_id, lookback, scan_count, next_at, checkpoint_time,
+		checkpoint_id, checkpoint_hit, approximate, cursor_version)
+		VALUES(?, ?, '2026-12-15', 3, 20, 100, '2026-12-15T01:00:00Z', 77, '2026-12-15T00:00:00Z', 12,
+		1, 4, '2026-12-15T02:00:00Z', '2026-12-15T00:00:00Z', 12, 1, 1, 9)`
+	if _, err := f.store.db.ExecContext(ctx, insertTask, f.account.ID, "m-default"); err != nil {
+		t.Fatalf("insert default-account task: %v", err)
+	}
+	explicit, err := f.store.CreateAccount(ctx, domain.Account{
+		SiteID: f.site.ID, Name: "explicit-page-size", Credential: "enc", Enabled: true,
+	})
+	if err != nil {
+		t.Fatalf("create explicit account: %v", err)
+	}
+	if _, err := f.store.db.ExecContext(ctx,
+		`INSERT INTO billing_options(account_id, page_size) VALUES(?, 20)`, explicit.ID); err != nil {
+		t.Fatalf("insert explicit options: %v", err)
+	}
+	if _, err := f.store.db.ExecContext(ctx, insertTask, explicit.ID, "m-explicit"); err != nil {
+		t.Fatalf("insert explicit-account task: %v", err)
+	}
+
+	// 模拟从旧版本升级：删掉新迁移的守卫，再重开数据库让 migrate 重跑。
+	if _, err := f.store.db.ExecContext(ctx,
+		`DELETE FROM schema_migrations WHERE name='billing_page_size_default_v1'`); err != nil {
+		t.Fatalf("clear migration guard: %v", err)
+	}
+	path := f.store.path
+	if err := f.store.Close(); err != nil {
+		t.Fatalf("close store: %v", err)
+	}
+	reopened, err := Open(path)
+	if err != nil {
+		t.Fatalf("reopen migrated store: %v", err)
+	}
+	t.Cleanup(func() { _ = reopened.Close() })
+
+	got, err := reopened.GetBillingTask(ctx, f.account.ID, "m-default", "2026-12-15")
+	if err != nil {
+		t.Fatalf("get migrated default task: %v", err)
+	}
+	if got.Page != 1 || got.PageSize != domain.DefaultBillingPageSize || got.Total != -1 ||
+		got.HeadID != 0 || !got.HeadTime.IsZero() || got.TailID != 0 || !got.TailTime.IsZero() ||
+		got.Lookback || got.CheckpointID != 0 || !got.CheckpointTime.IsZero() ||
+		got.CheckpointHit || got.Approximate || got.CursorVersion != 10 {
+		t.Fatalf("default-account task was not reset to page size 100: %+v", got)
+	}
+	if got.ScanCount != 4 {
+		t.Fatalf("migration must keep completed scan count, got %d", got.ScanCount)
+	}
+	kept, err := reopened.GetBillingTask(ctx, explicit.ID, "m-explicit", "2026-12-15")
+	if err != nil {
+		t.Fatalf("get explicit task: %v", err)
+	}
+	if kept.Page != 3 || kept.PageSize != 20 || kept.Total != 100 || kept.HeadID != 77 ||
+		kept.TailID != 12 || !kept.Lookback || kept.CheckpointID != 12 || !kept.CheckpointHit ||
+		!kept.Approximate || kept.CursorVersion != 9 || kept.ScanCount != 4 {
+		t.Fatalf("explicit billing_options task must not migrate: %+v", kept)
+	}
+
+	// 守卫已写入：再次重开不会重复重置游标。
+	if err := reopened.Close(); err != nil {
+		t.Fatalf("close reopened store: %v", err)
+	}
+	reopenedAgain, err := Open(path)
+	if err != nil {
+		t.Fatalf("reopen again: %v", err)
+	}
+	t.Cleanup(func() { _ = reopenedAgain.Close() })
+	again, err := reopenedAgain.GetBillingTask(ctx, f.account.ID, "m-default", "2026-12-15")
+	if err != nil {
+		t.Fatalf("get task after second reopen: %v", err)
+	}
+	if again.CursorVersion != 10 || again.PageSize != domain.DefaultBillingPageSize {
+		t.Fatalf("migration must run once; task changed on second open: %+v", again)
 	}
 }
 
@@ -1881,6 +1980,9 @@ func TestDueBillingTasksFiltersAndOrder(t *testing.T) {
 	f := newBillingFixture(t)
 	now := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
 	started := now.Add(-20 * time.Minute)
+	if err := f.store.SetBillingOptions(f.ctx, f.account.ID, 20); err != nil {
+		t.Fatalf("set page size 20: %v", err)
+	}
 
 	// 任务 A：业务 pending 支撑（next_at=now，delay 0）。
 	reqA := f.newRequest(t, domain.RequestSucceeded, started)

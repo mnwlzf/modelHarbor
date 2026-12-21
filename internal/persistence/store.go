@@ -148,6 +148,12 @@ func (s *Store) migrate(ctx context.Context) error {
 	}); err != nil {
 		return fmt.Errorf("migrate billing task scan progress: %w", err)
 	}
+	// FR-BILL-011 / DEC-026：默认页大小从 20 升到 50。只升级从未保存过
+	// billing_options 的账号（显式保存过的 20/50/100 不动），并按页大小变更语义
+	// 重置这些账号的任务游标。守卫保证只执行一次。
+	if err := migrateBillingDefaultPageSize(ctx, tx); err != nil {
+		return fmt.Errorf("migrate billing default page size: %w", err)
+	}
 	// FR-POOL-038（DEC-014）：旧库的 model_pool_probes 补 owner 列；旧行默认 active，
 	// 其中仍为 pending 的行由 modelpool.Maintain 收养进首探队列。
 	if err := ensureColumns(ctx, tx, "model_pool_probes", []columnDef{

@@ -198,7 +198,7 @@ func TestStoredScheduleAppliesWithoutRestart(t *testing.T) {
 
 // usagePage 拼一页合法 usage 响应（FR-BILL-002/004）。
 func usagePage(items []string, total int) string {
-	return fmt.Sprintf(`{"code":0,"data":{"items":[%s],"total":%d,"page":1,"page_size":20}}`,
+	return fmt.Sprintf(`{"code":0,"data":{"items":[%s],"total":%d,"page":1,"page_size":50}}`,
 		strings.Join(items, ","), total)
 }
 
@@ -299,7 +299,7 @@ func TestRunOnceReconcilesAttemptEndToEnd(t *testing.T) {
 	}
 	day := persistence.BillingDay(started)
 	wantQuery := map[string]string{
-		"page": "1", "page_size": "20", "sort_by": "created_at", "sort_order": "desc",
+		"page": "1", "page_size": "50", "sort_by": "created_at", "sort_order": "desc",
 		"model": "deepseek-v4-pro", "start_date": day, "end_date": day, "timezone": "UTC",
 	}
 	for k, want := range wantQuery {
@@ -435,7 +435,7 @@ func TestRunOnceBudgetWaitsWithoutNetwork(t *testing.T) {
 		hits.Add(1)
 		w.Header().Set("Content-Type", "application/json")
 		// 空页：本轮完成，但任务仍在其 24h 活动窗口内。
-		_, _ = io.WriteString(w, `{"code":0,"data":{"items":[],"total":0,"page":1,"page_size":20}}`)
+		_, _ = io.WriteString(w, `{"code":0,"data":{"items":[],"total":0,"page":1,"page_size":50}}`)
 	}))
 	t.Cleanup(srv.Close)
 	h.setBaseURL(t, srv.URL)
@@ -622,7 +622,7 @@ func TestRunOnceMissingManagementCredentialPausesAccount(t *testing.T) {
 	var hits atomic.Int64
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
-		_, _ = io.WriteString(w, `{"code":0,"data":{"items":[],"total":0,"page":1,"page_size":20}}`)
+		_, _ = io.WriteString(w, `{"code":0,"data":{"items":[],"total":0,"page":1,"page_size":50}}`)
 	}))
 	t.Cleanup(srv.Close)
 	h.setBaseURL(t, srv.URL)
@@ -841,9 +841,9 @@ func TestRunOnceSerializesPages(t *testing.T) {
 func TestWorkerOptionsDefaultsAndConfigMapping(t *testing.T) {
 	def := DefaultWorkerOptions()
 	if def.Interval != 10*time.Second || def.FirstReadDelay != 90*time.Second ||
-		def.PageInterval != 60*time.Second || def.PageJitter != 20*time.Second ||
+		def.PageInterval != 2*time.Second || def.PageJitter != time.Second ||
 		def.RoundInterval != 5*time.Minute || def.RoundGap != 30*time.Minute ||
-		def.AccountBudget != 12 || def.OriginBudget != 30 || def.HTTPTimeout != 20*time.Second ||
+		def.AccountBudget != 1200 || def.OriginBudget != 1800 || def.HTTPTimeout != 20*time.Second ||
 		def.MaxTasksPerTick != 30 || def.MaxSeedPerRound != 500 {
 		t.Fatalf("DefaultWorkerOptions = %+v", def)
 	}
@@ -851,7 +851,7 @@ func TestWorkerOptionsDefaultsAndConfigMapping(t *testing.T) {
 	// 零值：调度/预算/上限取默认；延迟类按字面 0（测试可把间隔设 0）。
 	zero := WorkerOptions{}.normalized()
 	if zero.Interval != 10*time.Second || zero.HTTPTimeout != 20*time.Second ||
-		zero.AccountBudget != 12 || zero.OriginBudget != 30 ||
+		zero.AccountBudget != 1200 || zero.OriginBudget != 1800 ||
 		zero.MaxTasksPerTick != 30 || zero.MaxSeedPerRound != 500 || zero.RoundGap != 30*time.Minute {
 		t.Fatalf("zero options = %+v", zero)
 	}
@@ -877,7 +877,7 @@ func TestWorkerOptionsDefaultsAndConfigMapping(t *testing.T) {
 	fromEmpty := OptionsFromConfig(config.Config{})
 	if fromEmpty.Interval != 10*time.Second || fromEmpty.FirstReadDelay != 0 ||
 		fromEmpty.PageInterval != 0 || fromEmpty.PageJitter != 0 || fromEmpty.RoundInterval != 0 ||
-		fromEmpty.AccountBudget != 12 || fromEmpty.OriginBudget != 30 ||
+		fromEmpty.AccountBudget != 1200 || fromEmpty.OriginBudget != 1800 ||
 		fromEmpty.RoundGap != 30*time.Minute || fromEmpty.HTTPTimeout != 20*time.Second ||
 		fromEmpty.MaxTasksPerTick != 30 || fromEmpty.MaxSeedPerRound != 500 {
 		t.Fatalf("OptionsFromConfig(zero) = %+v", fromEmpty)

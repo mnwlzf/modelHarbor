@@ -169,9 +169,9 @@ func TestBillingConfig(t *testing.T) {
 		t.Fatalf("默认配置应合法: %v", err)
 	}
 	if cfg.BillingTickInterval != 10*time.Second || cfg.BillingFirstReadDelay != 90*time.Second ||
-		cfg.BillingPageInterval != 60*time.Second || cfg.BillingPageJitter != 20*time.Second ||
-		cfg.BillingRoundInterval != 300*time.Second || cfg.BillingAccountBudgetPerHour != 12 ||
-		cfg.BillingOriginBudgetPerHour != 30 {
+		cfg.BillingPageInterval != 2*time.Second || cfg.BillingPageJitter != time.Second ||
+		cfg.BillingRoundInterval != 300*time.Second || cfg.BillingAccountBudgetPerHour != 1200 ||
+		cfg.BillingOriginBudgetPerHour != 1800 {
 		t.Fatalf("billing defaults = %+v", cfg)
 	}
 	resetEnv(t)

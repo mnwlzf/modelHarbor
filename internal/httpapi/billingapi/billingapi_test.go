@@ -131,7 +131,7 @@ func (f *apiFixture) seed() {
 		f.tokenID, "deepseek-v4-pro", domain.ProtocolChat, "basic", domain.ProbePassed,
 		persistence.FormatTime(yNoon.Add(-30*time.Second)), f.accountID, "ext-1", "0.01", "1", 20, 5, 0, 0)
 
-	// 采集任务、暂停门（保留 cooldown）、默认页大小（无行 → 20）。
+	// 采集任务、暂停门（保留 cooldown）、默认页大小（无行 → 50）。
 	f.exec(`INSERT INTO billing_tasks(account_id,model,day,page,page_size,total,head_time,head_id,scan_count,next_at,last_at,last_error,approximate,active_until,cursor_version)
 		VALUES(?,?,?,2,20,10,'',3,1,?,?,'',0,'',1)`,
 		f.accountID, "deepseek-v4-pro", f.today,
@@ -596,7 +596,7 @@ func TestReadEndpointsShape(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &scopes); err != nil {
 		t.Fatalf("decode billing-scopes: %v", err)
 	}
-	if scopes.AccountID != f.accountID || scopes.AccountName != "Main Account" || scopes.Options.PageSize != 20 {
+	if scopes.AccountID != f.accountID || scopes.AccountName != "Main Account" || scopes.Options.PageSize != domain.DefaultBillingPageSize {
 		t.Errorf("billing-scopes identity/options = %+v", scopes)
 	}
 	if !scopes.Paused || scopes.PausedReason != "upstream_unauthorized" || scopes.CooldownUntil == nil {
