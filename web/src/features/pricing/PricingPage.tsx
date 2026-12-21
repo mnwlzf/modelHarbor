@@ -2,64 +2,42 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import {
-  Alert,
-  App,
-  Button,
-  Flex,
-  InputNumber,
-  Select,
-  Tag,
-  Tooltip,
-} from 'antd';
+import { App, Button, InputNumber, Select, Tag, Tooltip } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
 import { api } from '@/api/endpoints';
+import type { PricingDownstreamReport } from '@/api/types';
 import { useRuntime } from '@/app/runtime';
 import { PageToolbar } from '@/app/page-toolbar';
-import { formatNumber, formatShortTime } from '@/lib/format';
-import { ConclusionBand, ReportError } from '../cost/report-parts';
+import { DASH, formatNumber, formatPercentFloor, formatShortTime } from '@/lib/format';
+import { ReportError } from '../cost/report-parts';
 import { useReportFilters } from '../cost/use-report-filters';
-import PricingChanges, { usePricingChangesColumns } from './PricingChanges';
-import PricingModels, { usePricingModelsColumns } from './PricingModels';
-import PricingRecords, { usePricingRecordsColumns } from './PricingRecords';
+import PricingDownstream from './PricingDownstream';
+import PricingLedger from './PricingLedger';
+import PricingModels from './PricingModels';
+import PricingRecords from './PricingRecords';
 import PricingSeriesDrawer, { type PricingSeriesFocus } from './PricingSeriesDrawer';
-import PricingUpstreams, { usePricingUpstreamsColumns } from './PricingUpstreams';
 import ReportFilterToolbar from './ReportFilterToolbar';
-import {
-  PRICE_FLAGS,
-  filterPriceChanges,
-  filterPriceUpstreams,
-  normalizePriceFlag,
-  sortPriceChanges,
-  type PriceFlag,
-} from './pricing-utils';
+import { downstreamKeyLookup, recordDownstreamKeyName } from './pricing-utils';
+import './PricingPage.css';
 
-// FR-UI-017 / MH-SPEC-07 §5.2: price audit. The stat bar and the anomaly chips are clickable
-// toggles for the client-side "only show ..." filter (priceFlag); the page never auto-refreshes
-// and shows "updated at HH:mm:ss" with a manual refresh button. The trend drawer only requests
-// /pricing/series once a model is chosen.
-// FR-UX-019: full-screen data page. The table body is the only scroll container; its height is
-// measured from the panel that owns the remaining vertical space.
-const PRICE_TABS = ['changes', 'upstreams', 'models', 'records'] as const;
+// FR-BILL-040 / FR-UI-031: price audit, option B. Four top-level tabs live in `priceTab`
+// (upstreams | downstream | models | records; default upstreams). Legacy `changes` links fall
+// back to upstreams. The window report, standard-price check and downstream-key check are
+// all fetched for {start,end} only and run in parallel; ledger filters are applied in memory
+// so the summary bar stays the window total. Records are requested only when their tab is
+// open, and /pricing/series only after a trend button is clicked. Nothing auto-refreshes.
+const PRICE_TABS = ['upstreams', 'downstream', 'models', 'records'] as const;
 type PriceTab = (typeof PRICE_TABS)[number];
+
+const TAB_KEYS: Record<PriceTab, string> = {
+  upstreams: 'tabs.upstreams',
+  downstream: 'tabs.downstream',
+  models: 'tabs.models',
+  records: 'tabs.records',
+};
 
 const PAGE_SIZES = [10, 20, 50, 100] as const;
 const DEFAULT_PAGE_SIZE = 20;
-
-const TAB_KEYS: Record<PriceTab, string> = {
-  changes: 'tab.changes',
-  upstreams: 'tab.upstreams',
-  models: 'tab.models',
-  records: 'tab.records',
-};
-
-const FLAG_LABEL_KEYS: Record<PriceFlag, string> = {
-  raised: 'filter.flagRaised',
-  lowered: 'filter.flagLowered',
-  multi_level: 'filter.flagMultiLevel',
-  above_peers: 'filter.flagAbovePeers',
-  above_configured: 'filter.flagAboveConfigured',
-};
 
 function isPriceTab(value: string | null): value is PriceTab {
   return value !== null && (PRICE_TABS as readonly string[]).includes(value);
@@ -74,70 +52,94 @@ export default function PricingPage() {
   const queryClient = useQueryClient();
   const controller = useReportFilters('price', { includeKey: false });
   const [seriesFocus, setSeriesFocus] = useState<PricingSeriesFocus | null>(null);
-  const [clientPage, setClientPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
   const [jumpDraft, setJumpDraft] = useState('');
-
-  const tableScrollRef = useRef<HTMLDivElement | null>(null);
   const [tableBodyHeight, setTableBodyHeight] = useState(0);
-  useEffect(() => {
-    const container = tableScrollRef.current;
-    if (!container || typeof ResizeObserver === 'undefined') return;
-    const measure = () => {
-      const header = container.querySelector('thead');
-      const headerHeight = header instanceof HTMLElement ? header.getBoundingClientRect().height : 0;
-      const available = container.clientHeight - headerHeight - 2;
-      setTableBodyHeight(available > 0 ? Math.floor(available) : 0);
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(container);
-    return () => observer.disconnect();
-  }, []);
+  const recordsScrollRef = useRef<HTMLDivElement | null>(null);
 
   const rawTab = controller.getExtra('Tab');
-  const tab: PriceTab = isPriceTab(rawTab) ? rawTab : 'changes';
-  const setTab = (next: PriceTab) => controller.setExtra('Tab', next === 'changes' ? undefined : next, true);
+  const tab: PriceTab = isPriceTab(rawTab) ? rawTab : 'upstreams';
+  const setTab = (next: PriceTab) => controller.setExtra('Tab', next === 'upstreams' ? undefined : next, true);
 
-  const flag = normalizePriceFlag(controller.getExtra('Flag'));
-  const setFlag = (next: PriceFlag | '') => controller.setExtra('Flag', next || undefined);
-  const toggleFlag = (next: PriceFlag) => setFlag(flag === next ? '' : next);
-  const clearAll = () => {
-    controller.setMany({
-      SiteId: undefined,
-      AccountId: undefined,
-      TokenId: undefined,
-      Model: undefined,
-      Flag: undefined,
-    });
-  };
+  // Window-only query for the three read models; entity filters never reach these requests.
+  const { start, end } = controller.range;
+  const windowQuery = useMemo(() => ({ start, end }), [start, end]);
 
   const reportQuery = useQuery({
-    queryKey: ['pricing', 'report', controller.query],
-    queryFn: () => api.pricing(controller.query),
+    queryKey: ['pricing', 'report', start, end],
+    queryFn: () => api.pricing(windowQuery),
     refetchInterval: false,
   });
 
-  // FR-BILL-028: the log detail keeps server-side paging through the URL page parameter.
+  const auditQuery = useQuery({
+    queryKey: ['pricing', 'standard-check', start, end],
+    queryFn: () => api.pricingStandardCheck(windowQuery),
+    refetchInterval: false,
+  });
+
+  const downstreamQuery = useQuery({
+    queryKey: ['pricing', 'downstream-check', start, end],
+    queryFn: () => api.pricingDownstreamCheck(windowQuery),
+    refetchInterval: false,
+  });
+
+  // Optional: models.dev sync state for the ledger footer. A missing/failed endpoint is
+  // silent and never blocks the page.
+  const standardsQuery = useQuery({
+    queryKey: ['pricing', 'standards'],
+    queryFn: () => api.pricingStandards(),
+    retry: false,
+    staleTime: 60_000,
+    refetchInterval: false,
+  });
+
+  const keyIdFilter = controller.filters.keyId;
+  const recordsEnabled = tab === 'records';
   const recordsQuery = useQuery({
-    queryKey: ['pricing', 'records', controller.query, controller.page, pageSize],
+    queryKey: ['pricing', 'records', controller.query, keyIdFilter, controller.page, pageSize],
     queryFn: () =>
-      api.pricingRecords({ ...controller.query, page: controller.page, pageSize }),
+      api.pricingRecords({
+        ...controller.query,
+        ...(keyIdFilter !== undefined ? { keyId: keyIdFilter } : {}),
+        page: controller.page,
+        pageSize,
+      }),
+    enabled: recordsEnabled,
+    refetchInterval: false,
+    // Re-entering the records tab within the same window shows the cached page instead of
+    // re-issuing the full window query on every tab switch; an explicit refresh invalidates it.
+    staleTime: 30_000,
   });
 
   const report = reportQuery.data;
   const totals = report?.totals;
+  const audit = auditQuery.data;
+  const downstream = downstreamQuery.data;
+  const ds = downstream?.summary;
+  const keyLookup = useMemo(
+    () => downstreamKeyLookup(downstream?.keys ?? []),
+    [downstream],
+  );
 
-  const busy = reportQuery.isFetching || recordsQuery.isFetching;
-  // FR-UX-004: the error banner is the single level for a failed load; the toast only
-  // confirms a successful manual refresh. FR-UI-017: refreshing stays manual.
+  const busy =
+    reportQuery.isFetching ||
+    auditQuery.isFetching ||
+    downstreamQuery.isFetching ||
+    (recordsEnabled && recordsQuery.isFetching);
+
+  // FR-UX-004: a failed load is one error banner; the toast only confirms a manual refresh.
   const refresh = async () => {
-    const result = await reportQuery.refetch();
+    const [reportResult] = await Promise.all([
+      reportQuery.refetch(),
+      auditQuery.refetch(),
+      downstreamQuery.refetch(),
+      standardsQuery.refetch(),
+    ]);
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ['pricing', 'records'] }),
       queryClient.invalidateQueries({ queryKey: ['pricing', 'series'] }),
     ]);
-    if (!result.error) message.success(t('common:message.refreshSuccess'));
+    if (!reportResult.error) message.success(t('common:message.refreshSuccess'));
   };
 
   const updatedLabel =
@@ -147,192 +149,38 @@ export default function PricingPage() {
         })
       : null;
 
-  const reportUpstreams = report?.upstreams ?? [];
-  const reportChanges = report?.changes ?? [];
-  const filteredUpstreams = useMemo(
-    () => filterPriceUpstreams(report?.upstreams ?? [], flag),
-    [report?.upstreams, flag],
-  );
-  const filteredChanges = useMemo(
-    () => sortPriceChanges(filterPriceChanges(report?.changes ?? [], report?.upstreams ?? [], flag)),
-    [report?.changes, report?.upstreams, flag],
-  );
-  const allModels = report?.models ?? [];
+  const coverage = totals && totals.rows > 0 ? formatPercentFloor(totals.matched, totals.rows, locale, 1) : DASH;
+  const coverageNumber = coverage === DASH ? DASH : coverage.replace('%', '');
+  let headerState: { key: string; color: string } | null = null;
+  if (totals) {
+    if (totals.rows === 0) headerState = { key: 'header.stateEmpty', color: 'default' };
+    else if (totals.pending > 0) headerState = { key: 'header.statePending', color: 'warning' };
+    else if (
+      totals.raises + totals.lowers > 0 ||
+      (audit?.summary.invertedRows ?? 0) > 0 ||
+      (ds?.invertedPairs ?? 0) > 0
+    ) {
+      headerState = { key: 'header.stateAttention', color: 'warning' };
+    } else {
+      headerState = { key: 'header.stateOk', color: 'success' };
+    }
+  }
 
-  const flagOptions = [
-    { value: '', label: t('filter.flagAll') },
-    ...PRICE_FLAGS.map((value) => ({ value, label: t(FLAG_LABEL_KEYS[value]) })),
-  ];
-  const flagSelect = (
-    <Select<string>
-      size="small"
-      className="w-40"
-      value={flag}
-      aria-label={t('filter.flagLabel')}
-      options={flagOptions}
-      onChange={(value: string) => setFlag(normalizePriceFlag(value))}
-    />
-  );
-  const flagTags = flag
-    ? [{ key: 'flag', label: `${t('filter.flagLabel')}: ${t(FLAG_LABEL_KEYS[flag])}`, onClose: () => setFlag('') }]
-    : [];
-  const hasAnyFilter = controller.hasFilters || flag !== '';
-
-  const noRows =
-    Boolean(report) &&
-    totals !== undefined &&
-    totals.rows === 0 &&
-    totals.pending === 0 &&
-    totals.unknown === 0 &&
-    totals.notApplicable === 0;
-  const noMatched = Boolean(report) && totals !== undefined && totals.matched === 0;
-
-  const cards: Array<{
-    key: string;
-    label: string;
-    hint: string;
-    value: string;
-    note?: string;
-    flag?: PriceFlag;
-    group: 'coverage' | 'anomaly';
-  }> = [
-    {
-      key: 'matched',
-      group: 'coverage',
-      label: t('card.matched'),
-      hint: t('card.matchedHint'),
-      value: formatNumber(totals?.matched, locale),
-      note: totals
-        ? t('card.rowsNote', {
-            rows: formatNumber(totals.rows, locale),
-            models: formatNumber(totals.models, locale),
-            upstreams: formatNumber(totals.upstreams, locale),
-          })
-        : undefined,
-    },
-    {
-      key: 'priced',
-      group: 'coverage',
-      label: t('card.priced'),
-      hint: t('card.pricedHint'),
-      value: formatNumber(totals?.priced, locale),
-    },
-    {
-      key: 'unpriced',
-      group: 'coverage',
-      label: t('card.unpriced'),
-      hint: t('card.unpricedHint'),
-      value: formatNumber(totals?.unpriced, locale),
-    },
-    {
-      key: 'pending',
-      group: 'coverage',
-      label: t('card.pending'),
-      hint: t('card.pendingHint'),
-      value: formatNumber(totals?.pending, locale),
-    },
-    {
-      key: 'unknown',
-      group: 'coverage',
-      label: t('card.unknown'),
-      hint: t('card.unknownHint'),
-      value: formatNumber(totals?.unknown, locale),
-    },
-    {
-      key: 'raised',
-      group: 'anomaly',
-      label: t('card.raises'),
-      hint: t('card.raisesHint'),
-      value: formatNumber(totals?.raises, locale),
-      flag: 'raised',
-    },
-    {
-      key: 'lowered',
-      group: 'anomaly',
-      label: t('card.lowers'),
-      hint: t('card.lowersHint'),
-      value: formatNumber(totals?.lowers, locale),
-      flag: 'lowered',
-    },
-    {
-      key: 'multiLevel',
-      group: 'anomaly',
-      label: t('card.multiLevel'),
-      hint: t('card.multiLevelHint'),
-      value: formatNumber(totals?.multiLevel, locale),
-      flag: 'multi_level',
-    },
-    {
-      key: 'abovePeers',
-      group: 'anomaly',
-      label: t('card.abovePeers'),
-      hint: t('card.abovePeersHint'),
-      value: formatNumber(totals?.abovePeers, locale),
-      flag: 'above_peers',
-    },
-    {
-      key: 'aboveConfigured',
-      group: 'anomaly',
-      label: t('card.aboveConfigured'),
-      hint: t('card.aboveConfiguredHint'),
-      value: formatNumber(totals?.aboveConfigured, locale),
-      flag: 'above_configured',
-    },
-  ];
-  const coverageStats = cards.filter((card) => card.group === 'coverage');
-  const anomalyStats = cards.filter((card) => card.group === 'anomaly');
-
-  // FR-UX-001: the shell breadcrumb already names the page, so the content area starts with
-  // the filters and the state tag sits in the shell utility bar.
-  const headerState: { key: string; color: string } | null = totals
-    ? noRows
-      ? { key: 'header.stateEmpty', color: 'default' }
-      : (totals.raises ?? 0) > 0 || (totals.aboveConfigured ?? 0) > 0
-        ? { key: 'header.stateAttention', color: 'warning' }
-        : { key: 'header.stateOk', color: 'success' }
-    : null;
-
-  const changesColumns = usePricingChangesColumns(setSeriesFocus);
-  const upstreamColumns = usePricingUpstreamsColumns(setSeriesFocus);
-  const modelColumns = usePricingModelsColumns(setSeriesFocus, (model) => {
-    controller.setMany({ Model: model, Tab: 'upstreams' });
-  });
-  const recordColumns = usePricingRecordsColumns();
-  const activeColumns = {
-    changes: changesColumns,
-    upstreams: upstreamColumns,
-    models: modelColumns,
-    records: recordColumns,
-  }[tab];
-
-  const rows = useMemo(() => {
-    if (tab === 'changes') return filteredChanges;
-    if (tab === 'upstreams') return filteredUpstreams;
-    if (tab === 'models') return allModels;
-    return [];
-  }, [tab, filteredChanges, filteredUpstreams, allModels]);
-
-  const serverPaged = tab === 'records';
-  const total = serverPaged ? (recordsQuery.data?.total ?? 0) : rows.length;
-  const page = serverPaged ? controller.page : clientPage;
-  const pageCount = Math.max(1, Math.ceil(total / pageSize));
-  const safePage = Math.min(page, pageCount);
-  const rangeStart = total > 0 ? (safePage - 1) * pageSize + 1 : 0;
-  const rangeEnd = total > 0 ? Math.min(safePage * pageSize, total) : 0;
-  const visibleRows = serverPaged
-    ? (recordsQuery.data?.items ?? [])
-    : rows.slice((safePage - 1) * pageSize, safePage * pageSize);
+  // Records pagination: server-side, URL `pricePage` is the source of truth.
+  const recordsTotal = recordsQuery.data?.total ?? 0;
+  const pageCount = Math.max(1, Math.ceil(recordsTotal / pageSize));
+  const safePage = Math.min(controller.page, pageCount);
+  const rangeStart = recordsTotal > 0 ? (safePage - 1) * pageSize + 1 : 0;
+  const rangeEnd = recordsTotal > 0 ? Math.min(safePage * pageSize, recordsTotal) : 0;
 
   useEffect(() => {
-    setClientPage(1);
     setJumpDraft('');
-  }, [tab, flag, controller.query, pageSize]);
+  }, [controller.page, pageSize, tab, start, end]);
 
   const goToPage = (target: number) => {
     const parsed = Number.isFinite(target) ? Math.trunc(target) : 1;
     const next = Math.min(Math.max(1, parsed), pageCount);
-    if (serverPaged) controller.setPage(next);
-    else setClientPage(next);
+    controller.setPage(next);
   };
   const submitJump = () => {
     const parsed = Number.parseInt(jumpDraft, 10);
@@ -341,59 +189,98 @@ export default function PricingPage() {
   };
   const changePageSize = (nextSize: number) => {
     setPageSize(nextSize);
-    setClientPage(1);
-    if (serverPaged) controller.setPage(1);
+    controller.setPage(1);
   };
 
-  const countLabel =
-    tab === 'changes'
-      ? t('changes.count', { count: formatNumber(filteredChanges.length, locale) })
-      : tab === 'upstreams'
-        ? t('upstreams.count', { count: formatNumber(filteredUpstreams.length, locale) })
-        : tab === 'models'
-          ? t('models.count', { count: formatNumber(allModels.length, locale) })
-          : t('records.count', { count: formatNumber(recordsQuery.data?.total ?? 0, locale) });
+  // The records table owns the remaining viewport height; its body is the scroll container.
+  useEffect(() => {
+    if (tab !== 'records') {
+      setTableBodyHeight(0);
+      return;
+    }
+    const container = recordsScrollRef.current;
+    if (!container || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      const head = container.querySelector('thead');
+      const recHead = container.querySelector('.mh-px-rec-head');
+      const headHeight = head instanceof HTMLElement ? head.getBoundingClientRect().height : 0;
+      const recHeadHeight = recHead instanceof HTMLElement ? recHead.getBoundingClientRect().height : 0;
+      const available = container.clientHeight - headHeight - recHeadHeight - 4;
+      setTableBodyHeight(available > 0 ? Math.floor(available) : 0);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [tab, recordsQuery.dataUpdatedAt, pageSize, start, end]);
+
+  const hasAnyFilter = controller.hasFilters || keyIdFilter !== undefined;
+  const clearAll = () => {
+    controller.setMany({
+      SiteId: undefined,
+      AccountId: undefined,
+      TokenId: undefined,
+      KeyId: undefined,
+      Model: undefined,
+    });
+  };
+
+  const keyTag =
+    keyIdFilter !== undefined
+      ? [
+          {
+            key: 'key',
+            label: t('records.keyTag', { name: recordDownstreamKeyName(keyIdFilter, keyLookup) }),
+            onClose: () => controller.selectKey(undefined),
+          },
+        ]
+      : [];
+
+  const onPickModel = (model: string) => {
+    if (!model) return;
+    controller.setMany({
+      Model: model,
+      Tab: 'upstreams',
+      SiteId: undefined,
+      AccountId: undefined,
+      TokenId: undefined,
+      KeyId: undefined,
+    });
+    setSeriesFocus(null);
+  };
+
+  const downstreamBadge = (() => {
+    if (!ds) return null;
+    if (ds.invertedPairs > 0) {
+      return { text: t('tabs.downInverted', { count: formatNumber(ds.invertedPairs, locale) }), tone: 'is-danger' };
+    }
+    if (ds.verifiedPairs > 0) return { text: t('tabs.downClear'), tone: '' };
+    return { text: t('tabs.downUnverified'), tone: 'is-warn' };
+  })();
+
+  const recordsBadge = recordsQuery.data
+    ? t('tabs.recordsBadge', { count: formatNumber(recordsQuery.data.total, locale) })
+    : null;
 
   return (
-    <Flex vertical gap="middle" className="mh-dp-page">
+    <div className="mh-dp-page mh-px-page">
       <PageToolbar>
-        {headerState ? <Tag color={headerState.color}>{t(headerState.key)}</Tag> : null}
+        {headerState ? (
+          <Tag color={headerState.color}>
+            {t(headerState.key, { coverage: coverageNumber })}
+          </Tag>
+        ) : null}
       </PageToolbar>
-
-      {reportQuery.isError ? (
-        <ReportError
-          title={t('error.report')}
-          error={reportQuery.error}
-          onRetry={() => {
-            void reportQuery.refetch();
-          }}
-          retrying={reportQuery.isFetching}
-          triage={<Link to="/requests">{t('error.triage')}</Link>}
-        />
-      ) : null}
-
-      {recordsQuery.isError ? (
-        <ReportError
-          title={t('error.records')}
-          error={recordsQuery.error}
-          onRetry={() => {
-            void recordsQuery.refetch();
-          }}
-          retrying={recordsQuery.isFetching}
-          triage={<Link to="/requests">{t('error.triage')}</Link>}
-        />
-      ) : null}
 
       <ReportFilterToolbar
         controller={controller}
-        extra={flagSelect}
-        extraTags={flagTags}
+        extraTags={keyTag}
         onClearAll={clearAll}
         clearDisabled={!hasAnyFilter || busy}
         right={
           <>
-            <Tooltip title={updatedLabel ?? t('card.clickHint')}>
-              <span className="mh-dp-count-pill">{countLabel}</span>
+            <Tooltip title={t('updatedHint')}>
+              <span className="mh-px-updated">{updatedLabel ?? t('updatedHint')}</span>
             </Tooltip>
             <Button
               size="small"
@@ -408,200 +295,215 @@ export default function PricingPage() {
         }
       />
 
-      {noRows ? (
-        <Alert
-          type="info"
-          showIcon
-          message={t('empty.all')}
-          action={
-            hasAnyFilter ? (
-              <Button size="small" onClick={clearAll}>
-                {t('common:action.clearFilters')}
-              </Button>
-            ) : undefined
-          }
+      {reportQuery.isError ? (
+        <ReportError
+          title={t('error.report')}
+          error={reportQuery.error}
+          onRetry={() => {
+            void reportQuery.refetch();
+          }}
+          retrying={reportQuery.isFetching}
+          triage={<Link to="/requests">{t('error.triage')}</Link>}
         />
-      ) : noMatched ? (
-        <Alert type="info" showIcon message={t('empty.pending')} />
       ) : null}
 
-      <section className="mh-dp-panel">
-        {/* DEC-017: the coverage conclusions are the shared conclusion-card band. */}
-        <ConclusionBand
-          items={coverageStats}
-          loading={reportQuery.isLoading && !report}
-          meta={
-            <>
-              {totals ? <span>{t('card.rateChanges', { count: formatNumber(totals.rateChanges, locale) })}</span> : null}
-              {updatedLabel ? <span>{updatedLabel}</span> : null}
-            </>
-          }
+      {tab === 'records' && recordsQuery.isError ? (
+        <ReportError
+          title={t('error.records')}
+          error={recordsQuery.error}
+          onRetry={() => {
+            void recordsQuery.refetch();
+          }}
+          retrying={recordsQuery.isFetching}
+          triage={<Link to="/requests">{t('error.triage')}</Link>}
         />
+      ) : null}
 
-        <div className="mh-dp-quickfilters">
-          <div className="mh-dp-quickgroup">
-            {PRICE_TABS.map((key) => (
-              <button
-                key={key}
-                type="button"
-                className={`mh-dp-chip${tab === key ? ' is-active' : ''}`}
-                aria-pressed={tab === key}
-                disabled={busy}
-                onClick={() => setTab(key)}
-              >
-                <span>{t(TAB_KEYS[key])}</span>
-              </button>
-            ))}
-          </div>
-          <div className="mh-dp-quickgroup">
-            <Tooltip title={t('card.clickHint')}>
-              <span className="mh-dp-quicklabel">{t('card.group.anomaly')}</span>
-            </Tooltip>
-            {anomalyStats.map((stat) => (
-              <Tooltip key={stat.key} title={stat.hint}>
-                <button
-                  type="button"
-                  className={`mh-dp-chip${flag === stat.flag ? ' is-active' : ''}`}
-                  aria-pressed={flag === stat.flag}
-                  aria-label={flag === stat.flag ? `${stat.label} · ${t('card.active')}` : stat.label}
-                  disabled={busy}
-                  onClick={() => toggleFlag(stat.flag as PriceFlag)}
-                >
-                  <span>{stat.label}</span>
-                  <span className="mh-dp-chip-count">{stat.value}</span>
-                </button>
-              </Tooltip>
-            ))}
-          </div>
-          {activeColumns.control}
-        </div>
-
-        <div className="mh-dp-table-scroll" ref={tableScrollRef}>
-          {tab === 'changes' ? (
-            <PricingChanges
-              changes={visibleRows as typeof filteredChanges}
-              totalCount={reportChanges.length}
-              flagActive={flag !== ''}
-              loading={reportQuery.isLoading}
-              error={reportQuery.error}
-              columns={changesColumns.columns}
-              bodyHeight={tableBodyHeight}
-              onOpenSeries={setSeriesFocus}
-            />
-          ) : tab === 'upstreams' ? (
-            <PricingUpstreams
-              upstreams={visibleRows as typeof filteredUpstreams}
-              totalCount={reportUpstreams.length}
-              flagActive={flag !== ''}
-              loading={reportQuery.isLoading}
-              error={reportQuery.error}
-              columns={upstreamColumns.columns}
-              bodyHeight={tableBodyHeight}
-              onOpenSeries={setSeriesFocus}
-            />
-          ) : tab === 'models' ? (
-            <PricingModels
-              models={visibleRows as typeof allModels}
-              loading={reportQuery.isLoading}
-              error={reportQuery.error}
-              columns={modelColumns.columns}
-              bodyHeight={tableBodyHeight}
-              onOpenSeries={setSeriesFocus}
-            />
-          ) : (
-            <PricingRecords
-              items={recordsQuery.data?.items ?? []}
-              total={recordsQuery.data?.total ?? 0}
-              loading={recordsQuery.isLoading}
-              error={recordsQuery.error}
-              controller={controller}
-              columns={recordColumns.columns}
-              bodyHeight={tableBodyHeight}
-              onOpenRequest={(requestId) => {
-                const id = encodeURIComponent(String(requestId));
-                navigate(`/requests?q=${id}&request=${id}`);
+      <div className="mh-px-tabs" role="tablist" aria-label={t('tabs.label')}>
+        {PRICE_TABS.map((key) => {
+          const active = tab === key;
+          return (
+            <button
+              key={key}
+              id={`price-tab-${key}`}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              aria-controls={`price-panel-${key}`}
+              tabIndex={active ? 0 : -1}
+              className={`mh-px-tab${active ? ' is-active' : ''}`}
+              onClick={() => setTab(key)}
+              onKeyDown={(event) => {
+                if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+                event.preventDefault();
+                const index = PRICE_TABS.indexOf(key);
+                const nextIndex = (index + (event.key === 'ArrowRight' ? 1 : PRICE_TABS.length - 1)) % PRICE_TABS.length;
+                const next = PRICE_TABS[nextIndex];
+                setTab(next);
+                const target = document.getElementById(`price-tab-${next}`);
+                target?.focus();
               }}
-            />
-          )}
-        </div>
-
-        <div className="mh-dp-table-footer">
-          <span className="mh-dp-table-footer-summary">
-            {total > 0
-              ? t('footer.summary', {
-                  total: formatNumber(total, locale),
-                  start: formatNumber(rangeStart, locale),
-                  end: formatNumber(rangeEnd, locale),
-                })
-              : t('footer.empty', { total: formatNumber(0, locale) })}
-          </span>
-          <div className="mh-dp-table-footer-controls">
-            <span className="mh-dp-page-size">
-              <span>{t('footer.pageSizePrefix')}</span>
-              <Select<number>
-                size="small"
-                className="mh-dp-page-size-select"
-                value={pageSize}
-                aria-label={t('footer.pageSizeAria')}
-                options={PAGE_SIZES.map((size) => ({ value: size, label: String(size) }))}
-                onChange={changePageSize}
-              />
-              <span>{t('footer.pageSizeSuffix')}</span>
-            </span>
-            <span className="mh-dp-page-jump-wrap">
-              <span>{t('footer.jumpPrefix')}</span>
-              <InputNumber
-                size="small"
-                controls={false}
-                className="mh-dp-page-jump"
-                min={1}
-                max={pageCount}
-                value={jumpDraft === '' ? null : Number(jumpDraft)}
-                aria-label={t('footer.jumpAria')}
-                onChange={(value) => setJumpDraft(value === null || value === undefined ? '' : String(value))}
-                onPressEnter={submitJump}
-              />
-              <span>{t('footer.jumpSuffix')}</span>
-            </span>
-            <Button
-              size="small"
-              disabled={safePage <= 1 || busy || total === 0}
-              onClick={() => goToPage(safePage - 1)}
             >
-              {t('footer.prev')}
-            </Button>
-            <Button
-              size="small"
-              disabled={safePage >= pageCount || busy || total === 0}
-              onClick={() => goToPage(safePage + 1)}
-            >
-              {t('footer.next')}
-            </Button>
-            <span className="mh-dp-page-indicator">
-              {t('footer.pageIndicator', {
-                page: formatNumber(safePage, locale),
-                pages: formatNumber(pageCount, locale),
-              })}
-            </span>
-          </div>
-        </div>
-      </section>
+              <span>{t(TAB_KEYS[key])}</span>
+              {key === 'downstream' && downstreamBadge ? (
+                <span className={`mh-px-pt-count ${downstreamBadge.tone}`} aria-hidden="true">
+                  {downstreamBadge.text}
+                </span>
+              ) : null}
+              {key === 'records' && recordsBadge ? (
+                <span className="mh-px-pt-count" aria-hidden="true">
+                  {recordsBadge}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
 
-      <details className="mh-dp-notes">
-        <summary>{t('notes.title')}</summary>
-        <ul>
-          <li>{t('subtitle')}</li>
-          <li>{t('updatedHint')}</li>
-          <li>{`${t('card.group.coverage')}: ${t('card.matchedHint')}`}</li>
-          <li>{`${t('card.group.anomaly')}: ${t('card.clickHint')}`}</li>
-          <li>{`${t('changes.title')}: ${t('changes.hint')}`}</li>
-          <li>{`${t('upstreams.title')}: ${t('upstreams.hint')}`}</li>
-          <li>{`${t('models.title')}: ${t('models.hint')}`}</li>
-          <li>{`${t('records.title')}: ${t('records.hint')}`}</li>
-          <li>{t('records.flagNote')}</li>
-          <li>{t('series.hint')}</li>
-        </ul>
-      </details>
+      <div
+        className="mh-px-panel"
+        id={`price-panel-${tab}`}
+        role="tabpanel"
+        aria-labelledby={`price-tab-${tab}`}
+      >
+        {tab === 'upstreams' ? (
+          <PricingLedger
+            key={`${start}|${end}`}
+            report={report}
+            audit={audit}
+            downstream={downstream}
+            standards={standardsQuery.data}
+            reportLoading={reportQuery.isLoading}
+            reportError={reportQuery.error}
+            auditError={auditQuery.error}
+            downstreamError={downstreamQuery.error}
+            filter={{
+              siteId: controller.filters.siteId,
+              accountId: controller.filters.accountId,
+              tokenId: controller.filters.tokenId,
+              model: controller.filters.model,
+            }}
+            onModelChange={(model) => controller.setModel(model)}
+            onOpenSeries={setSeriesFocus}
+            onGotoDownstream={() => setTab('downstream')}
+            onRetryAudit={() => {
+              void auditQuery.refetch();
+            }}
+            onRetryDownstream={() => {
+              void downstreamQuery.refetch();
+            }}
+            locale={locale}
+            timeZone={timeZone}
+          />
+        ) : null}
+
+        {tab === 'downstream' ? (
+          <PricingDownstream
+            key={`${start}|${end}`}
+            data={downstream}
+            loading={downstreamQuery.isLoading}
+            error={downstreamQuery.error}
+            onRetry={() => {
+              void downstreamQuery.refetch();
+            }}
+            retrying={downstreamQuery.isFetching}
+            locale={locale}
+          />
+        ) : null}
+
+        {tab === 'models' ? (
+          <PricingModels
+            models={report?.models ?? []}
+            loading={reportQuery.isLoading}
+            error={reportQuery.error}
+            onPickModel={onPickModel}
+            onOpenSeries={setSeriesFocus}
+            locale={locale}
+          />
+        ) : null}
+
+        {tab === 'records' ? (
+          <section className="mh-px-card mh-px-rec-card" aria-label={t('records.title')}>
+            <div className="mh-dp-table-scroll mh-px-rec-scroll" ref={recordsScrollRef}>
+              <PricingRecords
+                items={recordsQuery.data?.items ?? []}
+                total={recordsTotal}
+                loading={recordsQuery.isLoading}
+                error={recordsQuery.error}
+                controller={controller}
+                keyLookup={keyLookup}
+                keys={downstream?.keys ?? []}
+                onKeyChange={(keyId) => controller.selectKey(keyId)}
+                bodyHeight={tableBodyHeight}
+                onOpenRequest={(requestId) => {
+                  const id = encodeURIComponent(String(requestId));
+                  navigate(`/requests?q=${id}&request=${id}`);
+                }}
+              />
+            </div>
+            <div className="mh-dp-table-footer">
+              <span className="mh-dp-table-footer-summary">
+                {recordsTotal > 0
+                  ? t('footer.summary', {
+                      total: formatNumber(recordsTotal, locale),
+                      start: formatNumber(rangeStart, locale),
+                      end: formatNumber(rangeEnd, locale),
+                    })
+                  : t('footer.empty', { total: formatNumber(0, locale) })}
+              </span>
+              <div className="mh-dp-table-footer-controls">
+                <span className="mh-dp-page-size">
+                  <span>{t('footer.pageSizePrefix')}</span>
+                  <Select<number>
+                    size="small"
+                    className="mh-dp-page-size-select"
+                    value={pageSize}
+                    aria-label={t('footer.pageSizeAria')}
+                    options={PAGE_SIZES.map((size) => ({ value: size, label: String(size) }))}
+                    onChange={changePageSize}
+                  />
+                  <span>{t('footer.pageSizeSuffix')}</span>
+                </span>
+                <span className="mh-dp-page-jump-wrap">
+                  <span>{t('footer.jumpPrefix')}</span>
+                  <InputNumber
+                    size="small"
+                    controls={false}
+                    className="mh-dp-page-jump"
+                    min={1}
+                    max={pageCount}
+                    value={jumpDraft === '' ? null : Number(jumpDraft)}
+                    aria-label={t('footer.jumpAria')}
+                    onChange={(value) => setJumpDraft(value === null || value === undefined ? '' : String(value))}
+                    onPressEnter={submitJump}
+                  />
+                  <span>{t('footer.jumpSuffix')}</span>
+                </span>
+                <Button
+                  size="small"
+                  disabled={safePage <= 1 || busy || recordsTotal === 0}
+                  onClick={() => goToPage(safePage - 1)}
+                >
+                  {t('footer.prev')}
+                </Button>
+                <Button
+                  size="small"
+                  disabled={safePage >= pageCount || busy || recordsTotal === 0}
+                  onClick={() => goToPage(safePage + 1)}
+                >
+                  {t('footer.next')}
+                </Button>
+                <span className="mh-dp-page-indicator">
+                  {t('footer.pageIndicator', {
+                    page: formatNumber(safePage, locale),
+                    pages: formatNumber(pageCount, locale),
+                  })}
+                </span>
+              </div>
+            </div>
+          </section>
+        ) : null}
+      </div>
 
       <PricingSeriesDrawer
         open={seriesFocus !== null}
@@ -610,6 +512,6 @@ export default function PricingPage() {
         filters={controller.filters}
         onClose={() => setSeriesFocus(null)}
       />
-    </Flex>
+    </div>
   );
 }

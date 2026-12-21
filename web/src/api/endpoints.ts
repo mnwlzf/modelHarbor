@@ -34,9 +34,12 @@ import type {
   ModelPoolConfig,
   ModelPoolsResponse,
   PlatformDetect,
+  PricingBenchmarkReport,
+  PricingDownstreamReport,
   PricingRecordPage,
   PricingReport,
   PricingSeries,
+  PricingStandardsStatus,
   ProbeFlowMatrix,
   ProbeFlowOverview,
   ProbeSettings,
@@ -248,6 +251,13 @@ export const api = {
     get<PricingRecordPage>(withQuery(`${ADMIN}/pricing/records`, query)),
   pricingSeries: (query: ReportQuery & { model: string }) =>
     get<PricingSeries>(withQuery(`${ADMIN}/pricing/series`, query)),
+  // Window-only read models: standard-price anchor and downstream-key inversion never
+  // accept site/account/model/key filters (contract .tmp/plan-b-contract.md §1, §2).
+  pricingStandardCheck: (query: { start: string; end: string }) =>
+    get<PricingBenchmarkReport>(withQuery(`${ADMIN}/pricing/standard-check`, query)),
+  pricingDownstreamCheck: (query: { start: string; end: string }) =>
+    get<PricingDownstreamReport>(withQuery(`${ADMIN}/pricing/downstream-check`, query)),
+  pricingStandards: () => get<PricingStandardsStatus>(`${ADMIN}/pricing/standards`),
   cache: (query: ReportQuery & { includeHours?: boolean }) => get<CacheReport>(withQuery(`${ADMIN}/cache`, query)),
   cacheTrend: (query: ReportQuery & { limit?: number }) =>
     get<CacheTrend>(withQuery(`${ADMIN}/cache/trend`, query)),

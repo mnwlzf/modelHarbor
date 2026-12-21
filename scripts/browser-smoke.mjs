@@ -18,6 +18,10 @@ if (!base || !token || !browserPath) {
   console.error('browser-smoke: WEB_BASE, ADMIN_TOKEN and BROWSER_PATH are required');
   process.exit(2);
 }
+// Optional QA scope: SMOKE_SCOPE=pricing walks only the /pricing surfaces (zh interactions +
+// en pricing pages) after the real login, preflight and final console/API/external checks.
+// The default (unset or any other value) keeps the complete console walkthrough unchanged.
+const pricingOnly = process.env.SMOKE_SCOPE === 'pricing';
 const baseUrl = new URL(base);
 mkdirSync(shotDir, { recursive: true });
 rmSync(join(shotDir, 'failure.txt'), { force: true });
@@ -176,7 +180,9 @@ async function navigate(path, options = {}) {
     const ready = await evaluate('document.readyState');
     const text = await evaluate('document.getElementById("root")?.innerText || ""');
     return ready === 'complete' && text.length > 20;
-  });
+  // A cold chunk load on a busy desktop can take longer than a fixed 20s; this wait only
+  // gives the SPA time to paint, every following assertion is unchanged.
+  }, 45000);
   await sleep(options.waitMs ?? 900);
   if (options.expectedPath) {
     await poll(`path ${options.expectedPath}`, async () => {
@@ -209,12 +215,35 @@ async function waitForApiPaths(description, paths, mark, timeoutMs = 20000) {
 // M2 billing reports: /cost, /pricing and /cache only render real data once these endpoints
 // exist. Check them before driving the browser so a missing backend produces a clear
 // failure instead of a page full of generic errors. Empty data is fine; the pages must
-// pass without any amounts.
+// pass without any amounts. FR-UI-031 (option B) additionally needs the two read-only
+// window checks: /pricing/standard-check and /pricing/downstream-check. They accept only
+// start/end (business timezone Asia/Shanghai by default, at most 31 days, ending today);
+// probe them with the same rolling 7-day window the pricing page opens with.
+function businessDay(offsetDays = 0) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Shanghai',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    })
+      .formatToParts(new Date())
+      .map((part) => [part.type, part.value]),
+  );
+  const date = new Date(Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day) + offsetDays));
+  return date.toISOString().slice(0, 10);
+}
+
 async function preflightBillingEndpoints() {
+  const pricingStart = businessDay(-6);
+  const pricingEnd = businessDay(0);
+  const pricingWindow = `start=${pricingStart}&end=${pricingEnd}`;
   const paths = [
     '/api/v1/admin/consumption',
     '/api/v1/admin/consumption/records',
     '/api/v1/admin/pricing',
+    `/api/v1/admin/pricing/standard-check?${pricingWindow}`,
+    `/api/v1/admin/pricing/downstream-check?${pricingWindow}`,
     '/api/v1/admin/pricing/records',
     '/api/v1/admin/cache',
     '/api/v1/admin/cache/trend',
@@ -237,7 +266,7 @@ async function preflightBillingEndpoints() {
   }
   if (failures.length > 0) {
     throw new Error(
-      `M2 billing report endpoints are not ready; /cost, /pricing and /cache cannot be verified yet:\n  - ${failures.join('\n  - ')}`,
+      `M2 billing / pricing-plan-B report endpoints are not ready; /cost, /pricing and /cache cannot be verified yet:\n  - ${failures.join('\n  - ')}`,
     );
   }
 }
@@ -246,7 +275,7 @@ async function openPage(name, path, options = {}) {
   const url = options.lang ? `${path}${path.includes('?') ? '&' : '?'}lang=${options.lang}` : path;
   const mark = apiResponses.length;
   await navigate(url);
-  await poll(`content ${path}`, async () => (await contentText()).length > 40);
+  await poll(`content ${path}`, async () => (await contentText()).length > 40, 45000);
   if (options.waitApi?.length) {
     await waitForApiPaths(path, options.waitApi, mark);
     await sleep(options.waitMs ?? 500);
@@ -324,7 +353,14 @@ async function clickTabAndWait(label, paths) {
       ...document.querySelectorAll('.ant-layout-content .mh-dp-chip'),
       ...document.querySelectorAll('.cache-explore .ant-segmented-item'),
     ];
-    const tab = candidates.find((element) => (element.getAttribute('aria-label') || element.innerText.trim()) === ${JSON.stringify(label)});
+    // FR-UI-031: the pricing tabs carry an aria-hidden count badge, so the accessible name
+    // (aria-label) or the visible text prefix identifies a role=tab control.
+    const tab = candidates.find((element) => {
+      const aria = (element.getAttribute('aria-label') || '').trim();
+      const text = element.innerText.trim();
+      if (aria === ${JSON.stringify(label)} || text === ${JSON.stringify(label)}) return true;
+      return element.getAttribute('role') === 'tab' && (aria.startsWith(${JSON.stringify(label)}) || text.startsWith(${JSON.stringify(label)}));
+    });
     if (!tab) return false;
     tab.click();
     return true;
@@ -402,6 +438,27 @@ async function locationState() {
   })()`);
 }
 
+// FR-UI-031 option B: /pricing has four top-level tabs rendered as <button role="tab"
+// aria-selected>; the active tab is read from aria-selected and matched by its accessible
+// name (or visible-text prefix), because a count badge may be appended to innerText.
+const PRICING_TABS_ZH = ['上游报价台账', '下游 Key 倒挂', '模型区间与口径', '逐行明细'];
+
+async function pricingTabState() {
+  return evaluate(`(() => {
+    const content = document.querySelector('.ant-layout-content') || document.body;
+    const tabs = [...content.querySelectorAll('[role="tab"]')];
+    const active = tabs.find((tab) => tab.getAttribute('aria-selected') === 'true') || null;
+    const labelOf = (tab) => (tab.getAttribute('aria-label') || tab.innerText || '').trim();
+    return {
+      count: tabs.length,
+      labels: tabs.map(labelOf),
+      active: active ? labelOf(active) : '',
+      param: new URLSearchParams(location.search).get('priceTab') || '',
+      path: location.pathname,
+    };
+  })()`);
+}
+
 async function expectLocation(description, expected, timeoutMs = 15000) {
   let lastLocation = null;
   try {
@@ -466,6 +523,41 @@ function assertUpstreamNoScroll(state, context) {
   if (state.sider && state.sider.scrollHeight > state.sider.clientHeight + 1) {
     throw new Error(`${context}: the sidebar column scrolls vertically (${state.sider.scrollHeight} > ${state.sider.clientHeight})`);
   }
+}
+
+
+async function expectPricingTab(label, allowedParams) {
+  const state = await pricingTabState();
+  if (state.count !== PRICING_TABS_ZH.length) {
+    throw new Error(`/pricing expected ${PRICING_TABS_ZH.length} top-level tabs, found ${state.count}: ${JSON.stringify(state.labels)}`);
+  }
+  for (const expected of PRICING_TABS_ZH) {
+    if (!state.labels.some((value) => value.startsWith(expected))) {
+      throw new Error(`/pricing is missing tab ${expected}: ${JSON.stringify(state.labels)}`);
+    }
+  }
+  if (!state.active.startsWith(label)) {
+    throw new Error(`/pricing expected active tab ${label}, found ${JSON.stringify(state.active)}`);
+  }
+  if (!allowedParams.includes(state.param)) {
+    throw new Error(`/pricing expected priceTab in ${JSON.stringify(allowedParams)}, found ${JSON.stringify(state.param)}`);
+  }
+  if (state.path !== '/pricing') throw new Error(`/pricing tab changed the path to ${state.path}`);
+  return state;
+}
+
+// Sets a controlled React input/textarea value through the native setter so onChange fires.
+async function setReactInput(selector, value) {
+  return evaluate(`(() => {
+    const input = document.querySelector(${JSON.stringify(selector)});
+    if (!input) return false;
+    const proto = input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    const setter = Object.getOwnPropertyDescriptor(proto, 'value').set;
+    setter.call(input, ${JSON.stringify(value)});
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  })()`);
 }
 
 try {
@@ -538,24 +630,29 @@ try {
   await poll('overview title', async () => (await contentText()).includes('ModelHarbor') || (await contentText()).length > 100);
   shellRail = await assertShellRail();
 
-  // Global search: "/" opens it, entity names are grouped, and closing restores the page.
-  await evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true }))");
-  await poll('global search modal', async () => (await evaluate('Boolean(document.querySelector(".ant-modal"))')));
-  await evaluate(`(() => {
-    const input = document.querySelector('.ant-modal input');
-    if (!input) return false;
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-    setter.call(input, 'Demo');
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    return true;
-  })()`);
-  await poll('global search result', async () => (await pageText()).includes('Demo Site'));
-  await evaluate('document.querySelector(".ant-modal-close")?.click()');
-  await poll('global search close', async () => !(await evaluate('Boolean(document.querySelector(".ant-modal"))')));
+  if (!pricingOnly) {
+    // Global search: "/" opens it, entity names are grouped, and closing restores the page.
+    await evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true }))");
+    await poll('global search modal', async () => (await evaluate('Boolean(document.querySelector(".ant-modal"))')));
+    await evaluate(`(() => {
+      const input = document.querySelector('.ant-modal input');
+      if (!input) return false;
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      setter.call(input, 'Demo');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
+    })()`);
+    await poll('global search result', async () => (await pageText()).includes('Demo Site'));
+    await evaluate('document.querySelector(".ant-modal-close")?.click()');
+    await poll('global search close', async () => !(await evaluate('Boolean(document.querySelector(".ant-modal"))')));
+  }
 
   // M2 billing reports: fail early with a precise list when the backend is not ready.
   await preflightBillingEndpoints();
   const billingChecks = [];
+  // Hoisted so the pricing-only scope can still build the same report shape.
+  let requestsTimeChecks = [];
+  let darkTheme = '';
 
   const zhPages = [
     ['/reports', 'reports', true, ['用量与费用报表', '流量去向', '每日活动', '用量构成', '账单对账'], { waitApi: ['/api/v1/admin/consumption', '/api/v1/admin/cache'] }],
@@ -601,7 +698,8 @@ try {
       '/cost',
       'cost',
       true,
-      ['实际消费'],
+      // /cost is the Bento cockpit since the cost redesign; these are its stable window cards.
+      ['已确认实付', '业务实付', '对账进度'],
       {
         waitApi: [
           '/api/v1/admin/consumption',
@@ -614,9 +712,17 @@ try {
       '/pricing',
       'pricing',
       true,
-      ['价格变动'],
+      // FR-UI-031 option B: the default view is the upstream quote ledger, not a stacked
+      // price-change list; the four top-level tabs are present on first paint and the two
+      // window-wide checks load with the report. The trend series must not be requested yet.
+      ['上游报价台账', '下游 Key 倒挂', '模型区间与口径', '逐行明细', '下游倒挂', '下游未核验'],
       {
-        waitApi: ['/api/v1/admin/pricing', '/api/v1/admin/key-sources'],
+        waitApi: [
+          '/api/v1/admin/pricing',
+          '/api/v1/admin/pricing/standard-check',
+          '/api/v1/admin/pricing/downstream-check',
+          '/api/v1/admin/key-sources',
+        ],
         forbidApi: ['/api/v1/admin/pricing/series'],
       },
     ],
@@ -634,13 +740,15 @@ try {
       },
     ],
   ];
-  for (const [path, name, shot, mustContain, options] of zhPages) {
+  const zhWalk = pricingOnly ? zhPages.filter(([path]) => path === '/pricing') : zhPages;
+  for (const [path, name, shot, mustContain, options] of zhWalk) {
     await openPage(`zh-${name}`, path, {
       screenshot: shot ? `zh-${name}.png` : undefined,
       mustContain,
       ...options,
     });
   }
+  if (!pricingOnly) {
   const zhProfitSettings = await openPage('zh-settings-profit', '/settings?tab=profit', {
     mustContain: ['收益数据源与统计范围', '主机', '端口', '数据库名', '用户名', '密码', 'SSL 模式', '连接超时（秒）'],
     waitApi: ['/api/v1/admin/profit/settings'],
@@ -744,7 +852,7 @@ try {
   // FR-UI-015: /requests defaults to today's business day. "All" is explicit in the URL
   // (time=all) because a missing time no longer means unbounded history; the default and
   // "all" choices never show a time tag, while clearing a non-default window returns to today.
-  const requestsTimeChecks = [];
+  requestsTimeChecks = [];
   const statusResponse = await fetch(new URL('/api/v1/admin/status', baseUrl), {
     headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
   });
@@ -1745,7 +1853,9 @@ try {
       && page.querySelectorAll('.mh-sk-account').length === 2);
   })()`));
   upstreamChecks.push('legacy-site-detail-redirect');
+  } // end of non-pricing walkthrough sections (profit / requests / runtime / upstream)
 
+  if (!pricingOnly) {
   // /cost: methodology drawer, reconciliation tab (billing-sync) and ledger detail tab
   // (consumption/records). Empty data is fine; no amount is required.
   await openPage('zh-cost-interactions', '/cost', {
@@ -1823,42 +1933,378 @@ try {
   await clickTabAndWait('账单明细', ['/api/v1/admin/consumption/records']);
   await screenshot('zh-cost-records.png');
   billingChecks.push('cost-records-tab');
+  } // end of non-pricing walkthrough sections (/cost)
 
-  // /pricing: no /pricing/series request before a model is picked (asserted by forbidApi
-  // above); exercise the tabs and open the trend drawer only when the ledger has rows.
+  // /pricing (FR-UI-031 option B · 上游报价台账): the default view is the upstream quote
+  // ledger. The window-wide standard-price and downstream-key checks load with the report;
+  // the records query is gated by the 逐行明细 tab, and the trend series is requested ONLY
+  // after a ledger row is expanded and its 趋势 button is clicked. No request to
+  // /pricing/series may fire before that explicit click.
+  const pricingWait = [
+    '/api/v1/admin/pricing',
+    '/api/v1/admin/pricing/standard-check',
+    '/api/v1/admin/pricing/downstream-check',
+    '/api/v1/admin/key-sources',
+  ];
+  const pricingEvidence = {};
   const pricingMark = apiResponses.length;
+  const pricingCounts = () => {
+    const slice = apiResponses.slice(pricingMark);
+    const count = (apiPath) => slice.filter((item) => item.path === apiPath).length;
+    return {
+      report: count('/api/v1/admin/pricing'),
+      standard: count('/api/v1/admin/pricing/standard-check'),
+      downstream: count('/api/v1/admin/pricing/downstream-check'),
+      records: count('/api/v1/admin/pricing/records'),
+      series: count('/api/v1/admin/pricing/series'),
+    };
+  };
+  const expectWindowRequestsUnchanged = (after, when) => {
+    for (const key of ['report', 'standard', 'downstream']) {
+      if (after[key] !== pricingBaseline[key]) {
+        throw new Error(`/pricing refetched window-wide ${key} data ${when}: before=${pricingBaseline[key]} after=${after[key]}`);
+      }
+    }
+  };
   await openPage('zh-pricing-interactions', '/pricing', {
-    waitApi: ['/api/v1/admin/pricing', '/api/v1/admin/key-sources'],
+    waitApi: pricingWait,
     forbidApi: ['/api/v1/admin/pricing/series'],
   });
-  await clickTabAndWait('上游单价', []);
-  billingChecks.push('pricing-upstreams-tab');
-  const trendClicked = await evaluate(`(() => {
+  await expectPricingTab('上游报价台账', ['', 'upstreams']);
+  if (apiResponses.slice(pricingMark).some((item) => item.path === '/api/v1/admin/pricing/series')) {
+    throw new Error('/pricing requested /pricing/series on load, before the trend button was clicked');
+  }
+  const pricingBaseline = pricingCounts();
+  pricingEvidence.initialRequests = { ...pricingBaseline };
+  for (const key of ['report', 'standard', 'downstream']) {
+    if (pricingBaseline[key] < 1) throw new Error(`/pricing did not request ${key} data on load`);
+  }
+  if (pricingBaseline.records !== 0) {
+    // Informational: option B loads the records query only when 逐行明细 becomes active.
+    pricingEvidence.recordsRequestedBeforeRecordsTab = pricingBaseline.records;
+  }
+
+  const pricingLedger = await evaluate(`(() => {
     const content = document.querySelector('.ant-layout-content') || document.body;
-    const button = [...content.querySelectorAll('button')].find((element) => element.innerText.trim() === '趋势');
-    if (!button) return false;
-    button.click();
-    return true;
+    const rows = [...content.querySelectorAll('tr[aria-expanded]')];
+    return {
+      text: content.innerText,
+      rows: rows.length,
+      expanded: rows.filter((row) => row.getAttribute('aria-expanded') === 'true').length,
+    };
   })()`);
-  if (trendClicked) {
+  if (pricingLedger.expanded !== 0) {
+    throw new Error(`/pricing ledger rows must start collapsed; found ${pricingLedger.expanded} expanded row(s)`);
+  }
+  if (pricingLedger.text.includes('台账读法')) {
+    throw new Error('/pricing default view stacked the 模型区间与口径 content instead of showing the ledger');
+  }
+  for (const expected of ['已对账', '下游倒挂', '下游未核验']) {
+    if (!pricingLedger.text.includes(expected)) throw new Error(`/pricing ledger summary is missing ${expected}`);
+  }
+  pricingEvidence.ledgerRows = pricingLedger.rows;
+  await screenshot('zh-pricing-ledger.png');
+  billingChecks.push('pricing-ledger-default');
+
+  if (pricingLedger.rows > 0) {
+    // Expand the first ledger row: four price classes / five readings, models.dev standard
+    // anchor and the downstream strip only appear after an explicit row click.
+    const opened = await evaluate(`(() => {
+      const row = [...document.querySelectorAll('.ant-layout-content tr[aria-expanded="false"]')][0];
+      if (!row) return false;
+      row.click();
+      return true;
+    })()`);
+    if (!opened) throw new Error('/pricing ledger lists rows but none exposes aria-expanded=false');
+    await poll('pricing ledger row expanded', async () => evaluate(`(() => {
+      const content = document.querySelector('.ant-layout-content') || document.body;
+      return document.querySelectorAll('.ant-layout-content tr[aria-expanded="true"]').length === 1 &&
+        content.innerText.includes('可用下游 Key');
+    })()`));
+    const expanded = await evaluate(`(() => {
+      const content = document.querySelector('.ant-layout-content') || document.body;
+      return { text: content.innerText };
+    })()`);
+    for (const expected of ['可用下游 Key', 'demo-key']) {
+      if (!expanded.text.includes(expected)) throw new Error(`/pricing expanded ledger row is missing ${expected}`);
+    }
+    if (!/标准价锚点|models\.dev 标准价/.test(expanded.text)) {
+      throw new Error('/pricing expanded ledger row is missing the models.dev standard-price anchor');
+    }
+    const statusWords = ['本链路无已对账报价', '未核验', '未倒挂', '倒挂', '本链路不可比'];
+    pricingEvidence.expanded = { statusWords: statusWords.filter((word) => expanded.text.includes(word)) };
+    if (pricingEvidence.expanded.statusWords.length === 0) {
+      throw new Error('/pricing expanded downstream strip has no verdict text (未核验/未倒挂/倒挂/本链路不可比)');
+    }
+    await screenshot('zh-pricing-ledger-expanded.png');
+    if (pricingCounts().series !== 0) {
+      throw new Error('/pricing requested /pricing/series while expanding a row, before the trend button was clicked');
+    }
+    const trendClicked = await evaluate(`(() => {
+      const content = document.querySelector('.ant-layout-content') || document.body;
+      const button = [...content.querySelectorAll('button')].find((element) => {
+        if (element.disabled) return false;
+        const text = (element.innerText || '').trim();
+        const aria = (element.getAttribute('aria-label') || '').trim();
+        return text === '趋势' || aria === '趋势' || aria.includes('趋势');
+      });
+      if (!button) return false;
+      button.click();
+      return true;
+    })()`);
+    if (!trendClicked) throw new Error('/pricing expanded ledger row offers no 趋势 button');
     await poll('pricing series request', async () =>
-      apiResponses.some((item) => item.path === '/api/v1/admin/pricing/series'));
+      apiResponses.slice(pricingMark).some((item) => item.path === '/api/v1/admin/pricing/series'));
     await sleep(700);
     await screenshot('zh-pricing-trend.png');
     await closeDrawer();
     billingChecks.push('pricing-trend-drawer');
+    // Clicking the same row again collapses it.
+    const collapsed = await evaluate(`(() => {
+      const row = document.querySelector('.ant-layout-content tr[aria-expanded="true"]');
+      if (!row) return false;
+      row.click();
+      return true;
+    })()`);
+    if (!collapsed) throw new Error('/pricing expanded ledger row could not be collapsed');
+    await poll('pricing ledger row collapsed', async () =>
+      evaluate(`document.querySelectorAll('.ant-layout-content tr[aria-expanded="true"]').length === 0`));
+    billingChecks.push('pricing-ledger-expand-collapse');
   } else {
     billingChecks.push('pricing-trend-drawer-skipped-no-rows');
+    pricingEvidence.expanded = { skipped: 'no ledger rows in the smoke window' };
   }
-  await clickTabAndWait('模型对比', []);
-  // The log-detail query is not gated by the tab, so its request already happened when the
-  // page opened; switching to the tab only changes the view.
-  await clickTabAndWait('日志明细', []);
+
+  // Downstream Key 倒挂 tab: a pure view switch (window-wide data is already loaded), with
+  // KPI + key cards, the mapping table, status filters, search and the per-row drawer.
+  await clickTabAndWait('下游 Key 倒挂', []);
+  await poll('pricing downstream tab', async () =>
+    (await evaluate('new URLSearchParams(location.search).get("priceTab")')) === 'downstream');
+  await expectPricingTab('下游 Key 倒挂', ['downstream']);
+  expectWindowRequestsUnchanged(pricingCounts(), 'when switching to the downstream tab');
+  const downstreamRows = () => evaluate(`(() => {
+    const content = document.querySelector('.ant-layout-content') || document.body;
+    const tables = [...content.querySelectorAll('table')];
+    const mapping = tables[tables.length - 1] || null;
+    if (!mapping) return { count: 0, text: '' };
+    const rows = [...mapping.querySelectorAll('tbody tr.ant-table-row')];
+    return { count: rows.length, text: rows.map((row) => row.innerText).join('\\n') };
+  })()`);
+  const downstream = await evaluate(`(() => {
+    const content = document.querySelector('.ant-layout-content') || document.body;
+    // antd Selects in the shared filter toolbar also render <input type="search">, so the
+    // downstream mapping search is identified by its own aria-label / placeholder.
+    const search = [...content.querySelectorAll('input[type="search"]')].find((el) => {
+      const aria = el.getAttribute('aria-label') || '';
+      const placeholder = el.getAttribute('placeholder') || '';
+      return aria === '搜索下游倒挂映射' || placeholder === '搜索上游 Key / 下游 Key / 模型';
+    }) || null;
+    const chips = [...content.querySelectorAll('button[aria-pressed]')].map((el) => (el.getAttribute('aria-label') || el.innerText || '').trim());
+    return {
+      text: content.innerText,
+      search: search ? { placeholder: search.getAttribute('placeholder') || '', aria: search.getAttribute('aria-label') || '' } : null,
+      chips,
+    };
+  })()`);
+  pricingEvidence.downstream = { search: downstream.search, chips: downstream.chips };
+  for (const expected of ['demo-key', '倍率上限 / 默认计费倍率', '模型范围', '来源范围', '上游 Key → 可用下游 Key', '可用映射', '已核验', '确认倒挂', '无对账样本']) {
+    if (!downstream.text.includes(expected)) throw new Error(`/pricing downstream tab is missing ${expected}`);
+  }
+  if (!downstream.search) throw new Error('/pricing downstream tab has no search input');
+  if (downstream.search.placeholder !== '搜索上游 Key / 下游 Key / 模型' || downstream.search.aria !== '搜索下游倒挂映射') {
+    throw new Error(`/pricing downstream search input has unexpected labels: ${JSON.stringify(downstream.search)}`);
+  }
+  for (const chip of ['全部映射', '倒挂', '已核验未倒挂', '无对账样本']) {
+    if (!downstream.chips.some((label) => label.startsWith(chip))) {
+      throw new Error(`/pricing downstream tab is missing status filter ${chip}: ${JSON.stringify(downstream.chips)}`);
+    }
+  }
+  await screenshot('zh-pricing-downstream.png');
+  billingChecks.push('pricing-downstream-tab');
+
+  const downstreamInitialRows = await downstreamRows();
+  pricingEvidence.downstream.mappingRows = downstreamInitialRows.count;
+  if (downstreamInitialRows.count > 0) {
+    // Search matches upstream key / downstream key / model text and clears back to the full list.
+    const downstreamSearchSelector = '.ant-layout-content input[aria-label="搜索下游倒挂映射"]';
+    if (!(await setReactInput(downstreamSearchSelector, 'zzz-no-such-downstream-zzz'))) {
+      throw new Error('/pricing downstream search input could not be driven');
+    }
+    await poll('pricing downstream search empties the table', async () => (await downstreamRows()).count === 0);
+    await setReactInput(downstreamSearchSelector, 'demo-key');
+    await poll('pricing downstream search matches demo-key', async () => (await downstreamRows()).count === downstreamInitialRows.count);
+    await setReactInput(downstreamSearchSelector, '');
+    await poll('pricing downstream search cleared', async () => (await downstreamRows()).count === downstreamInitialRows.count);
+    billingChecks.push('pricing-downstream-search');
+
+    // Status filters: pressing a chip must mark it pressed, never add rows, and 全部映射 restores.
+    const clickDownstreamChip = async (label) => {
+      const clicked = await evaluate(`(() => {
+        const content = document.querySelector('.ant-layout-content') || document.body;
+        const chip = [...content.querySelectorAll('button[aria-pressed]')].find((el) =>
+          ((el.getAttribute('aria-label') || el.innerText || '').trim()).startsWith(${JSON.stringify(label)}));
+        if (!chip) return false;
+        chip.click();
+        return true;
+      })()`);
+      if (!clicked) throw new Error(`/pricing downstream status filter not found: ${label}`);
+      await sleep(350);
+    };
+    const pressedDownstreamChips = () => evaluate(`[...document.querySelectorAll('.ant-layout-content button[aria-pressed="true"]')].map((el) => (el.getAttribute('aria-label') || el.innerText || '').trim())`);
+    await clickDownstreamChip('倒挂');
+    const pressedInverted = await pressedDownstreamChips();
+    if (!pressedInverted.some((label) => label.startsWith('倒挂'))) {
+      throw new Error(`/pricing downstream 倒挂 filter did not become pressed: ${JSON.stringify(pressedInverted)}`);
+    }
+    if ((await downstreamRows()).count > downstreamInitialRows.count) {
+      throw new Error('/pricing downstream 倒挂 filter showed more rows than the full mapping');
+    }
+    await clickDownstreamChip('无对账样本');
+    const pressedUnverified = await pressedDownstreamChips();
+    if (!pressedUnverified.some((label) => label.startsWith('无对账样本'))) {
+      throw new Error(`/pricing downstream 无对账样本 filter did not become pressed: ${JSON.stringify(pressedUnverified)}`);
+    }
+    await clickDownstreamChip('全部映射');
+    await poll('pricing downstream 全部映射 restores rows', async () => (await downstreamRows()).count === downstreamInitialRows.count);
+    billingChecks.push('pricing-downstream-status-filter');
+
+    // Row drawer: the unverified pair only explains the mapping / zero headroom and never
+    // invents quotes or margin; Esc closes the antd Drawer.
+    const rowClicked = await evaluate(`(() => {
+      const content = document.querySelector('.ant-layout-content') || document.body;
+      const tables = [...content.querySelectorAll('table')];
+      const mapping = tables[tables.length - 1];
+      const row = mapping?.querySelector('tbody tr.ant-table-row');
+      if (!row) return false;
+      row.click();
+      return true;
+    })()`);
+    if (!rowClicked) throw new Error('/pricing downstream mapping row could not be clicked');
+    await poll('pricing downstream row drawer', async () => evaluate(`Boolean(document.querySelector('.ant-drawer-open'))`));
+    await sleep(350);
+    const drawerText = await evaluate(`document.querySelector('.ant-drawer-open')?.innerText || ''`);
+    if (!drawerText.includes('demo-key')) throw new Error('/pricing downstream drawer does not name the downstream key');
+    if (!/安全垫|尚未核验|零安全垫|未核验/.test(drawerText)) {
+      throw new Error('/pricing downstream drawer is missing the headroom / unverified explanation');
+    }
+    pricingEvidence.downstream.drawer = { mentionsDemoKey: true };
+    await screenshot('zh-pricing-downstream-drawer.png');
+    await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 });
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 });
+    try {
+      await poll('pricing downstream drawer closed by Esc', async () => !(await evaluate(`Boolean(document.querySelector('.ant-drawer-open'))`)), 5000);
+    } catch (error) {
+      // Fall back to the close button so the failure names the real problem (Esc) without
+      // leaving a drawer open for the following tabs.
+      await closeDrawer();
+      throw new Error(`/pricing downstream drawer did not close on Esc: ${error.message}`);
+    }
+    await sleep(300);
+    billingChecks.push('pricing-downstream-drawer');
+  } else {
+    pricingEvidence.downstream.mappingRows = 0;
+    billingChecks.push('pricing-downstream-row-drawer-skipped-no-mappings');
+  }
+
+  // 模型区间与口径 tab: range table + 台账读法 (4th item: 下游倒挂看安全垫). When the window
+  // has models, clicking one jumps back to the ledger filtered by that model.
+  await clickTabAndWait('模型区间与口径', []);
+  await poll('pricing models tab', async () =>
+    (await evaluate('new URLSearchParams(location.search).get("priceTab")')) === 'models');
+  await expectPricingTab('模型区间与口径', ['models']);
+  expectWindowRequestsUnchanged(pricingCounts(), 'when switching to the models/readings tab');
+  const readings = await evaluate(`(() => {
+    const content = document.querySelector('.ant-layout-content') || document.body;
+    const tables = [...content.querySelectorAll('table')];
+    const rangeTable = tables[tables.length - 1] || null;
+    return {
+      text: content.innerText,
+      modelRows: rangeTable ? rangeTable.querySelectorAll('tbody tr.ant-table-row').length : 0,
+    };
+  })()`);
+  for (const expected of ['模型价格区间', '台账读法', '下游倒挂看安全垫', '下游 Key']) {
+    if (!readings.text.includes(expected)) throw new Error(`/pricing 模型区间与口径 tab is missing ${expected}`);
+  }
+  pricingEvidence.readings = { modelRows: readings.modelRows };
+  await screenshot('zh-pricing-models.png');
+  billingChecks.push('pricing-models-readings-tab');
+  if (readings.modelRows > 0) {
+    // Clicking a model in the range table returns to the ledger with priceModel set.
+    const modelClicked = await evaluate(`(() => {
+      const content = document.querySelector('.ant-layout-content') || document.body;
+      const tables = [...content.querySelectorAll('table')];
+      const rangeTable = tables[tables.length - 1];
+      const row = rangeTable?.querySelector('tbody tr.ant-table-row');
+      if (!row) return false;
+      const target = row.querySelector('button, a') || row;
+      target.click();
+      return true;
+    })()`);
+    if (!modelClicked) throw new Error('/pricing model range row could not be clicked');
+    await poll('pricing model drilldown returns to ledger', async () => evaluate(`(() => {
+      const params = new URLSearchParams(location.search);
+      return params.get('priceTab') === 'upstreams' && Boolean(params.get('priceModel'));
+    })()`));
+    await expectPricingTab('上游报价台账', ['upstreams']);
+    expectWindowRequestsUnchanged(pricingCounts(), 'when drilling from a model into the ledger');
+    billingChecks.push('pricing-models-model-drilldown');
+  }
+
+  // 逐行明细 tab: server-paged records, including the new 下游 Key column; the records query
+  // is requested only once this tab becomes active.
+  const recordsMark = apiResponses.length;
+  await clickTabAndWait('逐行明细', []);
   await poll('pricing records request', async () =>
-    apiResponses.slice(pricingMark).some((item) => item.path === '/api/v1/admin/pricing/records'));
+    apiResponses.slice(recordsMark).some((item) => item.path === '/api/v1/admin/pricing/records'));
+  await poll('pricing records tab', async () =>
+    (await evaluate('new URLSearchParams(location.search).get("priceTab")')) === 'records');
+  await expectPricingTab('逐行明细', ['records']);
+  expectWindowRequestsUnchanged(pricingCounts(), 'when switching to the records tab');
+  const recordsView = await evaluate(`(() => {
+    const content = document.querySelector('.ant-layout-content') || document.body;
+    return { text: content.innerText };
+  })()`);
+  for (const expected of ['下游 Key', '请求 ID']) {
+    if (!recordsView.text.includes(expected)) throw new Error(`/pricing 逐行明细 tab is missing the ${expected} column`);
+  }
   await screenshot('zh-pricing-records.png');
   billingChecks.push('pricing-records-tab');
+  const pricingRecordRows = await evaluate(`(() => {
+    const content = document.querySelector('.ant-layout-content') || document.body;
+    return [...content.querySelectorAll('table tbody tr.ant-table-row')].length;
+  })()`);
+  if (pricingRecordRows > 0) {
+    // The request ID / row keeps the existing deep link to the request log (q + request).
+    const opened = await evaluate(`(() => {
+      const content = document.querySelector('.ant-layout-content') || document.body;
+      const rows = [...content.querySelectorAll('table tbody tr.ant-table-row')];
+      const link = rows[0]?.querySelector('a[href^="/requests?"]');
+      if (link) { link.click(); return 'link'; }
+      if (rows[0]) { rows[0].click(); return 'row'; }
+      return '';
+    })()`);
+    if (!opened) throw new Error('/pricing records rows could not be opened');
+    await poll('pricing records request deep link', async () => evaluate(`(() => {
+      if (location.pathname !== '/requests') return false;
+      const params = new URLSearchParams(location.search);
+      return Boolean(params.get('q')) && Boolean(params.get('request'));
+    })()`));
+    billingChecks.push('pricing-records-request-deeplink');
+  }
 
+  // Deep link: priceTab=downstream opens the downstream tab directly (and still never asks
+  // for the trend series on load).
+  await openPage('zh-pricing-deeplink-downstream', '/pricing?priceTab=downstream', {
+    waitApi: pricingWait,
+    forbidApi: ['/api/v1/admin/pricing/series'],
+  });
+  await expectPricingTab('下游 Key 倒挂', ['downstream']);
+  if (!(await contentText()).includes('上游 Key → 可用下游 Key')) {
+    throw new Error('/pricing?priceTab=downstream did not render the downstream mapping view');
+  }
+  billingChecks.push('pricing-tab-deeplink');
+
+  if (!pricingOnly) {
   // /cache: the "compare with cost" link keeps the window (FR-BILL-034).
   await openPage('zh-cache-interactions', '/cache', {
     waitApi: [
@@ -1935,7 +2381,7 @@ try {
     return true;
   })()`);
   await poll('dark theme toggle', async () => (await evaluate('document.documentElement.dataset.theme')) === 'dark');
-  const darkTheme = await evaluate('document.documentElement.dataset.theme');
+  darkTheme = await evaluate('document.documentElement.dataset.theme');
   if (darkTheme !== 'dark') throw new Error(`dark theme not applied: ${darkTheme}`);
   const darkBrand = await evaluate("getComputedStyle(document.documentElement).getPropertyValue('--mh-brand').trim()");
   if (!lightBrand || !darkBrand || lightBrand === darkBrand) {
@@ -1946,6 +2392,7 @@ try {
   await sleep(400);
   await screenshot('zh-overview-dark.png');
   await evaluate("localStorage.setItem('mh.theme.mode', 'light')");
+  } // end of non-pricing walkthrough sections (/cache, antd/theme/legacy-redirect checks)
 
   // English must have no CJK UI residue and no externally loaded scripts.
   await navigate('/?lang=en-US', { expectedPath: '/' });
@@ -1994,7 +2441,7 @@ try {
       '/cost',
       'cost',
       true,
-      ['Actual spend'],
+      ['Confirmed spend', 'Business spend', 'Reconciliation'],
       {
         waitApi: [
           '/api/v1/admin/consumption',
@@ -2007,9 +2454,66 @@ try {
       '/pricing',
       'pricing',
       true,
-      ['Price changes'],
+      // FR-UI-031 option B: English tabs and the ledger summary; the trend series must not be
+      // requested on load. Deep links further down walk the other three tabs for CJK residue.
+      [
+        'Upstream price ledger',
+        'Downstream key inversion',
+        'Model ranges & basis',
+        'Line-by-line records',
+        'Downstream inverted',
+        'Downstream unverified',
+      ],
       {
-        waitApi: ['/api/v1/admin/pricing', '/api/v1/admin/key-sources'],
+        waitApi: [
+          '/api/v1/admin/pricing',
+          '/api/v1/admin/pricing/standard-check',
+          '/api/v1/admin/pricing/downstream-check',
+          '/api/v1/admin/key-sources',
+        ],
+        forbidApi: ['/api/v1/admin/pricing/series'],
+      },
+    ],
+    [
+      '/pricing?priceTab=downstream',
+      'pricing-downstream',
+      true,
+      ['Downstream key inversion', 'demo-key', 'Available mappings', 'Upstream key → eligible downstream key'],
+      {
+        waitApi: [
+          '/api/v1/admin/pricing',
+          '/api/v1/admin/pricing/standard-check',
+          '/api/v1/admin/pricing/downstream-check',
+        ],
+        forbidApi: ['/api/v1/admin/pricing/series'],
+      },
+    ],
+    [
+      '/pricing?priceTab=models',
+      'pricing-models',
+      true,
+      ['Model ranges & basis', 'Model price ranges', 'How to read the ledger', 'Downstream inversion is about headroom'],
+      {
+        waitApi: [
+          '/api/v1/admin/pricing',
+          '/api/v1/admin/pricing/standard-check',
+          '/api/v1/admin/pricing/downstream-check',
+        ],
+        forbidApi: ['/api/v1/admin/pricing/series'],
+      },
+    ],
+    [
+      '/pricing?priceTab=records',
+      'pricing-records',
+      true,
+      ['Line-by-line records', 'Downstream key', 'Request ID'],
+      {
+        waitApi: [
+          '/api/v1/admin/pricing',
+          '/api/v1/admin/pricing/standard-check',
+          '/api/v1/admin/pricing/downstream-check',
+          '/api/v1/admin/pricing/records',
+        ],
         forbidApi: ['/api/v1/admin/pricing/series'],
       },
     ],
@@ -2027,7 +2531,8 @@ try {
       },
     ],
   ];
-  for (const [path, name, shot, mustContain, options] of enPages) {
+  const enWalk = pricingOnly ? enPages.filter(([path]) => path.startsWith('/pricing')) : enPages;
+  for (const [path, name, shot, mustContain, options] of enWalk) {
     const { body } = await openPage(`en-${name}`, path, {
       lang: 'en-US',
       screenshot: shot ? `en-${name}.png` : undefined,
@@ -2039,6 +2544,7 @@ try {
       throw new Error(`English page ${path} contains CJK text: ${cjk.slice(0, 5).join(', ')}`);
     }
   }
+  if (!pricingOnly) {
   const enProfitSettings = await openPage('en-settings-profit', '/settings?tab=profit', {
     lang: 'en-US',
     mustContain: [
@@ -2050,6 +2556,7 @@ try {
   });
   if (enProfitSettings.body.includes('PostgreSQL connection string')) {
     throw new Error('profit settings still ask for a complete PostgreSQL connection string');
+  }
   }
   const htmlLang = await evaluate('document.documentElement.lang');
   if (htmlLang !== 'en-US') throw new Error(`html lang is ${htmlLang}, expected en-US`);
@@ -2066,10 +2573,12 @@ try {
 
   const report = {
     base,
+    scope: pricingOnly ? 'pricing' : 'full',
     loginHeading,
     shellRail,
     pages: pageReports,
     billingChecks,
+    pricingEvidence,
     requestsTimeChecks,
     upstreamChecks,
     darkTheme,

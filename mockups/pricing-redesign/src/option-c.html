@@ -1,0 +1,53 @@
+<div class="page">
+  <div class="page-head">
+    <div>
+      <h1>价格核查</h1>
+      <p class="page-desc">左侧选择一条上游链路，右侧按价类核对牌价、实付、标准价锚点与下游 Key 安全垫；逐行明细独立成页签。</p>
+    </div>
+    <div class="head-actions">
+      <div class="seg" id="cPeriod" role="tablist" aria-label="统计窗口">
+        <button type="button" data-win="today">今日</button><button type="button" data-win="yesterday">昨日</button><button type="button" data-win="d7" class="is-active">近 7 天</button><button type="button" data-win="d30">近 30 天</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="page-tabs" role="tablist" aria-label="价格核查视图">
+    <button class="page-tab is-active" type="button" data-ptab="primary" role="tab" aria-selected="true">分屏核对</button>
+    <button class="page-tab" type="button" data-ptab="downstream" role="tab">下游 Key 倒挂 <span class="pt-count" data-down-badge>0 倒挂</span></button>
+    <button class="page-tab" type="button" data-ptab="records" role="tab">逐行明细 <span class="pt-count" data-rec-badge>0</span></button>
+  </div>
+
+  <div class="tab-scope">
+    <div class="tab-panel" data-ppanel="primary">
+      <div class="c-notice" id="cNotice">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.4v.2"/></svg>
+        <span class="text" id="cNoticeText"></span>
+        <button class="link-btn" type="button" id="cHelpBtn">口径说明</button>
+      </div>
+
+      <div class="c-workspace">
+        <aside class="card c-lanes" aria-label="上游链路列表">
+          <div class="lanes-head"><div><h2 class="card-title">上游链路 <span class="count" id="cLaneCount">8 条</span></h2><p class="card-sub">模型 × 上游，点选切换右侧核对对象；每项标出可用的下游 Key</p></div></div>
+          <div class="lanes-tools">
+            <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input class="input" id="cLaneSearch" type="search" placeholder="搜索模型 / 站点 / 账号 / 上游 / 下游 Key" aria-label="搜索上游链路"></label>
+            <div class="chips" id="cLaneFilters" role="group" aria-label="链路筛选"></div>
+          </div>
+          <div class="lane-list" id="cLaneList"></div>
+          <div class="lanes-foot" id="cLanesFoot"></div>
+        </aside>
+
+        <section class="card c-detail" id="cDetail" aria-label="价格口径核对"></section>
+      </div>
+
+      <div class="c-foot"><span>数据快照 2026-12-21 11:57:18（Asia/Shanghai）· 仅统计已对账行 · 金额单位 USD，单价为每百万 Token</span><span>加权实付为派生指标：窗口加权标牌 × 当前倍率；逐行实际支付以上游 usage 实报为准</span></div>
+    </div>
+
+    <section class="tab-panel" data-ppanel="downstream" id="downstreamPanel" hidden></section>
+    <section class="tab-panel" data-ppanel="records" id="recordsPanel" hidden></section>
+  </div>
+</div>
+
+<div class="overlay-root" id="cDrawer" hidden>
+  <div class="overlay-mask" data-close></div>
+  <aside class="drawer" role="dialog" aria-modal="true" aria-label="价格口径与明细"></aside>
+</div>

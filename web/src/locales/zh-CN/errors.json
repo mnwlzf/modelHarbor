@@ -214,5 +214,8 @@
   "invalid_account_management": "账号管理字段非法",
   "sync_timeout": "同步超时，已保留旧快照",
   "sync_failed": "同步失败，已保留旧快照",
-  "refresh_failed": "刷新令牌失败"
+  "refresh_failed": "刷新令牌失败",
+  "modelsdev_sync_unavailable": "标准价同步器未配置，无法手动同步",
+  "modelsdev_sync_in_progress": "标准价同步正在进行中，请稍后重试",
+  "modelsdev_sync_failed": "标准价同步失败，已保留上次成功目录"
 }

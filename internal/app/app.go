@@ -23,9 +23,11 @@ import (
 	"modelharbor/internal/httpapi/keyapi"
 	"modelharbor/internal/httpapi/requestapi"
 	"modelharbor/internal/httpapi/routeapi"
+	"modelharbor/internal/httpapi/standardapi"
 	"modelharbor/internal/httpapi/upstreamapi"
 	"modelharbor/internal/managementauth"
 	"modelharbor/internal/modelpool"
+	"modelharbor/internal/modelsdev"
 	"modelharbor/internal/observability"
 	"modelharbor/internal/persistence"
 	"modelharbor/internal/platform"
@@ -50,6 +52,8 @@ type App struct {
 	First   *modelpool.FirstWorker
 	Billing *billing.Worker
 	Sync    *upstreamsync.Service
+	// Standards 是 models.dev 官方标准价的定时同步器；报表读取只查本地库，不触发拉取。
+	Standards *modelsdev.Worker
 	// M4：管理会话托管与管理快照同步服务（FR-UP-009/013~025）。
 	Auth       *managementauth.Manager
 	Management *upstreamsync.ManagementService
@@ -101,6 +105,9 @@ func Build(cfg config.Config, version string, logger *slog.Logger) (*App, error)
 	})
 	// M2 Wave A：上游账单对账采集 worker（MH-SPEC-07 FR-BILL-001~012）。
 	billingWorker := billing.NewWorker(store, vault, clock, logger, billing.OptionsFromConfig(cfg))
+	standardsWorker := modelsdev.NewWorker(store, logger, modelsdev.Options{
+		URL: cfg.ModelsDevURL, Interval: cfg.ModelsDevSyncInterval, Timeout: cfg.ModelsDevTimeout,
+	})
 	// M4 Wave C：管理会话托管（续期/401 重试）与管理快照同步（FR-UP-009/013~025）。
 	// 两者共享同一个 Manager 实例，保证每账号互斥同时覆盖会话续期与快照同步。
 	authManager := managementauth.New(store, clock, logger)
@@ -135,11 +142,12 @@ func Build(cfg config.Config, version string, logger *slog.Logger) (*App, error)
 		WorkersEnabled:   !cfg.DisableWorkers,
 		ScheduleFallback: &billingSchedule,
 	})
+	standardapi.Mount(adminMux, standardapi.Deps{Store: store, Clock: clock, Logger: logger, Worker: standardsWorker, Catalog: cat})
 
 	return &App{
 		Config: cfg, Version: version, Vault: vault, Store: store, Clock: clock,
 		Logger: logger, AdminToken: adminToken, Catalog: cat, Worker: worker, First: firstWorker,
-		Billing: billingWorker, Sync: syncService, Auth: authManager, Management: managementService,
+		Billing: billingWorker, Sync: syncService, Standards: standardsWorker, Auth: authManager, Management: managementService,
 		Gateway: gw, Handler: httpapi.WithMiddleware(root, logger),
 	}, nil
 }
@@ -153,6 +161,10 @@ func (a *App) StartWorkers(ctx context.Context) {
 	a.First.Start(ctx)
 	if a.Billing != nil {
 		a.Billing.Start(ctx)
+	}
+	// 标准价目录独立定时同步；未配置 URL 的测试装配不自动联网。
+	if a.Standards != nil && a.Config.ModelsDevURL != "" {
+		go a.Standards.Start(ctx)
 	}
 	// M4：会话续期扫描（启动先扫一次，之后每 60 秒）与管理快照同步（每 60 秒）。
 	if a.Auth != nil {

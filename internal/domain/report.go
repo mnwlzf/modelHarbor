@@ -274,6 +274,16 @@ type PricingUpstream struct {
 	Priced      int    `json:"priced"`
 	Unpriced    int    `json:"unpriced"`
 
+	// ActualCostUSD 是该组已对账行的上游实报合计（逐行 Billing.ActualCostUSD 精确累加；
+	// 与四类 CostUSD 的「倍率前标牌」不是同一口径）。无已对账行为 null（FR-BILL-040）。
+	ActualCostUSD *string `json:"actualCostUsd"`
+	// ListedCostUSD 是该组已对账行的上游标牌合计（逐行 Billing.ListedCostUSD 精确累加）。
+	ListedCostUSD *string `json:"listedCostUsd"`
+	// UsageTokens 是该组已对账行的原始用量 token，顺序 [input, output, cacheRead, cacheCreation]
+	// （输入/输出已扣图片 token）；不依赖该类费用能否算出单价，只供下游倒挂测算的模型收入
+	// 使用，不进入 /pricing JSON（无用量为 0，未知金额仍以金额字段的 null 表达）。
+	UsageTokens [4]int64 `json:"-"`
+
 	Rate          PricingRate        `json:"rate"`
 	Input         PricingClass       `json:"input"`
 	Output        PricingClass       `json:"output"`

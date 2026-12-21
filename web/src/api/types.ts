@@ -1212,6 +1212,10 @@ export interface PricingUpstream {
   rows: number;
   priced: number;
   unpriced: number;
+  // FR-BILL-040: window totals of the group's reconciled rows. actualCostUsd is upstream
+  // reported cost; listedCostUsd is the pre-rate listed total. null = unknown, never 0.
+  actualCostUsd: string | null;
+  listedCostUsd: string | null;
   rate: PricingRate;
   input: PricingClass;
   output: PricingClass;
@@ -1369,6 +1373,302 @@ export interface PricingSeries {
   days: PricingSeriesDay[];
   levels: PricingLevel[];
   generatedAt: string;
+}
+
+// models.dev official standard-price benchmark (GET /pricing/standard-check).
+// Mirrors internal/modelsdev/benchmark.go: amounts and multipliers are decimal strings;
+// null means unknown and is never filled with 0.
+export interface PricingBenchmarkBasis {
+  provider: string;
+  standardScope: string;
+  currency: string;
+  unit: string;
+  discounted: string;
+  equivalentMultiplier: string;
+  weighted: string;
+  weightedDerived: string;
+  inversion: string;
+}
+
+export interface PricingBenchmarkSource {
+  url: string;
+  lastAttemptAt?: string;
+  lastSuccessAt?: string;
+  lastHttpStatus: number;
+  lastError?: string;
+  synced: boolean;
+}
+
+export interface PricingBenchmarkSummary {
+  rows: number;
+  matchedRows: number;
+  comparableRows: number;
+  invertedRows: number;
+  weightedInvertedRows: number;
+  unmatchedRows: number;
+  ambiguousRows: number;
+  comparableClasses: number;
+  invertedClasses: number;
+  weightedInvertedClasses: number;
+  unavailableClasses: number;
+}
+
+export interface PricingStandardRef {
+  canonicalId: string;
+  name: string;
+  officialProvider: string;
+  officialModelId: string;
+  fetchedAt: string;
+  inputUsd: string | null;
+  outputUsd: string | null;
+  cacheReadUsd: string | null;
+  cacheWriteUsd: string | null;
+}
+
+export interface PricingBenchmarkClass {
+  class: string;
+  standardPrice: string | null;
+  upstreamCurrent: string | null;
+  upstreamWeighted: string | null;
+  discountedCurrent: string | null;
+  discountedWeighted: string | null;
+  equivalentMultiplier: string | null;
+  weightedEquivalentMultiplier: string | null;
+  status: string;
+  reason?: string;
+  weightedStatus: string;
+  weightedReason?: string;
+}
+
+export interface PricingBenchmarkRow {
+  model: string;
+  siteId: number;
+  siteName: string;
+  accountId: number;
+  accountName: string;
+  tokenId: number;
+  tokenName: string;
+  matchStatus: string;
+  standard: PricingStandardRef | null;
+  candidateCanonicalIds?: string[];
+  groupMultiplier: string | null;
+  classes: PricingBenchmarkClass[];
+  comparable: boolean;
+  inverted: boolean;
+  weightedInverted: boolean;
+  maxEquivalentMultiplier: string | null;
+  maxEquivalentClass?: string;
+  maxWeightedEquivalentMultiplier: string | null;
+  maxWeightedEquivalentClass?: string;
+}
+
+export interface PricingBenchmarkReport {
+  generatedAt: string;
+  window: ReportWindow;
+  basis: PricingBenchmarkBasis;
+  source: PricingBenchmarkSource;
+  summary: PricingBenchmarkSummary;
+  rows: PricingBenchmarkRow[];
+}
+
+// GET /pricing/standards → modelsdev sync state + stored standard prices.
+export interface PricingStandardsState {
+  sourceUrl: string;
+  lastAttemptAt?: string;
+  lastSuccessAt?: string;
+  lastHttpStatus: number;
+  lastNotModified?: boolean;
+  lastError?: string;
+  durationMs?: number;
+  canonicalCount: number;
+  standardCount: number;
+  aliasCount: number;
+  offerCount: number;
+}
+
+export interface PricingStandardsStatus {
+  state: PricingStandardsState;
+  items: unknown[];
+}
+
+// GET /pricing/downstream-check (contract .tmp/plan-b-contract.md §1.2).
+// Window-only read model: one entry per upstream Key × eligible downstream Key.
+export interface PricingDownstreamBilling {
+  mode: string;
+  rateSource: string;
+  title: string;
+  formula: string;
+  inversion: string;
+  note: string;
+}
+
+export interface PricingDownstreamSummary {
+  upstreamKeysTotal: number;
+  downstreamKeysTotal: number;
+  eligibleUpstreamKeys: number;
+  pairs: number;
+  verifiedPairs: number;
+  unverifiedPairs: number;
+  invertedPairs: number;
+  weightedInvertedPairs: number;
+  invertedClasses: number;
+  weightedInvertedClasses: number;
+  comparableClasses: number;
+  unavailableClasses: number;
+  zeroHeadroomPairs: number;
+  zeroHeadroomVerifiedPairs: number;
+  auditRows: number;
+  mappedAuditRows: number;
+  unattributedAuditRows: number;
+  trafficRows: number;
+  actualCostUsd: string | null;
+  downstreamRevenueUsd: string | null;
+  modeledMarginUsd: string | null;
+  modeledMarginPct: string | null;
+  excludedUpstreamKeys: number;
+  excludedByReason: Record<string, number>;
+}
+
+export interface PricingDownstreamScope {
+  mode: string;
+  allow?: string[];
+  exclude?: string[];
+  models?: string[];
+}
+
+export interface PricingDownstreamKey {
+  id: number;
+  name: string;
+  prefix: string;
+  enabled: boolean;
+  maxRate: string | null;
+  minRate: string | null;
+  billingRate: string;
+  billingSource: string;
+  billingLabel: string;
+  scope: PricingDownstreamScope;
+  scopeLabel: string;
+  sourcesSummary: { sites: number; accounts: number; tokens: number };
+  visibleModelCount: number;
+  visibleModels: string[];
+  eligibleTokenIds: number[];
+  eligibleTokenModels: Record<string, string[]>;
+  pairs: number;
+  verifiedPairs: number;
+  unverifiedPairs: number;
+  invertedPairs: number;
+  weightedInvertedPairs: number;
+  zeroHeadroomPairs: number;
+  comparableClasses: number;
+  invertedClasses: number;
+  weightedInvertedClasses: number;
+  trafficRows: number;
+  actualCostUsd: string | null;
+  downstreamRevenueUsd: string | null;
+  modeledMarginUsd: string | null;
+  modeledMarginPct: string | null;
+}
+
+export interface PricingDownstreamUpstreamRef {
+  tokenId: number;
+  tokenName: string;
+  siteId: number;
+  siteName: string;
+  accountId: number;
+  accountName: string;
+  rate: string;
+  rateSource: string;
+}
+
+export interface PricingDownstreamRef {
+  keyId: number;
+  name: string;
+  prefix: string;
+  maxRate: string | null;
+  billingRate: string;
+  billingLabel: string;
+}
+
+export interface PricingDownstreamClass {
+  model: string;
+  class: string;
+  standardPrice: string | null;
+  upstreamCurrent: string | null;
+  upstreamWeighted: string | null;
+  discountedCurrent: string | null;
+  discountedWeighted: string | null;
+  equivalentMultiplier: string | null;
+  weightedEquivalentMultiplier: string | null;
+  downstreamBillingRate: string;
+  downstreamRevenuePerMillion: string | null;
+  downstreamWeightedRevenuePerMillion: string | null;
+  marginPerMillion: string | null;
+  weightedMarginPerMillion: string | null;
+  marginMultiplier: string | null;
+  weightedMarginMultiplier: string | null;
+  status: string;
+  weightedStatus: string;
+  reason?: string;
+  weightedReason?: string;
+}
+
+export interface PricingDownstreamPair {
+  id: string;
+  upstreamTokenId: number;
+  downstreamKeyId: number;
+  upstream: PricingDownstreamUpstreamRef;
+  downstream: PricingDownstreamRef;
+  eligibleModels: string[];
+  pricedModels: string[];
+  unpricedModels: string[];
+  evidence: string;
+  status: string;
+  inverted: boolean;
+  weightedInverted: boolean;
+  comparableClasses: number;
+  weightedComparableClasses: number;
+  invertedClasses: number;
+  weightedInvertedClasses: number;
+  unavailableClasses: number;
+  maxEquivalent: string | null;
+  maxEquivalentModel: string | null;
+  maxEquivalentClass: string | null;
+  maxWeightedEquivalent: string | null;
+  maxWeightedEquivalentModel: string | null;
+  maxWeightedEquivalentClass: string | null;
+  worstEquivalent: string | null;
+  minHeadroom: string | null;
+  nominalHeadroom: string | null;
+  zeroHeadroom: boolean;
+  trafficRows: number;
+  actualCostUsd: string | null;
+  downstreamRevenueUsd: string | null;
+  modeledMarginUsd: string | null;
+  modeledMarginPct: string | null;
+  revenueRowsKnown: number;
+  revenueRowsUnknown: number;
+  classes: PricingDownstreamClass[];
+}
+
+export interface PricingDownstreamExcluded {
+  tokenId: number;
+  tokenName: string;
+  siteName: string;
+  accountName: string;
+  rate: string | null;
+  rateSource: string;
+  enabled: boolean;
+  reason: string;
+}
+
+export interface PricingDownstreamReport {
+  generatedAt: string;
+  window: ReportWindow;
+  billing: PricingDownstreamBilling;
+  summary: PricingDownstreamSummary;
+  keys: PricingDownstreamKey[];
+  pairs: PricingDownstreamPair[];
+  excluded: PricingDownstreamExcluded[];
 }
 
 export interface CacheStats {
