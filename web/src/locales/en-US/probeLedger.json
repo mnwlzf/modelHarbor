@@ -22,7 +22,7 @@
     "traffic": "Traffic window hits",
     "decisions": "Scheduling decisions (24h)",
     "subAll": "First {{first}} · active {{active}}",
-    "subFirstPending": "Never verified · {{disabled}} disabled",
+    "subFirstPending": "Never verified · no conclusion yet",
     "subFirstRetry": "Fixed {{minutes}} min · up to {{max}} attempts",
     "subActiveBlocked": "Account {{account}} · model {{model}} · transport {{transport}}",
     "subTraffic": "{{records}} records · {{targets}} targets in window",
@@ -68,8 +68,7 @@
     "first-rate": "First rate limit",
     "active-blocked": "Active blocked",
     "traffic": "Traffic window",
-    "backoff": "Account backoff",
-    "disabled": "Disabled"
+    "backoff": "Account backoff"
   },
   "columns": {
     "target": "Target",
