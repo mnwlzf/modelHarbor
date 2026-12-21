@@ -172,6 +172,17 @@ func billingDay(t time.Time) string {
 	return t.In(currentBillingLocation()).Format("2006-01-02")
 }
 
+// billingTaskModel 是 billing_tasks.model 的写入口径：保留网关实际发往上游的原始拼写
+// （上游 usage 的 model 过滤区分大小写），仅空串回退规范小写。账单/匹配/报表键另由
+// strings.ToLower 生成，不因任务 identity 保留大小写而改变。
+func billingTaskModel(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return strings.ToLower(raw)
+	}
+	return raw
+}
+
 // BillingDay 暴露业务日口径给同进程的采集/装配代码（探测任务与播种共用）。
 func BillingDay(t time.Time) string { return billingDay(t) }
 
@@ -346,7 +357,11 @@ func (s *Store) SeedBillingPending(ctx context.Context, now time.Time) error {
 		if started.IsZero() {
 			started = now.UTC()
 		}
-		model := strings.ToLower(strings.TrimSpace(row.data.UpstreamModel))
+		// pending/ledger/报表继续用规范小写 model；任务 identity 与 usage 查询参数使用
+		// 网关实际发往上游的原始拼写（raw，空值回退小写），以匹配上游大小写敏感的过滤。
+		rawModel := strings.TrimSpace(row.data.UpstreamModel)
+		model := strings.ToLower(rawModel)
+		taskModel := billingTaskModel(rawModel)
 
 		// 关联 ID 只接受合法的上游 client request id；非法/缺失不拼 client: 前缀。
 		billingID := ""
@@ -418,13 +433,13 @@ func (s *Store) SeedBillingPending(ctx context.Context, now time.Time) error {
 		if status != domain.BillingStatusPending {
 			continue
 		}
-		// 任务按 (账号, 模型, 业务日) 建/续；跨两个业务日的尝试各建一条（FR-BILL-001）。
-		if err := ensureBillingTaskTx(ctx, tx, row.accountID, model, day, firstReadAt(), activeUntil); err != nil {
+		// 任务按 (账号, 上游原始拼写, 业务日) 建/续；跨两个业务日的尝试各建一条（FR-BILL-001）。
+		if err := ensureBillingTaskTx(ctx, tx, row.accountID, taskModel, day, firstReadAt(), activeUntil); err != nil {
 			return err
 		}
 		if row.data.FinishedAt != nil && !row.data.FinishedAt.IsZero() {
 			if finishedDay := billingDay(*row.data.FinishedAt); finishedDay != day {
-				if err := ensureBillingTaskTx(ctx, tx, row.accountID, model, finishedDay, firstReadAt(), activeUntil); err != nil {
+				if err := ensureBillingTaskTx(ctx, tx, row.accountID, taskModel, finishedDay, firstReadAt(), activeUntil); err != nil {
 					return err
 				}
 			}
@@ -433,7 +448,8 @@ func (s *Store) SeedBillingPending(ctx context.Context, now time.Time) error {
 	return wrap("commit billing seed", tx.Commit())
 }
 
-// ensureBillingTaskTx 建/续一个对账任务：新建时写 next_at、active_until 与账号当前管理代次；
+// ensureBillingTaskTx 建/续一个对账任务：model 是网关实际发往上游的原始拼写（区分大小写），
+// 与业务日一起构成任务 identity；新建时写 next_at、active_until 与账号当前管理代次；
 // 已存在且代次相同时只延长活动窗口，不改动已有页码/检查点（探测对账不能打断业务进度）；
 // 代次不同（极少数残留旧任务）则重置游标并把任务改挂到当前代次，避免旧身份进度污染新账目。
 func ensureBillingTaskTx(ctx context.Context, tx *sql.Tx, accountID int64, model, day string,
@@ -479,10 +495,13 @@ type BillingTask struct {
 	AccountID int64
 	// AccountEpoch 是任务建立时账号的管理代次（FR-UP-012）：写入前必须与当前代次一致，
 	// 否则返回 ErrManagementChanged（旧身份的迟到扫描不得写入新代次账目）。
-	AccountEpoch   int64
-	SiteID         int64
-	Origin         string
-	BaseURL        string
+	AccountEpoch int64
+	SiteID       int64
+	Origin       string
+	BaseURL      string
+	// Model 是网关实际发往上游的原始拼写（区分大小写），与业务日一起构成任务 identity，
+	// 也是 usage 查询的 model 参数。账单/匹配/报表键仍用小写（见 pending/ledger），
+	// 因此读任务后不要整体 lower 它。
 	Model          string
 	Day            string
 	Page           int
@@ -548,7 +567,7 @@ func (s *Store) DueBillingTasks(ctx context.Context, now time.Time, limit int) (
 		  AND s.platform = 'sub2api' AND s.enabled = 1 AND a.enabled = 1
 		  AND (t.active_until > ? OR t.page > 1 OR t.head_id <> 0 OR EXISTS(
 			SELECT 1 FROM billing_pending p
-			WHERE p.account_id = t.account_id AND p.model = t.model AND p.status = 'pending'
+			WHERE p.account_id = t.account_id AND LOWER(p.model) = LOWER(t.model) AND p.status = 'pending'
 			  AND (p.day = t.day OR p.day = date(t.day, '-1 day'))))
 		ORDER BY CASE WHEN t.page > 1 OR t.head_id <> 0 THEN 0 ELSE 1 END,
 		         t.next_at, t.account_id, t.model, t.day
@@ -1083,9 +1102,10 @@ func (s *Store) ApplyBillingPage(ctx context.Context, t BillingTask, records []d
 		if t.CheckpointID != 0 && item.pos.ID == t.CheckpointID && item.pos.At.Equal(t.CheckpointTime) {
 			hit = true
 		}
-		// tail 是持久化的上一轮扫描最旧位置。至少越过它才算本页推进；
-		// 进程重启后仍能识别 OFFSET 因新记录前插而返回的重叠页。
-		if t.TailID == 0 || item.pos.before(BillingPosition{At: t.TailTime, ID: t.TailID}) {
+		// tail 是本轮已扫描的最旧位置（第 1 页开始新一轮时上面已把 tail 重置为空，
+		// 不使用可能残留的旧轮 tail）。至少越过它才算本页推进；进程重启后仍能识别
+		// OFFSET 因新记录前插而返回的重叠页。
+		if tail.ID == 0 || item.pos.before(tail) {
 			progressed = true
 		}
 		if err := cacheBillingRecordTx(ctx, tx, t.AccountID, item.rec, item.pos, now); err != nil {
@@ -1111,7 +1131,19 @@ func (s *Store) ApplyBillingPage(ctx context.Context, t BillingTask, records []d
 		return out, err
 	}
 
-	// 游标推进（FR-BILL-005）。
+	// 游标推进（FR-BILL-005）。先把本轮状态归结为几个互斥事实，再按优先级决定转换：
+	//   - progressed：本页出现比本轮持久化 tail 更旧的行，页面确实向旧方向推进；
+	//   - end：按本次返回的 total，本页已经是最后一页（越过末尾的空页也属于 end）；
+	//   - stalled：页内有行却整页都不比 tail 旧，OFFSET 被新数据顶回，标 approximate；
+	//   - drift：非 lookback 的后续页 total 变少且未命中旧检查点，重开本轮。
+	//
+	// 命中旧检查点且命中页不是末页时，安排一页更旧记录作为 lookback；命中页已是末页时
+	// 没有更旧的页可读，直接认证完成，不再多读一页空页。lookback 页只要越过旧边界
+	// （progressed）或到达末尾（end，含空页以及整页都不比 tail 旧的末页）就认证完成，
+	// 即使 total 变少也不能走 drift 分支丢掉已命中的边界；若 lookback 页整页被新数据顶回
+	// 但后面还有页，则保持 lookback 继续向更旧页翻，直到看到比 tail 更旧的行或到末尾。
+	// 普通（非 lookback）的非末页整页重叠仍保留当前页重试，不推进 checkpoint；非 lookback
+	// 的末页重叠且未命中旧检查点则按 checkpoint_missing 处理，避免原地无限重读。
 	checkpointTime, checkpointID := t.CheckpointTime, t.CheckpointID
 	page, scans, nextTotal := t.Page+1, t.ScanCount, total
 	lookback := t.Lookback
@@ -1119,20 +1151,22 @@ func (s *Store) ApplyBillingPage(ctx context.Context, t BillingTask, records []d
 	approximate := t.Approximate
 	lastError := ""
 	end := t.Page*t.PageSize >= total
-	// 如果上一页未向更旧位置推进，OFFSET 因头部新插入而漂移。本页已缓存，
-	// 但不可把页码继续加一；保持当前页重试，待上游增长放缓后越过 tail。
-	if t.Page > 1 && !progressed {
-		page, nextTotal = t.Page, total
+	drift := t.Page > 1 && total < t.Total && !hit && !t.Lookback
+	stalled := t.Page > 1 && !progressed && len(items) > 0
+	if stalled {
 		approximate = true
-		nextAt = now.Add(timing.PageInterval + timing.Jitter)
 	}
-	drift := t.Page > 1 && total < t.Total && !hit
-	lookbackDone := t.Lookback && progressed
-	complete := lookbackDone || hit && progressed && !t.Lookback || (end && t.CheckpointID == 0 && !drift)
+	lookbackDone := t.Lookback && (progressed || end)
+	hitAtEnd := hit && progressed && !t.Lookback && end
+	complete := lookbackDone || hitAtEnd || (end && t.CheckpointID == 0 && !drift)
 
 	switch {
-	case hit && progressed && !t.Lookback:
-		// 命中旧检查点后仍先保留游标，安排一页更旧位置作为 lookback。
+	case t.Lookback && !progressed && !end:
+		// lookback 页整页被新数据顶回（本页没有更旧行，但后面还有页）：保持 lookback
+		// 继续向更旧页翻，不重开本轮、不丢失已命中的旧边界。
+		page, nextTotal = t.Page+1, total
+	case hit && progressed && !t.Lookback && !end:
+		// 命中旧检查点且命中页不是末页：仍先保留游标，安排一页更旧位置作为 lookback。
 		page, nextTotal = t.Page+1, total
 		lookback = true
 		nextAt = now.Add(timing.PageInterval + timing.Jitter)
@@ -1156,8 +1190,14 @@ func (s *Store) ApplyBillingPage(ctx context.Context, t BillingTask, records []d
 		tail = BillingPosition{}
 		lookback = false
 		approximate = true
-	case end && progressed && t.CheckpointID != 0 && !hit:
-		// 到末页仍没命中旧检查点：checkpoint_missing，+30 分钟（可配）。
+	case stalled && !end:
+		// 普通非末页整页重叠：本页已缓存，但不可把页码继续加一；保持当前页重试，待上游
+		// 增长放缓后越过 tail。checkpoint/head/tail 均保持不变。
+		page, nextTotal = t.Page, total
+	case end && t.CheckpointID != 0:
+		// 到末页仍未认证旧检查点：没命中（包括页 1 为空、total=0），或命中但整页没有越过
+		// tail 无法认证。checkpoint_missing，+RoundGap，保留旧检查点，不计入 scan_count；
+		// 末页整页重叠未命中不再留在原页重试。
 		page, nextTotal = 1, -1
 		head = BillingPosition{}
 		tail = BillingPosition{}

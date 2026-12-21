@@ -28,14 +28,15 @@ func probeBillingServer(t *testing.T, clientID string, usageJSON string) *httpte
 }
 
 // 探测响应拿到 X-Client-Request-ID 与 usage：事件写入关联列与 token，
-// 并为 (账号, 小写模型, 业务日) 建探测对账任务（active_until=+24h、next_at=+首读延迟）。
+// 并为 (账号, 上游原始拼写模型, 业务日) 建探测对账任务（active_until=+24h、next_at=+首读延迟）。
 func TestProbeBillingEventCapturesAssociationAndCreatesTask(t *testing.T) {
 	// 首读延迟设为 0，便于断言 next_at=now（可配，FR-BILL-003）。
 	oldDelay := persistence.BillingFirstReadDelay()
 	persistence.SetBillingFirstReadDelay(0)
 	t.Cleanup(func() { persistence.SetBillingFirstReadDelay(oldDelay) })
 
-	// 上游目录里模型名保留大小写；任务里必须统一小写。
+	// 上游目录里模型名保留大小写；任务 identity 保留原始拼写（usage 精确过滤），
+	// 账单/匹配键仍用规范小写。
 	srv := probeBillingServer(t, "probe-client-1", `,"usage":{"prompt_tokens":3,"completion_tokens":5,"total_tokens":8}`)
 	h := newHarness(t, srv.URL, Options{})
 	h.setPoolConfig(t, func(cfg *domain.ModelPoolConfig) {
@@ -77,11 +78,11 @@ func TestProbeBillingEventCapturesAssociationAndCreatesTask(t *testing.T) {
 
 	now := h.clock.Now()
 	day := persistence.BillingDay(now)
-	task, err := h.store.GetBillingTask(ctx, h.account.ID, "gpt-test", day)
+	task, err := h.store.GetBillingTask(ctx, h.account.ID, "GPT-Test", day)
 	if err != nil {
-		t.Fatalf("probe billing task missing (want lowercased model): %v", err)
+		t.Fatalf("probe billing task missing (want raw upstream spelling): %v", err)
 	}
-	if task.AccountID != h.account.ID || task.Model != "gpt-test" || task.Day != day {
+	if task.AccountID != h.account.ID || task.Model != "GPT-Test" || task.Day != day {
 		t.Fatalf("task = %+v", task)
 	}
 	if task.Page != 1 || task.Total != -1 || task.PageSize != domain.DefaultBillingPageSize {

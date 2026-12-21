@@ -561,6 +561,8 @@ func (s *Store) reportNextQueryAt(ctx context.Context, now time.Time, loc *time.
 			prows.Close()
 			return nil, wrap("scan pending scope", err)
 		}
+		// 任务 model 保留上游原始拼写，pending.model 为规范小写；统一按小写比较范围。
+		k.model = strings.ToLower(k.model)
 		pending[k] = true
 	}
 	if err := prows.Err(); err != nil {
@@ -584,6 +586,8 @@ func (s *Store) reportNextQueryAt(ctx context.Context, now time.Time, loc *time.
 		if err := rows.Scan(&k.accountID, &k.model, &k.day, &nextAtRaw, &activeRaw, &headID); err != nil {
 			return nil, wrap("scan task schedule", err)
 		}
+		// 与 pending 范围按小写归一口径比较（任务 model 可能是上游原始大小写拼写）。
+		k.model = strings.ToLower(k.model)
 		nextAt := reportParseTime(nextAtRaw)
 		if nextAt.IsZero() || !nextAt.After(now) {
 			continue
