@@ -13,3 +13,12 @@
 @media(max-width:700px){.mh-lp-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.mh-lp-alert{align-items:flex-start;flex-wrap:wrap}.mh-lp-alert-side{align-items:flex-start;flex-direction:row;flex-wrap:wrap;padding-left:50px}.mh-lp-scope-tools{width:100%}.mh-lp-search{flex:1;min-width:150px}.mh-lp-account{flex:1}.mh-lp-dgrid{grid-template-columns:1fr}}
 @media(max-width:460px){.mh-lp-kpis{grid-template-columns:1fr}.mh-lp-kpi-sub{font-size:11px}}
 @media(prefers-reduced-motion:reduce){.mh-lp-page *{transition:none!important;animation:none!important}}
+
+/* FR-UI-029 / FR-UX-019: the flush shell clips overflow, so the page itself must be the
+   fallback scroll container. Short viewports (for example 1440×760) then reach the scope
+   table, its pagination and the footnote instead of silently cutting them off. */
+.mh-lp-page{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:var(--mh-border) transparent}
+.mh-lp-page>*{flex:none}
+.mh-lp-page::-webkit-scrollbar{width:8px}
+.mh-lp-page::-webkit-scrollbar-thumb{background:var(--mh-border);border-radius:999px}
+.mh-lp-page::-webkit-scrollbar-track{background:transparent}
