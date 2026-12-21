@@ -27,7 +27,7 @@
     "database": "数据库",
     "gateway": "网关",
     "workers": "后台循环",
-    "openRuntime": "查看探测与观测"
+    "openRuntime": "查看模型探测"
   },
   "sources": {
     "title": "上游来源",
@@ -120,7 +120,7 @@
       "route": {
         "title": "探测并生成路由",
         "description": "通过探测证据生成可用路由。",
-        "action": "查看探测与观测"
+        "action": "查看模型探测"
       },
       "key": {
         "title": "签发分发 Key",
@@ -145,7 +145,7 @@
     "none": "当前没有发现不可达模型或失败请求。",
     "openRouting": "查看模型池与路由",
     "openRequests": "查看请求日志",
-    "openRuntime": "查看探测与观测"
+    "openRuntime": "查看模型探测"
   },
   "scheduler": {
     "title": "后台任务",

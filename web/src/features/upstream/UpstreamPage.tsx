@@ -510,7 +510,7 @@ export default function UpstreamPage() {
   const snapshotSites = sites.filter((site) => Boolean(site.snapshotSyncedAt)).length;
   const pageState = sites.length === 0 ? null : enabledSites > 0 ? 'available' : 'disabled';
   const troubleshootAction: ReactNode = (
-    <Button size="small" onClick={() => navigate('/runtime')}>
+    <Button size="small" onClick={() => navigate('/runtime/probe')}>
       {t('page.error.troubleshoot')}
     </Button>
   );

@@ -24,7 +24,7 @@
       "todayCostNote": "业务时区今日 · 上游管理快照"
     },
     "error": {
-      "troubleshoot": "查看探测与观测"
+      "troubleshoot": "查看模型探测"
     },
     "empty": {
       "title": "还没有站点",

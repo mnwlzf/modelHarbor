@@ -32,14 +32,14 @@
     "emptyTitle": "还没有模型池数据",
     "emptyDescription": "先接入上游站点并同步模型目录；成功探测后，系统会自动生成模型证据与路由。",
     "emptyUpstreamAction": "前往站点与账号",
-    "emptyRuntimeAction": "查看探测与观测",
+    "emptyRuntimeAction": "查看模型探测",
     "noMatchTitle": "没有匹配的模型",
     "noMatchDescription": "调整搜索、可达性或站点筛选后再试。",
     "routesEmptyTitle": "还没有路由",
     "routesEmptyDescription": "路由只能由成功探测自动生成。先接入上游、同步目录并完成探测。",
     "routesNotFoundTitle": "路由不存在",
     "routesNotFoundDescription": "该路由可能已被删除，或链接中的路由 ID 无效。",
-    "troubleshoot": "查看探测与观测"
+    "troubleshoot": "查看模型探测"
   },
   "pool": {
     "summary": {

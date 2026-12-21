@@ -555,7 +555,7 @@ export default function RoutingPage() {
           <Button type="primary" size="small" onClick={() => navigate('/upstream')}>
             {t('routing:state.emptyUpstreamAction')}
           </Button>
-          <Button size="small" onClick={() => navigate('/runtime')}>
+          <Button size="small" onClick={() => navigate('/runtime/probe')}>
             {t('routing:state.emptyRuntimeAction')}
           </Button>
         </Space>,
@@ -598,7 +598,7 @@ export default function RoutingPage() {
           <Button type="primary" size="small" onClick={() => navigate('/upstream')}>
             {t('routing:state.emptyUpstreamAction')}
           </Button>
-          <Button size="small" onClick={() => navigate('/runtime')}>
+          <Button size="small" onClick={() => navigate('/runtime/probe')}>
             {t('routing:state.emptyRuntimeAction')}
           </Button>
         </Space>,
@@ -786,7 +786,7 @@ export default function RoutingPage() {
                       {t('common:action.retry')}
                     </Button>
                     {/* FR-UX-008: a failed block also says where to look next. */}
-                    <Button size="small" onClick={() => navigate('/runtime')}>
+                    <Button size="small" onClick={() => navigate('/runtime/probe')}>
                       {t('routing:state.troubleshoot')}
                     </Button>
                   </Flex>

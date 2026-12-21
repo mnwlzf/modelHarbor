@@ -19,7 +19,6 @@ const routeLoaders = {
   '/runtime/probe': () => import('@/features/probe-ledger/ProbeLedgerPage'),
   '/runtime/log-probe/backfill': () => import('@/features/log-probe/BackfillDetailPage'),
   '/runtime/log-probe': () => import('@/features/log-probe/LogProbePage'),
-  '/runtime': () => import('@/features/runtime/RuntimePage'),
   '/settings': () => import('@/features/settings/SettingsPage'),
   '/404': () => import('@/features/not-found/NotFoundPage'),
   '/login': () => import('@/features/auth/LoginPage'),

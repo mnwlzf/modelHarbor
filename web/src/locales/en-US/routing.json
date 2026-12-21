@@ -32,14 +32,14 @@
     "emptyTitle": "No model pool data yet",
     "emptyDescription": "Connect an upstream site and sync its model catalog. Successful probes create model evidence and routes automatically.",
     "emptyUpstreamAction": "Go to sites and accounts",
-    "emptyRuntimeAction": "Open probing and observation",
+    "emptyRuntimeAction": "Open model probing",
     "noMatchTitle": "No matching models",
     "noMatchDescription": "Adjust the search, reachability or site filter and try again.",
     "routesEmptyTitle": "No routes yet",
     "routesEmptyDescription": "Routes are generated only by successful probes. Connect an upstream, sync its catalog and complete probing first.",
     "routesNotFoundTitle": "Route not found",
     "routesNotFoundDescription": "The route may have been deleted, or the route ID in the link is invalid.",
-    "troubleshoot": "Open probes and observability"
+    "troubleshoot": "Open model probing"
   },
   "pool": {
     "summary": {

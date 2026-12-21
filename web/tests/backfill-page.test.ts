@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { ROUTE_KITS } from '../src/app/ui-kit.ts';
 import { isFlushRoute } from '../src/app/page-layout.ts';
 
-// FR-UI-031: the backfill detail workbench is a native sub-page of 探测与观测 › 日志探测.
+// FR-UI-031: the backfill detail workbench is a native sub-page of 运行 › 日志探测.
 const here = dirname(fileURLToPath(import.meta.url));
 const webRoot = resolve(here, '..');
 const srcRoot = join(webRoot, 'src');
@@ -28,13 +28,7 @@ test('backfill detail is registered as an antd route, lazy chunk and flush data 
 
   const routes = read('app/routes.ts');
   assert.match(routes, /'\/runtime\/log-probe\/backfill': \(\) => import\('@\/features\/log-probe\/BackfillDetailPage'\)/);
-  // More specific prefixes must come first so hover/idle prefetch warms the backfill chunk,
-  // not just the /runtime overview chunk.
-  assert.ok(
-    routes.indexOf("'/runtime/log-probe/backfill':") < routes.indexOf("'/runtime':"),
-    'backfill loader must precede /runtime for prefix prefetch',
-  );
-  assert.ok(routes.indexOf("'/runtime/log-probe':") < routes.indexOf("'/runtime':"));
+  assert.equal(routes.includes("'/runtime':"), false, 'the removed model probe page must not stay in the chunk table');
 
   const app = read('app/App.tsx');
   assert.match(app, /lazy\(routeChunks\['\/runtime\/log-probe\/backfill'\]\)/);
@@ -48,24 +42,24 @@ test('backfill detail is registered as an antd route, lazy chunk and flush data 
 test('shell names the backfill page, extends the breadcrumb and keeps 日志探测 active', () => {
   const shell = read('app/AppShell.tsx');
   assert.match(shell, /'\/runtime\/log-probe\/backfill': 'nav\.logProbeBackfill'/);
-  assert.match(shell, /const logProbeSection = currentPath === '\/runtime\/log-probe' \|\| currentPath === '\/runtime\/log-probe\/backfill'/);
   assert.match(shell, /const isBackfillDetail = currentPath === '\/runtime\/log-probe\/backfill'/);
-  assert.match(shell, /const selectedNavKey = logProbeSection && isBackfillDetail \? '\/runtime\/log-probe' : currentPath;/);
+  assert.match(shell, /const selectedNavKey = isBackfillDetail \? '\/runtime\/log-probe' : currentPath;/);
   assert.match(shell, /selectedKeys=\{\[selectedNavKey\]\}/);
   assert.match(shell, /isBackfillDetail \? \[\{ title: t\('nav\.logProbe'\) \}\] : \[\]/);
-  assert.match(shell, /\{ title: t\('nav\.runtime'\) \}/);
+  assert.match(shell, /\{ title: t\('nav\.group\.operations'\) \}/);
+  assert.equal(shell.includes('nav.runtime'), false, '探测与观测 breadcrumb parent is gone');
 
   for (const language of ['zh-CN', 'en-US']) {
     const common = readJson(`locales/${language}/common.json`);
     assert.equal(typeof common.nav.logProbeBackfill, 'string');
     assert.ok(common.nav.logProbeBackfill.length > 0);
     assert.equal(typeof common.nav.logProbe, 'string');
-    assert.equal(typeof common.nav.runtime, 'string');
+    assert.equal(typeof common.nav.modelProbe, 'string');
+    assert.equal(common.nav.runtime, undefined);
   }
   assert.equal(readJson('locales/zh-CN/common.json').nav.logProbeBackfill, '回填明细');
 
-  // Both entry paths stay reachable: 探测与观测 -> 日志探测 -> 回填明细.
-  assert.match(read('features/runtime/RuntimePage.tsx'), /navigate\('\/runtime\/log-probe'\)/);
+  // The remaining entry path stays reachable: 运行 › 日志探测 › 回填明细.
   assert.match(read('features/log-probe/LogProbePage.tsx'), /navigate\('\/runtime\/log-probe\/backfill'\)/);
   for (const language of ['zh-CN', 'en-US']) {
     assert.equal(typeof readJson(`locales/${language}/logProbe.json`).actions.backfill, 'string');

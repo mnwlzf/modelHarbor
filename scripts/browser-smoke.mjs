@@ -581,14 +581,19 @@ try {
     ['/keys', 'keys', true, ['demo-key'], {}],
     ['/requests', 'requests', true, ['deepseek-v4-pro'], {}],
     [
-      '/runtime?view=matrix',
-      'runtime',
+      '/runtime/probe',
+      'model-probe',
       true,
-      ['deepseek-v4-pro', '仅看失败或重试'],
-      { waitApi: ['/api/v1/admin/probe-flow/matrix'] },
+      ['模型探测 · 因果台账', '全部目标'],
+      {
+        waitApi: ['/api/v1/admin/probe-flow/ledger', '/api/v1/admin/key-sources'],
+        forbidApi: [
+          '/api/v1/admin/probe-flow/overview',
+          '/api/v1/admin/probe-flow/matrix',
+          '/api/v1/admin/probe-flow/timeline',
+        ],
+      },
     ],
-    ['/runtime', 'runtime-overview', true, ['转换探测', '调查近期事件'], { waitApi: ['/api/v1/admin/probe-flow/overview'] }],
-    ['/runtime?view=timeline&kind=event', 'runtime-timeline', true, ['deepseek-v4-pro', '事件队列'], { waitApi: ['/api/v1/admin/probe-flow/timeline'] }],
     [
       '/runtime/log-probe',
       'runtime-log-probe',
@@ -656,35 +661,36 @@ try {
     });
   }
 
-  // DEC-033: 探测与观测 has separate 模型探测, 探测运行 and 日志探测 child pages.
-  // Each owns the selected sidebar state and breadcrumb instead of sharing one entry.
-  const expectedProbeItems = ['模型探测', '探测运行', '日志探测'];
+  // DEC-034: 运行 exposes only two direct entries — 模型探测（原探测运行）and 日志探测.
+  // The old /runtime model probe and the 探测与观测 parent are gone.
+  const expectedProbeItems = ['模型探测', '日志探测'];
   const readProbeNav = () => evaluate(`(() => {
     const menu = document.querySelector('.mh-app-menu');
-    const submenu = menu?.querySelector('.ant-menu-submenu');
     return {
-      section: submenu?.querySelector('.ant-menu-submenu-title')?.innerText.trim() ?? '',
-      items: [...(submenu?.querySelectorAll('.ant-menu-item') ?? [])].map((item) => item.innerText.trim()),
+      items: [...(menu?.querySelectorAll('.ant-menu-item') ?? [])].map((item) => item.innerText.trim()),
       selected: menu?.querySelector('.ant-menu-item-selected')?.innerText.trim() ?? '',
-      open: submenu?.classList.contains('ant-menu-submenu-open') ?? false,
+      hasSubmenu: Boolean(menu?.querySelector('.ant-menu-submenu')),
       breadcrumb: document.querySelector('.ant-breadcrumb')?.innerText.replace(/\\s+/g, ' ').trim() ?? '',
     };
   })()`);
-  await navigate('/runtime', { expectedPath: '/runtime' });
-  const modelProbeNav = await poll('probe section shows its child pages', async () => {
+  await navigate('/runtime/probe', { expectedPath: '/runtime/probe' });
+  const modelProbeNav = await poll('运行 exposes only the model and log probe entries', async () => {
     const state = await readProbeNav();
-    return state.section === '探测与观测'
-      && JSON.stringify(state.items) === JSON.stringify(expectedProbeItems)
+    return expectedProbeItems.every((item) => state.items.includes(item))
+      && state.items.includes('探测运行') === false
+      && state.items.includes('探测与观测') === false
       && state.selected === '模型探测'
-      && state.open
-      && state.breadcrumb.includes('探测与观测')
+      && state.hasSubmenu === false
+      && state.breadcrumb.includes('运行')
+      && state.breadcrumb.includes('模型探测')
+      && state.breadcrumb.includes('探测与观测') === false
       ? state : false;
   });
   if (!modelProbeNav.breadcrumb.includes('模型探测')) {
     throw new Error(`model probe breadcrumb missing its page name: ${JSON.stringify(modelProbeNav)}`);
   }
   const openedLogProbe = await evaluate(`(() => {
-    const item = [...document.querySelectorAll('.mh-app-menu .ant-menu-submenu .ant-menu-item')]
+    const item = [...document.querySelectorAll('.mh-app-menu .ant-menu-item')]
       .find((node) => node.innerText.trim() === '日志探测');
     if (!item) return false;
     item.click();
@@ -695,15 +701,23 @@ try {
   const logProbeNav = await poll('log probe keeps its own sidebar selection', async () => {
     const state = await readProbeNav();
     return state.selected === '日志探测'
-      && state.open
-      && state.breadcrumb.includes('探测与观测')
+      && state.hasSubmenu === false
+      && state.breadcrumb.includes('运行')
       && state.breadcrumb.includes('日志探测')
+      && state.breadcrumb.includes('探测与观测') === false
       ? state : false;
   });
-  if (JSON.stringify(logProbeNav.items) !== JSON.stringify(expectedProbeItems)) {
-    throw new Error(`probe section children changed: ${JSON.stringify(logProbeNav)}`);
+  for (const item of expectedProbeItems) {
+    if (!logProbeNav.items.includes(item)) {
+      throw new Error(`运行 probe entries changed: ${JSON.stringify(logProbeNav)}`);
+    }
   }
-  const runtimeChecks = ['probe-section-sidebar-model-ledger-log'];
+  for (const stale of ['探测运行', '探测与观测']) {
+    if (logProbeNav.items.includes(stale)) {
+      throw new Error(`stale probe navigation entry ${stale}: ${JSON.stringify(logProbeNav)}`);
+    }
+  }
+  const runtimeChecks = ['probe-sidebar-model-log-direct'];
 
   const zhProfitSettings = await openPage('zh-settings-profit', '/settings?tab=profit', {
     mustContain: ['收益数据源与统计范围', '主机', '端口', '数据库名', '用户名', '密码', 'SSL 模式', '连接超时（秒）'],
@@ -933,28 +947,6 @@ try {
     throw new Error(`/requests restored default should not render a time tag: ${JSON.stringify(restoredRequests.tags)}`);
   }
   requestsTimeChecks.push('requests-clear-restores-today');
-
-  await navigate('/runtime?view=matrix', { expectedPath: '/runtime' });
-  await poll('matrix investigation action', () => evaluate(`(() => {
-    const row = [...document.querySelectorAll('tr')].find((item) => item.innerText.includes('deepseek-v4-pro'));
-    const button = row?.querySelector('button');
-    if (!button) return false;
-    button.click();
-    return true;
-  })()`));
-  await poll('matrix context carried into investigation', () => evaluate(`(() => {
-    const params = new URLSearchParams(location.search);
-    return params.get('view') === 'timeline' && params.get('kind') === 'event' && params.get('timelineModel') === 'deepseek-v4-pro' && Boolean(params.get('timelineProtocol'));
-  })()`));
-  // A matrix row can exist without a corresponding event in the bounded history.
-  await navigate('/runtime?view=timeline&kind=event', { expectedPath: '/runtime' });
-  await poll('open recent event', () => evaluate(`(() => {
-    const record = document.querySelector('main button[data-probe-record]');
-    if (!record) return false;
-    record.click();
-    return true;
-  })()`));
-  await poll('record diagnostics visible', () => evaluate(`document.body.innerText.includes('诊断信息') && document.body.innerText.includes('耗时（毫秒）')`));
 
   // FR-UI-014 / FR-DK-033: check the real drawer and preview API without issuing a key.
   await navigate('/keys', { expectedPath: '/keys' });
@@ -1974,7 +1966,8 @@ try {
     ['/sites?filter=x', '/upstream/sites', '?filter=x'],
     ['/logs?page=2', '/requests', '?page=2'],
     ['/consumption?start=2026-01-01', '/cost', '?start=2026-01-01'],
-    ['/probe-flow?tab=obs-events&trace=x', '/runtime', '?tab=obs-events&trace=x'],
+    ['/probe-flow?tab=obs-events&trace=x', '/runtime/probe', '?tab=obs-events&trace=x'],
+    ['/runtime?view=matrix', '/runtime/probe', '?view=matrix'],
     ['/traffic?tab=cost&x=1', '/cost', '?tab=cost&x=1'],
     ['/traffic?tab=logs', '/requests', '?tab=logs'],
   ];
@@ -2039,13 +2032,19 @@ try {
     ['/keys', 'keys', true, ['demo-key'], {}],
     ['/requests', 'requests', true, ['deepseek-v4-pro'], {}],
     [
-      '/runtime?view=matrix',
-      'runtime',
+      '/runtime/probe',
+      'model-probe',
       true,
-      ['deepseek-v4-pro', 'Failed or retrying only'],
-      { waitApi: ['/api/v1/admin/probe-flow/matrix'] },
+      ['Model probing · Causal ledger', 'All targets'],
+      {
+        waitApi: ['/api/v1/admin/probe-flow/ledger', '/api/v1/admin/key-sources'],
+        forbidApi: [
+          '/api/v1/admin/probe-flow/overview',
+          '/api/v1/admin/probe-flow/matrix',
+          '/api/v1/admin/probe-flow/timeline',
+        ],
+      },
     ],
-    ['/runtime', 'runtime-overview', true, ['Conversion probes'], { waitApi: ['/api/v1/admin/probe-flow/overview'] }],
     [
       '/runtime/log-probe',
       'runtime-log-probe',

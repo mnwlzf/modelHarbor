@@ -381,7 +381,7 @@ export default function OverviewPage() {
       title: t('checklist.steps.route.title'),
       description: t('checklist.steps.route.description'),
       action: t('checklist.steps.route.action'),
-      path: '/runtime',
+      path: '/runtime/probe',
       icon: <PartitionOutlined />,
       state: routeState,
     },
@@ -647,7 +647,7 @@ export default function OverviewPage() {
             }
             emptyLabel={t('lanes.empty')}
             emptyAction={
-              <Button size="sm" variant="secondary" onPress={() => navigate('/runtime')}>
+              <Button size="sm" variant="secondary" onPress={() => navigate('/runtime/probe')}>
                 {t('checklist.steps.route.action')}
               </Button>
             }
@@ -729,7 +729,7 @@ export default function OverviewPage() {
           title={t('health.title')}
           description={t('health.description')}
           action={
-            <SectionAction label={t('health.openRuntime')} onPress={() => navigate('/runtime')} />
+            <SectionAction label={t('health.openRuntime')} onPress={() => navigate('/runtime/probe')} />
           }
         >
           {statusLoading && !status ? (
@@ -901,7 +901,7 @@ export default function OverviewPage() {
           description={t('anomalies.description')}
           action={
             <>
-              <SectionAction label={t('anomalies.openRuntime')} onPress={() => navigate('/runtime')} />
+              <SectionAction label={t('anomalies.openRuntime')} onPress={() => navigate('/runtime/probe')} />
               <SectionAction label={t('anomalies.openRouting')} onPress={() => navigate('/routing')} />
               <SectionAction label={t('anomalies.openRequests')} onPress={() => navigate('/requests')} />
             </>

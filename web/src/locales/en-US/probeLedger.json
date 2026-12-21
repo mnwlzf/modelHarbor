@@ -1,6 +1,6 @@
 {
   "page": {
-    "title": "Probe runs · Causal ledger",
+    "title": "Model probing · Causal ledger",
     "tag": "02 + 03 combined · read-only",
     "subtitle": "The 02 ledger plus the 03 lifeline; see on one screen why a probe has not run yet.",
     "snapshot": "Snapshot {{time}} · {{timeZone}}",

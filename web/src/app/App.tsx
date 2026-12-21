@@ -21,7 +21,6 @@ const ReportsPage = lazy(routeChunks['/reports']);
 const ProfitPage = lazy(routeChunks['/profit']);
 const PricingPage = lazy(routeChunks['/pricing']);
 const CachePage = lazy(routeChunks['/cache']);
-const RuntimePage = lazy(routeChunks['/runtime']);
 const ProbeLedgerPage = lazy(routeChunks['/runtime/probe']);
 const LogProbePage = lazy(routeChunks['/runtime/log-probe']);
 const BackfillDetailPage = lazy(routeChunks['/runtime/log-probe/backfill']);
@@ -80,7 +79,8 @@ export default function App() {
                     <Route path="/sites" element={<LegacyRedirect to="/upstream/sites" />} />
                     <Route path="/logs" element={<LegacyRedirect to="/requests" />} />
                     <Route path="/consumption" element={<LegacyRedirect to="/cost" />} />
-                    <Route path="/probe-flow" element={<LegacyRedirect to="/runtime" />} />
+                    <Route path="/probe-flow" element={<LegacyRedirect to="/runtime/probe" />} />
+                    <Route path="/runtime" element={<LegacyRedirect to="/runtime/probe" />} />
                     <Route path="/traffic" element={<TrafficRedirect />} />
                     <Route element={<AppShell />}>
                       <Route index element={<OverviewPage />} />
@@ -96,7 +96,6 @@ export default function App() {
                       <Route path="/profit" element={<ProfitPage />} />
                       <Route path="/pricing" element={<PricingPage />} />
                       <Route path="/cache" element={<CachePage />} />
-                      <Route path="/runtime" element={<RuntimePage />} />
                       <Route path="/runtime/probe" element={<ProbeLedgerPage />} />
                       <Route path="/runtime/log-probe" element={<LogProbePage />} />
                       <Route path="/runtime/log-probe/backfill" element={<BackfillDetailPage />} />

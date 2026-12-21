@@ -23,9 +23,7 @@
     "profit": "Project profit",
     "pricing": "Price audit",
     "cache": "Cache and reuse",
-    "runtime": "Probing and observation",
     "modelProbe": "Model probing",
-    "probeLedger": "Probe runs",
     "logProbe": "Log probing",
     "logProbeBackfill": "Backfill detail",
     "settings": "Global settings"
@@ -51,7 +49,6 @@
     "details": "Details",
     "logout": "Sign out",
     "clearFilters": "Clear filters",
-    "saveChanges": "Save changes",
     "open": "Open"
   },
   "field": {
@@ -61,10 +58,8 @@
     "createdAt": "Created",
     "updatedAt": "Updated",
     "actions": "Actions",
-    "reason": "Reason",
     "model": "Model",
     "protocol": "Protocol",
-    "type": "Type",
     "enabled": "Enabled",
     "disabled": "Disabled",
     "version": "Version",

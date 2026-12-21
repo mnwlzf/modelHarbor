@@ -1,4 +1,4 @@
-// FR-UI-030: pure derivation model for the "探测运行 · 因果台账" page (option 04).
+// FR-UI-030: pure derivation model for the "模型探测 · 因果台账" page (原探测运行, option 04).
 //
 // The confirmed mockup (mockups/probe-observatory/source/option-04) derives every
 // count, stage, reason, traffic window and manual-trigger simulation from one

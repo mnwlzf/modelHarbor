@@ -15,7 +15,8 @@ export const FLUSH_ROUTES: readonly string[] = [
   '/profit',
   '/pricing',
   '/cache',
-  '/runtime',
+  '/runtime/probe',
+  '/runtime/log-probe',
 ];
 
 /** True when the route (or one of its sub-routes, e.g. /upstream/sites/3) is a data page. */
