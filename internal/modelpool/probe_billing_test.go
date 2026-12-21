@@ -84,7 +84,7 @@ func TestProbeBillingEventCapturesAssociationAndCreatesTask(t *testing.T) {
 	if task.AccountID != h.account.ID || task.Model != "gpt-test" || task.Day != day {
 		t.Fatalf("task = %+v", task)
 	}
-	if task.Page != 1 || task.Total != -1 || task.PageSize != 20 {
+	if task.Page != 1 || task.Total != -1 || task.PageSize != domain.DefaultBillingPageSize {
 		t.Fatalf("new task cursor = page %d total %d size %d", task.Page, task.Total, task.PageSize)
 	}
 	if d := task.NextAt.Sub(now); d < -5*time.Second || d > 5*time.Second {

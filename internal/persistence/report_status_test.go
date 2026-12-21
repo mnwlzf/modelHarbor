@@ -25,7 +25,7 @@ func TestBillingSyncAndScopes(t *testing.T) {
 	// 暂停门：seed 账号级暂停（带 cooldown）；seed2 同源暂停（无 cooldown）。
 	f.insertGate("account:"+itoa(seed.accountID), "", "2026-12-15T01:30:00Z", true, "upstream_unauthorized", 1)
 	f.insertGate("origin:https://up2.example.com", "", "", true, "upstream_unavailable", 2)
-	// 页大小：seed 设为 50；seed2 未设置 → 默认 20。
+	// 页大小：seed 设为 50；seed2 未设置 → 默认 50（任务自身仍是显式写入的 20）。
 	f.insertOptions(seed.accountID, 50)
 
 	sync, err := f.store.BillingSync(ctx, f.now, f.loc, true)
@@ -112,8 +112,8 @@ func TestBillingSyncAndScopes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BillingAccountScopes(seed2): %v", err)
 	}
-	if scopes2.Options.PageSize != 20 {
-		t.Errorf("seed2 options.pageSize = %d, want default 20", scopes2.Options.PageSize)
+	if scopes2.Options.PageSize != domain.DefaultBillingPageSize {
+		t.Errorf("seed2 options.pageSize = %d, want default %d", scopes2.Options.PageSize, domain.DefaultBillingPageSize)
 	}
 	if !scopes2.Paused || scopes2.PausedReason != "upstream_unavailable" || scopes2.CooldownUntil != nil {
 		t.Errorf("seed2 paused/reason/cooldown = %v/%q/%v", scopes2.Paused, scopes2.PausedReason, scopes2.CooldownUntil)

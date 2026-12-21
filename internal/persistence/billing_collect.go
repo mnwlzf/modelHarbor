@@ -50,14 +50,18 @@ const (
 	billingCacheGlobalBytes  = 8 << 20
 	// billingQuotaUnitsPerUSD 是额度换算美元的固定比例（上游 quota 口径）。
 	billingQuotaUnitsPerUSD = 500000
-	// 默认小时预算（FR-BILL-003）：账号 12 次、同源 30 次。
-	defaultBillingAccountBudget = 12
-	defaultBillingOriginBudget  = 30
-	// defaultBillingFirstReadDelay 是播种后首读延迟（90 秒，FR-BILL-003）。
-	defaultBillingFirstReadDelay = 90 * time.Second
 	// billingTimeLayout 是账单表时间列的固定宽度 UTC 格式：可被 RFC3339Nano 解析，
 	// 且按字符串比较即时间顺序（供 next_at/expires_at 等 SQL 条件使用）。
 	billingTimeLayout = "2006-01-02T15:04:05.000000000Z"
+)
+
+// 采集节拍与预算的持久层回退默认值：直接取 domain.DefaultBillingSchedule（FR-BILL-003；
+// DEC-030），与 worker/config 的默认值保持同一份来源。WorkerOptions 未注入时使用。
+var (
+	billingScheduleDefaults      = domain.DefaultBillingSchedule()
+	defaultBillingAccountBudget  = billingScheduleDefaults.AccountBudgetPerHour
+	defaultBillingOriginBudget   = billingScheduleDefaults.OriginBudgetPerHour
+	defaultBillingFirstReadDelay = time.Duration(billingScheduleDefaults.FirstReadDelaySeconds) * time.Second
 )
 
 // 采集侧稳定哨兵错误。
@@ -439,7 +443,7 @@ func ensureBillingTaskTx(ctx context.Context, tx *sql.Tx, accountID int64, model
 	}
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO billing_tasks(account_id, model, day, page, page_size, total, next_at, active_until, account_epoch)
-		VALUES(?,?,?,1,COALESCE((SELECT page_size FROM billing_options WHERE account_id=?),20),-1,?,?,
+		VALUES(?,?,?,1,COALESCE((SELECT page_size FROM billing_options WHERE account_id=?),?),-1,?,?,
 		       COALESCE((SELECT management_epoch FROM accounts WHERE id=?),0))
 		ON CONFLICT(account_id, model, day) DO UPDATE SET
 			active_until=MAX(billing_tasks.active_until, excluded.active_until),
@@ -459,7 +463,8 @@ func ensureBillingTaskTx(ctx context.Context, tx *sql.Tx, accountID int64, model
 			next_at=CASE WHEN billing_tasks.account_epoch<>excluded.account_epoch THEN excluded.next_at ELSE billing_tasks.next_at END,
 			cursor_version=CASE WHEN billing_tasks.account_epoch<>excluded.account_epoch THEN billing_tasks.cursor_version+1 ELSE billing_tasks.cursor_version END,
 			account_epoch=excluded.account_epoch`,
-		accountID, model, day, accountID, billingTime(firstReadAt), billingTime(activeUntil), accountID); err != nil {
+		accountID, model, day, accountID, domain.DefaultBillingPageSize,
+		billingTime(firstReadAt), billingTime(activeUntil), accountID); err != nil {
 		return wrap("ensure billing task", err)
 	}
 	return nil
@@ -654,7 +659,8 @@ func billingAccountScope(accountID int64) string {
 
 // ReserveBillingRead 在联网前扣减预算（FR-BILL-003）：
 //
-//	账号 12 次/小时、同源 30 次/小时；先写 billing_reads 再联网，失败也计次。
+//	默认账号 1200 次/小时、同源 1800 次/小时（FR-BILL-003 / DEC-030）；
+//	先写 billing_reads 再联网，失败也计次。
 //
 // 返回 false 表示被门（paused/cooldown/页间隔）或预算挡住：不联网、不计错误。
 // 预算不足时把对应门与任务的 next_at 推到「本小时首读 + 3600s」。
@@ -1545,18 +1551,18 @@ func pruneBillingLedgerTx(ctx context.Context, tx *sql.Tx, now time.Time) error 
 // 选项 / 恢复（docs/plan-m2.md §3.3 冻结签名；FR-BILL-008/011）
 // ---------------------------------------------------------------------------
 
-// GetBillingOptions 返回账号的页大小选项；未设置/非法时返回默认 20（FR-BILL-011）。
+// GetBillingOptions 返回账号的页大小选项；未设置/非法时返回默认 50（FR-BILL-011）。
 func (s *Store) GetBillingOptions(ctx context.Context, accountID int64) (int, error) {
 	var size int
 	err := s.db.QueryRowContext(ctx, `SELECT page_size FROM billing_options WHERE account_id=?`, accountID).Scan(&size)
 	if errors.Is(err, sql.ErrNoRows) {
-		return 20, nil
+		return domain.DefaultBillingPageSize, nil
 	}
 	if err != nil {
-		return 20, wrap("get billing options", err)
+		return domain.DefaultBillingPageSize, wrap("get billing options", err)
 	}
 	if !validBillingPageSize(size) {
-		return 20, nil
+		return domain.DefaultBillingPageSize, nil
 	}
 	return size, nil
 }
@@ -1609,6 +1615,33 @@ func (s *Store) SetBillingOptions(ctx context.Context, accountID int64, pageSize
 		return wrap("reset billing tasks for page size", err)
 	}
 	return wrap("commit billing options", tx.Commit())
+}
+
+// migrateBillingDefaultPageSize 是默认页大小 20 → 50 的一次性迁移（FR-BILL-011、DEC-030）。
+// 只处理从未保存过 billing_options 的账号（仍沿用旧默认值 20 的任务），显式保存过
+// 页大小的账号保持原值与原游标；升级时按 FR-BILL-011 的“改值重置”语义重置任务游标。
+func migrateBillingDefaultPageSize(ctx context.Context, tx *sql.Tx) error {
+	const name = "billing_page_size_default_v1"
+	var applied int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations WHERE name=?`, name).Scan(&applied); err != nil {
+		return wrap("check billing default page size migration", err)
+	}
+	if applied > 0 {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE billing_tasks SET page=1, page_size=?, total=-1, head_time='', head_id=0,
+			tail_time='', tail_id=0, lookback=0, checkpoint_time='', checkpoint_id=0,
+			checkpoint_hit=0, approximate=0, cursor_version=cursor_version+1
+		WHERE page_size=20 AND account_id NOT IN (SELECT account_id FROM billing_options)`,
+		domain.DefaultBillingPageSize); err != nil {
+		return wrap("reset default billing tasks for page size", err)
+	}
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO schema_migrations(name, applied_at) VALUES(?, ?)`, name, nowString()); err != nil {
+		return wrap("record billing default page size migration", err)
+	}
+	return nil
 }
 
 // ResumeAccountBilling 操作员恢复该账号的采集（FR-BILL-008）：

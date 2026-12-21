@@ -11,10 +11,17 @@ type BillingSchedule struct {
 }
 
 // DefaultBillingSchedule returns the defaults documented in FR-BILL-003.
+//
+// 默认值按 Sub2API 面板限流默认值标定（DEC-030）：重查询
+// HeavyRPM=60 次/分钟/用户、全局面板 UserRPM=240 次/分钟/用户；
+// 一次 /api/v1/usage 读取同时消耗两档。翻页 2 秒 + 0–1 秒抖动使峰值
+// 不超过 30 次/分钟（Heavy 的一半），给同一凭证的面板操作留出余量。
+// 账号/同源小时预算是异常配置的兜底上限；轮间隔 5 分钟保证稳态
+// 单作用域每轮只需 2 页（命中检查点 + 一页 lookback）。
 func DefaultBillingSchedule() BillingSchedule {
 	return BillingSchedule{
-		FirstReadDelaySeconds: 90, PageIntervalSeconds: 60, JitterSeconds: 20,
-		RoundIntervalSeconds: 300, AccountBudgetPerHour: 12, OriginBudgetPerHour: 30,
+		FirstReadDelaySeconds: 90, PageIntervalSeconds: 2, JitterSeconds: 1,
+		RoundIntervalSeconds: 300, AccountBudgetPerHour: 1200, OriginBudgetPerHour: 1800,
 	}
 }
 

@@ -149,6 +149,12 @@ func (s *Store) migrate(ctx context.Context) error {
 	}); err != nil {
 		return fmt.Errorf("migrate billing task scan progress: %w", err)
 	}
+	// FR-BILL-011 / DEC-030：默认页大小从 20 升到 50。只升级从未保存过
+	// billing_options 的账号（显式保存过的 20/50/100 不动），并按页大小变更语义
+	// 重置这些账号的任务游标。守卫保证只执行一次。
+	if err := migrateBillingDefaultPageSize(ctx, tx); err != nil {
+		return fmt.Errorf("migrate billing default page size: %w", err)
+	}
 	// FR-UI-028: 请求日志可被人工清理，账单必须独立保留 Key 归属；旧行从仍存在的请求回填。
 	if err := ensureColumns(ctx, tx, "downstream_keys", []columnDef{
 		{"committed_offset_micro", "INTEGER NOT NULL DEFAULT 0"},

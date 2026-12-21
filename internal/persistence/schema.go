@@ -411,7 +411,7 @@ CREATE TABLE IF NOT EXISTS billing_tasks (
 	model            TEXT NOT NULL,
 	day              TEXT NOT NULL,
 	page             INTEGER NOT NULL DEFAULT 1,
-	page_size        INTEGER NOT NULL DEFAULT 20,
+	page_size        INTEGER NOT NULL DEFAULT 50,
 	total            INTEGER NOT NULL DEFAULT -1,
 	head_time        TEXT NOT NULL DEFAULT '',
 	head_id          INTEGER NOT NULL DEFAULT 0,
@@ -454,7 +454,7 @@ CREATE INDEX IF NOT EXISTS idx_billing_reads_account ON billing_reads(account_id
 
 CREATE TABLE IF NOT EXISTS billing_options (
 	account_id INTEGER PRIMARY KEY,
-	page_size  INTEGER NOT NULL DEFAULT 20
+	page_size  INTEGER NOT NULL DEFAULT 50
 );
 
 CREATE TABLE IF NOT EXISTS token_log_rates (

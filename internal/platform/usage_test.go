@@ -206,6 +206,48 @@ func TestFetchSub2APIUsagePaginationValidation(t *testing.T) {
 	}
 }
 
+// FR-BILL-004：100 行仍在上限内（契约 page_size≤100，响应≤8 MiB）。
+// 页大小 100 仍可按账号显式选择；默认 50 是更保守的单页体积（DEC-030）。
+func TestFetchSub2APIUsageAccepts100RowPage(t *testing.T) {
+	SetUsageTimezone("UTC")
+	defer SetUsageTimezone("Asia/Shanghai")
+
+	base := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
+	rows := make([]string, 0, 100)
+	for i := 0; i < 100; i++ {
+		id := int64(5000 - i)
+		at := base.Add(-time.Duration(i) * time.Minute).Format(time.RFC3339Nano)
+		rows = append(rows, fmt.Sprintf(
+			`{"id":%d,"request_id":"client:page100-%d","model":"m","created_at":%q,`+
+				`"input_tokens":1000,"output_tokens":500,"cache_read_tokens":200,"cache_creation_tokens":100,`+
+				`"quota":77,"duration_ms":1234,"actual_cost":"0.00036","total_cost":"0.0004",`+
+				`"input_cost":"0.0003","output_cost":"0.0001","cache_read_cost":"0","cache_creation_cost":"0",`+
+				`"rate_multiplier":"0.9","service_tier":"default","billing_mode":"balance"}`,
+			id, id, at))
+	}
+	body := fmt.Sprintf(`{"code":0,"data":{"items":[%s],"total":100,"page":1,"page_size":100,"pages":1}}`,
+		strings.Join(rows, ","))
+	if len(body) >= usageResponseLimit {
+		t.Fatalf("100-row fixture is %d bytes, must stay below the %d-byte response limit", len(body), usageResponseLimit)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, body)
+	}))
+	defer srv.Close()
+
+	page, err := FetchSub2APIUsage(context.Background(), srv.Client(), srv.URL, "c", "m", "2026-12-15", 1, 100)
+	if err != nil {
+		t.Fatalf("fetch 100-row page: %v", err)
+	}
+	if page.Page != 1 || page.PageSize != 100 || page.Total != 100 || len(page.Records) != 100 {
+		t.Fatalf("page metadata = %+v", page)
+	}
+	if page.Records[0].ID != 5000 || page.Records[99].ID != 4901 {
+		t.Fatalf("record order = %d..%d", page.Records[0].ID, page.Records[99].ID)
+	}
+}
+
 // FR-BILL-004：行级严格校验（模型、日期、倒序、ID 唯一、金额/计数类型）。
 func TestFetchSub2APIUsageRecordValidation(t *testing.T) {
 	SetUsageTimezone("UTC")

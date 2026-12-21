@@ -411,7 +411,7 @@ func TestRunOnceStaleEpochWithMissingCredentialSkipsWithoutPause(t *testing.T) {
 	var hits atomic.Int64
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
-		_, _ = io.WriteString(w, `{"code":0,"data":{"items":[],"total":0,"page":1,"page_size":20}}`)
+		_, _ = io.WriteString(w, `{"code":0,"data":{"items":[],"total":0,"page":1,"page_size":50}}`)
 	}))
 	t.Cleanup(srv.Close)
 	h.setBaseURL(t, srv.URL)
@@ -469,7 +469,7 @@ func TestRunOnceDoesNotMatchStaleEpochPending(t *testing.T) {
 	var hits atomic.Int64
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
-		_, _ = io.WriteString(w, `{"code":0,"data":{"items":[],"total":0,"page":1,"page_size":20}}`)
+		_, _ = io.WriteString(w, `{"code":0,"data":{"items":[],"total":0,"page":1,"page_size":50}}`)
 	}))
 	t.Cleanup(srv.Close)
 	h.setBaseURL(t, srv.URL)

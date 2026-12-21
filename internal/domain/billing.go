@@ -67,6 +67,12 @@ const (
 // BillingPageSizes 是允许的每账号页大小（FR-BILL-011）。
 var BillingPageSizes = []int{20, 50, 100}
 
+// DefaultBillingPageSize 是未保存 billing_options 的账号使用的页大小
+// （FR-BILL-011；DEC-030）。默认取中间档 50：相比旧默认 20 减少翻页次数、
+// 降低头部新插入造成整页 OFFSET 重叠的概率，同时把单页 JSON 与事务体积
+// 控制在更保守的范围；100 仍允许按账号显式选择。
+const DefaultBillingPageSize = 50
+
 // UpstreamBilling 是一次上游尝试对账后的账单结果，整体以 JSON 存进
 // billing_pending.billing。金额字段为十进制字符串；nil 表示上游未提供/未知。
 type UpstreamBilling struct {

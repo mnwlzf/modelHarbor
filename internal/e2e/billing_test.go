@@ -277,13 +277,13 @@ func TestBillingReconciliationAndReports(t *testing.T) {
 	}
 	var scopes domain.BillingAccountScopes
 	mustOK(t, e.admin(t, http.MethodGet, fmt.Sprintf("/api/v1/admin/accounts/%d/billing-scopes", accountResp.Account.ID), nil, &scopes), nil)
-	if scopes.Options.PageSize != 20 || len(scopes.Scopes) == 0 || scopes.Paused {
+	if scopes.Options.PageSize != domain.DefaultBillingPageSize || len(scopes.Scopes) == 0 || scopes.Paused {
 		t.Fatalf("billing-scopes = %+v", scopes)
 	}
 	var optRes domain.BillingOptionsResult
 	mustOK(t, e.admin(t, http.MethodPut, fmt.Sprintf("/api/v1/admin/accounts/%d/billing-options", accountResp.Account.ID),
-		map[string]any{"pageSize": 50}, &optRes), nil)
-	if optRes.PageSize != 50 {
+		map[string]any{"pageSize": 100}, &optRes), nil)
+	if optRes.PageSize != 100 {
 		t.Fatalf("billing-options = %+v", optRes)
 	}
 	var badOpt struct {

@@ -1,0 +1,21 @@
+# DEC-030 账单回填参数对齐 Sub2API 面板限流默认值
+
+- 状态：已采纳
+- 日期：2026-12-21
+- 影响需求：FR-BILL-003、FR-BILL-011
+- 背景：默认参数下，一个 `(账号, 模型, 业务日)` 作用域每轮至少读 2 页（命中检查点 + 一页 lookback）；默认轮间隔 5 分钟即需要 ≥24 次/小时，而账号预算只有 12 次/小时，仅一个作用域就已长期挨饿，多个模型时旧的待补账永远排不到。另外默认页大小 20、翻页间隔 60 秒，上游每分钟新增 ≥20 行就会让 OFFSET 页整页重叠并原地重试，更旧的记录无法推进。实测表现为三个小时前的请求日志仍然没有上游实际消费。
+- 决策：以 Sub2API 面板限流默认值为上限重新标定默认参数：翻页间隔 2 秒、抖动 0–1 秒（任一自然分钟最多 30 次 usage 读取）、账号预算 1200 次/小时、同源预算 1800 次/小时、默认页大小 50（100 仍可按账号显式选择）；首读延迟 90 秒与轮间隔 5 分钟不变（抖动随全局抖动上限改为 0–1 秒）。
+- 依据（Sub2API，只读参考 `E:\switch\sub2api-main`）：
+  - `backend/internal/service/setting_panel_rate_limit.go` 的 `DefaultPanelRateLimitSettings`：`Enabled=true`、`UserRPM=240`、`HeavyRPM=60`、`ExemptAdmin=true`、`PublicIPRPM=300`，窗口固定 1 分钟。
+  - `backend/internal/server/middleware/panel_rate_limit.go`：认证面板接口 `Global` 与 `Heavy` 叠加计数；`backend/internal/server/routes/user.go` 给 `/api/v1/usage` 所在路由组挂了 `Heavy()`，所以一次 usage 读取同时消耗 1 次全局和 1 次重查询额度。
+  - `backend/internal/handler/usage_handler.go` 的日志列表按 `page/page_size` 分页、默认 `created_at desc`；`response.ParsePagination` 的 `page_size` 解析上限为 1000。本仓库仍沿用现行契约上限 100（响应上限 8 MiB、账本缓存每账号 2 MiB/2000 条），不把页大小扩到 1000；默认取中间档 50，100 留作按账号显式选择。
+  - 计算：2 秒最小间隔 → 60/2 = 30 次/分钟，是 `HeavyRPM=60` 的一半，给同一上游用户自己的面板操作留出一半余量；抖动的平均值 0.5 秒使长期均值约 24 次/分钟。`AccountBudgetPerHour=1200` 低于翻页门能给出的 1800 次/小时，可支撑 50 个作用域的稳态轮询（2 页/轮 × 12 轮/小时 × 50）；`OriginBudgetPerHour=1800` 是同源翻页门的上限（多个账号共享一个同源门）。默认页大小 50 是允许集合 `{20,50,100}` 的中间档：相比旧默认 20 翻页次数减半，并使“每 2–3 秒新增不足 50 行”时 OFFSET 页至少有一行严格向旧推进。
+  - 序列化边界：本仓库不会把整页序列化成单个库内 JSON——每条 usage 行各自写入 `billing_ledger.record`（`cachedBillingValues`），`billing_pending.billing` 也是每条一笔；页大小只影响一次事务的条数。上游响应整体仍受 `usageResponseLimit=8 MiB` 限制，`FetchSub2APIUsage` 校验 `page_size≤100`；按当前字段上限估算 100 行约 0.1–0.3 MiB，并未超限，但默认 50 可将单页 JSON 解析与事务体积减半，作为更保守的默认值，100 仍可按账号选择。
+- 与参考实现的差异：参考实现 `E:\zf\ModelHarbor` 的旧默认值是账号 12 次/小时、同源 30 次/小时、翻页 60 秒 + 0–20 秒抖动、页大小 20。不改参考实现；重写仓库按本决策调整默认值并同步规格。首读 90 秒与轮间隔 5 分钟不改：前者让上游 usage 日志落稳，后者是 FR-BILL-018 目标延迟 ≤5 分钟与稳态轮次成本之间的平衡。
+- 备选方案：
+  - 只提高预算、保持 60 秒翻页：翻页门本身最多约 45–51 次/小时，仍远低于旧预算 12 次/小时之外的稳态需求；且 20 条页在 60 秒窗口内仍容易被新记录顶成整页重叠。
+  - 把预算直接拉到满额 3600 次/小时：没有给同一用户的面板操作和全局 240 次/分钟留余量；一旦 429，现行退避下限 15 分钟，反而比主动降速慢。
+  - 默认页大小取 100：翻页最少，但单页 JSON/事务体积更大，上游超大单行更容易触顶 8 MiB；且它并非修复饥饿所必需（预算与翻页节拍已解决主因），故保守取中间档 50，100 仍允许按账号选择。
+  - 页大小扩到参考允许的 1000：超出当前合约的 `1≤page_size≤100`、8 MiB 响应与账本缓存上限的验证范围。
+- 后果：默认单账号读取上限从 12 次/小时提高到 1200 次/小时（理论上限约 240 行/小时 → 6 万行/小时，实际受同源预算、HTTP 延迟与上游流量影响）；对面板的稳态压力约 24–30 次/分钟/用户，仍低于默认 HeavyRPM 60。若站点管理员调低了面板限流，需同比调低本表参数。已通过管理台保存过 `billing_schedule` 的实例保留旧覆盖值，不会自动采用新默认；需要重新保存/清除覆盖。默认页大小方面：一次性迁移 `billing_page_size_default_v1` 把从未保存过 `billing_options`、仍为旧默认 20 的任务迁到 50 并按其“改值重置”语义重置游标（守卫保证只执行一次）；显式保存过页大小（含 20/50/100）的账号保留原值与原游标。新任务默认 50。
+- 验证：`internal/domain/billing_schedule_test.go` 锁定“最小翻页间隔的峰值不超过 Sub2API HeavyRPM 的一半、预算不超过翻页门能力、能支撑 20 个作用域稳态轮询、默认页大小 50 在允许集合内且 100 仍可选”；`internal/config/config_test.go`、`internal/billing/worker_test.go`、`internal/persistence/billing_collect_test.go` 分别覆盖配置、worker 与持久层的新默认值（含默认页大小 50 的迁移测试）。`go test ./internal/domain ./internal/billing ./internal/persistence ./internal/httpapi/billingapi ./internal/config ./internal/modelpool` 通过。

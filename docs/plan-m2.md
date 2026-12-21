@@ -50,7 +50,7 @@
 | `billing_tasks` | `(account_id, model, day)` | `page, page_size, total, head_time, head_id, scan_count, next_at, last_at, last_error, checkpoint_time, checkpoint_id, checkpoint_hit, approximate, cursor_version, active_until` |
 | `billing_gates` | `scope` | `next_at, cooldown, paused, last_error, failures` |
 | `billing_reads` | `id` | `origin, account_id, at`（保留 48h） |
-| `billing_options` | `account_id` | `page_size`（20/50/100，默认 20） |
+| `billing_options` | `account_id` | `page_size`（20/50/100，默认 50；见 DEC-030） |
 | `token_log_rates` | `id` | `token_id, rate, occurred_at, matched_at, request_id`（匹配成功时写入实测倍率；漂移门不在本波） |
 
 `model_pool_probe_events` 增列（新库直接建列；旧库由 `ensureColumns` 幂等 ALTER）：
@@ -93,12 +93,12 @@ func FetchSub2APIUsage(ctx context.Context, client *http.Client,
 type WorkerOptions struct {
     Interval         time.Duration // tick 间隔，默认 10s
     FirstReadDelay   time.Duration // 播种后首读延迟，默认 90s
-    PageInterval     time.Duration // 相邻两次上游分页读的最小间隔，默认 60s
-    PageJitter       time.Duration // 0–20s 抖动，默认 20s
+    PageInterval     time.Duration // 相邻两次上游分页读的最小间隔，默认 2s
+    PageJitter       time.Duration // 0–1s 抖动，默认 1s
     RoundInterval    time.Duration // 一轮扫完到下一轮，默认 5min
     RoundGap         time.Duration // 检查点缺失重扫，默认 30min
-    AccountBudget    int           // 每账号每小时读预算，默认 12
-    OriginBudget     int           // 每同源每小时读预算，默认 30
+    AccountBudget    int           // 每账号每小时读预算，默认 1200
+    OriginBudget     int           // 每同源每小时读预算，默认 1800
     HTTPTimeout      time.Duration // 默认 20s
     MaxTasksPerTick  int           // 默认 30
     MaxSeedPerRound  int           // 默认 500
@@ -120,7 +120,7 @@ func (w *Worker) RunOnce(ctx context.Context) error // 可测试单轮入口
 // internal/persistence（billing-collect 实现；签名冻结）
 func (s *Store) SeedBillingPending(ctx context.Context, now time.Time) error
 func (s *Store) ResumeAccountBilling(ctx context.Context, accountID int64) error // 只清 paused
-func (s *Store) GetBillingOptions(ctx context.Context, accountID int64) (int, error) // 默认 20
+func (s *Store) GetBillingOptions(ctx context.Context, accountID int64) (int, error) // 默认 50
 func (s *Store) SetBillingOptions(ctx context.Context, accountID int64, pageSize int) error // 仅变化时重置任务
 ```
 
