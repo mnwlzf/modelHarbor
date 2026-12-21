@@ -577,6 +577,7 @@ type inspectBillingRequest struct {
 }
 
 // inspectTokenBilling 实现 POST /tokens/{id}/inspect-billing（FR-UP-031/032）：
+//   - 本地停用的 Key → 409 account_token_disabled，不校验身份、不出站、不写回；
 //   - 非 Sub2API → 400 unsupported_billing_inspection；无管理凭证 → 409 management_session_required；
 //   - upstreamId<=0 或与本地已绑定编号不一致 → 400 invalid_billing；
 //   - 核验写回由 upstreamsync.ManagementService.InspectTokenBilling 在代次基线内原子完成；
@@ -595,6 +596,10 @@ func (h *handler) inspectTokenBilling(w http.ResponseWriter, r *http.Request) {
 	token, err := h.deps.Store.GetToken(ctx, tokenID)
 	if err != nil {
 		h.storeError(w, err, domain.CodeTokenNotFound)
+		return
+	}
+	if !token.Enabled {
+		h.fail(w, http.StatusConflict, codeAccountTokenDisabled, "上游 Key 已停用，请先启用后重试")
 		return
 	}
 	site, account, err := h.deps.Store.TokenOwner(ctx, tokenID)

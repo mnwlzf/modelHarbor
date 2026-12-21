@@ -50,7 +50,7 @@
 | `billing_tasks` | `(account_id, model, day)` | `page, page_size, total, head_time, head_id, scan_count, next_at, last_at, last_error, checkpoint_time, checkpoint_id, checkpoint_hit, approximate, cursor_version, active_until` |
 | `billing_gates` | `scope` | `next_at, cooldown, paused, last_error, failures` |
 | `billing_reads` | `id` | `origin, account_id, at`（保留 48h） |
-| `billing_options` | `account_id` | `page_size`（20/50/100，默认 50；见 DEC-026） |
+| `billing_options` | `account_id` | `page_size`（20/50/100，默认 50；见 DEC-030） |
 | `token_log_rates` | `id` | `token_id, rate, occurred_at, matched_at, request_id`（匹配成功时写入实测倍率；漂移门不在本波） |
 
 `model_pool_probe_events` 增列（新库直接建列；旧库由 `ensureColumns` 幂等 ALTER）：

@@ -34,7 +34,9 @@ func (s *Store) CreateKey(ctx context.Context, policy domain.KeyPolicy, keyHash,
 
 func (s *Store) ListKeys(ctx context.Context) ([]domain.KeyPolicy, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT k.id, k.policy, k.created_at, (SELECT MAX(r.started_at) FROM proxy_requests r WHERE r.key_id = k.id)
+		SELECT k.id, k.policy, k.created_at,
+		       (SELECT r.started_at FROM proxy_requests r WHERE r.key_id = k.id ORDER BY julianday(r.started_at) DESC, r.id DESC LIMIT 1),
+		       k.last_used_at
 		FROM downstream_keys k ORDER BY k.id`)
 	if err != nil {
 		return nil, wrap("list keys", err)
@@ -46,9 +48,10 @@ func (s *Store) ListKeys(ctx context.Context) ([]domain.KeyPolicy, error) {
 			id      int64
 			raw     string
 			created string
-			last    sql.NullString
+			live    sql.NullString
+			stored  string
 		)
-		if err := rows.Scan(&id, &raw, &created, &last); err != nil {
+		if err := rows.Scan(&id, &raw, &created, &live, &stored); err != nil {
 			return nil, wrap("scan key", err)
 		}
 		var p domain.KeyPolicy
@@ -57,7 +60,7 @@ func (s *Store) ListKeys(ctx context.Context) ([]domain.KeyPolicy, error) {
 		}
 		p.ID = id
 		p.CreatedAt = parseTime(created)
-		p.LastUsedAt = parseTimePtr(last)
+		p.LastUsedAt = parseTimePtr(latestKeyUsage(live, stored))
 		out = append(out, p)
 	}
 	return out, wrap("list keys", rows.Err())
@@ -65,10 +68,13 @@ func (s *Store) ListKeys(ctx context.Context) ([]domain.KeyPolicy, error) {
 
 func (s *Store) GetKey(ctx context.Context, id int64) (domain.KeyPolicy, error) {
 	var raw, created string
-	var last sql.NullString
+	var live sql.NullString
+	var stored string
 	err := s.db.QueryRowContext(ctx, `
-		SELECT k.id, k.policy, k.created_at, (SELECT MAX(r.started_at) FROM proxy_requests r WHERE r.key_id = k.id)
-		FROM downstream_keys k WHERE k.id = ?`, id).Scan(&id, &raw, &created, &last)
+		SELECT k.id, k.policy, k.created_at,
+		       (SELECT r.started_at FROM proxy_requests r WHERE r.key_id = k.id ORDER BY julianday(r.started_at) DESC, r.id DESC LIMIT 1),
+		       k.last_used_at
+		FROM downstream_keys k WHERE k.id = ?`, id).Scan(&id, &raw, &created, &live, &stored)
 	if err != nil {
 		return domain.KeyPolicy{}, wrap("get key", err)
 	}
@@ -78,7 +84,7 @@ func (s *Store) GetKey(ctx context.Context, id int64) (domain.KeyPolicy, error) 
 	}
 	p.ID = id
 	p.CreatedAt = parseTime(created)
-	p.LastUsedAt = parseTimePtr(last)
+	p.LastUsedAt = parseTimePtr(latestKeyUsage(live, stored))
 	return p, nil
 }
 
@@ -87,11 +93,14 @@ func (s *Store) GetKeyByHash(ctx context.Context, keyHash string) (domain.KeyPol
 		id      int64
 		raw     string
 		created string
-		last    sql.NullString
+		live    sql.NullString
+		stored  string
 	)
 	err := s.db.QueryRowContext(ctx, `
-		SELECT k.id, k.policy, k.created_at, (SELECT MAX(r.started_at) FROM proxy_requests r WHERE r.key_id = k.id)
-		FROM downstream_keys k WHERE k.key_hash = ?`, keyHash).Scan(&id, &raw, &created, &last)
+		SELECT k.id, k.policy, k.created_at,
+		       (SELECT r.started_at FROM proxy_requests r WHERE r.key_id = k.id ORDER BY julianday(r.started_at) DESC, r.id DESC LIMIT 1),
+		       k.last_used_at
+		FROM downstream_keys k WHERE k.key_hash = ?`, keyHash).Scan(&id, &raw, &created, &live, &stored)
 	if err != nil {
 		return domain.KeyPolicy{}, wrap("get key by hash", err)
 	}
@@ -101,8 +110,36 @@ func (s *Store) GetKeyByHash(ctx context.Context, keyHash string) (domain.KeyPol
 	}
 	p.ID = id
 	p.CreatedAt = parseTime(created)
-	p.LastUsedAt = parseTimePtr(last)
+	p.LastUsedAt = parseTimePtr(latestKeyUsage(live, stored))
 	return p, nil
+}
+
+// latestKeyUsage returns the later of the newest remaining request log and the
+// timestamp retained by FR-UI-028 when older logs were cleared.
+func latestKeyUsage(live sql.NullString, stored string) sql.NullString {
+	var best sql.NullString
+	var bestTime time.Time
+	consider := func(raw string) {
+		if raw == "" {
+			return
+		}
+		parsed, err := time.Parse(time.RFC3339Nano, raw)
+		if err != nil {
+			if !best.Valid {
+				best = sql.NullString{String: raw, Valid: true}
+			}
+			return
+		}
+		if !best.Valid || parsed.After(bestTime) {
+			best = sql.NullString{String: raw, Valid: true}
+			bestTime = parsed
+		}
+	}
+	consider(stored)
+	if live.Valid {
+		consider(live.String)
+	}
+	return best
 }
 
 // UpdateKeyPolicy 保留生命周期字段，按 version 做乐观锁（FR-DK-003）。
@@ -218,7 +255,9 @@ func (s *Store) GetKeySecret(ctx context.Context, id int64) (string, error) {
 func (s *Store) SumKeyCommittedMicro(ctx context.Context, keyID int64) (int64, error) {
 	var sum sql.NullInt64
 	err := s.db.QueryRowContext(ctx, `
-		SELECT SUM(COALESCE(settled_micro, reserved_micro, 0)) FROM proxy_requests WHERE key_id = ?`, keyID).Scan(&sum)
+		SELECT COALESCE((SELECT committed_offset_micro FROM downstream_keys WHERE id = ?), 0)
+		     + COALESCE((SELECT SUM(COALESCE(settled_micro, reserved_micro, 0)) FROM proxy_requests WHERE key_id = ?), 0)`,
+		keyID, keyID).Scan(&sum)
 	if err != nil {
 		return 0, wrap("sum key committed", err)
 	}

@@ -7,6 +7,9 @@
 //   - GET /requests/summary（同筛选）返回 persistence.RequestSummary 的全部字段
 //     外加 page / pageSize。
 //   - GET /requests/{id} 返回请求记录（含请求详情快照与全部 attempts）。
+//   - POST /requests/purge/preview 返回可清理范围和安全保留数量（不删除）。
+//   - POST /requests/purge 在确认短语匹配后清理已入账的终止请求日志；账单行、
+//     回补中的请求、未入账的上游尝试和预算/最近使用占用均保留（FR-UI-028）。
 //
 // 查询条件非法一律 400：分页参数 → invalid_pagination，其余筛选 → invalid_filter；
 // 时间参数按业务时区解析（NFR-COMPAT-001，httpx.QueryTime + bizclock.Location）。
@@ -15,6 +18,7 @@ package requestapi
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -37,6 +41,16 @@ const defaultPageSize = 20
 // queryTimeout 限制单次列表/概览查询，避免慢查询挂住管理面。
 const queryTimeout = 10 * time.Second
 
+// purgeTimeout bounds a cleanup transaction; cleanup is an explicit, irreversible admin action.
+const purgeTimeout = 30 * time.Second
+
+// maxPurgeBodyBytes is deliberately small: request log cleanup accepts only a cutoff
+// and an exact confirmation phrase, never filters, SQL, or free-form JSON.
+const maxPurgeBodyBytes = 4096
+
+// purgeConfirmPhrase is the explicit confirmation required for destructive deletion.
+const purgeConfirmPhrase = "PURGE REQUEST LOGS"
+
 // Deps 是本域处理器的依赖；由 cmd 层显式注入，不使用全局变量。
 type Deps struct {
 	Store  *persistence.Store
@@ -55,6 +69,8 @@ func Mount(mux *http.ServeMux, deps Deps) {
 	// 字面量模式优先于 {id} 通配，summary 不会被当成 ID（Go 1.22+ ServeMux）。
 	mux.HandleFunc("GET /api/v1/admin/requests/summary", h.handleSummary)
 	mux.HandleFunc("GET /api/v1/admin/requests/{id}", h.handleDetail)
+	mux.HandleFunc("POST /api/v1/admin/requests/purge/preview", h.handlePurgePreview)
+	mux.HandleFunc("POST /api/v1/admin/requests/purge", h.handlePurge)
 }
 
 type handlers struct {
@@ -159,6 +175,94 @@ func (h *handlers) handleDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, record)
+}
+
+type purgeRequest struct {
+	Before  string `json:"before,omitempty"`
+	Confirm string `json:"confirm,omitempty"`
+}
+
+// handlePurgePreview reports exactly what cleanup would remove and what it would retain
+// without mutating any row.
+func (h *handlers) handlePurgePreview(w http.ResponseWriter, r *http.Request) {
+	if !h.storageReady(w) {
+		return
+	}
+	var req purgeRequest
+	if err := httpx.Decode(w, r, &req, maxPurgeBodyBytes); err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, domain.CodeInvalidJSON, "请求体非法")
+		return
+	}
+	before, err := h.parsePurgeBefore(req.Before)
+	if err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, domain.CodeInvalidLogPurge, err.Error())
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), queryTimeout)
+	defer cancel()
+	preview, err := h.store.PreviewRequestPurge(ctx, before)
+	if err != nil {
+		h.writePurgeFailure(w, r, "management.request_logs_purge_preview_failed", err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, preview)
+}
+
+// handlePurge deletes only safe terminal request logs after exact confirmation. Billing
+// rows and carried key accounting are updated atomically inside the store transaction.
+func (h *handlers) handlePurge(w http.ResponseWriter, r *http.Request) {
+	if !h.storageReady(w) {
+		return
+	}
+	var req purgeRequest
+	if err := httpx.Decode(w, r, &req, maxPurgeBodyBytes); err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, domain.CodeInvalidJSON, "请求体非法")
+		return
+	}
+	if req.Confirm != purgeConfirmPhrase {
+		httpx.WriteError(w, http.StatusBadRequest, domain.CodeInvalidLogPurge, "确认短语不匹配，未删除任何日志")
+		return
+	}
+	before, err := h.parsePurgeBefore(req.Before)
+	if err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, domain.CodeInvalidLogPurge, err.Error())
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), purgeTimeout)
+	defer cancel()
+	result, err := h.store.PurgeRequestLogs(ctx, before)
+	if err != nil {
+		h.writePurgeFailure(w, r, "management.request_logs_purge_failed", err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, result)
+}
+
+// parsePurgeBefore accepts an optional RFC3339 cutoff, normalized to UTC.
+func (h *handlers) parsePurgeBefore(raw string) (*time.Time, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, nil
+	}
+	parsed, err := time.Parse(time.RFC3339Nano, raw)
+	if err != nil {
+		return nil, fmt.Errorf("before 必须是 RFC3339 时间")
+	}
+	utc := parsed.UTC()
+	if utc.After(h.clock.Now().UTC()) {
+		return nil, fmt.Errorf("before 不能晚于服务器当前时间")
+	}
+	return &utc, nil
+}
+
+func (h *handlers) writePurgeFailure(w http.ResponseWriter, r *http.Request, event string, err error) {
+	if h.logger != nil {
+		h.logger.Error(event,
+			"request_id", httpx.RequestID(r),
+			"error_class", observability.ErrorClass(err),
+		)
+	}
+	httpx.WriteError(w, http.StatusInternalServerError, domain.CodeStorageError, "清理请求日志失败")
 }
 
 // parseFilter 解析并校验列表/概览共用的查询条件（MH-SPEC-10 §3.4）。

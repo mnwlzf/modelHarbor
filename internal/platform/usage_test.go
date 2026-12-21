@@ -207,7 +207,7 @@ func TestFetchSub2APIUsagePaginationValidation(t *testing.T) {
 }
 
 // FR-BILL-004：100 行仍在上限内（契约 page_size≤100，响应≤8 MiB）。
-// 页大小 100 仍可按账号显式选择；默认 50 是更保守的单页体积（DEC-026）。
+// 页大小 100 仍可按账号显式选择；默认 50 是更保守的单页体积（DEC-030）。
 func TestFetchSub2APIUsageAccepts100RowPage(t *testing.T) {
 	SetUsageTimezone("UTC")
 	defer SetUsageTimezone("Asia/Shanghai")

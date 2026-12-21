@@ -2,7 +2,7 @@ package domain
 
 import "testing"
 
-// DEC-026：采集默认参数按 Sub2API 面板限流默认值标定。
+// DEC-030：采集默认参数按 Sub2API 面板限流默认值标定。
 //
 // Sub2API 的 PanelRateLimiter 默认（setting_panel_rate_limit.go）：
 //   - 认证面板全局 UserRPM = 240 次/分钟/用户；

@@ -12,7 +12,7 @@ type BillingSchedule struct {
 
 // DefaultBillingSchedule returns the defaults documented in FR-BILL-003.
 //
-// 默认值按 Sub2API 面板限流默认值标定（DEC-026）：重查询
+// 默认值按 Sub2API 面板限流默认值标定（DEC-030）：重查询
 // HeavyRPM=60 次/分钟/用户、全局面板 UserRPM=240 次/分钟/用户；
 // 一次 /api/v1/usage 读取同时消耗两档。翻页 2 秒 + 0–1 秒抖动使峰值
 // 不超过 30 次/分钟（Heavy 的一半），给同一凭证的面板操作留出余量。

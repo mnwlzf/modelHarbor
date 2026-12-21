@@ -384,8 +384,9 @@ func (m *ManagementService) Run(ctx context.Context) {
 // 自动核验共用）。
 //
 // 流程：
-//  1. 前置：Key 存在（否则 persistence.ErrNotFound）、站点为 Sub2API（否则 ErrBillingUnsupported）、
-//     当前计费来源不是人工（否则 persistence.ErrBillingManual，且不发起上游调用）；
+//  1. 前置：Key 存在（否则 persistence.ErrNotFound）且本地启用（否则 ErrTokenDisabled）、
+//     站点为 Sub2API（否则 ErrBillingUnsupported）、当前计费来源不是人工
+//     （否则 persistence.ErrBillingManual，且不发起上游调用）；
 //  2. 读取本地快照/同步间隔：窗口 = min(now + SnapshotTTLForInterval(interval), Key 到期)；
 //  3. Auth.Do（有效管理会话）内：读取账号 management_epoch 作为基线 →
 //     platform.InspectSub2APIBilling（GET /keys/{id} 校验完整密钥 + 可选 /v1/sub2api/billing）；
@@ -401,6 +402,14 @@ func (m *ManagementService) InspectTokenBilling(ctx context.Context, tokenID, up
 	}
 	if upstreamID <= 0 {
 		return domain.TokenGatewaySettings{}, domain.Invalid(domain.CodeInvalidBilling, "上游 Key 编号非法")
+	}
+	token, err := m.Store.GetToken(ctx, tokenID)
+	if err != nil {
+		return domain.TokenGatewaySettings{}, err
+	}
+	if !token.Enabled {
+		// FR-UP-006：停用 Key 不参与任何流程，手工核验也不得用其密钥出网或写回证据。
+		return domain.TokenGatewaySettings{}, ErrTokenDisabled
 	}
 	site, account, err := m.Store.TokenOwner(ctx, tokenID)
 	if err != nil {

@@ -25,6 +25,7 @@ import {
   BranchesOutlined,
   BulbOutlined,
   ClockCircleOutlined,
+  CloudServerOutlined,
   DashboardOutlined,
   DollarOutlined,
   DeploymentUnitOutlined,
@@ -37,6 +38,7 @@ import {
   RiseOutlined,
   SettingOutlined,
   TagsOutlined,
+  TeamOutlined,
   ThunderboltOutlined,
 } from '@ant-design/icons';
 import { useAuth } from './auth';
@@ -53,7 +55,8 @@ const SIDER_KEY = 'mh.sider.collapsed';
 
 const pageLabelKeys: Record<string, string> = {
   '/': 'nav.overview',
-  '/upstream': 'nav.upstream',
+  '/upstream/sites': 'nav.sites',
+  '/upstream/accounts': 'nav.accounts',
   '/routing': 'nav.routing',
   '/keys': 'nav.keys',
   '/requests': 'nav.requests',
@@ -63,6 +66,7 @@ const pageLabelKeys: Record<string, string> = {
   '/pricing': 'nav.pricing',
   '/cache': 'nav.cache',
   '/runtime': 'nav.runtime',
+  '/runtime/log-probe': 'nav.logProbe',
   '/settings': 'nav.settings',
   '/404': 'notFound.title',
 };
@@ -150,7 +154,8 @@ export default function AppShell() {
         type: 'group',
         label: t('nav.group.upstream'),
         children: [
-          { key: '/upstream', icon: <TagsOutlined />, label: menuLabel('/upstream', t('nav.upstream')) },
+          { key: '/upstream/sites', icon: <CloudServerOutlined />, label: menuLabel('/upstream/sites', t('nav.sites')) },
+          { key: '/upstream/accounts', icon: <TeamOutlined />, label: menuLabel('/upstream/accounts', t('nav.accounts')) },
         ],
       },
       {
@@ -225,12 +230,15 @@ export default function AppShell() {
         // DEC-011: the sidebar is light by default and only turns dark in dark mode,
         // so navigation and content share one ink instead of a black column.
         theme={mode === 'dark' ? 'dark' : 'light'}
-        width={196}
+        // FR-UX-019: the compact 12px menu's longest zh-CN label (模型池与路由, 72px)
+        // plus its 48px inline chrome (item margin, padding, icon and gap) fits in 176px.
+        // Keep the rail matched to the smaller type instead of the old 196px gutter.
+        width={176}
         collapsedWidth={56}
         collapsed={collapsed}
         trigger={null}
         collapsible
-        className="border-r border-separator"
+        className="mh-app-sider border-r border-separator"
       >
         <ConfigProvider
           theme={{
@@ -241,6 +249,15 @@ export default function AppShell() {
               // The navigation column is dense by design: a smaller base size lets
               // the whole menu fit in a narrower sidebar without truncating labels.
               fontSize: 13,
+            },
+            components: {
+              Menu: {
+                itemHeight: 30,
+                itemMarginBlock: 1,
+                itemBorderRadius: 9,
+                groupTitleFontSize: 10,
+                groupTitleLineHeight: 1.3,
+              },
             },
           }}
         >
@@ -266,9 +283,9 @@ export default function AppShell() {
               theme={mode === 'dark' ? 'dark' : 'light'}
               mode="inline"
               items={menuItems}
-              selectedKeys={[currentPath]}
+              selectedKeys={[currentPath === '/runtime/log-probe' ? '/runtime' : currentPath]}
               onClick={({ key }) => navigate(key)}
-              className="min-h-0 flex-1 overflow-auto"
+              className="mh-app-menu min-h-0 flex-1 overflow-auto"
             />
           </Flex>
         </ConfigProvider>
@@ -293,7 +310,9 @@ export default function AppShell() {
             <Breadcrumb
               items={[
                 { title: <DashboardOutlined aria-label={t('nav.overview')} /> },
-                { title: pageLabel },
+                ...(currentPath === '/runtime/log-probe'
+                  ? [{ title: t('nav.runtime') }, { title: pageLabel }]
+                  : [{ title: pageLabel }]),
               ]}
             />
           </div>
@@ -352,7 +371,7 @@ export default function AppShell() {
         <Layout.Content
           className={
             flushContent
-              ? `mh-content-flush${/^\/upstream\/?$/.test(location.pathname) ? ' mh-sites-content' : ''}`
+              ? `mh-content-flush${location.pathname.startsWith('/upstream') ? ' mh-upstream-content' : ''}`
               : 'min-h-0 flex-1 overflow-auto p-4 md:p-6'
           }
         >

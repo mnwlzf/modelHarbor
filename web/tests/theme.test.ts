@@ -77,12 +77,12 @@ test('the console ships exactly one built-in theme with the MH-SPEC-14 section 5
   assert.equal(BUILT_IN_THEME_ID, 'harbor');
   assert.deepEqual(validatePreset(BUILT_IN_THEME), [], 'the built-in theme must be schema-valid');
   assert.deepEqual(BUILT_IN_THEME.source, {
-    primary: '#2B62C4',
-    sidebar: '#FAFBFD',
-    page: '#F2F5FA',
-    surface: '#FFFFFF',
-    text: '#101E33',
-    border: '#D5DFEC',
+    primary: '#655BFF',
+    sidebar: '#F4F1FF',
+    page: '#F3EFFC',
+    surface: '#FBFAFF',
+    text: '#28233C',
+    border: '#C9BBE6',
   });
   assert.equal(BUILT_IN_THEME.radius, 10);
   assert.deepEqual(BUILT_IN_THEME.dark, {
@@ -234,11 +234,11 @@ test('low-contrast source colors are corrected instead of rejected', () => {
 test('the built-in theme keeps its designed source colors wherever no gate forces a correction', () => {
   const light = deriveTheme(BUILT_IN_THEME, 'light');
   const dark = deriveTheme(BUILT_IN_THEME, 'dark');
-  assert.equal(light.brand, '#2b62c4');
-  assert.equal(light.bgPage, '#f2f5fa');
-  assert.equal(light.bgContainer, '#ffffff');
-  assert.equal(light.text, '#101e33');
-  assert.equal(light.sidebarBg, '#fafbfd');
+  assert.equal(light.brand, '#655bff');
+  assert.equal(light.bgPage, '#f3effc');
+  assert.equal(light.bgContainer, '#fbfaff');
+  assert.equal(light.text, '#28233c');
+  assert.equal(light.sidebarBg, '#f4f1ff');
   assert.equal(dark.brand, '#74ace8');
   assert.equal(dark.bgPage, '#0b121c');
   assert.equal(dark.sidebarBg, '#0d1520');

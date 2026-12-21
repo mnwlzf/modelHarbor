@@ -641,6 +641,40 @@ func TestProbeResetRebuildsPendingProbes(t *testing.T) {
 	}
 }
 
+// FR-UP-006：本地停用的 Key 不参与探测；手工重置也不得清证据或重新入队。
+func TestProbeResetRefusesDisabledToken(t *testing.T) {
+	f := newAPIFixture(t, 1)
+	ctx := context.Background()
+	if err := f.store.SetTokenEnabled(ctx, f.token.ID, false); err != nil {
+		t.Fatalf("disable token: %v", err)
+	}
+
+	rec := f.do(t, http.MethodPost, "/api/v1/admin/tokens/"+strconvI64(f.token.ID)+"/probe-reset", nil)
+	expectError(t, rec, http.StatusConflict, "account_token_disabled")
+
+	probe, err := f.store.GetProbe(ctx, f.token.ID, f.model, domain.ProtocolChat)
+	if err != nil {
+		t.Fatalf("get probe: %v", err)
+	}
+	if probe.Status != domain.ProbePassed {
+		t.Fatalf("disabled reset changed probe status to %q", probe.Status)
+	}
+	evidence, err := f.store.ListProtocolEvidence(ctx, f.token.ID)
+	if err != nil {
+		t.Fatalf("list evidence: %v", err)
+	}
+	if len(evidence) == 0 {
+		t.Fatal("disabled reset cleared protocol evidence")
+	}
+	items, err := f.store.ListFirstQueueByToken(ctx, f.token.ID)
+	if err != nil {
+		t.Fatalf("list first queue: %v", err)
+	}
+	if len(items) != 0 {
+		t.Fatalf("disabled reset enqueued first probes: %+v", items)
+	}
+}
+
 func TestTokenModelPoolGetPut(t *testing.T) {
 	f := newAPIFixture(t, 1)
 	path := "/api/v1/admin/tokens/" + strconvI64(f.token.ID) + "/model-pool"

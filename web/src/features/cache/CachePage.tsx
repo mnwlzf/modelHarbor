@@ -1,518 +1,353 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { analysisLabels, metricsLabels, dimensionLabels } from './cache-labels';
+import { useCacheTranslation } from './cache-labels';
+import { useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import CacheLedger from './CacheLedger';
 import { useTranslation } from 'react-i18next';
+import { useQuery } from '@tanstack/react-query';
+import { Alert, Button, Drawer, Flex, Segmented, Skeleton, Tooltip } from 'antd';
 import {
-  Alert,
-  App,
-  Button,
-  ConfigProvider,
-  Drawer,
-  Flex,
-  Input,
-  InputNumber,
-  Select,
-  Tag,
-  Tooltip,
-  Typography,
-} from 'antd';
-import { ApartmentOutlined, BarChartOutlined, DollarOutlined, FilterOutlined, PieChartOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
+  AimOutlined,
+  DatabaseOutlined,
+  DownloadOutlined,
+  FileDoneOutlined,
+  ReloadOutlined,
+  WalletOutlined,
+} from '@ant-design/icons';
 import { api } from '@/api/endpoints';
-import type { CacheGroup } from '@/api/types';
-import { useRuntime } from '@/app/runtime';
-import { useTheme } from '@/app/theme';
-import { PageToolbar } from '@/app/page-toolbar';
-import {
-  DASH,
-  coverageParts,
-  formatCacheHitRate,
-  formatCoverage,
-  formatNumber,
-  formatShortTime,
-  formatUsd,
-} from '@/lib/format';
-import { buildCostComparisonLink } from '../cost/report-range';
-import { ConclusionBand, ReportError } from '../cost/report-parts';
+import type { CacheHour, CacheStats, CacheReport } from '@/api/types';
+import { formatShortTime, formatUsd } from '@/lib/format';
 import { useReportFilters } from '../cost/use-report-filters';
+import { buildCostComparisonLink } from '../cost/report-range';
+import { ReportError } from '../cost/report-parts';
 import ReportFilterToolbar from '../pricing/ReportFilterToolbar';
-import { cacheGroupRef, cacheSavingsParts, matchesCacheGroup, reportedPromptValue } from './cache-calc';
-import CacheCompose from './CacheCompose';
-import CacheDims, { groupTargetId, useCacheDimsColumns } from './CacheDims';
-import CacheTrend from './CacheTrend';
+import { CacheCharts, type CacheChartSpec } from './CacheCharts';
+import { CacheExplore } from './CacheExplore';
+import {
+  cacheFormat,
+  cacheHourKey,
+  cacheMetrics,
+  cacheTimeline,
+  cacheValue,
+  sumCache,
+  type CacheMetric,
+  type CachePart,
+} from './cache-analysis';
+import './CachePage.css';
 
-// FR-UI-018 / MH-SPEC-07 §5.3: cache & reuse. The stat bar carries the numerator and
-// denominator of every conclusion; the dimension split and the daily trend share the single
-// scrolling table body of the panel. The "compare with cost" link carries the same window and
-// filters to /cost.
-// FR-UX-019: full-screen data page; the table body is the only scroll container.
-const DIM_TABS = ['sites', 'accounts', 'tokens', 'models', 'keys'] as const;
-type DimKey = (typeof DIM_TABS)[number];
-const VIEWS = ['dims', 'trend', 'compose'] as const;
-const VIEW_ICONS = { dims: ApartmentOutlined, trend: BarChartOutlined, compose: PieChartOutlined };
-const VIEW_LABEL_KEYS = { dims: 'view.dims', trend: 'view.trend', compose: 'view.compose' } as const;
-type ViewKey = (typeof VIEWS)[number];
-
-const DIM_LABEL_KEYS: Record<DimKey, string> = {
-  models: 'dims.models',
-  sites: 'dims.sites',
-  accounts: 'dims.accounts',
-  tokens: 'dims.tokens',
-  keys: 'dims.keys',
-};
-
-const PAGE_SIZES = [10, 20, 50, 100] as const;
-
-function isDimKey(value: string | null): value is DimKey {
-  return value !== null && (DIM_TABS as readonly string[]).includes(value);
-}
-
-function isViewKey(value: string | null): value is ViewKey {
-  return value !== null && (VIEWS as readonly string[]).includes(value);
-}
-
-export default function CachePage() {
-  const { t, i18n } = useTranslation(['cache', 'common']);
-  const locale = i18n.resolvedLanguage?.startsWith('en') ? 'en-US' : 'zh-CN';
-  const navigate = useNavigate();
-  const { timeZone } = useRuntime();
-  const { tokens } = useTheme();
-  const { message } = App.useApp();
-  const queryClient = useQueryClient();
-  const controller = useReportFilters('cache', { includeKey: true });
-  const page = controller.page;
-  const [pageSize, setPageSize] = useState<number>(20);
-  const [jumpDraft, setJumpDraft] = useState('');
-  const rawView = controller.getExtra('View');
-  const view: ViewKey = isViewKey(rawView) ? rawView : 'dims';
-  const rawDim = controller.getExtra('Dim');
-  const activeDim: DimKey = isDimKey(rawDim) ? rawDim : 'models';
-  const groupSearch = controller.getExtra('Search') ?? '';
-  const detailRef = controller.getExtra('Detail');
-
-  const tableScrollRef = useRef<HTMLDivElement | null>(null);
-  const [tableBodyHeight, setTableBodyHeight] = useState(0);
-  useEffect(() => {
-    const container = tableScrollRef.current;
-    if (!container || typeof ResizeObserver === 'undefined') return;
-    const measure = () => {
-      const header = container.querySelector('thead');
-      const headerHeight = header instanceof HTMLElement ? header.getBoundingClientRect().height : 0;
-      const available = container.clientHeight - headerHeight - 2;
-      setTableBodyHeight(available > 0 ? Math.floor(available) : 0);
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(container);
-    return () => observer.disconnect();
-  }, []);
-
-  const reportQuery = useQuery({
-    queryKey: ['cache', 'report', controller.query],
-    queryFn: () => api.cache(controller.query),
-    refetchInterval: false,
-  });
-
-  const trendInput = useMemo(
-    () => ({ ...controller.query, limit: Math.min(100, Math.max(1, controller.range.days || 1)) }),
-    [controller.query, controller.range.days],
-  );
-  const trendQuery = useQuery({
-    queryKey: ['cache', 'trend', trendInput],
-    queryFn: () => api.cacheTrend(trendInput),
-    enabled: view === 'trend',
-  });
-
-  const report = reportQuery.data;
-  const totals = report?.totals;
-
-  const busy = reportQuery.isFetching || trendQuery.isFetching;
-  // FR-UX-004: a failed refresh is reported by the error banner only; the toast confirms
-  // success so one event never shows on two feedback levels.
-  const refresh = async () => {
-    const result = await reportQuery.refetch();
-    await queryClient.invalidateQueries({ queryKey: ['cache', 'trend'] });
-    if (!result.error) message.success(t('common:message.refreshSuccess'));
-  };
-
-  const updatedLabel =
-    reportQuery.dataUpdatedAt > 0
-      ? t('updatedAt', {
-          time: formatShortTime(new Date(reportQuery.dataUpdatedAt).toISOString(), locale, timeZone),
+const palette = ['#ef7929', '#179b84', '#566bd2', '#925ecc', '#e2a037', '#cc556e'];
+const trends: [keyof typeof analysisLabels, string, CacheMetric[], number[]][] = [
+  ['hit', '%', ['rate'], [0]],
+  ['profit', 'USD', ['netSavedUsd', 'cacheCostUsd'], [1, 4]],
+  ['tokens', 'Token', ['cacheRead', 'input', 'cacheCreation'], [2, 0, 1]],
+  ['progress', '', ['settled', 'pending', 'unknown'], [3, 4, 5]],
+];
+function exportHours(hours: CacheHour[], headers: string[]) {
+  const csv = [
+    headers,
+    ...hours.map((r) => [
+      cacheHourKey(r),
+      r.model,
+      r.siteName,
+      r.accountName,
+      r.tokenName,
+      r.keyName,
+      ...cacheMetrics.map((k) =>
+        k === 'rate' || k === 'coverage' || k === 'settled'
+          ? cacheValue(r, k)
+          : k.endsWith('Usd')
+            ? r[k]
+            : cacheValue(r, k),
+      ),
+    ]),
+  ]
+    .map((line) =>
+      line
+        .map((v) => {
+          const text = String(v ?? '');
+          const safe =
+            typeof v === 'string' && /^[\s]*[=+@-]/.test(text) && !/^-\d+(\.\d+)?$/.test(text)
+              ? "'" + text
+              : text;
+          return `"${safe.replaceAll('"', '""')}"`;
         })
-      : null;
+        .join(','),
+    )
+    .join('\r\n');
+  const url = URL.createObjectURL(new Blob(['\ufeff', csv], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'cache-hours.csv';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+// FR-UI-018: all views use one filtered business snapshot.
+export default function CachePage() {
+  const [params] = useSearchParams();
+  const ledger = ['View', 'Dim', 'Search', 'Detail', 'Page'].some((name) => params.has(`cache${name}`));
+  return ledger ? <CacheLedger /> : <CacheAnalysis />;
+}
 
-  const compareLink = buildCostComparisonLink(controller.range, controller.filters);
-
-  // A prompt-side total of 0 is only a real zero when no settled row was flagged as having
-  // incomplete prompt-side tokens; otherwise it is unknown and shows "—".
-  const promptKnown = totals ? reportedPromptValue(totals, totals.prompt) !== null : false;
-  const savings = totals
-    ? cacheSavingsParts({ matched: totals.matched, unpriced: totals.unpriced, savingsRows: totals.savingsRows })
-    : null;
-  const coverage = totals
-    ? coverageParts({
-        matched: totals.matched,
-        unpriced: totals.unpriced,
-        pending: totals.pending,
-        unknown: totals.unknown,
-      })
-    : null;
-
-  const stats = [
-    {
-      key: 'hitRate',
-      label: t('card.hitRate'),
-      hint: t('card.hitRateHint'),
-      value: totals ? formatCacheHitRate({ cacheRead: totals.cacheRead, prompt: totals.prompt }, locale) : DASH,
-      note: totals
-        ? totals.prompt > 0
-          ? t('card.hitRateNote', {
-              cacheRead: formatNumber(reportedPromptValue(totals, totals.cacheRead), locale),
-              prompt: formatNumber(totals.prompt, locale),
-            })
-          : t('card.hitRateUnknown')
-        : undefined,
-      extra:
-        totals && totals.unreported > 0
-          ? t('card.unreported', { count: formatNumber(totals.unreported, locale) })
-          : undefined,
-    },
-    {
-      key: 'prompt',
-      label: t('card.prompt'),
-      hint: t('card.promptHint'),
-      value: promptKnown ? formatNumber(totals?.prompt, locale) : DASH,
-      note: totals
-        ? promptKnown
-          ? t('card.promptNote', {
-              input: formatNumber(reportedPromptValue(totals, totals.input), locale),
-              cacheRead: formatNumber(reportedPromptValue(totals, totals.cacheRead), locale),
-              cacheCreation: formatNumber(reportedPromptValue(totals, totals.cacheCreation), locale),
-            })
-          : t('card.promptUnknown')
-        : undefined,
-    },
-    {
-      key: 'netSaved',
-      label: t('card.netSaved'),
-      hint: t('card.netSavedHint'),
-      value: formatUsd(totals?.netSavedUsd, locale),
-      note: totals
-        ? savings && savings.savingsRows > 0
-          ? t('card.netSavedNote', {
-              gross: formatUsd(totals.grossSavedUsd, locale),
-              premium: formatUsd(totals.writePremiumUsd, locale),
-              rows: formatNumber(savings.savingsRows, locale),
-              missing: formatNumber(savings.unincluded, locale),
-            })
-          : t('card.netSavedUnknown')
-        : undefined,
-    },
-    {
-      key: 'cacheCost',
-      label: t('card.cacheCost'),
-      hint: t('card.cacheCostHint'),
-      value: formatUsd(totals?.cacheCostUsd, locale),
-      note: totals
-        ? t('card.cacheCostNote', {
-            read: formatUsd(totals.cacheReadCostUsd, locale),
-            creation: formatUsd(totals.cacheCreationCostUsd, locale),
-          })
-        : undefined,
-    },
-    {
-      key: 'coverage',
-      label: t('card.coverage'),
-      hint: t('card.coverageHint'),
-      value: totals
-        ? formatCoverage(
-            {
-              matched: totals.matched,
-              unpriced: totals.unpriced,
-              pending: totals.pending,
-              unknown: totals.unknown,
-            },
-            locale,
-          )
-        : DASH,
-      note: totals
-        ? coverage && coverage.denominator > 0
-          ? t('card.coverageNote', {
-              matched: formatNumber(coverage.numerator, locale),
-              denominator: formatNumber(coverage.denominator, locale),
-            })
-          : t('card.coverageUnknown')
-        : undefined,
-    },
-  ];
-
-  const noSettled =
-    Boolean(report) &&
-    totals !== undefined &&
-    totals.matched === 0 &&
-    totals.unpriced === 0 &&
-    totals.pending === 0 &&
-    totals.unknown === 0 &&
-    totals.notApplicable === 0;
-  const noMatched = Boolean(report) && totals !== undefined && totals.matched + totals.unpriced === 0;
-
-  const dimColumns = useCacheDimsColumns((group) => controller.setExtra('Detail', cacheGroupRef(group), true));
-  const dimsRows = (report?.[activeDim] ?? []).filter((group) => matchesCacheGroup(group, groupSearch));
-  const trendRows = trendQuery.data?.days ?? [];
-  const detail = detailRef && report ? DIM_TABS.flatMap((key) => report[key]).find((group) => cacheGroupRef(group) === detailRef) : undefined;
-  const rows = view === 'dims' ? dimsRows : view === 'trend' ? trendRows : [];
-  const total = rows.length;
-  const pageCount = Math.max(1, Math.ceil(total / pageSize));
-  const safePage = Math.min(page, pageCount);
-  const rangeStart = total > 0 ? (safePage - 1) * pageSize + 1 : 0;
-  const rangeEnd = total > 0 ? Math.min(safePage * pageSize, total) : 0;
-  const visibleRows = rows.slice((safePage - 1) * pageSize, safePage * pageSize);
-
-  useEffect(() => {
-    setJumpDraft('');
-  }, [view, activeDim, page, pageSize]);
-
-  const goToPage = (target: number) => {
-    const parsed = Number.isFinite(target) ? Math.trunc(target) : 1;
-    controller.setPage(Math.min(Math.max(1, parsed), pageCount));
+function CacheAnalysis() {
+  const { t } = useTranslation(['cache', 'common']);
+  const controller = useReportFilters('cache', { includeKey: true });
+  const query = { ...controller.query, includeHours: true };
+  const report = useQuery({ queryKey: ['cache', 'report', query], queryFn: () => api.cache(query) });
+  const hours = report.data?.hours ?? [];
+  const apply = (parts: CachePart[]) => {
+    const params: Record<string, string> = {};
+    for (const { dim, value } of parts) {
+      if (!value) return;
+      params[dim === 'model' ? 'Model' : dim[0].toUpperCase() + dim.slice(1) + 'Id'] = String(value);
+    }
+    controller.setMany(params);
   };
-  const submitJump = () => {
-    const parsed = Number.parseInt(jumpDraft, 10);
-    if (Number.isFinite(parsed)) goToPage(parsed);
-    else setJumpDraft('');
-  };
-
-  const tableTheme = useMemo(
-    () => ({ components: { Table: { headerBg: tokens.bgSunken, headerColor: tokens.textTertiary, borderColor: tokens.borderSubtle, rowHoverBg: tokens.bgSunken, cellPaddingBlockSM: 5, cellPaddingInlineSM: 6, cellFontSizeSM: 11, headerSplitColor: tokens.borderSubtle, headerBorderRadius: 0 } } }),
-    [tokens],
-  );
-
-  const headerState: { key: string; color: string } | null = totals
-    ? noSettled
-      ? { key: 'header.stateEmpty', color: 'default' }
-      : noMatched
-        ? { key: 'header.statePending', color: 'warning' }
-        : { key: 'header.stateOk', color: 'success' }
-    : null;
-
   return (
-    <Flex vertical gap="middle" className="mh-dp-page">
-      <PageToolbar>
-        {headerState ? <Tag color={headerState.color}>{t(headerState.key)}</Tag> : null}
-      </PageToolbar>
-
-      {reportQuery.isError ? (
-        <ReportError
-          title={t('error.report')}
-          error={reportQuery.error}
-          onRetry={() => {
-            void reportQuery.refetch();
-          }}
-          retrying={reportQuery.isFetching}
-          triage={<Link to="/requests">{t('error.triage')}</Link>}
-        />
-      ) : null}
-
-      {trendQuery.isError ? <ReportError title={t('error.report')} error={trendQuery.error} onRetry={() => { void trendQuery.refetch(); }} retrying={trendQuery.isFetching} /> : null}
-
-      <ConclusionBand items={stats.map((stat) => ({ ...stat, note: [stat.note, stat.extra].filter(Boolean).join(' · ') || undefined }))} loading={reportQuery.isLoading && !report} meta={updatedLabel ?? undefined} />
-
+    <div className="mh-cache-page">
       <ReportFilterToolbar
         controller={controller}
-        onClearAll={() => controller.clearFiltersWith({ Detail: undefined, Search: undefined })}
-        clearDisabled={!controller.hasFilters || busy}
+        onClearAll={controller.clearFilters}
+        clearDisabled={!controller.hasFilters}
         right={
           <>
-            <Tooltip title={updatedLabel ?? t('docHint')}>
-              <span className="mh-dp-count-pill">{formatNumber(total, locale)}</span>
-            </Tooltip>
-            <Tooltip title={t('compareCostHint')}>
-              <Button
-                size="small"
-                href={compareLink}
-                icon={<DollarOutlined />}
-                onClick={(event) => {
-                  // FR-UX-021: keep the semantic link (copy/open in new tab) while
-                  // navigating inside the SPA instead of reloading every report query.
-                  event.preventDefault();
-                  navigate(compareLink);
-                }}
-              >
-                {t('compareCost')}
-              </Button>
-            </Tooltip>
+            <Button size="small" onClick={() => controller.setExtra('View', 'dims')}>
+              {t('switchView.ledger')}
+            </Button>
+            <Link to={buildCostComparisonLink(controller.range, controller.filters)}>{t('compareCost')}</Link>
             <Button
               size="small"
+              loading={report.isFetching}
+              onClick={() => void report.refetch()}
               icon={<ReloadOutlined />}
-              loading={busy}
-              disabled={busy}
-              onClick={() => void refresh()}
             >
               {t('common:action.refresh')}
+            </Button>
+            <Button
+              size="small"
+              type="primary"
+              disabled={!hours.length}
+              icon={<DownloadOutlined />}
+              onClick={() =>
+                exportHours(hours, [
+                  t('analysis.hour'),
+                  ...Object.values(dimensionLabels).map((k) => t(k)),
+                  ...cacheMetrics.map((k) => t(metricsLabels[k])),
+                ])
+              }
+            >
+              {t('analysis.export')}
             </Button>
           </>
         }
       />
-
-      {noSettled ? (
-        <Alert
-          type="info"
-          showIcon
-          message={controller.hasFilters ? t('common:state.noMatchTitle') : t('empty.all')}
-          description={controller.hasFilters ? t('common:state.noMatchDescription') : undefined}
-          action={
-            controller.hasFilters ? (
-              <Button size="small" onClick={() => controller.clearFiltersWith({ Detail: undefined, Search: undefined })}>
-                {t('common:action.clearFilters')}
-              </Button>
-            ) : (
-              <Button size="small" onClick={() => navigate('/upstream')}>
-                {t('empty.openUpstream')}
-              </Button>
-            )
-          }
+      {report.isError && (
+        <ReportError
+          title={t('error.report')}
+          error={report.error}
+          onRetry={() => void report.refetch()}
+          retrying={report.isFetching}
+          triage={<Link to="/requests">{t('error.triage')}</Link>}
         />
-      ) : noMatched ? (
-        <Alert type="info" showIcon message={t('empty.pending')} />
-      ) : null}
-
-      <section className="mh-dp-panel">
-        <div className="mh-dp-quickfilters mh-cache-viewbar">
-          <div className="mh-dp-quickgroup mh-cache-dimensiongroup">
-            {VIEWS.map((key) => {
-              const Icon = VIEW_ICONS[key];
-              return <button key={key} type="button" className={`mh-dp-chip${view === key ? ' is-active' : ''}`} aria-pressed={view === key} disabled={busy} onClick={() => controller.setMany({ View: key === 'dims' ? undefined : key, Detail: undefined })}>
-                <Icon /> <span>{t(VIEW_LABEL_KEYS[key])}</span>
-              </button>;
-            })}
-          </div>
+      )}
+      {report.isLoading && <Skeleton active paragraph={{ rows: 10 }} />}
+      {report.data && (
+        <Dashboard
+          key={JSON.stringify(query)}
+          report={report.data}
+          zone={controller.timeZone}
+          onFilter={apply}
+        />
+      )}
+    </div>
+  );
+}
+function Dashboard({
+  report,
+  zone,
+  onFilter,
+}: {
+  report: CacheReport;
+  zone: string;
+  onFilter: (parts: CachePart[]) => void;
+}) {
+  const { t, i18n } = useCacheTranslation();
+  const locale = i18n.resolvedLanguage?.startsWith('en') ? 'en-US' : 'zh-CN';
+  const { totals: s, hours = [] } = report;
+  const [grain, setGrain] = useState(
+    report.days.length > 7 || !hours.some((r) => r.matched + r.unpriced > 0)
+      ? hours.length && report.days.length <= 7
+        ? 'continuous'
+        : 'daily'
+      : 'active',
+  );
+  const [detail, setDetail] = useState<{ rows: CacheHour[]; title: string; stats: CacheStats } | null>(null);
+  const [limit, setLimit] = useState(25);
+  const inspect = (rows: CacheHour[], title: string, stats = sumCache(rows)) => {
+    setDetail({ rows, title, stats });
+    setLimit(25);
+  };
+  const f = (k: CacheMetric, a = s) => cacheFormat(a, k, locale);
+  const label = (k: CacheMetric) => t(metricsLabels[k]);
+  const axis = useMemo(() => {
+    if (grain === 'daily') return report.days.map((r) => r.day);
+    const active = [
+      ...new Set(hours.filter((r) => grain !== 'active' || r.matched + r.unpriced > 0).map(cacheHourKey)),
+    ].sort();
+    if (grain === 'active' || !active.length) return active;
+    return report.days
+      .flatMap((d) => Array.from({ length: 24 }, (_, i) => `${d.day}T${String(i).padStart(2, '0')}`))
+      .filter((k) => k >= active[0] && k <= active[active.length - 1]);
+  }, [grain, report.days, hours]);
+  const timeline = useMemo(
+    () =>
+      grain === 'daily'
+        ? report.days.map((r) => (r.matched + r.pending + r.unknown + r.unpriced ? r : null))
+        : cacheTimeline(hours, axis),
+    [grain, report.days, hours, axis],
+  );
+  const charts: CacheChartSpec[] = trends.map(([id, unit, keys, colors]) => ({
+    id,
+    title: t(analysisLabels[id]),
+    unit,
+    lines: keys.map((key, i) => ({ key, label: label(key), color: palette[colors[i]] })),
+    summary: Object.fromEntries(keys.map((k) => [k, f(k)])),
+    points: timeline.map((a, i) => ({
+      label: axis[i].slice(5).replace('T', ' ') + (grain === 'daily' ? '' : ':00'),
+      gapBefore:
+        grain === 'active' &&
+        i > 0 &&
+        Date.parse(axis[i] + ':00Z') - Date.parse(axis[i - 1] + ':00Z') > 3600000,
+      values: Object.fromEntries(keys.map((k) => [k, a ? cacheValue(a, k) : null])),
+      display: Object.fromEntries(keys.map((k) => [k, a ? f(k, a) : '—'])),
+    })),
+  }));
+  const tiles = [
+    ['rate', <AimOutlined />, `${label('cacheRead')} ${f('cacheRead')}`],
+    ['prompt', <DatabaseOutlined />, `${label('input')} ${f('input')}`],
+    ['cacheCostUsd', <WalletOutlined />, `${f('cacheReadCostUsd')} + ${f('cacheCreationCostUsd')}`],
+    [
+      'settled',
+      <FileDoneOutlined />,
+      `${label('pending')} ${f('pending')} · ${label('coverage')} ${f('coverage')}`,
+    ],
+  ] as const;
+  const facts = (a: CacheStats) => (
+    <dl className="cache-facts">
+      {cacheMetrics.map((k) => (
+        <div key={k}>
+          <dt>{label(k)}</dt>
+          <dd>
+            {k.endsWith('Usd') ? formatUsd(a[k as keyof CacheStats] as string | null, locale) : f(k, a)}
+          </dd>
         </div>
-        <div className="mh-dp-quickfilters mh-cache-dimensionbar">
-          {view === 'dims' ? (
-            <div className="mh-dp-quickgroup">
-              <Tooltip title={t('dims.hint')}>
-                <span className="mh-dp-quicklabel">{t('dims.title')}</span>
-              </Tooltip>
-              {DIM_TABS.map((key) => (
-                <button
-                  key={key}
-                  type="button"
-                  className={`mh-dp-chip${activeDim === key ? ' is-active' : ''}`}
-                  aria-pressed={activeDim === key}
-                  aria-label={t(DIM_LABEL_KEYS[key])}
-                  disabled={busy}
-                  onClick={() => controller.setMany({ Dim: key === 'models' ? undefined : key, Search: undefined, Detail: undefined })}
-                >
-                  <span>{t(DIM_LABEL_KEYS[key])}</span>{report ? <span className="mh-cache-count">{formatNumber(report[key].length, locale)}</span> : null}
-                </button>
-              ))}
-            </div>
-          ) : view === 'trend' ? (
-            <div className="mh-dp-quickgroup"><Tooltip title={t('trend.hint')}><span className="mh-dp-quicklabel">{t('trend.title')}</span></Tooltip></div>
-          ) : <span className="mh-dp-quicklabel">{t('compose.costNote')}</span>}
-          {view === 'dims' ? <Flex gap="small" align="center" wrap className="mh-cache-tools"><Input className="mh-cache-search" size="small" allowClear prefix={<SearchOutlined />} placeholder={t('dims.search')} aria-label={t('dims.search')} value={groupSearch} onChange={(event) => controller.setExtra('Search', event.target.value || undefined)} />{dimColumns.control}</Flex> : null}
-        </div>
-
-        {view === 'compose' ? <div className="mh-cache-compose-scroll"><CacheCompose totals={totals} loading={reportQuery.isLoading} /></div> : <div className="mh-dp-table-scroll" ref={tableScrollRef}>
-          <ConfigProvider theme={tableTheme}>
-          {view === 'dims' ? (
-              <CacheDims
-                groups={visibleRows as typeof dimsRows}
-                loading={reportQuery.isLoading}
-                searching={Boolean(groupSearch.trim())}
-              hasFilters={controller.hasFilters}
-              controller={controller}
-              columns={dimColumns.columns}
-              bodyHeight={tableBodyHeight}
-            />
-          ) : (
-            <CacheTrend
-              days={visibleRows as typeof trendRows}
-              loading={trendQuery.isLoading}
-              error={trendQuery.error}
-              hasFilters={controller.hasFilters}
-              onClearFilters={controller.clearFilters}
-              bodyHeight={tableBodyHeight}
-            />
-          )}
-          </ConfigProvider>
-        </div>}
-
-        {view !== 'compose' ? <div className="mh-dp-table-footer">
-          <span className="mh-dp-table-footer-summary">
-            {total > 0
-              ? t('footer.summary', {
-                  total: formatNumber(total, locale),
-                  start: formatNumber(rangeStart, locale),
-                  end: formatNumber(rangeEnd, locale),
-                })
-              : t('footer.empty', { total: formatNumber(0, locale) })}
-          </span>
-          <div className="mh-dp-table-footer-controls">
-            <span className="mh-dp-page-size">
-              <span>{t('footer.pageSizePrefix')}</span>
-              <Select<number>
-                size="small"
-                className="mh-dp-page-size-select"
-                value={pageSize}
-                aria-label={t('footer.pageSizeAria')}
-                options={PAGE_SIZES.map((size) => ({ value: size, label: String(size) }))}
-                onChange={(nextSize) => {
-                  setPageSize(nextSize);
-                  controller.setPage(1);
-                }}
-              />
-              <span>{t('footer.pageSizeSuffix')}</span>
-            </span>
-            <span className="mh-dp-page-jump-wrap">
-              <span>{t('footer.jumpPrefix')}</span>
-              <InputNumber
-                size="small"
-                controls={false}
-                className="mh-dp-page-jump"
-                min={1}
-                max={pageCount}
-                value={jumpDraft === '' ? null : Number(jumpDraft)}
-                aria-label={t('footer.jumpAria')}
-                onChange={(value) => setJumpDraft(value === null || value === undefined ? '' : String(value))}
-                onPressEnter={submitJump}
-              />
-              <span>{t('footer.jumpSuffix')}</span>
-            </span>
-            <Button size="small" disabled={safePage <= 1 || busy || total === 0} onClick={() => goToPage(safePage - 1)}>
-              {t('footer.prev')}
-            </Button>
-            <Button
-              size="small"
-              disabled={safePage >= pageCount || busy || total === 0}
-              onClick={() => goToPage(safePage + 1)}
-            >
-              {t('footer.next')}
-            </Button>
-            <span className="mh-dp-page-indicator">
-              {t('footer.pageIndicator', {
-                page: formatNumber(safePage, locale),
-                pages: formatNumber(pageCount, locale),
-              })}
-            </span>
+      ))}
+    </dl>
+  );
+  return (
+    <>
+      <div className="cache-meta">
+        {t('updatedAt', { time: formatShortTime(report.generatedAt, locale, zone) })} · {zone}
+      </div>
+      {!s.matched && !s.unpriced && (
+        <Alert type="info" showIcon message={s.pending ? t('empty.pending') : t('empty.all')} />
+      )}
+      {!!s.unreported && (
+        <Alert type="warning" showIcon message={t('card.unreported', { count: s.unreported })} />
+      )}
+      <section className="cache-hero">
+        <div className="cache-banner">
+          <Tooltip title={t('card.netSavedHint')}>
+            <button type="button" onClick={() => inspect(hours, label('netSavedUsd'), s)}>
+              {label('netSavedUsd')} ↗
+            </button>
+          </Tooltip>
+          <strong>
+            {f('netSavedUsd')} <small>USD</small>
+          </strong>
+          <div>
+            {label('grossSavedUsd')} <b>{f('grossSavedUsd')}</b> − {label('writePremiumUsd')}{' '}
+            <b>{f('writePremiumUsd')}</b>
           </div>
-        </div> : null}
+          <small>
+            {label('savingsRows')} {f('savingsRows')} / {f('settled')}
+          </small>
+        </div>
+        <div className="cache-tiles">
+          {tiles.map(([k, icon, note]) => (
+            <button type="button" key={k} onClick={() => inspect(hours, label(k), s)}>
+              <span>
+                {icon} {label(k)} ↗
+              </span>
+              <strong>{f(k)}</strong>
+              <small>{note}</small>
+            </button>
+          ))}
+        </div>
       </section>
-      <Drawer width={680} open={view === 'dims' && Boolean(detailRef)} onClose={() => controller.setExtra('Detail', undefined, true)} title={detail?.name || t('detail.title')} extra={detail && groupTargetId(detail.kind, detail) > 0 ? <Button type="primary" icon={<FilterOutlined />} onClick={() => controller.selectGroup(detail.kind, detail, { Detail: undefined, Search: undefined })}>{t('detail.apply')}</Button> : null}>
-        {detail ? <><Typography.Paragraph type="secondary">{detail.detail || t(DIM_LABEL_KEYS[DIM_TABS.find((key) => report?.[key].includes(detail)) ?? activeDim])}</Typography.Paragraph><CacheCompose totals={detail} expanded /></> : reportQuery.isLoading ? <CacheCompose totals={undefined} loading /> : <Alert type={reportQuery.isError ? 'error' : 'info'} showIcon message={reportQuery.isError ? t('error.report') : t('detail.missing')} action={reportQuery.isError ? <Button size="small" onClick={() => void reportQuery.refetch()}>{t('common:action.refresh')}</Button> : undefined} />}
+      {!report.hours && !!(s.matched + s.unpriced + s.pending + s.unknown) && (
+        <Alert type="warning" message={t('analysis.missing')} />
+      )}
+      <Flex align="center" wrap gap={10} justify="space-between">
+        <h2>{t('analysis.title')}</h2>
+        <Segmented
+          value={grain}
+          onChange={setGrain}
+          options={(['active', 'continuous', 'daily'] as const).map((value) => ({
+            label: t(analysisLabels[value]),
+            value,
+            disabled: value !== 'daily' && !hours.length,
+          }))}
+        />
+      </Flex>
+      <small>{t(grain === 'active' ? 'analysis.gaps' : 'analysis.hover')}</small>
+      <CacheCharts
+        charts={charts}
+        onInspect={(i) =>
+          inspect(
+            hours.filter((r) => cacheHourKey(r).startsWith(axis[i])),
+            axis[i],
+            timeline[i] ?? sumCache([]),
+          )
+        }
+      />
+      {report.hours != null && (
+        <CacheExplore hours={hours} axis={axis} locale={locale} onFilter={onFilter} onInspect={inspect} />
+      )}
+      <section className="cache-bottom">
+        <h2>{t('analysis.breakdown')}</h2>
+        <div className="cache-bar">
+          {(['cacheRead', 'input', 'cacheCreation'] as const).map((k) => (
+            <i key={k} style={{ flexGrow: s[k] }} />
+          ))}
+        </div>
+        {facts(s)}
+        <p>{t('docHint')}</p>
+        <p>{t('card.coverageHint')}</p>
+        <p>{t('compose.costNote')}</p>
+      </section>
+      <Drawer open={!!detail} width="min(100vw, 530px)" title={detail?.title} onClose={() => setDetail(null)}>
+        {detail && (
+          <>
+            {facts(detail.stats)}
+            <h3>
+              {t('analysis.detail')} · {detail.rows.length}
+            </h3>
+            {detail.rows.slice(0, limit).map((r, i) => (
+              <details className="cache-chain" key={i}>
+                <summary>
+                  {cacheHourKey(r).replace('T', ' ')}:00 · {r.model} · {f('rate', r)}
+                  <br />
+                  {r.siteName} › {r.accountName} › {r.tokenName} · {t('dims.keys')}: {r.keyName}
+                </summary>
+                {facts(r)}
+              </details>
+            ))}
+            {detail.rows.length > limit && (
+              <Button onClick={() => setLimit(limit + 25)}>{t('analysis.more')}</Button>
+            )}
+          </>
+        )}
       </Drawer>
-
-      <details className="mh-dp-notes">
-        <summary>{t('notes.title')}</summary>
-        <ul>
-          <li>{t('subtitle')}</li>
-          <li>{t('docHint')}</li>
-          <li>{`${t('compose.title')}: ${t('compose.hint')}`}</li>
-          <li>{`${t('compose.costNote')}`}</li>
-          <li>{`${t('trend.title')}: ${t('trend.hint')}`}</li>
-          <li>{`${t('dims.title')}: ${t('dims.hint')}`}</li>
-        </ul>
-      </details>
-    </Flex>
+    </>
   );
 }

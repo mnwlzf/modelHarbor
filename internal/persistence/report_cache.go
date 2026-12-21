@@ -1,6 +1,7 @@
 package persistence
 
 import (
+	"cmp"
 	"context"
 	"math/big"
 	"sort"
@@ -186,6 +187,15 @@ func buildCacheModelGroups(source map[string]*cacheGroup) []domain.CacheGroup {
 
 // CacheReport 聚合窗口内的缓存与复用画像（FR-BILL-029~034）。
 func (s *Store) CacheReport(ctx context.Context, f ReportFilter, now time.Time, loc *time.Location) (domain.CacheReport, error) {
+	return s.cacheReport(ctx, f, now, loc, false)
+}
+
+// CacheReportHours 仅在缓存页显式请求小时明细时执行额外聚合（FR-BILL-030）。
+func (s *Store) CacheReportHours(ctx context.Context, f ReportFilter, now time.Time, loc *time.Location) (domain.CacheReport, error) {
+	return s.cacheReport(ctx, f, now, loc, true)
+}
+
+func (s *Store) cacheReport(ctx context.Context, f ReportFilter, now time.Time, loc *time.Location, includeHours bool) (domain.CacheReport, error) {
 	loc = reportLocation(loc)
 	f, err := f.Normalize(now, loc)
 	if err != nil {
@@ -245,6 +255,9 @@ func (s *Store) CacheReport(ctx context.Context, f ReportFilter, now time.Time, 
 	report.Tokens = buildCacheGroups("token", tokens)
 	report.Keys = buildCacheGroups("key", keys)
 	report.Models = buildCacheModelGroups(models)
+	if includeHours {
+		report.Hours = buildCacheHours(rows, loc)
+	}
 
 	dayList, err := reportDayList(f, loc)
 	if err != nil {
@@ -276,6 +289,52 @@ func (s *Store) CacheReport(ctx context.Context, f ReportFilter, now time.Time, 
 	}
 	report.Freshness = freshness
 	return report, nil
+}
+
+// buildCacheHours 复用已筛选的业务账本行。业务日沿用账本口径，不补空桶，
+// 无有效尝试时间的历史行只参与原统计，不能虚构为零点的请求。
+func buildCacheHours(rows []*reportRow, loc *time.Location) []domain.CacheHour {
+	type hourKey struct {
+		day  string
+		hour int
+		reportDims
+		model string
+	}
+	type hourGroup struct {
+		row *reportRow
+		acc cacheAcc
+	}
+	groups := make(map[hourKey]*hourGroup)
+	for _, row := range rows {
+		at := reportParseTime(row.StartedAtRaw)
+		if at.IsZero() {
+			continue
+		}
+		key := hourKey{day: row.Day, hour: at.In(loc).Hour(), model: row.Model,
+			reportDims: reportDims{siteID: row.SiteID, accountID: row.AccountID, tokenID: row.TokenID, keyID: row.KeyID}}
+		group := groups[key]
+		if group == nil {
+			group = &hourGroup{row: row}
+			groups[key] = group
+		}
+		group.acc.apply(row)
+	}
+	hours := make([]domain.CacheHour, 0, len(groups))
+	for key, group := range groups {
+		row := group.row
+		hours = append(hours, domain.CacheHour{
+			CacheStats: group.acc.stats(), Day: key.day, Hour: key.hour, Model: key.model,
+			SiteID: key.siteID, AccountID: key.accountID, TokenID: key.tokenID, KeyID: key.keyID,
+			SiteName: row.siteLabel, AccountName: row.accountLabel, TokenName: row.tokenLabel, KeyName: row.keyLabel,
+		})
+	}
+	sort.Slice(hours, func(i, j int) bool {
+		a, b := &hours[i], &hours[j]
+		return cmp.Or(cmp.Compare(a.Day, b.Day), cmp.Compare(a.Hour, b.Hour),
+			cmp.Compare(a.SiteID, b.SiteID), cmp.Compare(a.AccountID, b.AccountID),
+			cmp.Compare(a.TokenID, b.TokenID), cmp.Compare(a.KeyID, b.KeyID), cmp.Compare(a.Model, b.Model)) < 0
+	})
+	return hours
 }
 
 // CacheTrend 返回窗口内最近 limit 天的缓存画像（按日期升序，FR-BILL-030）。

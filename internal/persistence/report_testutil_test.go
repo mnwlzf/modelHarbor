@@ -91,6 +91,7 @@ func (f *reportFixture) newRequest(keyID int64) int64 {
 type rptBillingRow struct {
 	requestID int64
 	sequence  int
+	keyID     int64
 	accountID int64
 	siteID    int64
 	tokenID   int64
@@ -118,9 +119,9 @@ func (f *reportFixture) insertBilling(row rptBillingRow) {
 	if row.matchedAt != "" {
 		matched = row.matchedAt
 	}
-	f.exec(`INSERT INTO billing_pending(request_id,sequence,account_id,site_id,token_id,origin,upstream_id,model,day,queued_at,started_at,status,billing,matched_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		row.requestID, row.sequence, row.accountID, row.siteID, row.tokenID,
+	f.exec(`INSERT INTO billing_pending(request_id,sequence,key_id,account_id,site_id,token_id,origin,upstream_id,model,day,queued_at,started_at,status,billing,matched_at)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		row.requestID, row.sequence, row.keyID, row.accountID, row.siteID, row.tokenID,
 		"https://up.example.com", "client:x", row.model, row.day,
 		row.queuedAt, row.startedAt, row.status, jsonString(row.billing), matched)
 }

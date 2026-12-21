@@ -21,7 +21,7 @@ import {
   Typography,
 } from 'antd';
 import type { TableColumnsType } from 'antd';
-import { FilterOutlined, ReloadOutlined } from '@ant-design/icons';
+import { DeleteOutlined, FilterOutlined, ReloadOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
 import { api } from '@/api/endpoints';
@@ -60,6 +60,7 @@ import {
   ttftTone,
 } from './metrics';
 import RequestDetailDrawer from './RequestDetailDrawer';
+import RequestPurgeModal from './RequestPurgeModal';
 import RequestSummaryBar from './RequestSummaryBar';
 import { resolveRequestTime, type RequestTimePreset } from './time-range';
 import { useColumnSettings } from '@/components/useColumnSettings';
@@ -143,6 +144,7 @@ export default function RequestsPage() {
   const [now, setNow] = useState(() => Date.now());
   const [modelDraft, setModelDraft] = useState('');
   const [jumpDraft, setJumpDraft] = useState('');
+  const [purgeOpen, setPurgeOpen] = useState(false);
   // FR-UX-019: the table body is the only scroll container of this page. Its height is
   // measured from the flex box that owns the remaining vertical space, so the summary bar
   // above and the pagination footer below never leave the viewport.
@@ -329,6 +331,16 @@ export default function RequestsPage() {
   const closeDetail = () => {
     updateParams((next) => {
       next.delete('request');
+    }, { replace: true });
+  };
+
+  // FR-UI-028: after cleanup, leave any deleted detail/page position and return to the
+  // first page; the requests query family is invalidated by the cleanup modal.
+  const handlePurged = () => {
+    updateParams((next) => {
+      next.delete('page');
+      next.delete('request');
+      next.delete('q');
     }, { replace: true });
   };
 
@@ -1092,6 +1104,14 @@ export default function RequestsPage() {
             {requestColumns.control}
             <Button
               size="small"
+              danger
+              icon={<DeleteOutlined />}
+              onClick={() => setPurgeOpen(true)}
+            >
+              {t('requests.purge.trigger')}
+            </Button>
+            <Button
+              size="small"
               icon={<ReloadOutlined />}
               loading={busy}
               disabled={busy}
@@ -1349,6 +1369,11 @@ export default function RequestsPage() {
       </details>
 
       {requestId !== undefined && <RequestDetailDrawer requestId={requestId} onClose={closeDetail} />}
+      <RequestPurgeModal
+        open={purgeOpen}
+        onClose={() => setPurgeOpen(false)}
+        onPurged={handlePurged}
+      />
     </Flex>
   );
 }

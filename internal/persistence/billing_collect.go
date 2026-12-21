@@ -56,7 +56,7 @@ const (
 )
 
 // 采集节拍与预算的持久层回退默认值：直接取 domain.DefaultBillingSchedule（FR-BILL-003；
-// DEC-026），与 worker/config 的默认值保持同一份来源。WorkerOptions 未注入时使用。
+// DEC-030），与 worker/config 的默认值保持同一份来源。WorkerOptions 未注入时使用。
 var (
 	billingScheduleDefaults      = domain.DefaultBillingSchedule()
 	defaultBillingAccountBudget  = billingScheduleDefaults.AccountBudgetPerHour
@@ -198,6 +198,7 @@ type billingSeedRow struct {
 	data           domain.AttemptData
 	accountID      int64
 	siteID         int64
+	keyID          int64
 	sitePlatform   string
 	siteBaseURL    string
 }
@@ -232,7 +233,7 @@ func (s *Store) SeedBillingPending(ctx context.Context, now time.Time) error {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT a.request_id, a.sequence, a.token_id, a.status, a.data, r.started_at,
 		       COALESCE(t.account_id, 0), COALESCE(ac.site_id, 0),
-		       COALESCE(s.platform, ''), COALESCE(s.base_url, ''), s.id
+		       COALESCE(s.platform, ''), COALESCE(s.base_url, ''), s.id, COALESCE(r.key_id, 0)
 		FROM proxy_attempts a
 		JOIN proxy_requests r ON r.id = a.request_id
 		LEFT JOIN billing_pending p ON p.request_id = a.request_id AND p.sequence = a.sequence
@@ -256,7 +257,7 @@ func (s *Store) SeedBillingPending(ctx context.Context, now time.Time) error {
 		var raw string
 		var tokenAccount, tokenSite, siteID int64
 		if err := rows.Scan(&row.requestID, &row.sequence, &row.tokenID, &row.requestStatus, &raw,
-			&row.requestStarted, &tokenAccount, &tokenSite, &row.sitePlatform, &row.siteBaseURL, &siteID); err != nil {
+			&row.requestStarted, &tokenAccount, &tokenSite, &row.sitePlatform, &row.siteBaseURL, &siteID, &row.keyID); err != nil {
 			rows.Close()
 			return wrap("scan billing seed attempt", err)
 		}
@@ -404,11 +405,11 @@ func (s *Store) SeedBillingPending(ctx context.Context, now time.Time) error {
 			accountEpoch = st.epoch
 		}
 		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO billing_pending(request_id, sequence, account_id, site_id, token_id, origin,
+			INSERT INTO billing_pending(request_id, sequence, key_id, account_id, site_id, token_id, origin,
 				upstream_id, model, day, queued_at, started_at, status, billing, account_epoch)
-			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 			ON CONFLICT(request_id, sequence) DO NOTHING`,
-			row.requestID, row.sequence, row.accountID, row.siteID, row.tokenID,
+			row.requestID, row.sequence, row.keyID, row.accountID, row.siteID, row.tokenID,
 			originOf(row.siteBaseURL), billingID, model, day, queuedAt, billingTime(started),
 			status, string(rawBilling), accountEpoch); err != nil {
 			return wrap("insert billing pending", err)
@@ -658,7 +659,7 @@ func billingAccountScope(accountID int64) string {
 
 // ReserveBillingRead 在联网前扣减预算（FR-BILL-003）：
 //
-//	默认账号 1200 次/小时、同源 1800 次/小时（FR-BILL-003 / DEC-026）；
+//	默认账号 1200 次/小时、同源 1800 次/小时（FR-BILL-003 / DEC-030）；
 //	先写 billing_reads 再联网，失败也计次。
 //
 // 返回 false 表示被门（paused/cooldown/页间隔）或预算挡住：不联网、不计错误。
@@ -1280,8 +1281,9 @@ func matchBillingCacheTx(ctx context.Context, tx *sql.Tx, now time.Time) ([]Bill
 		rows, err := tx.QueryContext(ctx, `
 			SELECT l.account_id, l.external_id, l.request_id, l.record,
 			       p.request_id, p.sequence, p.started_at, p.account_epoch,
-			       (SELECT a.token_id FROM proxy_attempts a
-			        WHERE a.request_id=p.request_id AND a.sequence=p.sequence)
+			       COALESCE(NULLIF(p.token_id,0),
+			         (SELECT a.token_id FROM proxy_attempts a
+			          WHERE a.request_id=p.request_id AND a.sequence=p.sequence))
 			FROM billing_ledger l
 			JOIN billing_pending p ON p.account_id=l.account_id
 				AND p.upstream_id=l.request_id AND p.model=l.model
@@ -1615,7 +1617,7 @@ func (s *Store) SetBillingOptions(ctx context.Context, accountID int64, pageSize
 	return wrap("commit billing options", tx.Commit())
 }
 
-// migrateBillingDefaultPageSize 是默认页大小 20 → 50 的一次性迁移（FR-BILL-011、DEC-026）。
+// migrateBillingDefaultPageSize 是默认页大小 20 → 50 的一次性迁移（FR-BILL-011、DEC-030）。
 // 只处理从未保存过 billing_options 的账号（仍沿用旧默认值 20 的任务），显式保存过
 // 页大小的账号保持原值与原游标；升级时按 FR-BILL-011 的“改值重置”语义重置任务游标。
 func migrateBillingDefaultPageSize(ctx context.Context, tx *sql.Tx) error {

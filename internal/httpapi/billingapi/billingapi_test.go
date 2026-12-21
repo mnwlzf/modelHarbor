@@ -540,6 +540,26 @@ func TestReadEndpointsShape(t *testing.T) {
 	if !cache.Freshness.Paused || cache.Freshness.TargetDelaySeconds != 300 {
 		t.Errorf("cache freshness = %+v", cache.Freshness)
 	}
+	if strings.Contains(rec.Body.String(), `"hours":`) {
+		t.Error("default cache response unexpectedly includes hours")
+	}
+	rec = f.do(mux, http.MethodGet, "/api/v1/admin/cache?"+window+"&includeHours=true", "")
+	var detailed struct {
+		Hours []json.RawMessage `json:"hours"`
+	}
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &detailed) != nil || len(detailed.Hours) != 2 {
+		t.Fatalf("expected two business buckets, no probes: %s", rec.Body.String())
+	}
+	var first, second domain.CacheHour
+	if json.Unmarshal(detailed.Hours[0], &first) != nil || json.Unmarshal(detailed.Hours[1], &second) != nil ||
+		first.Day != f.yesterday || first.Hour != 11 || first.Prompt != 100 || first.KeyName != "demo-key" ||
+		strings.Contains(string(detailed.Hours[0]), "sk-demo") || second.Pending != 1 || !strings.Contains(string(detailed.Hours[1]), `"netSavedUsd":null`) {
+		t.Fatalf("incorrect hour buckets: %s", detailed.Hours)
+	}
+	rec = f.do(mux, http.MethodGet, "/api/v1/admin/cache?"+window+"&includeHours=true&model=missing", "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"hours":[]`) {
+		t.Fatalf("expected empty hours after filtering: %s", rec.Body.String())
+	}
 
 	// ----------------------------- /cache/trend -----------------------------
 	rec = f.do(mux, http.MethodGet, "/api/v1/admin/cache/trend?"+window+"&limit=1", "")

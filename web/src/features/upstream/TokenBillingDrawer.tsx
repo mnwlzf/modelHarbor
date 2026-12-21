@@ -189,6 +189,9 @@ function BillingBody({ token, settings }: BillingBodyProps) {
   return (
     <Flex vertical gap="middle">
       <Alert type="info" showIcon message={t('token.billing.routingRule')} />
+      {!token.enabled ? (
+        <Alert type="warning" showIcon message={t('token.billing.inspect.disabledHint')} />
+      ) : null}
 
       <Card size="small" title={t('token.billing.upstreamTitle')}>
         {/* FR-UX-019: drawer metrics use the shared detail-summary grid. */}
@@ -273,6 +276,7 @@ function BillingBody({ token, settings }: BillingBodyProps) {
             <InputNumber
               min={1}
               precision={0}
+              disabled={!token.enabled}
               value={upstreamId}
               onChange={(value) => setUpstreamId(typeof value === 'number' ? value : null)}
               placeholder={t('token.billing.inspect.upstreamIdPlaceholder')}
@@ -281,11 +285,11 @@ function BillingBody({ token, settings }: BillingBodyProps) {
             />
             <Button
               onClick={() => {
-                if (upstreamId === null || upstreamId <= 0 || inspectMutation.isPending) return;
+                if (!token.enabled || upstreamId === null || upstreamId <= 0 || inspectMutation.isPending) return;
                 inspectMutation.mutate(upstreamId);
               }}
               loading={inspectMutation.isPending}
-              disabled={upstreamId === null || upstreamId <= 0 || inspectMutation.isPending}
+              disabled={!token.enabled || upstreamId === null || upstreamId <= 0 || inspectMutation.isPending}
             >
               {t('token.billing.inspect.action')}
             </Button>

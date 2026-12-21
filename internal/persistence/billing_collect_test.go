@@ -1721,7 +1721,7 @@ func TestBillingOptionsGetSetReset(t *testing.T) {
 	}
 }
 
-// FR-BILL-011 / DEC-026：默认页大小 20 → 50 的一次性迁移。只重置从未保存过
+// FR-BILL-011 / DEC-030：默认页大小 20 → 50 的一次性迁移。只重置从未保存过
 // billing_options 的账号任务；显式保存过页大小的账号保持原值与原游标；守卫保证只执行一次。
 func TestBillingDefaultPageSizeMigration(t *testing.T) {
 	f := newBillingFixture(t)

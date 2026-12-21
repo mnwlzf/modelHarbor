@@ -49,7 +49,7 @@ const (
 	commitTimeout = 10 * time.Second
 )
 
-// 采集节拍与预算默认值取自 domain.DefaultBillingSchedule（FR-BILL-003 / DEC-026），
+// 采集节拍与预算默认值取自 domain.DefaultBillingSchedule（FR-BILL-003 / DEC-030），
 // 与持久层回退默认、配置层默认共用同一份数值，避免三处各写一组数字后漂移。
 var (
 	billingScheduleDefaults = domain.DefaultBillingSchedule()
@@ -434,6 +434,11 @@ func (w *Worker) processTask(ctx context.Context, task persistence.BillingTask, 
 			"retryAfterSeconds", int64(failure.Retry/time.Second),
 			"paused", failure.Pause,
 			"elapsedMs", time.Since(started).Milliseconds())...)
+		w.recordReadSample(ctx, persistence.BillingReadSample{
+			ReadID: readID, AccountID: task.AccountID, SiteID: task.SiteID, Model: task.Model,
+			Day: task.Day, Page: task.Page, PageSize: task.PageSize, Outcome: "failed",
+			ErrorCode: failure.Code, ElapsedMs: time.Since(started).Milliseconds(), At: w.clock.Now(),
+		})
 		return "", nil
 	}
 
@@ -464,6 +469,12 @@ func (w *Worker) processTask(ctx context.Context, task persistence.BillingTask, 
 			"elapsedMs", time.Since(started).Milliseconds())...)
 		return "", applyErr
 	}
+	// FR-BILL-037: latency is observational only and never changes the commit outcome.
+	w.recordReadSample(ctx, persistence.BillingReadSample{
+		ReadID: readID, AccountID: task.AccountID, SiteID: task.SiteID, Model: task.Model,
+		Day: task.Day, Page: task.Page, PageSize: task.PageSize, Outcome: "committed",
+		Records: len(page.Records), Total: page.Total, ElapsedMs: time.Since(started).Milliseconds(), At: w.clock.Now(),
+	})
 
 	w.logger.Info("billing.page_committed", append(base,
 		"readId", readID,
@@ -483,6 +494,19 @@ func (w *Worker) processTask(ctx context.Context, task persistence.BillingTask, 
 	// billing.request_matched / billing.probe_matched 只在事务提交后打印（FR-BILL-012）。
 	w.logMatched(outcome.Matched, outcome.ProbeMatched)
 	return "", nil
+}
+
+// recordReadSample stores page-read latency for the observation page. A telemetry
+// failure is logged with a stable code and never fails the billing work itself.
+func (w *Worker) recordReadSample(ctx context.Context, sample persistence.BillingReadSample) {
+	if w.store == nil {
+		return
+	}
+	telemetryCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), commitTimeout)
+	defer cancel()
+	if err := w.store.RecordBillingReadSample(telemetryCtx, sample); err != nil {
+		w.logger.Warn("billing.telemetry_failed", "errorCode", "storage_error")
+	}
 }
 
 // logAccountSkipped 记录"该账号本轮因管理代次变化停止补账"的可读原因（FR-UP-012 /
