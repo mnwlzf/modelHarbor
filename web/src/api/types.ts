@@ -756,6 +756,125 @@ export interface ProbeTimeline {
   decisionsAvailable: boolean;
 }
 
+// FR-UI-030 / FR-POOL-034/035/038/039: read-only probe-flow ledger snapshot.
+// GET /api/v1/admin/probe-flow/ledger returns every fact the causal ledger needs in
+// one response; the browser only reads local records and never contacts upstream.
+// JSON names are the API contract (backend `internal/httpapi/routeapi/probe_ledger.go`).
+export interface ProbeFlowLedgerProbe {
+  tokenId: number;
+  model: string;
+  protocol: string;
+  status: string;
+  // `owner` is omitted by the Go zero value when the row predates the first-probe
+  // split; the page treats only an explicit `first` as the independent first queue.
+  owner?: string;
+  testedAt?: string;
+  validUntil?: string;
+  dueAt?: string;
+  nextAt?: string;
+  errorCode?: string;
+  failureClass?: string;
+  httpStatus?: number;
+  failCount?: number;
+  siteId?: number;
+  siteName?: string;
+  accountId?: number;
+  accountName?: string;
+  tokenName?: string;
+}
+
+export interface ProbeFlowLedgerFirstQueueRow {
+  tokenId: number;
+  model: string;
+  protocol: string;
+  status: string;
+  attempts: number;
+  nextAt: string;
+  enqueuedAt: string;
+  expiresAt: string;
+  lastError: string;
+  testedAt: string | null;
+}
+
+export interface ProbeFlowLedgerTrafficRow {
+  tokenId: number;
+  model: string;
+  protocol: string;
+  lastSuccessAt: string;
+}
+
+export interface ProbeFlowLedgerAccountBackoff {
+  accountId: number;
+  nextAt: string;
+  reason: string;
+}
+
+export interface ProbeFlowLedgerGate {
+  origin: string;
+  nextAt: string;
+}
+
+export interface ProbeFlowLedgerSiteUsage {
+  siteId: number;
+  minuteUsed: number;
+  hourUsed: number;
+}
+
+export interface ProbeFlowLedgerTokenConfigValues {
+  enabled: boolean;
+  autoProbe: boolean;
+  probeProfile?: string;
+  probeReasoning?: boolean;
+  probeContinuation?: boolean;
+  refreshMinutes?: number;
+  probeDailyLimit?: number;
+  probeValidityHours?: number;
+  probeRatePerMinute?: number;
+  discoveryDailyLimit?: number;
+  revalidateBeforeHours?: number;
+  trafficFreshMinutes?: number;
+  protocols?: string[];
+  strategy?: string;
+}
+
+export interface ProbeFlowLedgerTokenConfig {
+  tokenId: number;
+  config: ProbeFlowLedgerTokenConfigValues;
+}
+
+export interface ProbeFlowLedgerEvent {
+  id: number;
+  tokenId: number;
+  model: string;
+  protocol: string;
+  tier: string;
+  status: string;
+  httpStatus: number;
+  errorCode: string;
+  failureClass: string;
+  durationMs: number;
+  at: string;
+}
+
+export interface ProbeFlowLedgerDecisionCount {
+  reason: string;
+  count: number;
+}
+
+export interface ProbeFlowLedger {
+  generatedAt: string;
+  settings: ProbeSettings;
+  probes: ProbeFlowLedgerProbe[];
+  firstQueue: ProbeFlowLedgerFirstQueueRow[];
+  traffic: ProbeFlowLedgerTrafficRow[];
+  accountBackoffs: ProbeFlowLedgerAccountBackoff[];
+  gates: ProbeFlowLedgerGate[];
+  siteUsage: ProbeFlowLedgerSiteUsage[];
+  tokenConfigs: ProbeFlowLedgerTokenConfig[];
+  recentEvents: ProbeFlowLedgerEvent[];
+  decisions24h: ProbeFlowLedgerDecisionCount[];
+}
+
 export interface Usage {
   promptTokens?: number | null;
   completionTokens?: number | null;

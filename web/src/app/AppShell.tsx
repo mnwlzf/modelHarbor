@@ -66,6 +66,7 @@ const pageLabelKeys: Record<string, string> = {
   '/pricing': 'nav.pricing',
   '/cache': 'nav.cache',
   '/runtime': 'nav.runtime',
+  '/runtime/probe': 'nav.probeLedger',
   '/runtime/log-probe': 'nav.logProbe',
   '/settings': 'nav.settings',
   '/404': 'notFound.title',
@@ -283,7 +284,11 @@ export default function AppShell() {
               theme={mode === 'dark' ? 'dark' : 'light'}
               mode="inline"
               items={menuItems}
-              selectedKeys={[currentPath === '/runtime/log-probe' ? '/runtime' : currentPath]}
+              selectedKeys={[
+                currentPath === '/runtime/probe' || currentPath === '/runtime/log-probe'
+                  ? '/runtime'
+                  : currentPath,
+              ]}
               onClick={({ key }) => navigate(key)}
               className="mh-app-menu min-h-0 flex-1 overflow-auto"
             />
@@ -310,7 +315,13 @@ export default function AppShell() {
             <Breadcrumb
               items={[
                 { title: <DashboardOutlined aria-label={t('nav.overview')} /> },
-                ...(currentPath === '/runtime/log-probe'
+                ...(currentPath === '/runtime/probe'
+                  ? [
+                      { title: t('nav.group.operations') },
+                      { title: t('nav.runtime') },
+                      { title: pageLabel },
+                    ]
+                  : currentPath === '/runtime/log-probe'
                   ? [{ title: t('nav.runtime') }, { title: pageLabel }]
                   : [{ title: pageLabel }]),
               ]}

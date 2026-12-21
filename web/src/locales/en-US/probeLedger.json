@@ -1,0 +1,387 @@
+{
+  "page": {
+    "title": "Probe runs · Causal ledger",
+    "tag": "02 + 03 combined · read-only",
+    "subtitle": "The 02 ledger plus the 03 lifeline; see on one screen why a probe has not run yet.",
+    "snapshot": "Snapshot {{time}} · {{timeZone}}",
+    "snapshotTitle": "generatedAt {{generatedAt}}",
+    "refresh": "Recompute view",
+    "refreshing": "Reading…",
+    "refreshed": "View recomputed from the local snapshot",
+    "refreshFailed": "Refresh failed: {{message}}",
+    "loading": "Reading the probe ledger snapshot…",
+    "errorTitle": "Could not read the probe ledger",
+    "retry": "Retry"
+  },
+  "strip": {
+    "aria": "Run overview",
+    "all": "All probe targets",
+    "firstPending": "First probes waiting",
+    "firstRetry": "First-probe retries",
+    "activeBlocked": "Active probes blocked",
+    "traffic": "Traffic window hits",
+    "decisions": "Scheduling decisions (24h)",
+    "subAll": "First {{first}} · active {{active}}",
+    "subFirstPending": "Never verified · {{disabled}} disabled",
+    "subFirstRetry": "Fixed {{minutes}} min · up to {{max}} attempts",
+    "subActiveBlocked": "Account {{account}} · model {{model}} · transport {{transport}}",
+    "subTraffic": "{{records}} records · {{targets}} targets in window",
+    "subDecisions": "Top: {{reason}} {{percent}}%",
+    "subDecisionsEmpty": "No scheduling decisions in the last 24 hours",
+    "tooltip": "{{label}}: {{value}} · {{sub}}"
+  },
+  "scope": {
+    "aria": "Queue scope",
+    "all": "All",
+    "first": "First probe",
+    "active": "Follow-up"
+  },
+  "panel": {
+    "kicker": "ALL TARGETS / {{count}} ROWS",
+    "allTargets": "All targets",
+    "pageSize": "{{size}} / page",
+    "filtered": "{{count}} rows · filtered by \"{{issue}}\"",
+    "current": "{{count}} rows",
+    "emptyTitle": "No matching targets",
+    "emptyDescription": "No target in the current scope matches this search or status filter. Clear filters to return to the full ledger.",
+    "emptyClear": "Clear filters",
+    "noTargetsTitle": "No probe targets yet",
+    "noTargetsDescription": "The local probe evidence table is empty. Targets appear here once the first-probe queue reaches a conclusion."
+  },
+  "toolbar": {
+    "searchPlaceholder": "Search model / Key / site",
+    "searchAria": "Search models, Keys, sites or accounts",
+    "sortAria": "Sort order",
+    "sort": {
+      "urgency": "Issues first",
+      "next": "Next time",
+      "source": "Site / Key"
+    },
+    "clear": "Clear filters"
+  },
+  "issues": {
+    "aria": "Filter by status",
+    "all": "All statuses",
+    "attention": "Needs attention",
+    "first-pending": "First pending",
+    "first-retry": "First retry",
+    "first-rate": "First rate limit",
+    "active-blocked": "Active blocked",
+    "traffic": "Traffic window",
+    "backoff": "Account backoff",
+    "disabled": "Disabled"
+  },
+  "columns": {
+    "target": "Target",
+    "source": "Source",
+    "owner": "Owner",
+    "result": "Result",
+    "count": "Count",
+    "next": "Next action",
+    "reason": "Key reason / next step"
+  },
+  "table": {
+    "aria": "Probe target ledger",
+    "tokenMeta": "{{token}} · #{{id}}",
+    "unknownToken": "Unknown Key",
+    "unknownSite": "Unknown site",
+    "unknownAccount": "Unknown account",
+    "countFirstTitle": "Attempts / limit",
+    "countActiveTitle": "Failure count failCount"
+  },
+  "phase": {
+    "first": "First probe",
+    "active": "Follow-up probe"
+  },
+  "protocol": {
+    "chat": "Chat",
+    "messages": "Messages",
+    "responses": "Responses",
+    "gemini": "Gemini"
+  },
+  "status": {
+    "passed": "Passed",
+    "failed": "Failed",
+    "retry": "Retry wait",
+    "pending": "Unverified"
+  },
+  "failure": {
+    "account": "Account-level",
+    "model": "Model-level",
+    "transport": "Transport-level",
+    "none": "No failure"
+  },
+  "tier": {
+    "manual": "Manual",
+    "recovery": "Recovery",
+    "revalidation": "Revalidation",
+    "discovery": "Discovery",
+    "bootstrap": "Bootstrap",
+    "first": "First"
+  },
+  "stage": {
+    "disabled": "Disabled",
+    "first-pending": "First pending",
+    "first-retry": "First retry",
+    "first-ended": "First ended",
+    "review-due": "Review due",
+    "active-passed": "Passed · review",
+    "active-retry": "Transport backoff",
+    "active-account": "Account blocked",
+    "active-model": "Model failed",
+    "active-failed": "Follow-up failed",
+    "active-pending": "Awaiting follow-up"
+  },
+  "reason": {
+    "disabled": {
+      "title": "Disabled",
+      "detail": "Local enable switches are off, so no probing runs. Existing evidence is kept and resumes in the next round when re-enabled."
+    },
+    "first-queued": {
+      "title": "Waiting for the first queue",
+      "detail": "No first-queue row yet; waiting for catalog or maintenance enqueue."
+    },
+    "first-expired": {
+      "title": "First-queue row expired",
+      "detail": "The queue row exceeded its TTL; maintenance must enqueue it again."
+    },
+    "first-rate": {
+      "title": "First-probe site rate is full",
+      "detailHour": "First-probe hourly budget is full ({{used}}/{{limit}}); wait for the window to roll over.",
+      "detailMinute": "First-probe minute budget is full ({{used}}/{{limit}}); wait for the window to roll over."
+    },
+    "first-next": {
+      "title": "Waiting for the next first-probe scan",
+      "detail": "The first queue scans every {{interval}}s; at most 1 item per Key per round."
+    },
+    "first-exhausted": {
+      "title": "Attempts exhausted",
+      "detail": "Handed back to follow-up probing (owner=first may briefly lead the next scan)."
+    },
+    "first-backoff": {
+      "title": "First-probe retry backoff",
+      "detail": "Retries after a fixed {{minutes}} min; it does not write the active account backoff or site gate."
+    },
+    "first-retry-ready": {
+      "title": "Retry time reached",
+      "detail": "Waiting for the next first-probe check; at most 1 item per Key per round."
+    },
+    "first-ended": {
+      "title": "First probe ended",
+      "detail": "The queue reached a conclusion; handoff to follow-up probing is pending or done."
+    },
+    "traffic": {
+      "title": "Real traffic delays this probe",
+      "titleReview": "Real traffic delays this review",
+      "detail": "Successful real traffic for this (Key, model) is within the {{minutes}} min window; manual is exempt."
+    },
+    "review-due": {
+      "title": "Review is due",
+      "detail": "Waiting for the follow-up worker to check site budget, gate and lease; the first-probe budget does not apply."
+    },
+    "traffic-upcoming": {
+      "title": "Will be postponed by real traffic",
+      "detail": "It comes due at {{dueTime}}, still inside the {{minutes}} min traffic window; it should move to {{untilTime}} (+{{seconds}}s)."
+    },
+    "review-wait": {
+      "title": "Evidence valid · awaiting review",
+      "detail": "The next review check starts when the scheduled review time arrives."
+    },
+    "backoff": {
+      "title": "Account backoff active",
+      "detail": "All active probes for this account are paused; no site gate is written and first probes are unaffected; reason {{reason}}"
+    },
+    "gate": {
+      "title": "Site gate cooling down",
+      "detail": "Short site backoff after a transport failure; all follow-up probes for this site wait."
+    },
+    "backoff-row": {
+      "titleTransport": "Transport backoff",
+      "titleAccount": "Account failure · retry wait",
+      "titleModel": "Model failure · retry wait",
+      "titleDefault": "Backoff wait",
+      "detailTransport": "Ladder 10 → 20 → 40 → 60 min (+≤10% jitter), capped at 60 min",
+      "detailAccount": "An account-level failure backs off only this row; if an account backoff exists, its window wins",
+      "detailModel": "Only this (Key, model, protocol) clearly failed; other models on the same Key are unaffected",
+      "detailDefault": "Wait for this row's backoff to end before the next scheduling check."
+    },
+    "queued-check": {
+      "title": "Due now · awaiting scheduler check",
+      "detail": "Account backoff, site gate, origin rate and lease are checked first; being due does not mean an immediate request."
+    }
+  },
+  "rowNext": {
+    "rate": "Window rolling over",
+    "rateHint": "No exact time promised",
+    "scan": "Next scan",
+    "scanHint": "Every {{interval}}s",
+    "worker": "Awaiting worker check",
+    "workerHint": "Due does not mean sent",
+    "ended": "Handed back to active",
+    "endedHint": "Follow-up takes over",
+    "disabled": "Not scheduled",
+    "disabledHint": "Local switches off"
+  },
+  "countdown": {
+    "days": "{{days}}d {{hours}}h",
+    "hours": "{{hours}}h {{minutes}}m",
+    "minutes": "{{minutes}}m {{seconds}}s",
+    "seconds": "{{seconds}}s",
+    "remaining": "{{text}} left",
+    "ago": "{{text}} ago"
+  },
+  "causal": {
+    "kicker": "CAUSAL RAIL / causal chain",
+    "checks": "5 checkpoints",
+    "candidateKicker": "CANDIDATE",
+    "candidateTitle": "Entered the candidate set",
+    "candidateDetail": "{{protocol}} · Key #{{tokenId}}",
+    "candidateSub": "Catalog original name",
+    "ownerKicker": "OWNER",
+    "ownerDetail": "owner = {{owner}}",
+    "ownerFirst": "Independent first-probe queue",
+    "ownerActive": "Only handles active rows",
+    "checkKicker": "CHECK",
+    "checkRate": "First-probe site budget",
+    "checkTraffic": "Real traffic window hit",
+    "checkGate": "Follow-up backoff / gate",
+    "checkWait": "Next time not reached",
+    "checkDefault": "Scheduling state in this snapshot",
+    "timeKicker": "TIME",
+    "timeDisabledTitle": "Not scheduled",
+    "timeDisabledDesc": "Local enable switches are off",
+    "timeWindowTitle": "Inside traffic window",
+    "timeWindowDesc": "Next due {{naturalDue}}; window ends at {{until}}",
+    "timeUntilDesc": "Until {{dateTime}}; after that the worker still checks",
+    "timeRateTitle": "Waiting for the site window",
+    "timeRateDesc": "The first-probe hourly/minutely budget is full",
+    "timeScanTitle": "Next scan",
+    "timeScanDesc": "Every {{interval}}s; at most 1 item per Key per round",
+    "timeWorkerTitle": "Awaiting worker check",
+    "timeWorkerDesc": "Due does not mean sent; gate / rate / lease still apply",
+    "timeEndedTitle": "Handed back to active",
+    "timeEndedDesc": "Follow-up probing takes over",
+    "timeNoneTitle": "—",
+    "timeNoneDesc": "No nearer time condition in this snapshot",
+    "evidenceKicker": "EVIDENCE",
+    "evidencePassed": "Valid until {{validUntil}}",
+    "evidencePending": "Never verified · no evidence",
+    "evidenceFailed": "No healthy evidence · {{failureClass}}"
+  },
+  "window": {
+    "kicker": "REAL TRAFFIC WINDOW",
+    "noMatch": "No match",
+    "matchMode": "By Key × model",
+    "offTitle": "This target has no active traffic window",
+    "offFirst": "First probes are never delayed by traffic.",
+    "offBody": "Only successful real traffic for the same (Key, model) within the last {{minutes}} minutes delays follow-up probing; protocol is not part of the match.",
+    "titleFirst": "First probes ignore the traffic delay",
+    "titleDue": "Real traffic is delaying this probe now",
+    "titleUpcoming": "Real traffic will postpone the next probe",
+    "titleHit": "A real traffic window is active",
+    "summary": "{{model}} · {{key}} last succeeded at {{time}}; window {{countdown}}.",
+    "progressAria": "Real traffic window timeline: {{start}} to {{end}}",
+    "markerTitle": "Next due time",
+    "now": "now",
+    "legendSuccess": "Real success",
+    "legendDue": "Next due {{time}} (in window)",
+    "detailFirst": "Even with successful real traffic for the same Key and model, the first probe advances by its own queue budget and retries.",
+    "detailUpcoming": "It comes due at {{dueTime}}; landing inside the window means it waits until the window ends, expected delay {{seconds}}s.",
+    "detailDue": "Its next time is already inside the window, so the scheduler skips this row; follow-up checks resume when the window ends.",
+    "detailNotDue": "It is not due yet. Its next time {{nextAt}} is after the window ends, so the window will not block this row.",
+    "protocolMismatch": "The record's protocol is {{recordProtocol}} while this row is {{currentProtocol}}; the delay key excludes protocol, so it matches anyway.",
+    "protocolSame": "The match key excludes protocol; sharing a protocol here is a coincidence."
+  },
+  "sim": {
+    "kicker": "WHAT IF",
+    "local": "LOCAL ONLY",
+    "title": "What if manual is triggered now",
+    "intro": "Does not rewrite the snapshot or send a request. See what manual bypasses and what still blocks it.",
+    "open": "Simulate: trigger manually now",
+    "close": "Collapse simulation",
+    "flag": "Hypothesis · read-only",
+    "okTitle": "Would become a manual candidate (hypothesis)",
+    "reviewLabel": "review",
+    "resumeLabel": "recovery/review",
+    "okDetail": "Manual {{dueLabel}} is not limited by nextAt or the traffic delay: {{bypass}} It still passes worker gates such as billing and lease; manual is exempt from the origin rate. The final result still depends on the real upstream — nothing here pretends to succeed.",
+    "bypassTraffic": "Bypasses the traffic delay active right now, earlier than the natural schedule.",
+    "bypassUpcoming": "Bypasses the nextAt wait and skips the traffic postponement that would have applied.",
+    "bypassWindow": "Bypasses the nextAt wait; the target is in a traffic window but not naturally due, so the gain is earlier execution.",
+    "bypassNone": "Bypasses the nextAt wait (this target has no traffic delay to bypass).",
+    "blockedDisabledTitle": "Would still not qualify: disabled",
+    "blockedDisabledDetail": "First enable the site, account and upstream Key, and confirm auto-probe is on. Manual cannot bypass local disable flags.",
+    "blockedFirstTitle": "First probes cannot switch to manual",
+    "blockedFirstDetail": "Manual only applies to owner=active follow-up probes. First probes belong to their own queue; wait until it reaches a conclusion or exhausts attempts and hands the row back to active.",
+    "blockedBackoffTitle": "Still blocked by account backoff",
+    "blockedBackoffDetail": "Account backoff is checked before the manual tier; manual cannot bypass it. It ends in {{countdown}} ({{time}}).",
+    "blockedGateTitle": "Still blocked by the site gate",
+    "blockedGateDetail": "The site gate cooldown is still checked after the manual branch selects work; manual cannot bypass it. It ends in {{countdown}}."
+  },
+  "inspector": {
+    "aria": "Selected target causal inspector",
+    "kicker": "LIFELINE INSPECTOR",
+    "position": "{{index}} / {{total}}",
+    "prev": "Previous",
+    "next": "Next",
+    "copy": "Copy target identity",
+    "copyDone": "Copied target identity: {{target}}",
+    "copyFailed": "Copy failed; select the target identity manually",
+    "whyFirst": "WHY NOT FIRST-PROBED YET",
+    "whyActive": "WHY NOT ACTIVE-PROBED YET",
+    "keyId": "Key #{{id}}",
+    "nextRate": "Available after the window rolls over",
+    "nextScan": "Next scan",
+    "nextWorker": "Awaiting worker check",
+    "eventNoResponse": "No response",
+    "eventHttp": "HTTP {{status}}",
+    "eventMeta": "{{http}} · {{duration}}ms",
+    "eventMain": "{{tier}} · {{result}}",
+    "moreSummary": "Complete fields, related events and scheduling boundary",
+    "moreEvents": "{{count}} events",
+    "fieldsTitle": "Complete fields",
+    "fieldsSource": "probe / first-queue",
+    "labelOwner": "Scheduling owner",
+    "labelHealth": "Health / failure class",
+    "labelTestedAt": "Last tested testedAt",
+    "labelNext": "Next action",
+    "labelAttempts": "Attempts / limit",
+    "labelFailCount": "Failure count failCount",
+    "labelValidUntil": "Evidence valid until validUntil",
+    "labelHttp": "Latest HTTP / duration",
+    "labelErrorCode": "Latest error code errorCode",
+    "ownerValue": "{{owner}} · {{phase}}",
+    "eventsTitle": "Related probe events",
+    "eventsSource": "{{count}} · newest first",
+    "eventsEmpty": "No events exactly match this target yet.",
+    "boundaryTitle": "Scheduling boundary",
+    "boundaryFirst": "Independent first-probe queue: own scan, concurrency, timeout, site rate, per-Key daily quota and lease; it does not share the follow-up account backoff or site gate. Passed, clearly failed, or exhausted rows are handed back to active.",
+    "boundaryActive": "Follow-up probing only schedules owner=active. Failures are classified as account/model/transport and back off accordingly; successful real traffic delays by {{minutes}} min per (Key, model), protocol is not in the delay key; manual is exempt from the traffic delay.",
+    "emptyTitle": "No target selected",
+    "emptyDescription": "Select a row after clearing filters; the causal inspector shows scheduling, the traffic window and the next step."
+  },
+  "reasons": {
+    "queue_empty": "Queue has no due items",
+    "not_due": "Not due yet",
+    "budget_rate": "Active origin rate is full",
+    "gate_cooldown": "Site gate cooling down",
+    "backoff": "Account backoff active",
+    "traffic_fresh": "Inside real traffic window",
+    "billing": "Billing unconfirmed",
+    "credential": "Credential unavailable",
+    "lease_held": "Probe lease held",
+    "first_rate_limited": "First-probe site rate full",
+    "first_daily_limit": "First-probe daily quota exhausted",
+    "first_lease_held": "First-probe lease held",
+    "first_expired": "First-probe queue expired",
+    "first_pending": "Waiting for first probe",
+    "passed": "Probe passed",
+    "failed": "Probe failed",
+    "retry": "Retry wait",
+    "disabled": "Disabled"
+  },
+  "pager": {
+    "aria": "Ledger pagination",
+    "empty": "0 results",
+    "summary": "Rows {{from}}–{{to}} of {{total}} · page {{page}} / {{pages}}"
+  }
+}

@@ -1,0 +1,63 @@
+<div class="life-page">
+  <header class="life-head">
+    <div>
+      <div class="eyebrow">RUN / PROBE LIFECYCLE</div>
+      <div class="life-title-row"><h1 class="page-title">探测生命线</h1><span class="outline-tag">一个目标，一条因果链</span></div>
+      <p class="page-sub">首探在哪里等待、后续为什么退避、真实流量怎样把下一次探测按下去——沿一条目标看清楚。</p>
+    </div>
+    <div class="head-actions"><span class="life-snapshot" id="lifeSnapshot"></span><button type="button" class="btn" id="lifeRecalc"><svg class="ico" aria-hidden="true"><use href="#i-refresh"></use></svg>重算视图</button></div>
+  </header>
+
+  <div class="life-grid">
+    <aside class="card rail" aria-labelledby="railTitle">
+      <div class="rail-head">
+        <div class="rail-head-row"><div><span class="section-kicker">TRACE LIST / 目标</span><h2 id="railTitle">追踪哪一条？</h2></div><span class="rail-count" id="railCount">—</span></div>
+        <label class="search-box life-search">
+          <svg class="ico" aria-hidden="true"><use href="#i-search"></use></svg>
+          <span class="sr-only">搜索模型、Key 或站点</span>
+          <input id="lifeSearch" type="search" autocomplete="off" placeholder="搜索模型 / Key / 站点">
+        </label>
+        <label class="select-wrap life-select">
+          <span class="sr-only">目标范围</span>
+          <select id="lifeScope">
+            <option value="all">全部目标</option>
+            <option value="first">首次探测</option>
+            <option value="active">后续探测</option>
+            <option value="traffic">真实流量窗口</option>
+            <option value="backoff">账号退避影响</option>
+            <option value="disabled">停用</option>
+          </select>
+        </label>
+      </div>
+      <div class="rail-list" id="railList" aria-live="polite"></div>
+      <div class="rail-foot" id="railFoot"></div>
+    </aside>
+
+    <section class="card life-card" id="lifeCard" aria-label="选中目标的探测生命线" aria-live="polite"></section>
+
+    <aside class="life-side" aria-label="窗口与推演">
+      <section class="card window-card" id="windowCard"></section>
+      <section class="card manual-card" id="manualCard"></section>
+      <section class="card rule-card">
+        <div class="mini-eyebrow"><span>THE BOUNDARY</span><span>不变量</span></div>
+        <h3>两套队列，不是一套</h3>
+        <p>首探有自己的表、循环、并发、速率、租约和 <b>10 分钟固定重试</b>；它不共享后续探测的账号退避与站点门。</p>
+        <p>后续探测只调度 <b>owner=active</b>。真实流量延迟按 <b>(Key, 模型)</b>，同 Key 其它模型照常；<b>manual</b> 与首探不受延迟。</p>
+        <div class="rule-stats"><div><b>4/min</b><span>首探同源速率</span></div><div><b>60/h</b><span>首探小时上限</span></div><div><b>10m</b><span>流量延迟窗口</span></div></div>
+      </section>
+    </aside>
+  </div>
+
+  <section class="card decision-story" aria-labelledby="decisionTitle">
+    <div class="decision-copy">
+      <div class="decision-head"><span class="section-kicker">LAST 24H / DECISION SPECTRUM</span><h2 id="decisionTitle">为什么没有探？</h2><p id="decisionSub"></p></div>
+      <div class="decision-bars" id="lifeDecisionBars"></div>
+    </div>
+    <div class="decision-detail">
+      <div class="decision-detail-head"><div><span class="section-kicker">RECENT DECISIONS</span><h3 id="decisionListTitle">最近调度决策</h3></div><button type="button" class="link-btn" id="decisionClear" hidden>查看全部原因</button></div>
+      <div class="decision-list" id="decisionList"></div>
+    </div>
+  </section>
+
+  <footer class="life-footnote"><span><svg class="ico sm" aria-hidden="true"><use href="#i-lock"></use></svg>只读原型：所有推演都是假设，不发出真实请求、不写数据库。</span><span id="lifeFoot"></span></footer>
+</div>

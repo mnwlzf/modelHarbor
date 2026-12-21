@@ -1,0 +1,99 @@
+<div class="cmd-page">
+  <header class="cmd-head">
+    <div>
+      <div class="eyebrow">RUN / PROBE OPERATIONS</div>
+      <div class="title-line">
+        <h1 class="page-title">探测运行</h1>
+        <span class="live-tag"><span class="status-dot"></span>只读快照</span>
+      </div>
+      <p class="page-sub">先看此刻被什么拦住，再沿一条目标看清首次、后续与真实流量的因果。</p>
+    </div>
+    <div class="head-actions">
+      <span class="snap-stamp" id="snapStamp"></span>
+      <button type="button" class="btn" id="refreshBtn" title="重新计算视图，快照不会改变"></button>
+    </div>
+  </header>
+
+  <section class="pulse-panel" aria-labelledby="headline">
+    <div class="pulse-copy">
+      <div class="pulse-kicker"><span>调度结论</span><i></i><span id="pulseTime"></span></div>
+      <h2 id="headline">正在读取快照…</h2>
+      <p id="headlineSub"></p>
+      <div class="pulse-tags" id="headlineTags"></div>
+    </div>
+    <div class="pulse-art" aria-hidden="true">
+      <svg viewBox="0 0 260 124" role="presentation">
+        <defs>
+          <linearGradient id="pulseGlow" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8f83ff" stop-opacity=".5"/><stop offset="1" stop-color="#57d7cb" stop-opacity=".04"/></linearGradient>
+        </defs>
+        <g fill="none" stroke="currentColor" stroke-opacity=".18">
+          <circle cx="190" cy="64" r="48"/><circle cx="190" cy="64" r="33"/><circle cx="190" cy="64" r="18"/>
+          <path d="M15 96C65 96 68 31 118 31s55 65 120 33"/><path d="M15 108c59 0 63-84 125-84 48 0 49 37 96 37"/>
+        </g>
+        <path d="M15 96C65 96 68 31 118 31s55 65 120 33" fill="none" stroke="#9d92ff" stroke-width="1.5"/>
+        <circle cx="190" cy="64" r="37" fill="url(#pulseGlow)"/>
+        <circle cx="190" cy="64" r="5" fill="#b8adff"/><circle cx="190" cy="64" r="11" fill="none" stroke="#b8adff" stroke-opacity=".6"/>
+        <circle cx="72" cy="62" r="3" fill="#63d4bf"/><circle cx="118" cy="31" r="3" fill="#63d4bf"/><circle cx="49" cy="93" r="2.4" fill="#f19c6d"/>
+        <text x="15" y="119" fill="currentColor" fill-opacity=".42" font-size="8" font-family="monospace">FIRST QUEUE / ACTIVE / TRAFFIC WINDOW</text>
+      </svg>
+    </div>
+  </section>
+
+  <section class="kpi-grid" id="kpiGrid" aria-label="探测运行结论指标"></section>
+
+  <div class="command-grid">
+    <section class="card queue-panel" aria-labelledby="queueTitle">
+      <div class="queue-head">
+        <div>
+          <span class="section-kicker">QUEUE / 队列</span>
+          <h2 id="queueTitle">双队列工作台</h2>
+        </div>
+        <span class="queue-count" id="resultCount">—</span>
+      </div>
+      <div class="queue-controls">
+        <div class="seg" id="phaseSeg" role="tablist" aria-label="队列范围"></div>
+        <label class="select-wrap">
+          <span class="sr-only">按状态筛选</span>
+          <select id="issueSelect"></select>
+        </label>
+        <label class="search-box">
+          <svg class="ico" aria-hidden="true"><use href="#i-search"></use></svg>
+          <span class="sr-only">搜索模型、Key 或站点</span>
+          <input id="searchInput" type="search" autocomplete="off" placeholder="搜索模型 / Key / 站点">
+        </label>
+      </div>
+      <div class="queue-legend" id="queueLegend"></div>
+      <div class="target-list" id="targetList" aria-live="polite"></div>
+      <div class="queue-foot">
+        <span id="listStatus"></span>
+        <button type="button" class="link-btn" id="loadMoreBtn">显示更多</button>
+      </div>
+    </section>
+
+    <aside class="card inspector" id="inspector" aria-label="选中目标详情" aria-live="polite"></aside>
+
+    <aside class="card blockers" id="blockers" aria-labelledby="blockersTitle"></aside>
+  </div>
+
+  <section class="card feed-card" aria-label="调度记录">
+    <div class="feed-col events-col">
+      <div class="feed-head">
+        <div><span class="section-kicker">LIVE LEDGER / 事件</span><h3>最近探测事件</h3></div>
+        <span class="feed-note">来自本地记录 · 不请求上游</span>
+      </div>
+      <div id="eventFeed" class="event-feed"></div>
+    </div>
+    <div class="feed-col decisions-col">
+      <div class="feed-head">
+        <div><span class="section-kicker">LAST 24H / DECISIONS</span><h3>为什么没有探</h3></div>
+        <span class="feed-note" id="decisionTotal"></span>
+      </div>
+      <div id="decisionBars" class="decision-bars"></div>
+    </div>
+  </section>
+
+  <footer class="cmd-footnote">
+    <span><svg class="ico sm" aria-hidden="true"><use href="#i-lock"></use></svg>页面只读：所有操作仅在浏览器内完成，不发出任何探测或写请求。</span>
+    <span id="footSnapshot"></span>
+  </footer>
+</div>

@@ -1,0 +1,69 @@
+<div class="ledger-page hybrid-page">
+  <header class="ledger-head">
+    <div>
+      <div class="title-row"><h1 class="page-title">探测运行 · 因果台账</h1><span class="mono-tag">02 + 03 合并 · 只读</span></div>
+      <p class="page-sub">02 的台账 + 03 的生命线；同一屏查清为什么还没探。</p>
+    </div>
+    <div class="head-actions">
+      <span class="snapshot-text" id="snapText"></span>
+      <button type="button" class="btn" id="recalcBtn"><svg class="ico" aria-hidden="true"><use href="#i-refresh"></use></svg>重算视图</button>
+    </div>
+  </header>
+
+  <section class="ledger-strip" id="ledgerStrip" aria-label="运行概况"></section>
+
+  <div class="ledger-grid hybrid-grid">
+    <section class="card ledger-panel" aria-labelledby="ledgerTitle">
+      <div class="panel-head">
+        <div class="panel-head-left">
+          <span class="section-kicker">ALL TARGETS / 684 ROWS</span>
+          <h2 id="ledgerTitle">全部目标</h2>
+        </div>
+        <div class="panel-head-right"><span class="table-note" id="filterSummary"></span><span class="pager-size">10 条 / 页</span></div>
+      </div>
+      <div class="ledger-toolbar">
+        <div class="seg" id="scopeSeg" role="tablist" aria-label="队列范围"></div>
+        <label class="search-box ledger-search">
+          <svg class="ico" aria-hidden="true"><use href="#i-search"></use></svg>
+          <span class="sr-only">搜索模型、Key 或站点</span>
+          <input id="ledgerSearch" type="search" autocomplete="off" placeholder="搜索模型 / Key / 站点">
+        </label>
+        <label class="select-wrap">
+          <span class="sr-only">排序方式</span>
+          <select id="sortSelect">
+            <option value="urgency">异常优先</option>
+            <option value="next">下次时间</option>
+            <option value="source">站点 / Key</option>
+          </select>
+        </label>
+        <button type="button" class="btn quiet" id="clearBtn">清空筛选</button>
+      </div>
+      <div class="issue-chips" id="issueChips" role="group" aria-label="按状态筛选"></div>
+      <div class="ledger-table-wrap">
+        <table class="ledger-table hybrid-table" aria-label="探测目标台账">
+          <thead>
+            <tr>
+              <th scope="col">目标</th>
+              <th scope="col">来源</th>
+              <th scope="col">归属</th>
+              <th scope="col">结果</th>
+              <th scope="col" class="col-count">次数</th>
+              <th scope="col">下次动作</th>
+              <th scope="col">关键原因 / 下一步</th>
+            </tr>
+          </thead>
+          <tbody id="ledgerBody"></tbody>
+        </table>
+        <div id="ledgerEmpty" class="empty" hidden></div>
+      </div>
+      <div class="ledger-foot">
+        <span id="pageSummary"></span>
+        <div class="pager" id="pager" aria-label="台账分页"></div>
+      </div>
+    </section>
+
+    <aside class="card ledger-inspector hybrid-inspector" id="ledgerInspector" aria-label="选中目标因果检验器" aria-live="polite"></aside>
+  </div>
+
+  <footer class="ledger-footnote"><span><svg class="ico sm" aria-hidden="true"><use href="#i-lock"></use></svg>只读原型：所有交互与假设推演仅在本页内完成，不发出探测、不写数据库。</span><span id="footSource"></span></footer>
+</div>
