@@ -139,6 +139,22 @@ test('account pagination adapts to viewport height and keeps ledger rows at five
   assert.equal(LEDGER_PAGE_SIZE, 5);
 });
 
+// FR-UI-012: Ant Design injects its pagination CSS after the application bundle. The
+// account pagers must outrank those runtime rules so their smaller type and hit area are
+// centered instead of inheriting Ant Design's 32px line box.
+test('account pagination overrides Ant Design runtime styles and centers its controls', () => {
+  const css = source('features/upstream/upstream-split.css');
+  const pagerCss = css.slice(css.indexOf('.mh-us-pager {'), css.indexOf('.mh-us-empty'));
+  assert.ok(pagerCss.includes('.mh-us-pager .ant-pagination.ant-pagination .ant-pagination-item'));
+  assert.ok(pagerCss.includes('.mh-us-pager .ant-pagination.ant-pagination .ant-pagination-prev'));
+  assert.ok(pagerCss.includes('.mh-us-pager .ant-pagination.ant-pagination .ant-pagination-next'));
+  assert.ok(pagerCss.includes('display: inline-flex;'));
+  assert.ok(pagerCss.includes('align-items: center;'));
+  assert.ok(pagerCss.includes('justify-content: center;'));
+  assert.ok(pagerCss.includes('height: 25px;'));
+  assert.ok(pagerCss.includes('font-size: 10px;'));
+});
+
 test('upstream sums are exact decimals and unknown when any amount is missing', () => {
   assert.equal(sumCompleteUsd(['1.10', '2.205']), '3.305');
   assert.equal(sumCompleteUsd(['1', '0.1', '0.02']), '1.12');

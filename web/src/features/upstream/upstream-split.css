@@ -165,10 +165,34 @@
   color: var(--mh-text-secondary);
   font-size: 10px;
 }
-.mh-us-pager .ant-pagination { margin: 0; }
-.mh-us-pager .ant-pagination-total-text { color: var(--mh-text-secondary); font-size: 10px; }
-.mh-us-pager .ant-pagination-item, .mh-us-pager .ant-pagination-prev, .mh-us-pager .ant-pagination-next { min-width: 25px; height: 25px; line-height: 23px; font-size: 10px; }
-.mh-us-pager .ant-pagination-item a, .mh-us-pager .ant-pagination-prev .ant-pagination-item-link, .mh-us-pager .ant-pagination-next .ant-pagination-item-link { line-height: 23px; }
+/* Ant Design injects its CSS-in-JS after this bundle. Repeat the root class so the compact
+   pager overrides win regardless of stylesheet order, and center the text inside each control. */
+.mh-us-pager .ant-pagination.ant-pagination { margin: 0; }
+.mh-us-pager .ant-pagination.ant-pagination .ant-pagination-total-text { color: var(--mh-text-secondary); font-size: 10px; }
+.mh-us-pager .ant-pagination.ant-pagination .ant-pagination-item,
+.mh-us-pager .ant-pagination.ant-pagination .ant-pagination-prev,
+.mh-us-pager .ant-pagination.ant-pagination .ant-pagination-next {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 25px;
+  height: 25px;
+  line-height: 23px;
+  font-size: 10px;
+}
+.mh-us-pager .ant-pagination.ant-pagination .ant-pagination-item a,
+.mh-us-pager .ant-pagination.ant-pagination .ant-pagination-prev .ant-pagination-item-link,
+.mh-us-pager .ant-pagination.ant-pagination .ant-pagination-next .ant-pagination-item-link {
+  line-height: 23px;
+  font-size: 10px;
+}
+.mh-us-pager .ant-pagination.ant-pagination .ant-pagination-prev .ant-pagination-item-link,
+.mh-us-pager .ant-pagination.ant-pagination .ant-pagination-next .ant-pagination-item-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
 .mh-us-empty { padding: 22px 12px; }
 
 /* Account ledger */
