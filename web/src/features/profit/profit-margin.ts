@@ -47,6 +47,30 @@ export function userPairKey(groupId: string, userId: string): string {
   return `${groupId}:${userId}`;
 }
 
+export interface PageSlice<T> {
+  items: T[];
+  page: number;
+  pages: number;
+  pageSize: number;
+  total: number;
+  /** 1-based inclusive range; both 0 when there are no rows. */
+  from: number;
+  to: number;
+}
+
+// FR-UI-035: Key 台账与贡献明细的前端分页。页码越界自动钳制到有效范围，
+// 不丢行、不重复行；空集合仍返回第 1 页与 total=0。
+export function paginate<T>(rows: readonly T[], requestedPage: number, pageSize: number): PageSlice<T> {
+  if (!Number.isInteger(pageSize) || pageSize < 1) throw new Error('invalid page size');
+  const total = rows.length;
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  const numeric = Number.isFinite(requestedPage) ? Math.trunc(requestedPage) : 1;
+  const page = Math.min(pages, Math.max(1, numeric));
+  const start = (page - 1) * pageSize;
+  const items = rows.slice(start, start + pageSize);
+  return { items, page, pages, pageSize, total, from: items.length ? start + 1 : 0, to: items.length ? start + items.length : 0 };
+}
+
 function hasUserRule(rules: ProfitRules, groupId: string, userId: string): boolean {
   return rules.excludedUsers.some((row) => row.groupId === groupId && row.userId === userId);
 }

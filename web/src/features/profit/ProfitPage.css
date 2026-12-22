@@ -118,7 +118,7 @@
 .mh-ml-allkey { height: 30px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--ml-line); background: var(--ml-card); color: var(--ml-muted); font-size: 11px; font-weight: 650; white-space: nowrap; }
 .mh-ml-allkey.on { border-color: transparent; color: #fff; background: linear-gradient(135deg, #3156f5, #5d66f5); box-shadow: var(--ml-shadow-strong); }
 [data-theme="dark"] .mh-ml-allkey.on { color: #0e1738; }
-.mh-ml-key-scroll { overflow-x: auto; overflow-y: auto; max-height: 318px; border-top: 1px solid var(--ml-line-soft); scrollbar-width: thin; }
+.mh-ml-key-scroll { overflow-x: auto; overflow-y: hidden; border-top: 1px solid var(--ml-line-soft); scrollbar-width: thin; }
 .mh-ml-key-table { min-width: 895px; padding: 0 8px 4px; }
 .mh-ml-keyhead, .mh-ml-keyrow { display: grid; grid-template-columns: minmax(250px, 1.5fr) 104px 112px 112px 88px minmax(142px, 1.05fr); align-items: center; gap: 10px; min-width: 879px; }
 .mh-ml-keyhead { position: sticky; top: 0; z-index: 2; background: color-mix(in srgb, var(--ml-card) 92%, var(--ml-violet) 8%); padding: 8px 11px; border-bottom: 1px solid var(--ml-line); font-size: 10px; font-weight: 600; letter-spacing: .25px; color: var(--ml-muted); }
@@ -163,6 +163,10 @@
 .mh-ml-keys-reconcile { margin: 0 18px 11px; padding-top: 8px; border-top: 1px dashed var(--ml-line); font-size: 10px; color: var(--ml-muted); line-height: 1.65; }
 
 /* contribution tabs */
+.mh-ml-pager { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 8px 18px 2px; font-size: 10.5px; color: var(--ml-muted); line-height: 1.6; }
+.mh-ml-pager .ant-pagination { margin: 0; }
+.mh-ml-matrix-card .mh-ml-pager { padding: 7px 18px 1px; }
+.mh-ml-people-body .mh-ml-pager { padding: 8px 0 2px; }
 .mh-ml-viewtabs { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 2px 0 10px; padding: 0 4px; border-bottom: 1px solid var(--ml-line); }
 .mh-ml-vtabs { display: flex; gap: 4px; align-items: center; }
 .mh-ml-vtabs > button { position: relative; display: inline-flex; align-items: center; gap: 6px; border: none; background: transparent; color: var(--ml-muted); padding: 9px 12px 10px; font-size: 12px; font-weight: 650; border-radius: 8px 8px 0 0; }

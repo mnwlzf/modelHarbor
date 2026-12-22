@@ -8,7 +8,7 @@ import {
 import {
   decAdd, decFixed, formatPercentOf, formatScaled, formatUsd, parseDec, percentage, scaledRound, ZERO,
 } from '../src/features/profit/profit-decimal.ts';
-import { computeMarginMetrics } from '../src/features/profit/profit-margin.ts';
+import { computeMarginMetrics, paginate } from '../src/features/profit/profit-margin.ts';
 
 test('profit decimal arithmetic is exact, never uses floats for money, and never turns unknown into zero', () => {
   const tiny = parseDec('0.30000000000000000001');
@@ -193,4 +193,40 @@ test('profit page root owns vertical scrolling inside the hidden flush app-shell
   assert.match(root, /overflow-x:\s*hidden;/);
   assert.match(root, /overscroll-behavior:\s*contain;/);
   assert.match(css, /\.mh-ml > \* \{[^}]*flex:\s*none;[^}]*min-width:\s*0;[^}]*\}/s);
+});
+
+test('profit pagination clamps out-of-range pages and never drops or duplicates rows', () => {
+  const rows = Array.from({ length: 23 }, (_, index) => index + 1);
+  assert.deepEqual(paginate(rows, 1, 10), { items: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], page: 1, pages: 3, pageSize: 10, total: 23, from: 1, to: 10 });
+  assert.deepEqual(paginate(rows, 2, 10), { items: [11, 12, 13, 14, 15, 16, 17, 18, 19, 20], page: 2, pages: 3, pageSize: 10, total: 23, from: 11, to: 20 });
+  const last = paginate(rows, 3, 10);
+  assert.deepEqual(last.items, [21, 22, 23]);
+  assert.equal(last.from, 21);
+  assert.equal(last.to, 23);
+  assert.equal(paginate(rows, 99, 10).page, 3);
+  assert.deepEqual(paginate(rows, 99, 10).items, last.items);
+  assert.equal(paginate(rows, 0, 10).page, 1);
+  assert.equal(paginate(rows, -2, 10).page, 1);
+  assert.equal(paginate(rows, 2.9, 10).page, 2);
+  assert.deepEqual(paginate([], 5, 10), { items: [], page: 1, pages: 1, pageSize: 10, total: 0, from: 0, to: 0 });
+  assert.deepEqual(paginate(rows, 1, 30).items, rows);
+  assert.throws(() => paginate(rows, 1, 0));
+  assert.throws(() => paginate(rows, 1, 2.5));
+});
+
+// 回归：Key 台账不再占据主页面顶部，而是与模型贡献/用户贡献并列的独立 Tab；三者均有分页。
+test('key ledger has its own default tab and all three profit views render the shared pager', () => {
+  const page = readFileSync(new URL('../src/features/profit/ProfitPage.tsx', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../src/features/profit/ProfitPage.css', import.meta.url), 'utf8');
+  assert.match(page, /type ContributionTab = 'keys' \| 'models' \| 'users';/);
+  assert.ok(page.includes("useState<ContributionTab>('keys')"), 'Key ledger is the default first tab');
+  assert.ok(page.includes("t('tabs.keys')"), 'Key ledger tab is labeled and counted');
+  assert.ok(page.includes("tab === 'keys' ? ("), 'Key ledger renders inside the tab stage, not above the tabs');
+  assert.equal((page.match(/<Pager view=\{view\}/g) ?? []).length, 3, 'key, model and user views each render a pager');
+  assert.match(page, /const KEY_PAGE_SIZE = 10;/);
+  assert.match(page, /const MODEL_PAGE_SIZE = 10;/);
+  assert.match(page, /const USER_PAGE_SIZE = 10;/);
+  assert.match(css, /\.mh-ml-key-scroll \{[^}]*overflow-y:\s*hidden;[^}]*\}/s);
+  assert.ok(!css.includes('max-height: 318px'), 'the old fixed-height inner scroll area is gone');
+  assert.match(css, /\.mh-ml-pager \{[^}]*display:\s*flex;[^}]*justify-content:\s*space-between;/s);
 });

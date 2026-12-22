@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档集编号 | MH-SPEC |
-| 版本 | 1.46 |
+| 版本 | 1.47 |
 | 状态 | 基线（Baseline） |
 | 适用系统 | ModelHarbor（Go 网关 + React 管理台），代码基线 `E:\zf\ModelHarbor` |
 | 编写依据 | 现有实现（代码）、`docs/` 下既有设计与实测记录、原始手写说明 `详细说明.md` |
@@ -201,3 +201,4 @@ NFR-<域>-<三位序号>     非功能需求（Non-Functional Requirement）
 | 1.44 | 2026-12-22 | 修复 FR-UI-035 统计口径抽屉添加分组时的持续滚动：内联目录改为固定高度居中弹窗，行内原地切换计入状态、不重排/不禁用/不插入卡片，背后抽屉滚动隔离；同步 MH-SPEC-08 1.79、FR-UI-035 与 `web/tests/profit.test.ts` 回归；无后端/API 变更 | 实现同步 |
 | 1.45 | 2026-12-22 | 修复 FR-UI-035 模型贡献与用户贡献无法纵向滚动：`/profit` 根 `.mh-ml` 在 flush 布局中成为剩余高度滚动容器且子项不收缩，滚轮可达底部口径说明；同步 MH-SPEC-08 1.80 与 `web/tests/profit.test.ts` 回归（323/323）；无后端/API 变更 | 实现同步 |
 | 1.46 | 2026-12-22 | 按用户要求删除 `FR-UI-026` 独立 `/reports` 报表页（侧栏入口、页面/路由/分块、reports locale 与 ui-kit 登记）；旧地址重定向 `/cost`，费用/缓存/价格明细与后端只读 API 不变；补 `pages.test.ts` / browser-smoke 退役断言与双语浏览器验证；同步 MH-SPEC-08 1.81、11 1.70、15 1.47 | 实现同步 |
+| 1.47 | 2026-12-22 | FR-UI-035 适配多 Key：Key 台账改为独立默认 Tab，Key 台账/模型贡献/用户贡献统一每页 10 条分页（搜索跨全量并重置页、What-if 保持当前页），点击 Key 进入对应模型贡献；同步 MH-SPEC-08 1.82、`web/tests/profit.test.ts` 8/8（全套 326/326）与 Mock API 23 Key headless Edge E2E 20/20；无后端/API 变更 | 实现同步 |

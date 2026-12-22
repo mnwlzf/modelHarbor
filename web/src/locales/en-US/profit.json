@@ -47,7 +47,7 @@
   },
   "keys": {
     "title": "Key line profitability",
-    "subtitle": "Revenue, confirmed cost and margin per distribution key. Select a row to focus Model and User contribution on that key.",
+    "subtitle": "Revenue, confirmed cost and margin per distribution key. Every key has its own paginated row; select a row to open its Model contribution, and the User contribution tab follows the same key view.",
     "searchPlaceholder": "Search key name / account…",
     "searchLabel": "Search key name or downstream receiving account",
     "count": "{{count}} key lines",
@@ -68,18 +68,19 @@
     "evidenceUnknown": "{{count}} unknown",
     "evidenceZero": "{{count}} not billable",
     "evidenceNone": "No local cost records",
-    "rowTitle": "Show only model and user contribution for {{name}}; select again to return to all keys",
+    "rowTitle": "Open model contribution for {{name}} or switch to its user contribution; All keys restores the full view",
     "empty": "No key matches “{{query}}”.",
     "clearSearch": "Clear search",
     "noKeys": "No distribution keys exist yet. New keys appear here automatically.",
     "currentView": "Viewing:",
-    "currentViewHint": "select the row again or All keys for the full view",
-    "footHint": "More keys are appended as rows inside the scroll area and stay searchable · revenue follows the draft; exclusions never reduce cost",
+    "currentViewHint": "Model and User contribution below are focused on this key; choose All keys for the full view",
+    "footHint": "One row per key with automatic pagination beyond the page size; search still covers every key · revenue follows the draft; exclusions never reduce cost",
     "unmappedWarning": "{{count}} keys have no mapped downstream receiving account. Their direct cost is included, but revenue and margin stay unknown. Map them in Profit rules → Key attribution.",
     "poolNote": "Direct key charges total {{direct}} · actual probe spend {{probe}} is pooled and not allocated to any key · confirmed upstream cost {{total}} (confirmed amounts only)"
   },
   "tabs": {
     "label": "Contribution breakdown views",
+    "keys": "Key ledger",
     "models": "Model contribution",
     "users": "User contribution",
     "keyView": "Key view",
@@ -184,6 +185,9 @@
     "csvRevenue": "Attributed revenue USD",
     "csvAvg": "Average per request USD",
     "csvState": "Current rule"
+  },
+  "pager": {
+    "range": "{{from}}–{{to}} of {{total}}"
   },
   "method": {
     "revenueTitle": "REVENUE",

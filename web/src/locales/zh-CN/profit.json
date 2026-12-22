@@ -47,7 +47,7 @@
   },
   "keys": {
     "title": "Key 承接线利润",
-    "subtitle": "按分发 Key 看实收、已确认成本与毛利；点任意一行，下方「模型贡献 / 用户贡献」同步切到该 Key。",
+    "subtitle": "按分发 Key 看实收、已确认成本与毛利；每个 Key 独立成行并分页。点任意一行进入该 Key 的模型贡献，「用户贡献」Tab 同步聚焦该 Key。",
     "searchPlaceholder": "搜索 Key 名称 / 账号…",
     "searchLabel": "搜索 Key 名称或下游承接账号",
     "count": "{{count}} 条承接线",
@@ -68,18 +68,19 @@
     "evidenceUnknown": "{{count}} 未知",
     "evidenceZero": "{{count}} 不计费",
     "evidenceNone": "暂无本地成本记录",
-    "rowTitle": "点击只查看「{{name}}」的模型贡献与用户贡献，再次点击返回全部 Key",
+    "rowTitle": "点击查看「{{name}}」的模型贡献，也可切到用户贡献；「全部 Key」恢复全量",
     "empty": "没有匹配「{{query}}」的 Key。",
     "clearSearch": "清空搜索",
     "noKeys": "还没有本站分发 Key。创建分发 Key 后会自动出现在台账中。",
     "currentView": "当前观察：",
-    "currentViewHint": "再次点击该行或「全部 Key」返回全量",
-    "footHint": "Key 增多时按行追加并在区域内滚动，可用上方搜索定位 · 实收随草稿重算，成本不随排除减少",
+    "currentViewHint": "下方「模型贡献 / 用户贡献」已聚焦到该 Key；点「全部 Key」恢复全量",
+    "footHint": "每个 Key 占一行，超出每页数量自动分页，可用上方搜索跨全量定位 · 实收随草稿重算，成本不随排除减少",
     "unmappedWarning": "{{count}} 条 Key 尚未配置下游承接账号：直接成本已计入合计，实收与毛利保持未知。请到「统计口径 → Key 承接关系」显式映射。",
     "poolNote": "Key 直接实扣合计 {{direct}} · 平台探测实计 {{probe}} 未分摊到任何 Key · 已确认上游成本合计 {{total}}（不含未确认成本）"
   },
   "tabs": {
     "label": "贡献拆解视图",
+    "keys": "Key 承接线",
     "models": "模型贡献",
     "users": "用户贡献",
     "keyView": "Key 视角",
@@ -184,6 +185,9 @@
     "csvRevenue": "归因实收USD",
     "csvAvg": "单笔均值USD",
     "csvState": "当前口径"
+  },
+  "pager": {
+    "range": "第 {{from}}–{{to}} 条 · 共 {{total}} 条"
   },
   "method": {
     "revenueTitle": "REVENUE / 实收",

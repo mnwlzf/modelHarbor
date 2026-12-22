@@ -4,7 +4,7 @@ import {
   InfoCircleOutlined, KeyOutlined, ReloadOutlined, SafetyCertificateOutlined, SearchOutlined,
   SlidersOutlined, TagsOutlined, TeamOutlined, WarningOutlined,
 } from '@ant-design/icons';
-import { Alert, App, Button, Skeleton } from 'antd';
+import { Alert, App, Button, Pagination, Skeleton } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -17,7 +17,7 @@ import { formatNumber, todayInZone } from '@/lib/format';
 import { presetRange } from '../cost/report-range';
 import { ScopeDrawer } from './ScopeDrawer';
 import {
-  computeMarginMetrics, type EvidenceCounts, type MarginMetrics, type ModelMetrics, type UserMetrics,
+  computeMarginMetrics, paginate, type EvidenceCounts, type MarginMetrics, type ModelMetrics, type PageSlice, type UserMetrics,
 } from './profit-margin';
 import {
   decCmp, decFixed, formatPercent, formatUsd, formatUsdDiv, percentage, type Dec,
@@ -28,9 +28,12 @@ import {
 import './ProfitPage.css';
 
 type Preset = 'today' | '7d' | '30d';
-type ContributionTab = 'models' | 'users';
+type ContributionTab = 'keys' | 'models' | 'users';
 type ModelFilter = 'all' | 'unknown' | 'loss';
 type ModelSort = 'margin' | 'rate' | 'revenue';
+const KEY_PAGE_SIZE = 10;
+const MODEL_PAGE_SIZE = 10;
+const USER_PAGE_SIZE = 10;
 
 function cloneRules(rules: ProfitRules): ProfitRules {
   return {
@@ -100,6 +103,17 @@ function evidenceText(t: (key: string, options?: Record<string, unknown>) => str
   return t('keys.evidenceNone');
 }
 
+function Pager({ view, onPage, locale, t }: { view: PageSlice<unknown>; onPage: (page: number) => void; locale: string; t: TFn }) {
+  if (view.total === 0) return null;
+  return (
+    <div className="mh-ml-pager">
+      <span>{t('pager.range', { from: formatNumber(view.from, locale), to: formatNumber(view.to, locale), total: formatNumber(view.total, locale) })}</span>
+      <Pagination size="small" current={view.page} pageSize={view.pageSize} total={view.total} showSizeChanger={false}
+        showQuickJumper={view.pages > 5} onChange={onPage} />
+    </div>
+  );
+}
+
 export default function ProfitPage() {
   const { t, i18n } = useTranslation(['profit', 'common']);
   const { message } = App.useApp();
@@ -153,7 +167,7 @@ export default function ProfitPage() {
 
   const [scopeOpen, setScopeOpen] = useState(false);
   const [selectedKey, setSelectedKey] = useState('all');
-  const [tab, setTab] = useState<ContributionTab>('models');
+  const [tab, setTab] = useState<ContributionTab>('keys');
   const [keyQuery, setKeyQuery] = useState('');
   const [modelFilter, setModelFilter] = useState<ModelFilter>('all');
   const [modelSort, setModelSort] = useState<ModelSort>('margin');
@@ -266,12 +280,17 @@ export default function ProfitPage() {
       {report && report.status === 'ok' && metrics ? (
         <>
           <SummaryBand metrics={metrics} locale={locale} t={t as unknown as TFn} />
-          <KeyLedger report={report} metrics={metrics} selectedKey={selectedKey} onSelect={setSelectedKey}
-            keyQuery={keyQuery} onKeyQuery={setKeyQuery} locale={locale} t={t as unknown as TFn} />
           <ContributionTabs tab={tab} onTab={setTab} metrics={metrics} selectedKey={selectedKey} selectedName={selectedMeta?.name ?? t('tabs.allKeys')}
-            onBackAll={() => setSelectedKey('all')} models={metrics.modelsByKey[selectedKey] ?? metrics.modelsAll}
+            onBackAll={() => setSelectedKey('all')} keyCount={metrics.keys.length} models={metrics.modelsByKey[selectedKey] ?? metrics.modelsAll}
             users={metrics.usersByKey[selectedKey] ?? metrics.usersAll} locale={locale} t={t as unknown as TFn} />
-          {tab === 'models' ? (
+          {tab === 'keys' ? (
+            <KeyLedger report={report} metrics={metrics} selectedKey={selectedKey}
+              onSelect={(key) => {
+                setSelectedKey(key);
+                if (key !== 'all') setTab('models');
+              }}
+              keyQuery={keyQuery} onKeyQuery={setKeyQuery} locale={locale} t={t as unknown as TFn} />
+          ) : tab === 'models' ? (
             <div className="mh-ml-workspace">
               <ModelMatrix metrics={metrics} selectedKey={selectedKey} selectedName={selectedMeta?.name ?? t('tabs.allKeys')}
                 filter={modelFilter} onFilter={setModelFilter} sort={modelSort} onSort={setModelSort} locale={locale} t={t as unknown as TFn} />
@@ -363,6 +382,9 @@ function KeyLedger({ report, metrics, selectedKey, onSelect, keyQuery, onKeyQuer
     const search = [item.key.name, item.key.keyId, ...item.key.accounts.flatMap((account: ProfitLedgerAccount) => [account.accountId, account.accountName, account.platform, account.status])].join(' ').toLowerCase();
     return search.includes(query);
   });
+  const [page, setPage] = useState(1);
+  useEffect(() => { setPage(1); }, [keyQuery]);
+  const view = paginate(rows, page, KEY_PAGE_SIZE);
   const current = selectedKey === 'all' ? null : metrics.keys.find((item) => item.key.keyId === selectedKey);
   return (
     <section className="mh-ml-card mh-ml-keys" aria-label={t('keys.title')}>
@@ -384,12 +406,12 @@ function KeyLedger({ report, metrics, selectedKey, onSelect, keyQuery, onKeyQuer
           <div className="mh-ml-keyhead" role="row">
             <span>{t('keys.colKey')}</span><span>{t('keys.colRevenue')}</span><span>{t('keys.colCost')}</span><span>{t('keys.colMargin')}</span><span>{t('keys.colRate')}</span><span>{t('keys.colEvidence')}</span>
           </div>
-          {rows.map((item) => {
+          {view.items.map((item) => {
             const active = selectedKey === item.key.keyId;
             const neg = item.margin !== null && item.margin.raw < 0n;
             return (
               <button type="button" role="row" key={item.key.keyId} className={`mh-ml-keyrow ${active ? 'on' : ''}`} aria-pressed={active}
-                title={t('keys.rowTitle', { name: item.key.name })} onClick={() => onSelect(active ? 'all' : item.key.keyId)}>
+                title={t('keys.rowTitle', { name: item.key.name })} onClick={() => onSelect(item.key.keyId)}>
                 <span className="mh-ml-key-id">
                   <span className="mh-ml-key-ico"><KeyOutlined /></span>
                   <span className="mh-ml-key-info">
@@ -416,6 +438,7 @@ function KeyLedger({ report, metrics, selectedKey, onSelect, keyQuery, onKeyQuer
           {metrics.keys.length === 0 ? <div className="mh-ml-key-empty">{t('keys.noKeys')}</div> : null}
         </div>
       </div>
+      <Pager view={view} onPage={setPage} locale={locale} t={t} />
       <div className="mh-ml-keys-foot">
         <span><b>{t('keys.currentView')}</b> {current ? current.key.name : t('keys.all')}{current ? ` · ${t('keys.currentViewHint')}` : ''}</span>
         <span>{t('keys.footHint')}</span>
@@ -426,13 +449,16 @@ function KeyLedger({ report, metrics, selectedKey, onSelect, keyQuery, onKeyQuer
   );
 }
 
-function ContributionTabs({ tab, onTab, metrics, selectedKey, selectedName, onBackAll, models, users, locale, t }: {
+function ContributionTabs({ tab, onTab, metrics, selectedKey, selectedName, onBackAll, keyCount, models, users, locale, t }: {
   tab: ContributionTab; onTab: (tab: ContributionTab) => void; metrics: MarginMetrics; selectedKey: string;
-  selectedName: string; onBackAll: () => void; models: ModelMetrics[]; users: UserMetrics[]; locale: string; t: TFn;
+  selectedName: string; onBackAll: () => void; keyCount: number; models: ModelMetrics[]; users: UserMetrics[]; locale: string; t: TFn;
 }) {
   return (
     <div className="mh-ml-viewtabs">
       <div className="mh-ml-vtabs" role="tablist" aria-label={t('tabs.label')}>
+        <button type="button" role="tab" aria-selected={tab === 'keys'} className={tab === 'keys' ? 'on' : ''} onClick={() => onTab('keys')}>
+          <KeyOutlined />{t('tabs.keys')}<span className="mh-ml-vt-count">{formatNumber(keyCount, locale)}</span>
+        </button>
         <button type="button" role="tab" aria-selected={tab === 'models'} className={tab === 'models' ? 'on' : ''} onClick={() => onTab('models')}>
           <TagsOutlined />{t('tabs.models')}<span className="mh-ml-vt-count">{formatNumber(models.length, locale)}</span>
         </button>
@@ -477,6 +503,9 @@ function ModelMatrix({ metrics, selectedKey, selectedName, filter, onFilter, sor
   };
   const rows = base.filter((model) => filter === 'unknown' ? model.evidence.unknown > 0 : filter === 'loss' ? model.margin !== null && model.margin.raw < 0n : true)
     .sort((a, b) => compareModels(a, b, sort) || a.id.localeCompare(b.id));
+  const [page, setPage] = useState(1);
+  useEffect(() => { setPage(1); }, [selectedKey, filter, sort]);
+  const view = paginate(rows, page, MODEL_PAGE_SIZE);
   const exportCsv = () => {
     csvDownload('margin-lens-model-matrix.csv', [
       t('models.csvModel'), t('models.csvRevenue'), t('models.csvCost'), t('models.csvMargin'), t('models.csvRate'),
@@ -516,11 +545,12 @@ function ModelMatrix({ metrics, selectedKey, selectedName, filter, onFilter, sor
           <span>{t('models.colModel')}</span><span className="v">{t('models.colRevenue')}</span><span className="v">{t('models.colCost')}</span>
           <span className="v">{t('models.colMargin')}</span><span>{t('models.colRate')}</span><span>{t('models.colEvidence')}</span>
         </div>
-        {rows.map((model, index) => {
+        {view.items.map((model, index) => {
           const neg = model.margin !== null && model.margin.raw < 0n;
+          const tone = (view.from - 1 + index) % 4;
           return (
             <div className="mh-ml-mrow" role="row" key={model.id}>
-              <span className="mh-ml-mname"><i className={`mh-ml-mdot tone-${index % 4}`} /><span><b>{model.model}</b><small>{t('models.requests', { count: formatNumber(model.requests, locale) })}</small></span></span>
+              <span className="mh-ml-mname"><i className={`mh-ml-mdot tone-${tone}`} /><span><b>{model.model}</b><small>{t('models.requests', { count: formatNumber(model.requests, locale) })}</small></span></span>
               <span className="mh-ml-mv">{formatUsd(model.revenue, 4)}</span>
               <span className="mh-ml-mv is-cost">{formatUsd(model.cost, 4)}</span>
               <span className={`mh-ml-mv is-margin${neg ? ' is-neg' : ''}`}>{formatUsd(model.margin, 4)}</span>
@@ -531,6 +561,7 @@ function ModelMatrix({ metrics, selectedKey, selectedName, filter, onFilter, sor
         })}
         {rows.length === 0 ? <div className="mh-ml-matrix-empty">{t('models.empty')}</div> : null}
       </div>
+      <Pager view={view} onPage={setPage} locale={locale} t={t} />
       <div className="mh-ml-legend">
         <span><i style={{ background: 'var(--ml-teal)' }} />{t('models.legendConfirmed')}</span>
         <span><i style={{ background: 'var(--ml-amber)' }} />{t('models.legendPending')}</span>
@@ -629,6 +660,9 @@ function UserContribution({ metrics, selectedKey, selectedName, directory, userB
     revenue: metrics.revenue, excluded: metrics.excluded, margin: metrics.margin, cost: metrics.cost,
     groupExcluded: metrics.excludedByGroup, userCount: people.filter((row) => row.state === 'user-out').length,
   };
+  const [page, setPage] = useState(1);
+  useEffect(() => { setPage(1); }, [selectedKey]);
+  const view = paginate(people, page, USER_PAGE_SIZE);
   const exportCsv = () => {
     csvDownload('margin-lens-user-contribution.csv', [
       t('users.csvUser'), t('users.csvUserId'), t('users.csvGroup'), t('users.csvGroupId'), t('users.csvModels'),
@@ -665,7 +699,7 @@ function UserContribution({ metrics, selectedKey, selectedName, directory, userB
               <th className="r">{t('users.colRevenue')}</th><th className="r">{t('users.colAvg')}</th><th className="r">{t('users.colState')}</th><th className="r">{t('users.colAction')}</th>
             </tr></thead>
             <tbody>
-              {people.map((row) => {
+              {view.items.map((row) => {
                 const out = row.state !== 'in';
                 const display = userById.get(row.userId)?.display ?? t('users.labelFallback', { id: row.userId });
                 return (
@@ -691,6 +725,7 @@ function UserContribution({ metrics, selectedKey, selectedName, directory, userB
             </tbody>
           </table>
         </div>
+        <Pager view={view} onPage={setPage} locale={locale} t={t} />
         <div className="mh-ml-people-foot">
           <span>{t('users.foot', { revenue: formatUsd(lens.revenue, 4), excluded: formatUsd(lens.excluded, 4), cost: formatUsd(lens.cost, 4) })}</span>
           <button type="button" className="mh-ml-btn" onClick={exportCsv}><DownloadOutlined />{t('users.export')}</button>
