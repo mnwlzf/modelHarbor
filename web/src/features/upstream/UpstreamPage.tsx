@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   App,
@@ -45,10 +45,10 @@ import {
 } from './shared';
 import './upstream-split.css';
 
-// FR-FE-009 / DEC-029: the approved combined site screen keeps one fixed page of
-// five rows inside a single panel, with a compact text pager underneath. The site
-// list is small enough to slice on the client without a server round trip.
-const SITE_PAGE_SIZE = 5;
+// FR-FE-009 / FR-UX-013 / DEC-037: the site screen pages ten rows by default and
+// lets the table body use the height left by the viewport instead of growing the
+// whole page. The site list is small enough to slice on the client.
+const SITE_PAGE_SIZE = 10;
 
 function siteInitial(name: string): string {
   return name.trim().slice(0, 1).toUpperCase() || '#';
@@ -110,6 +110,11 @@ export default function UpstreamPage() {
   const [deletingSite, setDeletingSite] = useState<Site | null>(null);
   const [lastSync, setLastSync] = useState<SyncResponse | null>(null);
   const [page, setPage] = useState(1);
+  // FR-UX-019 / DEC-037: the page itself never scrolls. The table body is measured
+  // from the panel's remaining height and AntD's scroll.y keeps overflow inside it,
+  // so the toolbar, column headers and pager stay visible at any viewport height.
+  const tableScrollRef = useRef<HTMLDivElement | null>(null);
+  const [tableBodyHeight, setTableBodyHeight] = useState(0);
 
   const committedSearch = searchParams.get('siteSearch') ?? '';
   const stateFilter =
@@ -163,6 +168,23 @@ export default function UpstreamPage() {
   useEffect(() => {
     setPage(1);
   }, [keyword, stateFilter]);
+
+  useEffect(() => {
+    const container = tableScrollRef.current;
+    if (!container || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      const header = container.querySelector('thead');
+      const headerHeight = header instanceof HTMLElement ? header.getBoundingClientRect().height : 0;
+      const available = container.clientHeight - headerHeight - 2;
+      setTableBodyHeight(available > 0 ? Math.floor(available) : 0);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(container);
+    const header = container.querySelector('thead');
+    if (header) observer.observe(header);
+    return () => observer.disconnect();
+  }, [sitesQuery.isLoading]);
 
   const total = filteredSites.length;
   const pageCount = Math.max(1, Math.ceil(total / SITE_PAGE_SIZE));
@@ -696,13 +718,13 @@ export default function UpstreamPage() {
           </div>
         ) : null}
 
-        <div className="mh-us-site-table-wrap">
+        <div className="mh-dp-table-scroll mh-us-site-table-wrap" ref={tableScrollRef}>
           <Table<Site>
             className="mh-dp-table mh-us-site-table"
             rowKey="id"
             size="small"
             tableLayout="fixed"
-            scroll={{ x: 1090 }}
+            scroll={{ x: 1090, y: tableBodyHeight > 0 ? tableBodyHeight : undefined }}
             columns={columns}
             dataSource={pageSites}
             loading={sitesQuery.isFetching && sitesQuery.data !== undefined}

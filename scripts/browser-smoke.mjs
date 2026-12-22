@@ -525,6 +525,28 @@ function assertUpstreamNoScroll(state, context) {
   }
 }
 
+async function siteTableScrollState() {
+  return evaluate(`(() => {
+    const page = document.querySelector('.mh-us-site-page');
+    const panel = page?.querySelector('.mh-us-sites-panel');
+    const wrapper = page?.querySelector('.mh-us-site-table-wrap');
+    const body = wrapper?.querySelector('.ant-table-body');
+    const pager = page?.querySelector('.mh-us-site-pager');
+    const rect = (node) => node ? node.getBoundingClientRect() : null;
+    return {
+      rows: page?.querySelectorAll('.mh-us-site-table .ant-table-tbody > tr.ant-table-row').length ?? -1,
+      pageOverflowY: page ? getComputedStyle(page).overflowY : '',
+      panelBottom: rect(panel)?.bottom ?? null,
+      pagerTop: rect(pager)?.top ?? null,
+      pagerBottom: rect(pager)?.bottom ?? null,
+      wrapperHeight: wrapper?.clientHeight ?? null,
+      bodyClientHeight: body?.clientHeight ?? null,
+      bodyScrollHeight: body?.scrollHeight ?? null,
+      viewportHeight: innerHeight,
+    };
+  })()`);
+}
+
 
 async function expectPricingTab(label, allowedParams) {
   const state = await pricingTabState();
@@ -1098,7 +1120,7 @@ try {
   await closeDrawer();
 
   // FR-UI-012: /upstream is now a split surface. /upstream/sites is a list-only site
-  // table (no 查看 Key, no row navigation, five rows per page); /upstream/accounts
+  // table (no 查看 Key, no row navigation, ten rows per page); /upstream/accounts
   // combines the two-column key workbench with the account ledger in one page.
   // Seed enough fixtures for both list pagers and the height-adaptive key pager.
   upstreamChecks = [];
@@ -1109,8 +1131,8 @@ try {
   const demoSiteId = demoSite.id;
   const managedSiteId = managedSite.id;
 
-  // Five extra sites push the sites list past its default five-row page.
-  for (let index = 3; index <= 7; index += 1) {
+  // Ten extra sites push the sites list past its default ten-row page.
+  for (let index = 3; index <= 12; index += 1) {
     const name = `Smoke Site ${String(index).padStart(2, '0')}`;
     if (siteList.some((site) => site.name === name)) continue;
     await adminJson('POST', '/api/v1/admin/sites', {
@@ -1170,13 +1192,13 @@ try {
   const enabledAccountTotal = seededAccounts.filter((account) => account.enabled).length;
   const mainKeyTotal = (await listAccountTokens(mainAccount.id)).length;
   const batchKeyTotal = (await listAccountTokens(batchAccount.id)).length;
-  if (siteTotal <= 5) throw new Error(`expected more than five sites to exercise the default site page size, got ${siteTotal}`);
+  if (siteTotal <= 10) throw new Error(`expected more than ten sites to exercise the default site page size, got ${siteTotal}`);
   if (accountTotal <= 5) throw new Error(`expected more than five accounts to exercise ledger pagination, got ${accountTotal}`);
   if (mainKeyTotal < 8) throw new Error(`expected at least eight keys on Main Account for pagination, got ${mainKeyTotal}`);
-  const sitePages = Math.max(1, Math.ceil(siteTotal / 5));
-  const firstSiteRows = Math.min(5, siteTotal);
-  const lastSiteRows = siteTotal - 5 * (sitePages - 1);
-  const lastSiteStart = 5 * (sitePages - 1) + 1;
+  const sitePages = Math.max(1, Math.ceil(siteTotal / 10));
+  const firstSiteRows = Math.min(10, siteTotal);
+  const lastSiteRows = siteTotal - 10 * (sitePages - 1);
+  const lastSiteStart = 10 * (sitePages - 1) + 1;
   const keyPagesAt1000 = Math.max(1, Math.ceil(mainKeyTotal / 7));
   const firstKeyRows = Math.min(7, mainKeyTotal);
   const compactPages = Math.max(1, Math.ceil(mainKeyTotal / 3));
@@ -1199,7 +1221,9 @@ try {
     const page = document.querySelector('.mh-us-site-page');
     const buttons = [...(page?.querySelectorAll('.mh-us-site-pager .mh-us-pagearrow') ?? [])];
     const headers = [...(page?.querySelectorAll('.mh-us-site-table thead th') ?? [])]
-      .map((node) => node.innerText.trim());
+      .map((node) => node.innerText.trim())
+      // AntD adds an empty scrollbar-gutter header cell when scroll.y is set.
+      .filter(Boolean);
     return {
       headers,
       summary: page?.querySelector('.mh-us-site-pager-summary')?.innerText.trim() ?? '',
@@ -1357,6 +1381,55 @@ try {
   await poll('sites pager returns to page 1', async () => (await siteRowCount()) === firstSiteRows);
   assertUpstreamNoScroll(await upstreamScrollState(), 'sites list at 1440x1000');
   upstreamChecks.push('sites-no-page-scroll');
+  const siteTable1000 = await siteTableScrollState();
+  if (siteTable1000.pageOverflowY !== 'hidden') {
+    throw new Error(`sites page should own no vertical scroll: ${JSON.stringify(siteTable1000)}`);
+  }
+  if (
+    siteTable1000.rows !== firstSiteRows
+    || siteTable1000.bodyClientHeight == null
+    || siteTable1000.bodyScrollHeight == null
+    || siteTable1000.bodyScrollHeight > siteTable1000.bodyClientHeight + 1
+  ) {
+    throw new Error(`sites page should show ten rows without table scrolling at 1440x1000: ${JSON.stringify(siteTable1000)}`);
+  }
+  if (
+    siteTable1000.pagerTop == null
+    || siteTable1000.pagerBottom == null
+    || siteTable1000.pagerTop < 0
+    || siteTable1000.pagerBottom > siteTable1000.viewportHeight + 1
+  ) {
+    throw new Error(`sites pager should stay inside the viewport at 1440x1000: ${JSON.stringify(siteTable1000)}`);
+  }
+  upstreamChecks.push('sites-table-ten-rows-one-viewport');
+
+  await setViewport(1440, 900);
+  await poll('sites table becomes its own scroll region at 1440x900', async () => {
+    const state = await siteTableScrollState();
+    return state.rows === firstSiteRows
+      && state.bodyClientHeight != null
+      && state.bodyScrollHeight != null
+      && state.bodyScrollHeight > state.bodyClientHeight + 2;
+  });
+  const siteTable900 = await siteTableScrollState();
+  assertUpstreamNoScroll(await upstreamScrollState(), 'sites list with inner table scroll at 1440x900');
+  if (
+    siteTable900.pagerTop == null
+    || siteTable900.pagerBottom == null
+    || siteTable900.pagerTop < 0
+    || siteTable900.pagerBottom > siteTable900.viewportHeight + 1
+  ) {
+    throw new Error(`sites pager should stay visible while the table scrolls at 1440x900: ${JSON.stringify(siteTable900)}`);
+  }
+  await screenshot('zh-sites-table-scroll-1440x900.png');
+  upstreamChecks.push('sites-table-scrolls-inside-at-1440x900');
+  await setViewport(1440, 1000);
+  await poll('sites table fits ten rows again at 1440x1000', async () => {
+    const state = await siteTableScrollState();
+    return state.bodyClientHeight != null
+      && state.bodyScrollHeight != null
+      && state.bodyScrollHeight <= state.bodyClientHeight + 1;
+  });
 
   // Status chips and the debounced search write URL state, narrow the list, and the
   // clear link restores the unfiltered first page.
