@@ -61,7 +61,7 @@ test('site page is list-only and uses the compact shared summary', () => {
     'sumCompleteUsd',
     "label: t('page.summary.balance')",
     "label: t('page.summary.todayCost')",
-    'const SITE_PAGE_SIZE = 5',
+    'const SITE_PAGE_SIZE = 10',
     "t('page.eyebrow')",
     "t('page.lead')",
     "t('page.table.site')",
@@ -77,6 +77,9 @@ test('site page is list-only and uses the compact shared summary', () => {
     'visiblePageNumbers(safePage, pageCount)',
     "t('page.toolbar.showPrefix')",
     "t('page.footer.pageAria'",
+    'new ResizeObserver(measure)',
+    'className="mh-dp-table-scroll mh-us-site-table-wrap" ref={tableScrollRef}',
+    'scroll={{ x: 1090, y: tableBodyHeight > 0 ? tableBodyHeight : undefined }}',
   ]) {
     assert.ok(page.includes(token), `site page missing ${token}`);
   }
@@ -93,6 +96,24 @@ test('site page is list-only and uses the compact shared summary', () => {
   ]) {
     assert.equal(page.includes(removed), false, `site page still contains retired ${removed}`);
   }
+});
+
+test('site table fills the remaining height and scrolls only its body', () => {
+  const page = source('features/upstream/UpstreamPage.tsx');
+  assert.match(page, /container\.clientHeight - headerHeight - 2/);
+  assert.match(page, /observer\.observe\(container\)/);
+  assert.match(page, /observer\.observe\(header\)/);
+  assert.match(page, /setTableBodyHeight\(available > 0 \? Math\.floor\(available\) : 0\)/);
+
+  const css = source('features/upstream/upstream-split.css');
+  const sitePage = css.slice(css.indexOf('.mh-dp-page.mh-us-page.mh-us-site-page {'));
+  const sitePageRule = sitePage.slice(0, sitePage.indexOf('}') + 1);
+  assert.ok(sitePageRule.includes('overflow: hidden;'));
+  assert.ok(sitePage.includes('.mh-dp-page > .mh-us-sites-panel {'));
+  assert.ok(sitePage.includes('flex: 1 1 0;'));
+  assert.ok(sitePage.includes('flex-direction: column;'));
+  assert.ok(sitePage.includes('min-height: 0;'));
+  assert.ok(sitePage.includes('flex: 1 1 auto;'));
 });
 
 test('accounts page combines workbench and ledger with URL state and real pagination', () => {

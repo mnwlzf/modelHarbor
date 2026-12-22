@@ -338,13 +338,15 @@
 
 /* ---------------------------------------------------------------------------
    Site page — aligned to the approved 01 + 02 combined mockup.
-   One content-height panel holds the toolbar, the nine-column table and the
-   text pager. It deliberately does not stretch to the viewport bottom.
+   One panel fills the remaining viewport height and holds the toolbar, the
+   nine-column table and the text pager. Only the table body scrolls.
    --------------------------------------------------------------------------- */
 
 .mh-dp-page.mh-us-page.mh-us-site-page {
   gap: 10px;
   padding: 12px 0;
+  /* FR-UX-019 / DEC-037: no page-level scrollbar; the table body owns overflow. */
+  overflow: hidden;
 }
 
 .mh-us-site-page .mh-us-hero { padding: 9px 16px 10px; }
@@ -365,12 +367,25 @@
 }
 
 .mh-us-sites-panel {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
+  min-height: 0;
   overflow: hidden;
   border: 1px solid var(--mh-border-subtle);
   border-radius: 14px;
   background: var(--mh-bg-container);
   box-shadow: 0 16px 30px -37px color-mix(in srgb, var(--mh-text) 42%, transparent);
+}
+/* `.mh-dp-page > *` fixes every page child; the site panel is the one that grows. */
+.mh-dp-page > .mh-us-sites-panel {
+  flex: 1 1 0;
+  min-height: 0;
+}
+.mh-us-site-toolbar,
+.mh-us-site-alerts,
+.mh-us-site-pager {
+  flex: none;
 }
 
 .mh-us-site-toolbar {
@@ -443,7 +458,14 @@
 }
 .mh-us-site-alerts { display: flex; flex-direction: column; gap: 6px; padding: 0 12px 10px; }
 
-.mh-us-site-table-wrap { overflow: hidden; border-top: 1px solid var(--mh-border-subtle); }
+/* Height comes from `scroll.y` (measured from this flex child); the wrapper never
+   grows with the rows and the page keeps its fixed viewport footprint. */
+.mh-us-site-table-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  border-top: 1px solid var(--mh-border-subtle);
+}
 
 .mh-us-site-page .mh-us-site-table .ant-table {
   background: transparent;
