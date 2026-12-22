@@ -64,6 +64,7 @@ import type {
   RouteGatewayResponse,
   RouteHealth,
   RoutePreview,
+  RoutingSnapshot,
   SchedulerResponse,
   SessionVerifyResult,
   Site,
@@ -189,6 +190,12 @@ export const api = {
     post<{ reset: boolean; tokenId: number; targets: number }>(`${ADMIN}/tokens/${tokenId}/probe-reset`),
 
   listRoutes: () => get<{ routes: Route[]; total: number }>(`${ADMIN}/routes`),
+  // FR-UI-034: one local read-only snapshot for the model-pool & routing page.
+  modelPoolRoutingSnapshot: () =>
+    request<RoutingSnapshot>(`${ADMIN}/model-pool-routing/snapshot`, {
+      method: 'GET',
+      cache: 'no-store',
+    }),
   routeGateway: (id: number) => get<RouteGatewayResponse>(`${ADMIN}/routes/${id}/gateway`),
   updateRouteGateway: (id: number, input: RouteGatewayResponse['settings']) =>
     put<{ routeId: number; settings: RouteGatewayResponse['settings'] }>(

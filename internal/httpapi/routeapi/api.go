@@ -105,6 +105,9 @@ func Mount(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("GET /api/v1/admin/probe-flow/matrix", d.handleProbeFlowMatrix)
 	mux.HandleFunc("GET /api/v1/admin/probe-flow/timeline", d.handleProbeFlowTimeline)
 	mux.HandleFunc("GET /api/v1/admin/probe-flow/ledger", d.handleProbeFlowLedger)
+
+	// 模型池与路由单页（路由塔台 + 池谱）一次加载的只读本地快照。
+	mux.HandleFunc("GET /api/v1/admin/model-pool-routing/snapshot", d.handleModelPoolRoutingSnapshot)
 }
 
 // ----------------------------- 小工具 -----------------------------

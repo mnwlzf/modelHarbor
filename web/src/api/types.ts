@@ -2014,3 +2014,321 @@ export interface BillingOptionsResult {
   accountId: number;
   pageSize: number;
 }
+
+// ---------------------------------------------------------------------------
+// FR-UI-013 / FR-UI-034: model pool & routing cockpit (Tower + Atlas).
+// One read-only local snapshot returned by GET /model-pool-routing/snapshot.
+// Field names deliberately mirror the approved data contract; nullable values
+// mean unknown, never zero. No credential or raw upstream error text travels
+// in this shape.
+// ---------------------------------------------------------------------------
+
+export interface RoutingSnapshotMeta {
+  title: string;
+  capturedAtUtc: string;
+  capturedAtLocal: string;
+  timezone: string;
+  source: string;
+  schema: number;
+  windowLocal: string;
+}
+
+export interface RoutingSnapshotOverview {
+  sites: number;
+  sitesEnabled: number;
+  sitesWithAccounts: number;
+  sitesWithTraffic: number;
+  accounts: number;
+  accountsEnabled: number;
+  tokens: number;
+  tokensEnabled: number;
+  tokensDisabled: number;
+  tokensWithCatalog: number;
+  tokensWithPassed: number;
+  tokensWithTraffic: number;
+  catalogRows: number;
+  catalogNames: number;
+  probes: number;
+  probesPassed: number;
+  probesFailed: number;
+  probesRetry: number;
+  probesPending: number;
+  probeEvents: number;
+  probeEventsPassed: number;
+  routes: number;
+  routesEnabled: number;
+  routesWithTraffic: number;
+  routesWithZeroTraffic: number;
+  routesSingleLane: number;
+  lanes: number;
+  lanesEnabledFlag: number;
+  lanesAllProtocolsPassed: number;
+  lanesPartialEvidence: number;
+  lanesDisabledParent: number;
+  lanesWithTraffic: number;
+  lanesChosen: number;
+  lanesObservedEligible: number;
+  lanesWithRate: number;
+  lanesWithAnyPrice: number;
+  requests: number;
+  succeeded: number;
+  cancelled: number;
+  outcomeUnknown: number;
+  failed: number;
+  running: number;
+  attempts: number;
+  attemptsSucceeded: number;
+  promptTokens: number;
+  completionTokens: number;
+  reasonTotals: Record<string, number>;
+  reasonEvaluations: number;
+  firstRequestAt: string | null;
+  lastRequestAt: string | null;
+  firstProbeAt: string | null;
+  lastProbeAt: string | null;
+  top3Requests: number;
+  top3SharePct: number | null;
+  anomalies: number;
+}
+
+export interface RoutingSnapshotKey {
+  id: number;
+  name: string;
+  enabled: boolean;
+  maxRate: number | null;
+  strategy: string;
+  scopeAllow: string[];
+  scopeExclude: string[];
+  maxRpm: number;
+  maxInflight: number;
+  requests: number;
+  succeeded: number;
+  // The real backend emits only outcome buckets that occurred (a missing bucket
+  // means real zero for display aggregation); the mockup fixture lists all five.
+  outcomes: {
+    succeeded?: number;
+    running?: number;
+    outcome_unknown?: number;
+    failed?: number;
+    cancelled?: number;
+  };
+  models: string[];
+  protocols: string[];
+}
+
+export interface RoutingSnapshotSite {
+  id: number;
+  name: string;
+  platform: string;
+  enabled: boolean;
+  accounts: number;
+  tokensTotal: number;
+  tokensEnabled: number;
+  attempts: number;
+  lanes: number;
+  discovered: number;
+  passed: number;
+  probes: number;
+  rates: Array<number | null>;
+  balance: number | null;
+  todayActualCost: number | null;
+  concurrency: number | null;
+  syncedAt: string | null;
+}
+
+export interface RoutingSnapshotAccount {
+  id: number;
+  name: string;
+  enabled: boolean;
+  siteId: number;
+  site: string;
+  enabledTokens: number;
+  tokens: number;
+  syncedAt: string | null;
+  balance: number | null;
+  frozenBalance: number | null;
+  concurrency: number | null;
+  rpmLimit: number | null;
+  upstreamStatus: string | null;
+  todayActualCost: number | null;
+  todayOriginalCost: number | null;
+  todayRequests: number | null;
+  todayTokens: number | null;
+  totalActualCost: number | null;
+}
+
+export interface RoutingSnapshotToken {
+  id: number;
+  name: string;
+  enabled: boolean;
+  siteId: number;
+  site: string;
+  accountId: number;
+  account: string;
+  effectiveRate: number | null;
+  groupRate: number | null;
+  snapshotRate: number | null;
+  billingValidUntil: string | null;
+  discovered: number;
+  available: number;
+  enabledCatalog: number;
+  catalogNames: string[];
+  probes: {
+    total: number;
+    passed: number;
+    failed: number;
+    retry: number;
+    pending: number;
+  };
+  attempts: number;
+  lanes: number;
+}
+
+export interface RoutingLaneEvidence {
+  status: string;
+  http_status: number;
+  error_code: string | null;
+  failure_class: string | null;
+  tested_at: string | null;
+  valid_until: string | null;
+  fail_count: number;
+  owner: string;
+}
+
+export interface RoutingLanePrices {
+  inputPriceMicro: number | null;
+  outputPriceMicro: number | null;
+  cacheReadPriceMicro: number | null;
+  cacheWritePriceMicro: number | null;
+}
+
+export interface RoutingLaneActual {
+  attempts: number;
+  succeeded: number;
+  outcomeUnknown: number;
+  cancelled: number;
+  failed: number;
+  completionPct: number | null;
+  p50TtftMs: number | null;
+  p50DurationMs: number | null;
+  p95DurationMs: number | null;
+  ttftSamples: number;
+  requestStatuses: Record<string, number>;
+}
+
+export interface RoutingSnapshotLane {
+  channelId: number;
+  tokenId: number;
+  tokenName: string;
+  tokenEnabled: boolean;
+  siteId: number;
+  site: string;
+  accountId: number;
+  account: string;
+  upstreamModel: string;
+  priority: number;
+  enabled: boolean;
+  protocols: string[];
+  prices: RoutingLanePrices;
+  rate: number | null;
+  groupRate: number | null;
+  snapshotRate: number | null;
+  billingValidUntil: string | null;
+  evidence: Record<string, RoutingLaneEvidence | null>;
+  observedEligibleIn: number;
+  observedChosenIn: number;
+  observedReasons: Record<string, number>;
+  actual: RoutingLaneActual;
+}
+
+export interface RoutingDemandAnomaly {
+  requestStatus: string;
+  errorCode: string;
+  errorClass: string;
+  count: number;
+}
+
+export interface RoutingRouteDemand {
+  total: number;
+  succeeded: number;
+  cancelled: number;
+  outcomeUnknown: number;
+  failed: number;
+  running: number;
+  completionPct: number | null;
+  promptTokens: number;
+  completionTokens: number;
+  avgDurationMs: number | null;
+  p50DurationMs: number | null;
+  p95DurationMs: number | null;
+  p50TtftMs: number | null;
+  p95TtftMs: number | null;
+  ttftSamples: number;
+  firstAt: string | null;
+  lastAt: string | null;
+  keys: string[];
+  protocols: string[];
+  reasons: Record<string, number>;
+  avgCandidates: number | null;
+  eligibleLanes: number;
+  chosenLanes: number;
+  eligibleIn: Record<string, number>;
+  chosenIn: Record<string, number>;
+  anomalies: RoutingDemandAnomaly[];
+}
+
+export interface RoutingSnapshotRoute {
+  id: number;
+  name: string;
+  enabled: boolean;
+  strategy: string;
+  settings: {
+    strategy: string;
+    maxAttempts: number;
+    timeoutSeconds: number;
+    allowConversion: boolean;
+    allowContinuation: boolean;
+  };
+  createdAt: string;
+  demand: RoutingRouteDemand;
+  lanes: RoutingSnapshotLane[];
+}
+
+export interface RoutingHourlyPoint {
+  hour: string;
+  succeeded: number;
+  cancelled: number;
+  outcome_unknown: number;
+  failed: number;
+  running: number;
+  total: number;
+}
+
+export interface RoutingProbeEvent {
+  token_id: number;
+  model: string;
+  protocol: string;
+  tier: string;
+  status: string;
+  http_status: number;
+  error_code: string | null;
+  failure_class: string | null;
+  duration_ms: number;
+  at: string;
+  cost_usd: number | null;
+  rate_multiplier: number | null;
+  tokenName: string;
+  site: string;
+}
+
+export interface RoutingSnapshot {
+  meta: RoutingSnapshotMeta;
+  overview: RoutingSnapshotOverview;
+  keys: RoutingSnapshotKey[];
+  sites: RoutingSnapshotSite[];
+  accounts: RoutingSnapshotAccount[];
+  tokens: RoutingSnapshotToken[];
+  routes: RoutingSnapshotRoute[];
+  hourly: RoutingHourlyPoint[];
+  recentProbeEvents: RoutingProbeEvent[];
+}

@@ -1,0 +1,291 @@
+{
+  "common": {
+    "comma": ", ",
+    "enumeration": ", ",
+    "semicolon": "; ",
+    "period": ". ",
+    "and": " and "
+  },
+  "rail": {
+    "title": "Demand routes",
+    "aria": "Model routes",
+    "scopeAria": "Route scope",
+    "scopeReal": "With traffic",
+    "scopeAll": "All routes",
+    "countReal": "Sorted by real request volume",
+    "countAll": "All {{count}} routes · zero-traffic included",
+    "countMatch": "{{count}} matching",
+    "searchPlaceholder": "Search model / route name…",
+    "searchAria": "Search routes",
+    "listAria": "Select a route",
+    "emptyTitle": "No routes match “{{query}}”.",
+    "emptyHint": "Try gpt, deepseek or image.",
+    "zeroTraffic": "No real traffic",
+    "lanesOnly": "{{count}} lanes",
+    "lanesReview": "{{count}} lanes · View review →",
+    "footerZeroLead": "online routes have no real requests yet.",
+    "footerZeroLeadOne": "online route has no real requests yet.",
+    "showAll": "View all {{count}} routes →",
+    "footerAllLead": "Zero traffic ≠ unavailable",
+    "footerAllBody": ": it only means no real requests in this snapshot; the route may simply not have been selected downstream."
+  },
+  "stage": {
+    "aria": "Lane anatomy of the selected route",
+    "routeNo": "ROUTE {{no}}",
+    "live": "Real traffic present",
+    "idle": "Zero traffic in snapshot",
+    "maxAttempts": "Up to {{value}} attempts",
+    "timeout": "Timeout {{value}}s",
+    "conversion": "Cross-protocol conversion · {{state}}",
+    "on": "On",
+    "off": "Off",
+    "requests": "Real requests in snapshot",
+    "requestsUnit": "req",
+    "completion": "Actual completion rate",
+    "p50Duration": "Completed P50 duration",
+    "p50Ttft": "First token · P50 TTFT"
+  },
+  "laneHead": {
+    "title": "Upstream lanes",
+    "aria": "Upstream lanes",
+    "countOnly": "Lanes: {{count}}",
+    "allZero": "Lanes: {{count}} · all priority=0",
+    "samePriority": "Lanes: {{count}} · priority {{priority}}",
+    "priorityRange": "Lanes: {{count}} · priority {{min}}–{{max}}",
+    "legendChosen": "Chosen",
+    "legendCandidate": "Candidate · unused",
+    "legendBlocked": "Not shortlisted"
+  },
+  "lane": {
+    "empty": "This route has no lanes in the pool yet.",
+    "rowTitle": "Open the file for lane #{{id}}",
+    "rateChipTitle": "Effective multiplier (effectiveRate)",
+    "badgeChosen": "Chosen {{count}}",
+    "badgeCandidate": "Candidate · unused",
+    "badgeBlockedFallback": "Not shortlisted",
+    "noteChosen": "Completed {{pct}}",
+    "noteChosenTtft": "Completed {{pct}} · TTFT {{ttft}}",
+    "noteCandidate": "Shortlisted {{count}}× · 0 real traffic",
+    "noteBlocked": "Shortlisted 0×",
+    "noteIdle": "Supply-side evidence only",
+    "footLiveLead": "Select any lane to view ",
+    "footLiveStrong1": "its multiplier, protocol evidence and real outcomes",
+    "footLiveMid": ". The list uses only the snapshot; ",
+    "footLiveStrong2": "“candidate”",
+    "footLiveTail": " means real planning allowed it, yet no request ever landed on it.",
+    "footZeroLead": "This route has no real requests. Lane state reflects only ",
+    "footZeroStrong": "enablement and probe evidence",
+    "footZeroTail": ", not whether it has actually been dispatched."
+  },
+  "brief": {
+    "aria": "Dispatch brief or lane file",
+    "eye": "DISPATCH BRIEF · REVIEW",
+    "titleLive": "Why did this shift land here?",
+    "titleZero": "No real flights yet",
+    "tagLive": "Traffic evidence",
+    "tagZero": "Supply watch",
+    "evalTitle": "Where candidate evaluations went",
+    "evalMeta": "{{count}} total · multiple per request",
+    "landingTitle": "Where real requests landed",
+    "landingMeta": "{{count}} attempts",
+    "attemptUnit": "attempts",
+    "noReasons": "The snapshot recorded no candidate evaluation details for this route.",
+    "noLanding": "No request landed on any lane in this snapshot.",
+    "landingFoot": "{{eligible}} lanes were shortlisted and {{chosen}} were actually selected. A candidate is only allowed on stage; real traffic shows who truly caught the requests.",
+    "empty": "This route received no requests in the snapshot, so there is no candidate evaluation or landing to review. You can still inspect its upstream lanes, multipliers and probe state in the lanes list."
+  },
+  "dossier": {
+    "back": "← Back to dispatch brief",
+    "eye": "LANE FILE · CH#{{id}}",
+    "tag": "Lane file",
+    "effectiveLabel": "Effective multiplier · effectiveRate",
+    "groupRate": "Group multiplier {{rate}}",
+    "snapshotRate": "Billing snapshot {{rate}}",
+    "keyEnabled": "Key enabled",
+    "keyDisabled": "Key disabled",
+    "laneEnabled": "enabled",
+    "laneDisabled": "disabled",
+    "laneChip": "Lane {{state}} · priority {{priority}}",
+    "channelChip": "ch#{{id}}",
+    "evidenceTitle": "Protocol evidence",
+    "evidenceMeta": "{{count}} lane protocols",
+    "protoNoRecord": "No record",
+    "protoHttpTime": "HTTP {{status}} · {{time}}",
+    "errorWithClass": "{{code}} · {{failureClass}}",
+    "errorOnly": "{{code}}",
+    "modelMapping": "Model mapping: ",
+    "resultsTitle": "Real outcomes",
+    "resultsMeta": "REQUEST ATTEMPTS",
+    "attemptsLabel": "Attempts on this lane",
+    "attemptsValue": "{{count}} attempts",
+    "completedLabel": "Completed / completion",
+    "completedValue": "{{succeeded}} · {{pct}}",
+    "ttftLabel": "First token · P50",
+    "durationLabel": "Duration · P50",
+    "attemptsNote": "Cancelled {{cancelled}} · outcome unknown {{outcomeUnknown}} · failed {{failed}}. Unknown outcomes are mostly stream interruptions or timeouts after the request was sent upstream.",
+    "attemptsNoteZero": "No real request has landed on this lane yet; “probe passed” is not proof of stable operation.",
+    "planningTitle": "Real planning record",
+    "planningMeta": "{{count}} request snapshots",
+    "eligibleLabel": "Marked eligible",
+    "chosenLabel": "Finally selected",
+    "eligibleValue": "{{count}} times",
+    "chosenValue": "{{count}} times",
+    "planningReasons": "Reasons observed: {{reasons}}.",
+    "planningNoReasons": "This lane does not appear in any captured candidate list; the snapshot cannot explain why it was skipped.",
+    "planningNone": "This route received no requests, so there is no real planning record.",
+    "pricesTitle": "Model price settings",
+    "pricesMeta": "ROUTE CHANNEL PRICES",
+    "pricesAllUnsetLead": "Input / output / cache read / cache write: ",
+    "pricesAllUnsetStrong": "all unset (—)",
+    "pricesAllUnsetTail": ". Only group multipliers exist now; USD unit prices cannot be derived from them.",
+    "priceInput": "Input",
+    "priceOutput": "Output",
+    "priceCacheRead": "Cache read",
+    "priceCacheWrite": "Cache write",
+    "pricesConfiguredNote": "Unit prices are final prices per million tokens (micro units, 1 = 1,000,000 micro); — means unset. Multipliers are not USD unit prices and cannot be used to derive them."
+  },
+  "risk": {
+    "zeroFlow": {
+      "tag": "Supply watch",
+      "title": "No real calls does not mean no supply.",
+      "body": "Lanes in the snapshot: {{lanes}} — {{ready}} fully probed, {{partial}} partially recheck-due or disabled, {{stopped}} under a disabled Key. Whether they are worth keeping depends on whether demand arrives."
+    },
+    "sameSource": {
+      "tag": "Single-source risk",
+      "title": "{{candidates}} candidates on the surface, but only {{accounts}} upstream account.",
+      "pair": "ch#{{a}}{{and}}ch#{{b}} both point to {{site}} / {{account}} / {{token}}. ",
+      "blocked": "Another lane, {{token}}, sits at {{rate}} and is blocked by the Key cap of {{cap}}. ",
+      "tail": "When this account fails, the candidate pool has no cross-account backup."
+    },
+    "lowCompletion": {
+      "tag": "Primary lane stalling",
+      "titleBand": "Only about 3 of every 4 requests complete; slowness and interruptions concentrate on low-price lanes.",
+      "titleLow": "Actual completion is only {{pct}}%; slowness and interruptions concentrate on low-price lanes.",
+      "titleHigh": "Actual completion is {{pct}}%, below par; interruptions concentrate on low-price lanes.",
+      "intro": "{{total}} requests: {{succeeded}} completed",
+      "cancelled": "{{count}} cancelled",
+      "outcomeUnknown": "{{count}} outcome unknown",
+      "failed": "{{count}} failed",
+      "running": "{{count}} still running from earlier",
+      "weakLane": "{{token}} completed only {{succeeded}} of {{attempts}} attempts",
+      "strongLane": "{{token}} completed {{succeeded}}/{{attempts}} yet was selected only {{attempts}} times; median TTFT {{ttft}} s.",
+      "strongLaneNoTtft": "{{token}} completed {{succeeded}}/{{attempts}} yet was selected only {{attempts}} times; no TTFT sample."
+    },
+    "lowPrice": {
+      "tag": "Low-price dependency",
+      "title": "{{token}} alone took {{attempts}} / {{total}} requests.",
+      "body": "{{eligible}} lanes were once allowed by planning, but after {{chosen}} took the stage, all other lanes shared only {{rest}} attempts. If this {{rate}} low-price lane is blocked, the backups have almost no real-traffic evidence."
+    },
+    "underused": {
+      "tag": "Backup unused",
+      "title": "{{eligible}} lanes were shortlisted, but only {{chosen}} ever carried traffic.",
+      "body": "{{top}} ({{topRate}}) and {{second}} ({{secondRate}}) carried every request. The other candidates, even with passing evidence, lack real latency and completion samples; a fallback would be a blind switch."
+    },
+    "tinySample": {
+      "tag": "Tiny sample",
+      "title": "Request count is just {{total}}; stability cannot be judged yet.",
+      "body": "Only {{token}} ({{rate}}) has been validated so far. Other lanes once allowed by planning that still lack real samples: {{extra}}. Keep the evidence; do not crown or retire them yet."
+    },
+    "sameAccount": {
+      "tag": "Same-account risk",
+      "title": "{{candidates}} candidates look like backups, but all sit under {{account}}.",
+      "body": "Only {{token}} has actually taken orders for this route. The shortlisted lanes {{tokens}} belong to the same upstream account; rate limits or bans on that account hit all of them at once."
+    },
+    "singlePoint": {
+      "tag": "Single point of traffic",
+      "title": "{{lanes}} lane takes orders; {{token}} alone handles all {{attempts}}.",
+      "body": "The candidate pool lists {{candidates}} lane(s) once allowed by planning, yet no other lane received real traffic. Reliability has only been validated on this upstream; the backups remain paper supply."
+    },
+    "review": {
+      "tag": "Review note",
+      "title": "{{chosen}} lanes shared {{attempts}} requests; the primary lane holds {{share}}%.",
+      "body": "{{eligible}} candidates were once shortlisted; real outcomes can inform the next ordering instead of relying only on “probe passed”."
+    },
+    "noLanding": {
+      "title": "There are real requests, but no attempt landed on any lane in the snapshot.",
+      "body": "Requests may still be running or produced no attempt record; we cannot yet tell which lane took the stage."
+    }
+  },
+  "sim": {
+    "kicker": "WHAT-IF · computed locally in your browser",
+    "titleWithRoute": "What-if dispatch · {{name}}",
+    "close": "Close what-if dispatch",
+    "intro": "Put real candidates and traffic outcomes through three proposal objectives to see how the relay order changes. Nothing is written to config and no upstream request is sent.",
+    "objectiveLabel": "Objective",
+    "objectiveMeta": "Local state · reorders instantly",
+    "objectivesAria": "What-if objective",
+    "objectives": {
+      "steady": {
+        "label": "Stable first",
+        "hint": "Protect completion first"
+      },
+      "price": {
+        "label": "Low price first",
+        "hint": "Lowest multiplier first"
+      },
+      "fast": {
+        "label": "Low latency first",
+        "hint": "Look at first token first"
+      }
+    },
+    "rule": {
+      "box": "Live routing is still {{strategy}} / priority {{level}}.",
+      "levelMixed": "mixed",
+      "steady": {
+        "lead": "Stable first:",
+        "body": "Start from real completion. Only lanes with ≥5 real attempts can be primary; 1–4 attempts stay in the observer tier so one lucky success does not outrank a hundred validations; probe-only lanes go to reserve."
+      },
+      "price": {
+        "lead": "Low price first:",
+        "body": "Sort by effective multiplier ascending; equal multipliers fall back to the real-traffic tier and completion. Unknown multipliers get no price advantage. A multiplier is not a USD unit price and does not guarantee the lowest final cost."
+      },
+      "fast": {
+        "lead": "Low latency first:",
+        "body": "Sort by observed median time to first token ascending; lanes with no real traffic or no TTFT go last. Unknown latency is never treated as 0."
+      }
+    },
+    "sequenceLabel": "Proposed relay order",
+    "sequenceMeta": "Eligibility follows real planning · {{count}} lanes",
+    "tier": {
+      "main": "Core candidate",
+      "observe": "Observer · sample <5",
+      "reserve": "Reserve · probe only"
+    },
+    "role": {
+      "primary": "Suggested primary",
+      "relay": "Relay backup",
+      "watch": "Observer",
+      "reserve": "Reserve"
+    },
+    "actual": {
+      "observed": "{{attempts}} real attempts · {{pct}} completed · TTFT {{ttft}}",
+      "zero": "0 real attempts · probe passed only; latency and stability unknown"
+    },
+    "empty": {
+      "noTrafficTitle": "This route has no real requests, so the snapshot has no lane that was ever shortlisted to reorder.",
+      "noTrafficHint": "Its lane count is {{lanes}}, reflecting supply only; real traffic must arrive before outcomes can drive the order.",
+      "noCandidateTitle": "This route has real requests, but no lane in the snapshot was ever shortlisted for reordering.",
+      "noCandidateHint": "Its lane count is {{lanes}}, reflecting supply only; real planning must allow a lane before outcomes can drive the order."
+    },
+    "callout": {
+      "oneAccount": {
+        "title": "No matter how you reorder, there is only one upstream account.",
+        "body": "The candidates {{tokens}} all belong to {{accounts}}; the upstream Key count is {{keys}}. An account-level failure hits the whole candidate pool at once; real fallback can only come from a higher downstream multiplier cap or a new account."
+      },
+      "lowFlow": {
+        "title": "Plenty of backups, but almost none have seen real traffic.",
+        "body": "Real traffic has reached only {{withFlow}} of {{total}} candidates. The remaining {{withoutFlow}} may fail to take over; validate them with a small traffic share instead of treating “probe passed” as stable."
+      },
+      "price": {
+        "title": "Cheap is not always stable, and expensive may never get a chance.",
+        "body": "In this order, the {{rate}} low-price candidates lead, but a probe-only lane still ranks behind an equally priced lane with real traffic. Only {{withFlow}} candidates have a real completion rate to compare.",
+        "bodyNoRate": "In this order, the lowest-price candidates lead, but a probe-only lane still ranks behind an equally priced lane with real traffic. Only {{withFlow}} candidates have a real completion rate to compare."
+      },
+      "good": {
+        "title": "The candidate pool spans multiple independent accounts, so cross-account relay is possible.",
+        "body": "{{total}} candidates come from {{keys}} upstream Keys across {{accounts}} accounts; {{withFlow}} have real traffic, while {{withoutFlow}} still have only probe evidence."
+      }
+    },
+    "foot": "What-if results follow transparent proposal rules in the UI and do not represent the live dispatch algorithm; candidate eligibility reuses the real planning results in the snapshot."
+  }
+}

@@ -1,1020 +1,511 @@
-// FR-UI-013, FR-UI-004, FR-POOL-035, FR-UX-019: model pool and route management page,
-// laid out as a full-screen data page (filter card, stat bar, self-scrolling table,
-// always-visible footer).
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
-import {
-  Alert,
-  App,
-  Button,
-  Empty,
-  Flex,
-  Input,
-  InputNumber,
-  Segmented,
-  Select,
-  Skeleton,
-  Space,
-  Table,
-  Tag,
-  Tooltip,
-  Typography,
-} from 'antd';
-import type { TableColumnsType } from 'antd';
-import { ReloadOutlined } from '@ant-design/icons';
+// FR-UI-013 / FR-UI-034: model pool & routing page. Replaces the old cards/matrix page
+// with the approved two-view cockpit: Route Tower (runtime, single model) and Pool
+// Atlas (whole-pool supply & demand), sharing one selected model inside one page.
+// Data comes from one local read-only snapshot; the only write surface is the retained
+// route-management drawer, opened explicitly from the hero.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { Alert, Button, Empty, Skeleton, Tooltip } from 'antd';
+import { ControlOutlined, ReloadOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/endpoints';
-import type { PoolModel, Route } from '@/api/types';
+import type { RoutingSnapshot } from '@/api/types';
 import { PageToolbar } from '@/app/page-toolbar';
-import { useRuntime } from '@/app/runtime';
-import { DASH, formatDate, formatDateTime, formatNumber, formatShortTime } from '@/lib/format';
 import { errorText } from '@/lib/errors';
-import { enumLabel, toggleBusinessState } from '@/lib/status';
-import { useColumnSettings } from '@/components/useColumnSettings';
-import { RequestErrorAlert, RequestErrorResult } from './RequestError';
-import { ConclusionBand } from '../cost/report-parts';
-import { BusinessStateTag, ChannelStateTag } from './StatusTags';
-import { ModelPoolDrawer } from './ModelPoolDrawer';
-import { PoolCards, PoolMatrix } from './PoolViews';
+import { formatNumber } from '@/lib/format';
+import AtlasView from './atlas/AtlasView';
+import { defaultRouteName, type RoutingView } from './model-pool-routing';
 import { RouteDrawer } from './RouteDrawer';
-import {
-  CHANNEL_STATES,
-  PAGE_SIZE_OPTIONS,
-  formatLocale,
-  pageSizeParam,
-  positiveIntParam,
-  routingKeys,
-} from './routing-utils';
+import { routingKeys } from './routing-utils';
+import TowerView from './tower/TowerView';
+import './routing-page.css';
 
-type RoutingTab = 'pools' | 'routes';
-type PoolView = 'cards' | 'matrix';
+const SNAPSHOT_KEY = ['model-pool-routing', 'snapshot'] as const;
 
-// FR-UX-011: the batch report is the single feedback level for a batch write.
-type BatchReport = {
-  enabled: boolean;
-  succeeded: number;
-  failed: { name: string; reason: string }[];
-};
+function TowerGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4 18c3-7 6-10 9-8s4 2 7-3" />
+      <circle cx="4" cy="18" r="1.5" />
+      <circle cx="20" cy="7" r="1.5" />
+    </svg>
+  );
+}
 
-interface StatItem {
-  key: string;
-  label: string;
-  hint: string;
-  value: string;
-  note?: string;
+function AtlasGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="5" cy="6" r="2" />
+      <circle cx="19" cy="6" r="2" />
+      <circle cx="12" cy="18" r="2" />
+      <path d="M7 6h10M6 8l5 8M18 8l-5 8" />
+    </svg>
+  );
+}
+
+function snapshotTime(meta: RoutingSnapshot['meta']): string {
+  const local = meta.capturedAtLocal?.trim();
+  if (local) return local.replace(/\s*[+-]\d{2}:?\d{2}$/, '');
+  return meta.capturedAtUtc?.replace('T', ' ').replace(/\.\d+Z$/, 'Z') ?? '';
 }
 
 export default function RoutingPage() {
   const { t, i18n } = useTranslation(['routing', 'common']);
-  const locale = formatLocale(i18n.language);
+  const locale = i18n.resolvedLanguage?.startsWith('en') ? 'en-US' : 'zh-CN';
   const navigate = useNavigate();
-  const { modal } = App.useApp();
   const queryClient = useQueryClient();
-  const { timeZone } = useRuntime();
   const [searchParams, setSearchParams] = useSearchParams();
+  const [resetSignal, setResetSignal] = useState(0);
+  const [simulationOpen, setSimulationOpen] = useState(false);
+  const [manageRouteId, setManageRouteId] = useState<number | null>(null);
+  const viewTabRefs = useRef<Record<RoutingView, HTMLButtonElement | null>>({
+    tower: null,
+    atlas: null,
+  });
 
-  const page = positiveIntParam(searchParams.get('page')) ?? 1;
-  const pageSize = pageSizeParam(searchParams.get('pageSize'), 20);
-  const search = (searchParams.get('search') ?? '').trim();
-  const reachParam = searchParams.get('reach');
-  const reach = reachParam === 'reachable' || reachParam === 'unreachable' ? reachParam : '';
-  const siteId = positiveIntParam(searchParams.get('siteId'));
-  const tab: RoutingTab = searchParams.get('tab') === 'routes' ? 'routes' : 'pools';
-  const view: PoolView = searchParams.get('view') === 'matrix' ? 'matrix' : 'cards';
-  const routeId = positiveIntParam(searchParams.get('route'));
+  const snapshotQuery = useQuery({
+    queryKey: SNAPSHOT_KEY,
+    queryFn: api.modelPoolRoutingSnapshot,
+    staleTime: 15_000,
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
+  });
+  const snapshot = snapshotQuery.data;
 
-  const [searchDraft, setSearchDraft] = useState(search);
-  const [selectedModel, setSelectedModel] = useState<PoolModel | null>(null);
-  const [selectedRouteIds, setSelectedRouteIds] = useState<number[]>([]);
-  const [batchPending, setBatchPending] = useState(false);
-  const [batchReport, setBatchReport] = useState<BatchReport | null>(null);
-  const [jumpDraft, setJumpDraft] = useState('');
+  // Only needed when the explicit management drawer is opened; the cockpit itself
+  // renders exclusively from the snapshot above.
+  const routesQuery = useQuery({
+    queryKey: routingKeys.routes(),
+    queryFn: api.listRoutes,
+    enabled: manageRouteId !== null,
+  });
 
-  // FR-UX-019: the table body is the only scroll container of this page; its height is
-  // measured from the flex box that owns the remaining vertical space.
-  const tableScrollRef = useRef<HTMLDivElement | null>(null);
-  const [tableBodyHeight, setTableBodyHeight] = useState(0);
+  const rawView = searchParams.get('view');
+  const rawRoute = searchParams.get('route') ?? '';
+  const legacySearch = searchParams.get('search') ?? '';
+  const view: RoutingView = rawView === 'atlas' ? 'atlas' : 'tower';
+  const defaultName = snapshot ? defaultRouteName(snapshot) : '';
 
+  // Route names are the public deep-link key. Legacy numeric ?route=<id> links are
+  // resolved to the current name so old bookmarks keep landing on the same model.
+  const selectedRouteName = useMemo(() => {
+    if (!snapshot) return '';
+    if (rawRoute && snapshot.routes.some((route) => route.name === rawRoute)) return rawRoute;
+    if (/^\d+$/.test(rawRoute)) {
+      const legacy = snapshot.routes.find((route) => String(route.id) === rawRoute);
+      if (legacy) return legacy.name;
+    }
+    return defaultName;
+  }, [snapshot, rawRoute, defaultName]);
+
+  const selectedRoute = useMemo(
+    () => snapshot?.routes.find((route) => route.name === selectedRouteName),
+    [snapshot, selectedRouteName],
+  );
+
+  // Repair invalid / legacy deep links without adding history entries. A route that
+  // vanished after a refresh falls back to the highest-demand route (or empty state).
   useEffect(() => {
-    setSearchDraft(search);
-  }, [search]);
-
-  useEffect(() => {
-    setJumpDraft('');
-  }, [page, pageSize, tab]);
-
-  useEffect(() => {
-    const container = tableScrollRef.current;
-    if (!container || typeof ResizeObserver === 'undefined') return;
-    const measure = () => {
-      const header = container.querySelector('thead');
-      const headerHeight = header instanceof HTMLElement ? header.getBoundingClientRect().height : 0;
-      const available = container.clientHeight - headerHeight - 2;
-      setTableBodyHeight(available > 0 ? Math.floor(available) : 0);
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(container);
-    return () => observer.disconnect();
-  }, [tab, view]);
-
-  const updateParams = useCallback(
-    (
-      updates: Record<string, string | null | undefined>,
-      options?: { replace?: boolean },
-    ) => {
+    if (!snapshot) return;
+    const byName = rawRoute !== '' && snapshot.routes.some((route) => route.name === rawRoute);
+    const legacy =
+      rawRoute !== '' && /^\d+$/.test(rawRoute)
+        ? snapshot.routes.find((route) => String(route.id) === rawRoute)
+        : undefined;
+    if (byName) return;
+    if (legacy) {
       setSearchParams(
         (previous) => {
           const next = new URLSearchParams(previous);
-          for (const [key, value] of Object.entries(updates)) {
-            if (value === null || value === undefined || value === '') next.delete(key);
-            else next.set(key, value);
-          }
+          next.set('route', legacy.name);
           return next;
         },
-        { replace: options?.replace ?? false },
+        { replace: true },
+      );
+      return;
+    }
+    if (rawRoute !== '' || searchParams.has('tab')) {
+      setSearchParams(
+        (previous) => {
+          const next = new URLSearchParams(previous);
+          next.delete('route');
+          next.delete('tab');
+          return next;
+        },
+        { replace: true },
+      );
+    }
+  }, [snapshot, rawRoute, searchParams, setSearchParams]);
+
+  const setView = useCallback(
+    (next: RoutingView) => {
+      setSimulationOpen(false);
+      setSearchParams(
+        (previous) => {
+          const params = new URLSearchParams(previous);
+          if (next === 'atlas') params.set('view', 'atlas');
+          else params.delete('view');
+          return params;
+        },
+        { replace: false },
       );
     },
     [setSearchParams],
   );
 
-  const poolsQuery = useQuery({
-    queryKey: routingKeys.pools({ page, pageSize, search, reach, siteId }),
-    queryFn: () =>
-      api.listPools({
-        page,
-        pageSize,
-        search: search || undefined,
-        reach: reach || undefined,
-        siteId,
-      }),
-  });
+  const handleSelectRoute = useCallback(
+    (routeName: string) => {
+      if (!snapshot?.routes.some((route) => route.name === routeName)) return;
+      setSearchParams(
+        (previous) => {
+          const params = new URLSearchParams(previous);
+          params.set('route', routeName);
+          if (view === 'atlas') params.set('view', 'atlas');
+          else params.delete('view');
+          return params;
+        },
+        { replace: true },
+      );
+    },
+    [snapshot, setSearchParams, view],
+  );
 
-  const routesQuery = useQuery({
-    queryKey: routingKeys.routes(),
-    queryFn: api.listRoutes,
-  });
-
-  const sitesQuery = useQuery({
-    queryKey: routingKeys.sites(),
-    queryFn: api.listSites,
-  });
-
-  useEffect(() => {
-    const data = poolsQuery.data;
-    if (!data || data.total <= 0 || data.models.length > 0) return;
-    const lastPage = Math.max(1, Math.ceil(data.total / data.pageSize));
-    if (page > lastPage) {
-      updateParams({ page: String(lastPage) }, { replace: true });
-    }
-  }, [page, poolsQuery.data, updateParams]);
-
-  const refreshAll = () => {
-    void poolsQuery.refetch();
-    void routesQuery.refetch();
-    void sitesQuery.refetch();
-  };
-
-  const applySearch = (value: string) => {
-    const trimmed = value.trim();
-    updateParams({ search: trimmed || null, page: '1' }, { replace: true });
-  };
-
-  const changeFilter = (updates: Record<string, string | null | undefined>) => {
-    const trimmed = searchDraft.trim();
-    updateParams({ ...updates, search: trimmed || null, page: '1' }, { replace: true });
-  };
-
-  const clearFilters = () => {
-    setSearchDraft('');
-    updateParams(
-      { search: null, reach: null, siteId: null, page: '1' },
+  const handleResetView = useCallback(() => {
+    setResetSignal((value) => value + 1);
+    setSearchParams(
+      (previous) => {
+        const params = new URLSearchParams(previous);
+        params.delete('route');
+        if (view === 'atlas') params.set('view', 'atlas');
+        else params.delete('view');
+        return params;
+      },
       { replace: true },
     );
-  };
+  }, [setSearchParams, view]);
 
-  const handlePagination = (nextPage: number, nextPageSize: number) => {
-    if (nextPageSize !== pageSize) {
-      updateParams({ page: '1', pageSize: String(nextPageSize) }, { replace: true });
-    } else {
-      updateParams({ page: String(nextPage) }, { replace: true });
-    }
-  };
-
-  const openRoute = (id: number) => {
-    updateParams({ route: String(id) });
-  };
-
-  const closeRoute = () => {
-    updateParams({ route: null }, { replace: true });
-  };
-
-  const renderEmptyState = (title: string, description: string, actions: ReactNode) => (
-    <Empty
-      image={Empty.PRESENTED_IMAGE_SIMPLE}
-      description={
-        <Flex vertical gap={4}>
-          <Typography.Text strong>{title}</Typography.Text>
-          <Typography.Text type="secondary">{description}</Typography.Text>
-        </Flex>
-      }
-    >
-      {actions}
-    </Empty>
-  );
-
-  const filtersActive = Boolean(search || reach || siteId);
-  const refreshing =
-    poolsQuery.isFetching || routesQuery.isFetching || sitesQuery.isFetching;
-  const partialFailure =
-    (poolsQuery.isError || routesQuery.isError) &&
-    (poolsQuery.isSuccess || routesQuery.isSuccess);
-
-  const sizeOptions = (PAGE_SIZE_OPTIONS as readonly number[]).includes(pageSize)
-    ? [...PAGE_SIZE_OPTIONS]
-    : [...PAGE_SIZE_OPTIONS, pageSize].sort((left, right) => left - right);
-
-  const routeData = routesQuery.data?.routes ?? [];
-  const activeRoute = routeId === undefined
-    ? undefined
-    : routeData.find((route) => route.id === routeId);
-
-  // Selection never points at a route that disappeared after a refetch.
+  // FR-UI-034: 1 / 3 switch views, ignored inside form fields and while a drawer is
+  // open, mirroring the approved cockpit keyboard contract.
   useEffect(() => {
-    setSelectedRouteIds((previous) => {
-      const live = previous.filter((id) => routeData.some((route) => route.id === id));
-      return live.length === previous.length ? previous : live;
-    });
-  }, [routeData]);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName?.toUpperCase() ?? '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return;
+      if (simulationOpen || manageRouteId !== null) return;
+      if (event.key === '1') setView('tower');
+      else if (event.key === '3') setView('atlas');
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [setView, simulationOpen, manageRouteId]);
 
-  const selectedRoutes = routeData.filter((route) => selectedRouteIds.includes(route.id));
-  const enabledRoutes = routeData.filter((route) => route.enabled).length;
-  const coolingChannels = routeData.reduce(
-    (total, route) => total + (route.health?.coolingChannels ?? 0),
-    0,
-  );
-  const coolingKnown = routeData.every((route) => typeof route.health?.coolingChannels === 'number');
-  const routesReady = routesQuery.data !== undefined;
-  const pageState =
-    !routesReady || routeData.length === 0 ? null : enabledRoutes > 0 ? 'available' : 'disabled';
+  const handleTabKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, current: RoutingView) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const next: RoutingView =
+      event.key === 'Home'
+        ? 'tower'
+        : event.key === 'End'
+          ? 'atlas'
+          : current === 'tower'
+            ? 'atlas'
+            : 'tower';
+    setView(next);
+    viewTabRefs.current[next]?.focus();
+  };
 
-  // FR-UX-011: batch writes replay the single-route PATCH one by one, so each route
-  // reports its own outcome; nothing is aggregated on the server.
-  const runBatch = async (enabled: boolean, targets: Route[]) => {
-    if (targets.length === 0 || batchPending) return;
-    setBatchPending(true);
-    setBatchReport(null);
-    const failed: { name: string; reason: string }[] = [];
-    let succeeded = 0;
-    for (const route of targets) {
-      try {
-        await api.patchRoute(route.id, enabled);
-        succeeded += 1;
-      } catch (error) {
-        failed.push({ name: route.name, reason: errorText(error) });
+  const handleManageClose = useCallback(() => {
+    setManageRouteId(null);
+    void queryClient.invalidateQueries({ queryKey: SNAPSHOT_KEY });
+    void queryClient.invalidateQueries({ queryKey: routingKeys.routes() });
+  }, [queryClient]);
+
+  const handleManageDeleted = useCallback(() => {
+    handleManageClose();
+  }, [handleManageClose]);
+
+  const localeDuration = useMemo(() => {
+    const overview = snapshot?.overview;
+    if (!overview?.firstRequestAt || !overview?.lastRequestAt) return null;
+    const start = new Date(overview.firstRequestAt).getTime();
+    const end = new Date(overview.lastRequestAt).getTime();
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return null;
+    const minutes = Math.floor((end - start) / 60_000);
+    if (minutes < 1) return t('routing:page.durationUnderMinute');
+    const hours = Math.floor(minutes / 60);
+    const rest = minutes % 60;
+    if (hours === 0) return t('routing:page.durationMinutes', { minutes: rest });
+    if (rest === 0) return t('routing:page.durationHours', { hours });
+    return t('routing:page.durationHoursMinutes', { hours, minutes: rest });
+  }, [snapshot, t]);
+
+  const stamp = useMemo(() => {
+    if (!snapshot) return '';
+    const requests = formatNumber(snapshot.overview.requests, locale);
+    return localeDuration
+      ? t('routing:page.stamp', { requests, duration: localeDuration })
+      : t('routing:page.requestsOnly', { requests });
+  }, [snapshot, locale, localeDuration, t]);
+
+  const capturedLabel = snapshot ? snapshotTime(snapshot.meta) : '';
+  const meta = snapshot?.meta;
+  const viewCopy = view === 'tower'
+    ? {
+        kicker: t('routing:page.kickerTower'),
+        title: t('routing:page.titleTower'),
+        sub: t('routing:page.subTower'),
       }
-    }
-    await queryClient.invalidateQueries({ queryKey: routingKeys.routes() });
-    setBatchReport({ enabled, succeeded, failed });
-    setSelectedRouteIds([]);
-    setBatchPending(false);
-  };
+    : {
+        kicker: t('routing:page.kickerAtlas'),
+        title: t('routing:page.titleAtlas'),
+        sub: t('routing:page.subAtlas'),
+      };
 
-  const confirmBatchDisable = () => {
-    if (selectedRoutes.length === 0) return;
-    modal.confirm({
-      title: t('routing:routes.batch.disableTitle', { count: selectedRoutes.length }),
-      content: t('routing:routes.batch.disableContent', { count: selectedRoutes.length }),
-      okText: t('common:action.disable'),
-      cancelText: t('common:action.cancel'),
-      okButtonProps: { danger: true },
-      onOk: () => runBatch(false, selectedRoutes),
-    });
-  };
+  const loading = snapshotQuery.isPending && !snapshot;
+  const failed = snapshotQuery.isError && !snapshot;
+  const empty = !!snapshot && snapshot.routes.length === 0;
+  const manageRoute =
+    manageRouteId !== null
+      ? routesQuery.data?.routes.find((route) => route.id === manageRouteId)
+      : undefined;
 
-  const poolData = poolsQuery.data;
-
-  const poolStats: StatItem[] = [
-    {
-      key: 'total',
-      label: t('routing:pool.summary.total'),
-      hint: t('routing:pool.summary.totalHint'),
-      value: poolData ? formatNumber(poolData.total, locale) : DASH,
-    },
-    {
-      key: 'reachable',
-      label: t('routing:pool.summary.reachable'),
-      hint: t('routing:pool.summary.reachableHint'),
-      value: poolData ? formatNumber(poolData.reachable, locale) : DASH,
-    },
-    {
-      key: 'unreachable',
-      label: t('routing:pool.summary.unreachable'),
-      hint: t('routing:pool.summary.unreachableHint'),
-      value: poolData ? formatNumber(poolData.unreachable, locale) : DASH,
-    },
-  ];
-
-  const routeStats: StatItem[] = [
-    {
-      key: 'total',
-      label: t('routing:routes.summary.total'),
-      hint: t('routing:routes.summary.totalHint'),
-      value: routesReady ? formatNumber(routeData.length, locale) : DASH,
-    },
-    {
-      key: 'disabled',
-      label: t('routing:routes.summary.disabled'),
-      hint: t('routing:routes.summary.disabledHint'),
-      value: routesReady ? formatNumber(routeData.length - enabledRoutes, locale) : DASH,
-    },
-    {
-      key: 'cooling',
-      label: t('routing:routes.summary.cooling'),
-      hint: t('routing:routes.summary.coolingHint'),
-      value: routesReady && coolingKnown ? formatNumber(coolingChannels, locale) : DASH,
-    },
-  ];
-
-  const renderRouteHealth = (route: Route) => {
-    if (!route.health) return <span className="mh-dp-secondary">{DASH}</span>;
-    const counts = new Map<string, number>();
-    for (const state of route.health.channelStates) {
-      counts.set(state.state, (counts.get(state.state) ?? 0) + 1);
-    }
-    const items = CHANNEL_STATES.flatMap((state) => {
-      const count = counts.get(state) ?? 0;
-      if (count === 0) return [];
-      return [
-        <span key={state} className="mh-dp-status">
-          <ChannelStateTag state={state} />
-          <span className="mh-dp-numeric">{formatNumber(count, locale)}</span>
-        </span>,
-      ];
-    });
-    return items.length > 0 ? (
-      <Flex wrap gap="small">{items}</Flex>
-    ) : (
-      <span className="mh-dp-secondary">{DASH}</span>
-    );
-  };
-
-  const routeColumns: TableColumnsType<Route> = [
-    {
-      title: t('routing:routes.table.name'),
-      dataIndex: 'name',
-      key: 'name',
-      width: 240,
-      render: (_value, route) => (
-        <span className="mh-dp-wrap">
-          <Tooltip title={route.name}>
-            <span>{route.name}</span>
-          </Tooltip>
-          {/* FR-UX-013: ids are copyable so they can be pasted into logs or filters. */}
-          <Typography.Text
-            type="secondary"
-            className="mh-dp-secondary"
-            copyable={{
-              text: String(route.id),
-              tooltips: [t('common:action.copy'), t('common:action.copied')],
-            }}
-          >
-            {t('common:field.id')} {route.id}
-          </Typography.Text>
-        </span>
-      ),
-    },
-    {
-      title: t('routing:routes.drawer.strategy'),
-      key: 'strategy',
-      width: 120,
-      render: (_value, route) => {
-        const strategy = route.settings.strategy || route.strategy;
-        return enumLabel('strategy', strategy);
-      },
-    },
-    {
-      title: t('routing:routes.drawer.state'),
-      key: 'state',
-      width: 110,
-      render: (_value, route) => <BusinessStateTag state={toggleBusinessState(route.enabled)} />,
-    },
-    {
-      title: t('routing:routes.table.channels'),
-      key: 'channels',
-      width: 96,
-      align: 'right',
-      render: (_value, route) => (
-        <span className="mh-dp-numeric">
-          {formatNumber(route.health?.channels ?? route.channels?.length, locale)}
-        </span>
-      ),
-    },
-    {
-      title: t('routing:routes.table.enabledChannels'),
-      key: 'enabledChannels',
-      width: 110,
-      align: 'right',
-      render: (_value, route) => (
-        <span className="mh-dp-numeric">{formatNumber(route.health?.enabledChannels, locale)}</span>
-      ),
-    },
-    {
-      title: t('routing:routes.table.coolingChannels'),
-      key: 'coolingChannels',
-      width: 110,
-      align: 'right',
-      render: (_value, route) => (
-        <span className="mh-dp-numeric">{formatNumber(route.health?.coolingChannels, locale)}</span>
-      ),
-    },
-    {
-      title: t('routing:routes.table.health'),
-      key: 'health',
-      width: 220,
-      render: (_value, route) => renderRouteHealth(route),
-    },
-    {
-      title: t('routing:routes.table.createdAt'),
-      key: 'createdAt',
-      width: 130,
-      render: (_value, route) => (
-        <Tooltip title={formatDateTime(route.createdAt, locale, timeZone)}>
-          <time className="mh-dp-time" dateTime={route.createdAt}>
-            {formatShortTime(route.createdAt, locale, timeZone)}
-            <span className="mh-dp-time-date">{formatDate(route.createdAt, locale, timeZone)}</span>
-          </time>
-        </Tooltip>
-      ),
-    },
-    {
-      title: t('common:field.actions'),
-      key: 'actions',
-      width: 110,
-      render: (_value, route) => (
-        <Button type="link" size="small" onClick={() => openRoute(route.id)}>
-          {t('routing:routes.table.details')}
-        </Button>
-      ),
-    },
-  ];
-
-  const routeColumnsSettings = useColumnSettings<Route>('routing-routes', routeColumns);
-
-  // Pools page server-side; the route list is fully loaded, so the same URL paging
-  // slices it client-side and keeps one footer for both tabs.
-  const total = tab === 'pools' ? poolData?.total ?? 0 : routeData.length;
-  const pageCount = Math.max(1, Math.ceil(total / pageSize));
-  const safePage = Math.min(page, pageCount);
-  const rangeStart = total > 0 ? (safePage - 1) * pageSize + 1 : 0;
-  const rangeEnd = total > 0 ? Math.min(safePage * pageSize, total) : 0;
-  const pagedRoutes = routeData.slice((safePage - 1) * pageSize, safePage * pageSize);
-
-  const goToPage = (target: number) => {
-    const parsed = Number.isFinite(target) ? Math.trunc(target) : 1;
-    handlePagination(Math.min(Math.max(1, parsed), pageCount), pageSize);
-  };
-  const submitJump = () => {
-    const parsed = Number.parseInt(jumpDraft, 10);
-    if (Number.isFinite(parsed)) goToPage(parsed);
-    else setJumpDraft('');
-  };
-
-  const resultCount = tab === 'pools' ? poolData?.total : routeData.length;
-  const resultCountLabel =
-    resultCount === undefined
-      ? DASH
-      : t('routing:toolbar.count', { count: formatNumber(resultCount, locale) });
-
-  const filterTags: Array<{ key: string; label: string; onClose: () => void }> = [];
-  if (tab === 'pools') {
-    if (search) {
-      filterTags.push({
-        key: 'search',
-        label: `${t('common:field.model')}: ${search}`,
-        onClose: () => {
-          setSearchDraft('');
-          updateParams({ search: null, page: '1' }, { replace: true });
-        },
-      });
-    }
-    if (reach) {
-      filterTags.push({
-        key: 'reach',
-        label: `${t('routing:pool.quick.reach')}: ${
-          reach === 'reachable'
-            ? t('routing:pool.filters.reachReachable')
-            : t('routing:pool.filters.reachUnreachable')
-        }`,
-        onClose: () => changeFilter({ reach: null }),
-      });
-    }
-    if (siteId !== undefined) {
-      const siteName = sitesQuery.data?.sites.find((site) => site.id === siteId)?.name;
-      filterTags.push({
-        key: 'siteId',
-        label: `${t('common:filter.site')}: ${siteName ?? `#${siteId}`}`,
-        onClose: () => changeFilter({ siteId: null }),
-      });
-    }
-  }
-
-  const stats = tab === 'pools' ? poolStats : routeStats;
-  const statsLoading =
-    tab === 'pools' ? poolsQuery.isPending : routesQuery.isPending;
-
-  const poolBody = () => {
-    if (poolsQuery.isPending) return <Skeleton active paragraph={{ rows: 6 }} />;
-    if (poolsQuery.isError && !poolData) {
-      return (
-        <RequestErrorResult
-          error={poolsQuery.error}
-          onRetry={() => void poolsQuery.refetch()}
-          retrying={poolsQuery.isFetching}
-        />
-      );
-    }
-    if (!poolData) return null;
-    if (poolData.models.length === 0 && poolData.total > 0) {
-      return <Skeleton active paragraph={{ rows: 4 }} />;
-    }
-    if (poolData.models.length === 0 && filtersActive) {
-      return renderEmptyState(
-        t('routing:state.noMatchTitle'),
-        t('routing:state.noMatchDescription'),
-        <Button size="small" onClick={clearFilters}>{t('common:action.clearFilters')}</Button>,
-      );
-    }
-    if (poolData.models.length === 0) {
-      return renderEmptyState(
-        t('routing:state.emptyTitle'),
-        t('routing:state.emptyDescription'),
-        <Space wrap>
-          <Button type="primary" size="small" onClick={() => navigate('/upstream')}>
-            {t('routing:state.emptyUpstreamAction')}
-          </Button>
-          <Button size="small" onClick={() => navigate('/runtime')}>
-            {t('routing:state.emptyRuntimeAction')}
-          </Button>
-        </Space>,
-      );
-    }
-    if (view === 'cards') {
-      // The shared table scroll box hides its own scrollbar; the card grid needs a real
-      // scroll container of its own so long pools stay reachable.
-      return (
-        <div className="flex-1 min-h-0 overflow-y-auto p-2">
-          <PoolCards models={poolData.models} onOpen={setSelectedModel} />
-        </div>
-      );
-    }
-    return (
-      <PoolMatrix
-        models={poolData.models}
-        onOpen={setSelectedModel}
-        bodyHeight={tableBodyHeight}
-      />
-    );
-  };
-
-  const routeBody = () => {
-    if (routesQuery.isPending) return <Skeleton active paragraph={{ rows: 6 }} />;
-    if (routesQuery.isError && !routesQuery.data) {
-      return (
-        <RequestErrorResult
-          error={routesQuery.error}
-          onRetry={() => void routesQuery.refetch()}
-          retrying={routesQuery.isFetching}
-        />
-      );
-    }
-    if (routeData.length === 0) {
-      return renderEmptyState(
-        t('routing:state.routesEmptyTitle'),
-        t('routing:state.routesEmptyDescription'),
-        <Space wrap>
-          <Button type="primary" size="small" onClick={() => navigate('/upstream')}>
-            {t('routing:state.emptyUpstreamAction')}
-          </Button>
-          <Button size="small" onClick={() => navigate('/runtime')}>
-            {t('routing:state.emptyRuntimeAction')}
-          </Button>
-        </Space>,
-      );
-    }
-    return (
-      <Table<Route>
-        className="mh-dp-table"
-        rowKey="id"
-        columns={routeColumnsSettings.columns}
-        dataSource={pagedRoutes}
+  const refreshButton = (
+    <Tooltip title={t('common:action.refresh')}>
+      <Button
+        type="text"
         size="small"
-        tableLayout="fixed"
-        scroll={{ x: 1256, y: tableBodyHeight > 0 ? tableBodyHeight : undefined }}
-        pagination={false}
-        rowSelection={{
-          selectedRowKeys: selectedRouteIds,
-          onChange: (keys) => setSelectedRouteIds(keys.map((key) => Number(key))),
-          getCheckboxProps: (route) => ({
-            title: t('routing:routes.batch.selectRow', { name: route.name }),
-          }),
-        }}
-        rowClassName={(route) =>
-          `mh-dp-row${selectedRouteIds.includes(route.id) ? ' is-checked' : ''}${
-            route.id === routeId ? ' is-detail' : ''
-          }`
-        }
-        locale={{ emptyText: t('common:table.empty') }}
-        onRow={(route) => ({
-          tabIndex: 0,
-          role: 'button',
-          'aria-label': t('routing:routes.table.openLabel', { name: route.name }),
-          onClick: (event) => {
-            // FR-UX-020: the row shortcut never hijacks a control inside the row.
-            const target = event.target as HTMLElement | null;
-            if (target?.closest('button, a, input, label')) return;
-            openRoute(route.id);
-          },
-          onKeyDown: (event) => {
-            if (event.target !== event.currentTarget) return;
-            if (event.key === 'Enter' || event.key === ' ') {
-              event.preventDefault();
-              openRoute(route.id);
-            }
-          },
-        })}
+        className="leading-none"
+        icon={<ReloadOutlined spin={snapshotQuery.isFetching} />}
+        onClick={() => void snapshotQuery.refetch()}
+        aria-label={t('common:action.refresh')}
+        data-testid="routing-refresh"
       />
-    );
-  };
+    </Tooltip>
+  );
 
   return (
-    <Flex vertical gap="middle" className="mh-dp-page">
-      {/* FR-UX-001: the shell breadcrumb already names the page, so the content area starts
-          with the filters and the page-level state tag lives in the shell utility bar. */}
-      <PageToolbar>
-        {pageState ? <BusinessStateTag state={pageState} /> : null}
-      </PageToolbar>
+    <div className="mh-rp-page" data-testid="routing-page" data-view={view}>
+      <PageToolbar>{refreshButton}</PageToolbar>
 
-      <section className="mh-dp-filters">
-        <div className="mh-dp-toolbar">
-          <Segmented<RoutingTab>
-            size="small"
-            value={tab}
-            aria-label={t('routing:toolbar.tabsAria')}
-            options={[
-              { value: 'pools', label: t('routing:tabs.pools') },
-              { value: 'routes', label: t('routing:tabs.routes') },
-            ]}
-            onChange={(value) =>
-              updateParams({ tab: value === 'pools' ? null : value, page: '1' }, { replace: true })
-            }
-          />
-          {tab === 'pools' ? (
-            <>
-              <Input.Search
-                size="small"
-                className="w-56"
-                aria-label={t('routing:pool.filters.searchAria')}
-                allowClear
-                value={searchDraft}
-                placeholder={t('routing:pool.filters.searchPlaceholder')}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  setSearchDraft(value);
-                  if (value === '') applySearch('');
-                }}
-                onSearch={applySearch}
-              />
-              <Select
-                size="small"
-                className="w-36"
-                aria-label={t('routing:pool.filters.reachPlaceholder')}
-                allowClear
-                value={reach || undefined}
-                placeholder={t('routing:pool.filters.reachPlaceholder')}
-                options={[
-                  { value: 'reachable', label: t('routing:pool.filters.reachReachable') },
-                  { value: 'unreachable', label: t('routing:pool.filters.reachUnreachable') },
-                ]}
-                onChange={(value: string | undefined) => changeFilter({ reach: value ?? null })}
-              />
-              <Select
-                size="small"
-                className="w-40"
-                aria-label={t('routing:pool.filters.siteAria')}
-                allowClear
-                loading={sitesQuery.isFetching}
-                value={siteId}
-                placeholder={t('routing:pool.filters.sitePlaceholder')}
-                options={(sitesQuery.data?.sites ?? []).map((site) => ({
-                  value: site.id,
-                  label: site.name,
-                }))}
-                onChange={(value: number | undefined) =>
-                  changeFilter({ siteId: value ? String(value) : null })
-                }
-              />
-              <Segmented<PoolView>
-                size="small"
-                aria-label={t('routing:pool.views.aria')}
-                value={view}
-                options={[
-                  { value: 'cards', label: t('routing:pool.views.cards') },
-                  { value: 'matrix', label: t('routing:pool.views.matrix') },
-                ]}
-                onChange={(value) =>
-                  updateParams({ view: value === 'cards' ? null : String(value) }, { replace: true })
-                }
-              />
-            </>
-          ) : null}
-          <div className="mh-dp-toolbar-right">
-            <Tooltip title={t('routing:toolbar.countHint')}>
-              <span className="mh-dp-count-pill">{resultCountLabel}</span>
-            </Tooltip>
-            {tab === 'routes' ? routeColumnsSettings.control : null}
-            <Button
-              size="small"
-              icon={<ReloadOutlined />}
-              onClick={refreshAll}
-              loading={refreshing}
-              disabled={refreshing}
-            >
-              {t('common:action.refresh')}
-            </Button>
-          </div>
-        </div>
-
-        {filterTags.length > 0 ? (
-          <div className="mh-dp-chips">
-            <div className="mh-dp-filter-tags">
-              {filterTags.map((tag) => (
-                <Tag key={tag.key} closable className="mh-dp-filter-tag" onClose={tag.onClose}>
-                  {tag.label}
-                </Tag>
-              ))}
-            </div>
-            <Button
-              type="link"
-              size="small"
-              disabled={!filtersActive || refreshing}
-              onClick={clearFilters}
-            >
-              {t('common:action.clearFilters')}
-            </Button>
-          </div>
-        ) : null}
-
-        {(partialFailure || sitesQuery.isError || poolsQuery.isError) ? (
-          <Flex vertical gap="small" className="mh-dp-toolbar-errors">
-            {partialFailure ? (
-              <Alert
-                type="warning"
-                showIcon
-                message={t('routing:state.partialTitle')}
-                description={t('routing:state.partialDescription')}
-                action={
-                  <Flex vertical gap="small">
-                    <Button
-                      size="small"
-                      onClick={refreshAll}
-                      loading={refreshing}
-                      disabled={refreshing}
-                    >
-                      {t('common:action.retry')}
-                    </Button>
-                    {/* FR-UX-008: a failed block also says where to look next. */}
-                    <Button size="small" onClick={() => navigate('/runtime')}>
-                      {t('routing:state.troubleshoot')}
-                    </Button>
-                  </Flex>
-                }
-              />
-            ) : null}
-            {sitesQuery.isError ? (
-              <RequestErrorAlert
-                error={sitesQuery.error}
-                action={
-                  <Button
-                    size="small"
-                    onClick={() => void sitesQuery.refetch()}
-                    loading={sitesQuery.isFetching}
-                    disabled={sitesQuery.isFetching}
-                  >
-                    {t('common:action.retry')}
-                  </Button>
-                }
-              />
-            ) : null}
-            {poolsQuery.isError && poolData ? (
-              <RequestErrorAlert
-                error={poolsQuery.error}
-                action={
-                  <Button
-                    size="small"
-                    onClick={() => void poolsQuery.refetch()}
-                    loading={poolsQuery.isFetching}
-                    disabled={poolsQuery.isFetching}
-                  >
-                    {t('common:action.retry')}
-                  </Button>
-                }
-              />
-            ) : null}
-          </Flex>
-        ) : null}
-      </section>
-
-      <section className="mh-dp-panel">
-        {/* DEC-017: the conclusion area is the shared conclusion-card band. */}
-        <ConclusionBand items={stats} loading={statsLoading} />
-
-        {tab === 'pools' && poolData ? (
-          <div className="mh-dp-quickfilters">
-            <div className="mh-dp-quickgroup">
-              <span className="mh-dp-quicklabel">{t('routing:pool.quick.reach')}</span>
-              {(['reachable', 'unreachable'] as const).map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  className={`mh-dp-chip${reach === value ? ' is-active' : ''}`}
-                  aria-pressed={reach === value}
-                  disabled={poolsQuery.isFetching}
-                  onClick={() => changeFilter({ reach: reach === value ? null : value })}
-                >
-                  <span>
-                    {value === 'reachable'
-                      ? t('routing:pool.filters.reachReachable')
-                      : t('routing:pool.filters.reachUnreachable')}
-                  </span>
-                  <span className="mh-dp-chip-count">
-                    {formatNumber(
-                      value === 'reachable' ? poolData.reachable : poolData.unreachable,
-                      locale,
-                    )}
-                  </span>
-                </button>
-              ))}
+      {snapshot ? (
+        <header className="mh-rp-hero" data-testid="routing-hero">
+          <div className="mh-rp-hero-lead">
+            <span className="mh-rp-kicker">{viewCopy.kicker}</span>
+            <div className="mh-rp-heading">
+              <h1 id="routing-view-title">{viewCopy.title}</h1>
+              <p>{viewCopy.sub}</p>
             </div>
           </div>
-        ) : null}
-
-        {tab === 'routes' && selectedRoutes.length > 0 ? (
-          <div className="mh-dp-quickfilters">
-            <div className="mh-dp-quickgroup">
-              <span className="mh-dp-quicklabel">
-                {t('routing:routes.batch.selected', { count: selectedRoutes.length })}
+          <div className="mh-rp-hero-side">
+            <div className="mh-rp-hero-meta">
+              <span className="mh-rp-stamp" title={meta?.windowLocal ? t('routing:page.windowHint', { window: meta.windowLocal }) : undefined}>
+                {stamp}
               </span>
-              <Button
-                size="small"
-                loading={batchPending}
-                onClick={() => void runBatch(true, selectedRoutes)}
+              <span
+                className="mh-rp-snapshot"
+                title={t('routing:page.snapshotTitle', {
+                  source: meta?.source ?? '',
+                })}
+                data-testid="routing-snapshot-stamp"
               >
-                {t('common:action.enable')}
-              </Button>
-              <Button size="small" danger loading={batchPending} onClick={confirmBatchDisable}>
-                {t('common:action.disable')}
-              </Button>
-              <Button
-                size="small"
-                disabled={batchPending}
-                onClick={() => setSelectedRouteIds([])}
+                {t('routing:page.snapshot', { time: capturedLabel })}
+              </span>
+              {snapshotQuery.isFetching ? (
+                <span className="mh-rp-refreshing" role="status">
+                  {t('routing:page.refreshing')}
+                </span>
+              ) : null}
+            </div>
+            <div className="mh-rp-hero-actions">
+              {view === 'tower' ? (
+                <>
+                  <Button
+                    className="mh-rp-manage"
+                    icon={<ControlOutlined />}
+                    disabled={!selectedRoute}
+                    onClick={() => {
+                      if (selectedRoute) setManageRouteId(selectedRoute.id);
+                    }}
+                    data-testid="routing-manage-route"
+                  >
+                    {t('routing:page.manageRoute')}
+                  </Button>
+                  <Button
+                    type="primary"
+                    className="mh-rp-sim"
+                    icon={<ThunderboltOutlined />}
+                    disabled={!selectedRoute}
+                    onClick={(event) => {
+                      // Focus the trigger before opening so the modal can always
+                      // restore focus here, including programmatic activation.
+                      event.currentTarget.focus();
+                      setSimulationOpen(true);
+                    }}
+                    data-testid="routing-open-simulation"
+                  >
+                    {t('routing:page.simulation')}
+                    <span className="mh-rp-sim-arrow" aria-hidden="true">↗</span>
+                  </Button>
+                </>
+              ) : null}
+              <div
+                className="mh-rp-switch"
+                role="tablist"
+                aria-label={t('routing:page.viewSwitchAria')}
+                data-testid="routing-view-switch"
               >
-                {t('routing:routes.batch.clear')}
-              </Button>
+                <button
+                  ref={(node) => {
+                    viewTabRefs.current.tower = node;
+                  }}
+                  id="routing-tab-tower"
+                  type="button"
+                  role="tab"
+                  className={`mh-rp-tab${view === 'tower' ? ' is-active' : ''}`}
+                  aria-selected={view === 'tower'}
+                  aria-controls="routing-panel-tower"
+                  tabIndex={view === 'tower' ? 0 : -1}
+                  onClick={() => setView('tower')}
+                  onKeyDown={(event) => handleTabKeyDown(event, 'tower')}
+                  data-testid="routing-tab-tower"
+                >
+                  <span className="mh-rp-tab-icon"><TowerGlyph /></span>
+                  <span className="mh-rp-tab-copy">
+                    <b>{t('routing:page.tabTower')}</b>
+                    <small>{t('routing:page.tabTowerHint')}</small>
+                  </span>
+                  <kbd>1</kbd>
+                </button>
+                <button
+                  ref={(node) => {
+                    viewTabRefs.current.atlas = node;
+                  }}
+                  id="routing-tab-atlas"
+                  type="button"
+                  role="tab"
+                  className={`mh-rp-tab${view === 'atlas' ? ' is-active' : ''}`}
+                  aria-selected={view === 'atlas'}
+                  aria-controls="routing-panel-atlas"
+                  tabIndex={view === 'atlas' ? 0 : -1}
+                  onClick={() => setView('atlas')}
+                  onKeyDown={(event) => handleTabKeyDown(event, 'atlas')}
+                  data-testid="routing-tab-atlas"
+                >
+                  <span className="mh-rp-tab-icon"><AtlasGlyph /></span>
+                  <span className="mh-rp-tab-copy">
+                    <b>{t('routing:page.tabAtlas')}</b>
+                    <small>{t('routing:page.tabAtlasHint')}</small>
+                  </span>
+                  <kbd>3</kbd>
+                </button>
+              </div>
             </div>
           </div>
-        ) : null}
+        </header>
+      ) : null}
 
-        {batchReport ? (
+      {snapshot && snapshotQuery.isError ? (
+        <Alert
+          className="mh-rp-stale"
+          type="warning"
+          showIcon
+          message={t('routing:state.staleWarning')}
+          action={
+            <Button size="small" onClick={() => void snapshotQuery.refetch()}>
+              {t('common:action.retry')}
+            </Button>
+          }
+          data-testid="routing-stale-alert"
+        />
+      ) : null}
+
+      {loading ? (
+        <div className="mh-rp-state" role="status" aria-live="polite" data-testid="routing-loading">
+          <span className="sr-only">{t('routing:state.loading')}</span>
+          <Skeleton active paragraph={{ rows: 9 }} />
+        </div>
+      ) : failed ? (
+        <div className="mh-rp-state" data-testid="routing-error">
           <Alert
-            type={batchReport.failed.length > 0 ? 'warning' : 'success'}
+            type="error"
             showIcon
-            closable
-            onClose={() => setBatchReport(null)}
-            message={t('routing:routes.batch.resultTitle')}
+            message={t('routing:state.errorTitle')}
             description={
-              <Flex vertical gap={2}>
-                <Typography.Text>
-                  {t('routing:routes.batch.resultSummary', {
-                    succeeded: batchReport.succeeded,
-                    failed: batchReport.failed.length,
-                  })}
-                </Typography.Text>
-                {batchReport.failed.map((item, index) => (
-                  <Typography.Text key={`${item.name}-${index}`}>
-                    {t('routing:routes.batch.resultItem', {
-                      name: item.name,
-                      reason: item.reason,
-                    })}
-                  </Typography.Text>
-                ))}
-              </Flex>
+              <>
+                <p>{t('routing:state.errorDescription')}</p>
+                <p className="mh-rp-error-detail">{errorText(snapshotQuery.error)}</p>
+              </>
+            }
+            action={
+              <Button type="primary" onClick={() => void snapshotQuery.refetch()} loading={snapshotQuery.isFetching}>
+                {t('common:action.retry')}
+              </Button>
             }
           />
-        ) : null}
-
-        <div className="mh-dp-table-scroll" ref={tableScrollRef}>
-          {tab === 'pools' ? poolBody() : routeBody()}
         </div>
-
-        <div className="mh-dp-table-footer">
-          <span className="mh-dp-table-footer-summary">
-            {total > 0
-              ? t('routing:footer.summary', {
-                  total: formatNumber(total, locale),
-                  start: formatNumber(rangeStart, locale),
-                  end: formatNumber(rangeEnd, locale),
-                })
-              : t('routing:footer.empty', { total: formatNumber(0, locale) })}
-          </span>
-          <div className="mh-dp-table-footer-controls">
-            <span className="mh-dp-page-size">
-              <span>{t('routing:footer.pageSizePrefix')}</span>
-              <Select<number>
-                size="small"
-                className="mh-dp-page-size-select"
-                value={pageSize}
-                aria-label={t('routing:footer.pageSizeAria')}
-                options={sizeOptions.map((size) => ({ value: size, label: String(size) }))}
-                onChange={(nextSize) => handlePagination(1, nextSize)}
-              />
-              <span>{t('routing:footer.pageSizeSuffix')}</span>
-            </span>
-            <span className="mh-dp-page-jump-wrap">
-              <span>{t('routing:footer.jumpPrefix')}</span>
-              <InputNumber
-                size="small"
-                controls={false}
-                className="mh-dp-page-jump"
-                min={1}
-                max={pageCount}
-                value={jumpDraft === '' ? null : Number(jumpDraft)}
-                aria-label={t('routing:footer.jumpAria')}
-                onChange={(value) =>
-                  setJumpDraft(value === null || value === undefined ? '' : String(value))
-                }
-                onPressEnter={submitJump}
-              />
-              <span>{t('routing:footer.jumpSuffix')}</span>
-            </span>
-            <Button
-              size="small"
-              disabled={safePage <= 1 || refreshing || total === 0}
-              onClick={() => goToPage(safePage - 1)}
-            >
-              {t('routing:footer.prev')}
-            </Button>
-            <Button
-              size="small"
-              disabled={safePage >= pageCount || refreshing || total === 0}
-              onClick={() => goToPage(safePage + 1)}
-            >
-              {t('routing:footer.next')}
-            </Button>
-            <span className="mh-dp-page-indicator">
-              {t('routing:footer.pageIndicator', {
-                page: formatNumber(safePage, locale),
-                pages: formatNumber(pageCount, locale),
-              })}
-            </span>
-          </div>
+      ) : empty ? (
+        <div className="mh-rp-state" data-testid="routing-empty">
+          <Empty
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+            description={
+              <div className="mh-rp-empty-copy">
+                <strong>{t('routing:state.emptyTitle')}</strong>
+                <span>{t('routing:state.emptyDescription')}</span>
+              </div>
+            }
+          >
+            <div className="mh-rp-empty-actions">
+              <Button type="primary" onClick={() => navigate('/upstream/sites')}>
+                {t('routing:state.goUpstream')}
+              </Button>
+              <Button onClick={() => navigate('/runtime')}>{t('routing:state.goRuntime')}</Button>
+            </div>
+          </Empty>
         </div>
-      </section>
-
-      <details className="mh-dp-notes">
-        <summary>{t('routing:notes.title')}</summary>
-        <ul>
-          <li>
-            {t('routing:routes.autoOnlyTitle')} — {t('routing:routes.autoOnlyDescription')}
-          </li>
-          <li>{t('routing:routes.createRejected')}</li>
-          <li>{t('routing:routes.priorityGap')}</li>
-          <li>{t('routing:pool.matrix.hint')}</li>
-          <li>{t('routing:notes.visibility')}</li>
-          <li>{t('routing:notes.unknown')}</li>
-        </ul>
-      </details>
-
-      <ModelPoolDrawer
-        model={selectedModel}
-        open={selectedModel !== null}
-        onClose={() => setSelectedModel(null)}
-      />
+      ) : snapshot ? (
+        <div
+          className="mh-rp-view"
+          id={`routing-panel-${view}`}
+          role="tabpanel"
+          aria-labelledby={`routing-tab-${view}`}
+          data-testid="routing-panel"
+        >
+          {view === 'tower' ? (
+            <TowerView
+              snapshot={snapshot}
+              selectedRouteName={selectedRouteName}
+              onSelectRoute={handleSelectRoute}
+              simulationOpen={simulationOpen}
+              onCloseSimulation={() => setSimulationOpen(false)}
+              onManageRoute={(routeId) => setManageRouteId(routeId)}
+              initialSearch={legacySearch}
+            />
+          ) : (
+            <AtlasView
+              snapshot={snapshot}
+              selectedRouteName={selectedRouteName}
+              onSelectRoute={handleSelectRoute}
+              resetSignal={resetSignal}
+              onResetView={handleResetView}
+            />
+          )}
+        </div>
+      ) : null}
 
       <RouteDrawer
-        key={routeId ?? 'closed'}
-        open={routeId !== undefined}
-        routeId={routeId ?? null}
-        route={activeRoute}
-        routeLoading={routesQuery.isPending}
+        key={manageRouteId ?? 'closed'}
+        open={manageRouteId !== null}
+        routeId={manageRouteId}
+        route={manageRoute}
+        routeLoading={routesQuery.isPending && manageRouteId !== null}
         routeError={routesQuery.isError ? routesQuery.error : undefined}
         onRetryRoutes={() => void routesQuery.refetch()}
-        onClose={closeRoute}
-        onDeleted={closeRoute}
+        onClose={handleManageClose}
+        onDeleted={handleManageDeleted}
       />
-    </Flex>
+    </div>
   );
 }
