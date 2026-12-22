@@ -669,3 +669,27 @@ export function scopeLists(scope: { mode?: string; allow?: readonly string[]; ex
   const exclude = [...(scope?.exclude ?? [])];
   return { all: (scope?.mode ?? 'all') === 'all' && allow.length === 0 && exclude.length === 0, allow, exclude };
 }
+
+// FR-UI-033: downstream key cards and the mapping table can both grow without bound.
+// Client-side pagination slices the already window-wide list; it never changes the report
+// totals or triggers another request. An empty list still has one (empty) page.
+export function paginateItems<T>(items: readonly T[], requestedPage: number, pageSize: number): {
+  items: T[];
+  page: number;
+  pageCount: number;
+  start: number;
+  end: number;
+} {
+  const size = pageSize > 0 && Number.isFinite(pageSize) ? Math.max(1, Math.trunc(pageSize)) : 1;
+  const pageCount = Math.max(1, Math.ceil(items.length / size));
+  const raw = Number.isFinite(requestedPage) ? Math.trunc(requestedPage) : 1;
+  const page = Math.min(Math.max(1, raw), pageCount);
+  const offset = (page - 1) * size;
+  return {
+    items: items.slice(offset, offset + size),
+    page,
+    pageCount,
+    start: items.length > 0 ? offset + 1 : 0,
+    end: Math.min(offset + size, items.length),
+  };
+}

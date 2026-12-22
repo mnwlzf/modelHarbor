@@ -1536,6 +1536,36 @@
   color: var(--px-muted);
 }
 
+.mh-px-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  color: var(--px-muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mh-px-pager nav {
+  display: inline-flex;
+  align-items: center;
+}
+
+.mh-px-pager .ant-pagination {
+  margin: 0;
+}
+
+.mh-px-key-pager {
+  padding: 2px 2px 0;
+}
+
+.mh-px-mapping-pager {
+  padding: 8px 12px;
+  border-top: 1px solid var(--px-border-soft);
+  background: var(--px-surface-2);
+}
+
 .mh-px-down-foot {
   display: flex;
   align-items: flex-start;

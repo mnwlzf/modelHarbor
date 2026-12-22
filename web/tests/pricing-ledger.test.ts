@@ -24,6 +24,7 @@ import {
   ledgerModelOptions,
   matchAuditRow,
   multiplyDecimalStrings,
+  paginateItems,
   pairForLane,
   pairHeadroomValue,
   pairsForLane,
@@ -385,4 +386,25 @@ test('records map downstream key ids without guessing, and scope lists keep excl
   assert.deepEqual(scopeLists({ mode: 'allow', models: ['gpt-*'] }), { all: false, allow: ['gpt-*'], exclude: [] }, 'legacy models list is an allow list');
   assert.deepEqual(scopeLists({ mode: 'all', exclude: ['x'] }), { all: false, allow: [], exclude: ['x'] });
   assert.deepEqual(scopeLists(null), { all: true, allow: [], exclude: [] });
+});
+
+test('client-side pagination clamps pages and keeps the full-window totals intact', () => {
+  const items = Array.from({ length: 24 }, (_, index) => index + 1);
+  const second = paginateItems(items, 2, 6);
+  assert.deepEqual(second.items, [7, 8, 9, 10, 11, 12]);
+  assert.equal(second.page, 2);
+  assert.equal(second.pageCount, 4);
+  assert.equal(second.start, 7);
+  assert.equal(second.end, 12);
+
+  const last = paginateItems(items, 99, 6);
+  assert.deepEqual(last.items, [19, 20, 21, 22, 23, 24], 'an out-of-range page clamps to the last page');
+  assert.equal(last.page, 4);
+  assert.equal(last.start, 19);
+  assert.equal(last.end, 24);
+
+  assert.deepEqual(paginateItems([], 1, 6), { items: [], page: 1, pageCount: 1, start: 0, end: 0 });
+  assert.equal(paginateItems(items, Number.NaN, 6).page, 1);
+  assert.equal(paginateItems(items, 1, 20).pageCount, 2);
+  assert.equal(items.length, 24, 'pagination slices the client list without mutating the source');
 });

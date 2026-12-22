@@ -13,6 +13,7 @@
     "label": "Price audit views",
     "upstreams": "Upstream price ledger",
     "downstream": "Downstream key inversion",
+    "mappings": "Upstream key → eligible downstream key",
     "models": "Model ranges & basis",
     "records": "Line-by-line records",
     "downInverted": "{{count}} inverted",
@@ -234,6 +235,11 @@
       "unverifiedCount": " · no sample {{count}}",
       "modeledMargin": " · modeled window margin {{value}}"
     },
+    "keyPager": {
+      "summary": "{{start}}–{{end}} of {{total}} downstream keys",
+      "empty": "No downstream keys",
+      "aria": "Downstream key list pagination"
+    },
     "scope": {
       "all": "All models",
       "allow": "Allow {{models}}",
@@ -267,6 +273,8 @@
     "table": {
       "title": "Upstream key → eligible downstream key",
       "count": "Showing {{shown}} / {{total}} mappings",
+      "pageSummary": "{{start}}–{{end}} of {{total}} filtered mappings",
+      "pageAria": "Upstream key mapping list pagination",
       "subtitle": "Eligibility is decided by the downstream key's source scope, model scope, rate cap and enabled routes together; one row is one upstream key × downstream key pair.",
       "searchPlaceholder": "Search upstream key / downstream key / model",
       "searchAria": "Search downstream inversion mappings",
