@@ -181,3 +181,16 @@ test('group picker stays in a fixed dialog and toggles rows in place without ref
   assert.ok(css.includes('.mh-ml-group-modal .ant-modal-content'), 'dialog is themed with semantic tokens');
   assert.ok(css.includes('.mh-ml-group-modal .ant-modal-body { padding: 0; }'), 'dialog body has no extra scroll padding');
 });
+
+// 回归：/profit 属于 flush 全高路由，AppShell 的 Content 是 overflow:hidden。
+// 页面根必须自己占满剩余高度并纵向滚动，子项不得被压缩，否则模型/用户贡献被裁掉且滚轮无效。
+test('profit page root owns vertical scrolling inside the hidden flush app-shell content', () => {
+  const css = readFileSync(new URL('../src/features/profit/ProfitPage.css', import.meta.url), 'utf8');
+  const root = /\.mh-ml \{([^}]*)\}/s.exec(css)?.[1] ?? '';
+  assert.match(root, /flex:\s*1 1 auto;/);
+  assert.match(root, /min-height:\s*0;/);
+  assert.match(root, /overflow-y:\s*auto;/);
+  assert.match(root, /overflow-x:\s*hidden;/);
+  assert.match(root, /overscroll-behavior:\s*contain;/);
+  assert.match(css, /\.mh-ml > \* \{[^}]*flex:\s*none;[^}]*min-width:\s*0;[^}]*\}/s);
+});
