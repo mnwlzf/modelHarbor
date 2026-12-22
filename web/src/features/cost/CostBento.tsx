@@ -10,7 +10,7 @@ import {
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { api } from '@/api/endpoints';
-import type { ConsumptionDay, ConsumptionGroup, ConsumptionTotals } from '@/api/types';
+import type { ConsumptionDay, ConsumptionGroup } from '@/api/types';
 import {
   DASH, coverageParts, formatCoverage, formatDateTime, formatNumber, formatShortTime,
 } from '@/lib/format';
@@ -177,7 +177,7 @@ export default function CostBentoPage() {
         </div>
         <div className="cost-head__meta">
           <span className={`cost-live${freshness?.paused ? ' is-paused' : ''}`}><i aria-hidden />{t(ledgerState === 'paused' ? 'status.paused' : 'bento.live')}</span>
-          <span className="cost-snap">{t('bento.snapshotAt', { time: report ? formatDateTime(report.generatedAt, locale, timeZone) : DASH })}</span>
+          <span className="cost-snap" title={updateLabel ?? undefined}>{t('bento.snapshotAt', { time: report ? formatDateTime(report.generatedAt, locale, timeZone) : DASH })}</span>
         </div>
       </header>
 
