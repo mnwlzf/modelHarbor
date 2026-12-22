@@ -37,7 +37,7 @@ import {
   formatMultiplier,
   formatPriceUsd,
   hasLedgerSignal,
-  isPairVerified,
+  laneDownstreamVerdict,
   laneDownstreamNames,
   laneKeyOf,
   ledgerModelOptions,
@@ -302,9 +302,13 @@ export default function PricingLedger({
               <span className="mh-px-downlink is-muted">{downstreamError && !downstream ? t('ledger.cell.downUnavailable') : t('ledger.cell.downNone')}</span>
             ) : (
               lanePairs.map((pair) => {
-                const verified = isPairVerified(pair);
-                const tone = pair.inverted ? 'is-danger' : verified ? '' : 'is-unverified';
-                const suffix = pair.inverted ? t('ledger.cell.downInverted') : verified ? t('ledger.cell.downClear') : t('ledger.cell.downUnverified');
+                const verdict = laneDownstreamVerdict(pair, upstream.model);
+                const tone = verdict === 'inverted' ? 'is-danger' : verdict === 'clear' ? '' : 'is-unverified';
+                const suffix = verdict === 'inverted'
+                  ? t('ledger.cell.downInverted')
+                  : verdict === 'clear'
+                    ? t('ledger.cell.downClear')
+                    : t('ledger.cell.downUnverified');
                 const capText = pair.downstream.maxRate !== null && pair.downstream.maxRate !== undefined
                   ? t('ledger.cell.downTitle', { rate: pair.downstream.maxRate })
                   : t('ledger.cell.downTitleUnlimited');

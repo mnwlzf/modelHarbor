@@ -492,6 +492,15 @@ export function auditRowReason(row: BenchmarkRowLike | null | undefined): string
 export const DOWNSTREAM_FILTERS = ['all', 'inverted', 'clear', 'unverified'] as const;
 export type DownstreamFilter = (typeof DOWNSTREAM_FILTERS)[number];
 
+export interface DownstreamClassLike {
+  model: string;
+  class?: string;
+  equivalentMultiplier?: string | null;
+  weightedEquivalentMultiplier?: string | null;
+  status?: string;
+  weightedStatus?: string;
+}
+
 export interface DownstreamPairLike {
   id: string;
   upstreamTokenId: number;
@@ -528,6 +537,7 @@ export interface DownstreamPairLike {
   downstreamRevenueUsd?: string | null;
   modeledMarginUsd?: string | null;
   modeledMarginPct?: string | null;
+  classes?: readonly DownstreamClassLike[];
 }
 
 export function isPairVerified(pair: Pick<DownstreamPairLike, 'evidence'>): boolean {
@@ -537,6 +547,20 @@ export function isPairVerified(pair: Pick<DownstreamPairLike, 'evidence'>): bool
 export function downstreamVerdict(pair: Pick<DownstreamPairLike, 'evidence' | 'inverted'>): 'inverted' | 'clear' | 'unverified' {
   if (pair.inverted) return 'inverted';
   return pair.evidence === 'priced' ? 'clear' : 'unverified';
+}
+
+// FR-UI-033：台账一行是「模型 × 上游 Key」，下游页一行是「上游 Key × 下游 Key」。
+// 一个 pair 可覆盖多个模型，pair.inverted 是整组状态；行内状态必须只看本行模型自己的价类，
+// 否则同组内全部 below 的模型也会被整组倒挂染红。
+export function laneDownstreamVerdict(
+  pair: Pick<DownstreamPairLike, 'classes'>,
+  model: string,
+): 'inverted' | 'clear' | 'unverified' {
+  const classes = (pair.classes ?? []).filter((item) => item.model === model);
+  if (classes.some((item) => item.status === 'inverted' || item.weightedStatus === 'inverted')) return 'inverted';
+  return classes.some((item) => item.equivalentMultiplier !== null && item.equivalentMultiplier !== undefined)
+    ? 'clear'
+    : 'unverified';
 }
 
 export function downstreamFilterCounts(pairs: readonly DownstreamPairLike[]): Record<DownstreamFilter, number> {
@@ -644,4 +668,28 @@ export function scopeLists(scope: { mode?: string; allow?: readonly string[]; ex
   const allow = [...(scope?.allow ?? scope?.models ?? [])];
   const exclude = [...(scope?.exclude ?? [])];
   return { all: (scope?.mode ?? 'all') === 'all' && allow.length === 0 && exclude.length === 0, allow, exclude };
+}
+
+// FR-UI-033: downstream key cards and the mapping table can both grow without bound.
+// Client-side pagination slices the already window-wide list; it never changes the report
+// totals or triggers another request. An empty list still has one (empty) page.
+export function paginateItems<T>(items: readonly T[], requestedPage: number, pageSize: number): {
+  items: T[];
+  page: number;
+  pageCount: number;
+  start: number;
+  end: number;
+} {
+  const size = pageSize > 0 && Number.isFinite(pageSize) ? Math.max(1, Math.trunc(pageSize)) : 1;
+  const pageCount = Math.max(1, Math.ceil(items.length / size));
+  const raw = Number.isFinite(requestedPage) ? Math.trunc(requestedPage) : 1;
+  const page = Math.min(Math.max(1, raw), pageCount);
+  const offset = (page - 1) * size;
+  return {
+    items: items.slice(offset, offset + size),
+    page,
+    pageCount,
+    start: items.length > 0 ? offset + 1 : 0,
+    end: Math.min(offset + size, items.length),
+  };
 }

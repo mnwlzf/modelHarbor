@@ -106,3 +106,46 @@ test('pricing updated label and model placeholder stay short enough for the comp
   assert.match(page, /<Tooltip title=\{t\('updatedHint'\)\} trigger=\{\['hover', 'focus'\]\}>/);
   assert.match(page, /<span className="mh-px-updated" tabIndex=\{0\}>/);
 });
+
+test('pricing separates downstream key cards from the mapping tab and paginates both', () => {
+  const page = requireText('../src/features/pricing/PricingPage.tsx');
+  const downstream = requireText('../src/features/pricing/PricingDownstream.tsx');
+  const css = requireText('../src/features/pricing/PricingPage.css');
+
+  assert.match(page, /const PRICE_TABS = \['upstreams', 'downstream', 'mappings', 'models', 'records'\] as const;/);
+  assert.match(page, /mappings:\s*'tabs\.mappings'/);
+  assert.match(page, /view="keys"/);
+  assert.match(page, /view="mappings"/);
+  assert.match(page, /downstream-keys\|\$\{start\}\|\$\{end\}/);
+  assert.match(page, /downstream-mappings\|\$\{start\}\|\$\{end\}/);
+
+  assert.match(downstream, /const KEY_PAGE_SIZE = 6;/);
+  assert.match(downstream, /const MAPPING_PAGE_SIZE = 20;/);
+  assert.match(downstream, /const mappingPageState = paginateItems\(rows, mappingPage, MAPPING_PAGE_SIZE\);/);
+  assert.match(downstream, /const keyPageState = paginateItems\(data\.keys, keyPage, KEY_PAGE_SIZE\);/);
+  assert.match(downstream, /keyPageState\.items\.map\(/);
+  assert.match(downstream, /dataSource=\{mappingPageState\.items\}/);
+  assert.match(downstream, /t\('downstream\.keyPager\.summary'/);
+  assert.match(downstream, /t\('downstream\.table\.pageSummary'/);
+  assert.match(downstream, /view === 'keys' \?/);
+  assert.match(downstream, /view === 'mappings' \?/);
+
+  assert.match(css, /\.mh-px-pager\s*\{/);
+  assert.match(css, /\.mh-px-pager \.ant-pagination\s*\{[^}]*margin\s*:\s*0/);
+
+  for (const language of ['zh-CN', 'en-US']) {
+    const raw = JSON.parse(requireText(`../src/locales/${language}/pricing.json`)) as {
+      tabs: { mappings: string };
+      downstream: {
+        keyPager: { summary: string; empty: string; aria: string };
+        table: { pageSummary: string; pageAria: string };
+      };
+    };
+    assert.ok(raw.tabs.mappings.trim().length > 0);
+    assert.match(raw.downstream.keyPager.summary, /\{\{start\}\}.*\{\{end\}\}.*\{\{total\}\}/);
+    assert.match(raw.downstream.keyPager.empty, /\S/);
+    assert.match(raw.downstream.keyPager.aria, /\S/);
+    assert.match(raw.downstream.table.pageSummary, /\{\{start\}\}.*\{\{end\}\}.*\{\{total\}\}/);
+    assert.match(raw.downstream.table.pageAria, /\S/);
+  }
+});

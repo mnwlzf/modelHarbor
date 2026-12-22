@@ -13,6 +13,7 @@
     "label": "价格核查视图",
     "upstreams": "上游报价台账",
     "downstream": "下游 Key 倒挂",
+    "mappings": "上游 Key → 可用下游 Key",
     "models": "模型区间与口径",
     "records": "逐行明细",
     "downInverted": "倒挂 {{count}} 对",
@@ -234,6 +235,11 @@
       "unverifiedCount": " · 无对账样本 {{count}} 组",
       "modeledMargin": " · 窗口测算毛利 {{value}}"
     },
+    "keyPager": {
+      "summary": "第 {{start}}–{{end}} 个 · 共 {{total}} 个下游 Key",
+      "empty": "暂无下游 Key",
+      "aria": "下游 Key 列表分页"
+    },
     "scope": {
       "all": "全部模型",
       "allow": "允许 {{models}}",
@@ -267,6 +273,8 @@
     "table": {
       "title": "上游 Key → 可用下游 Key",
       "count": "显示 {{shown}} / {{total}} 组映射",
+      "pageSummary": "第 {{start}}–{{end}} 组 · 筛选后共 {{total}} 组映射",
+      "pageAria": "上游 Key 映射列表分页",
       "subtitle": "可用性由下游 Key 的来源范围、模型范围、倍率上限与已启用路由共同决定；一行是一组「上游 Key × 下游 Key」。",
       "searchPlaceholder": "搜索上游 Key / 下游 Key / 模型",
       "searchAria": "搜索下游倒挂映射",
