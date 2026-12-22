@@ -552,6 +552,11 @@ export interface Candidate {
   tokenId: number;
   siteId: number;
   accountId: number;
+  // FR-RT-047 / FR-UI-015: display names resolved by the request-detail endpoint for the
+  // candidate path. Optional: old records without a current match fall back to IDs.
+  siteName?: string;
+  accountName?: string;
+  tokenName?: string;
   model: string;
   upstreamModel: string;
   clientProtocol: string;
@@ -892,11 +897,24 @@ export interface Decision {
   degraded?: boolean;
 }
 
+// FR-RT-047 / FR-UI-015: where the captured raw error text came from. Old records and
+// gateway-local failures leave the field absent; unknown future values are rendered as
+// "source not recorded" rather than treated as a known label.
+export type ErrorDetailSource =
+  | 'upstream_http_body'
+  | 'upstream_body_read_error'
+  | 'upstream_stream_event'
+  | 'transport_error';
+
 export interface AttemptData {
   siteId?: number;
+  // FR-RT-047 / FR-UI-015: resolved identity names for the attempt and its error panel.
+  siteName?: string;
   upstreamSent?: boolean;
   groupRate?: number | null;
   accountId?: number;
+  accountName?: string;
+  tokenName?: string;
   upstreamModel?: string;
   clientProtocol?: string;
   upstreamProtocol?: string;
@@ -906,6 +924,11 @@ export interface AttemptData {
   httpStatus?: number;
   errorCode?: string;
   errorClass?: string;
+  // FR-RT-047 / FR-UI-015: raw upstream error body (or transport error text), kept verbatim
+  // up to 64 KiB so the request-detail drawer can show it without fabricating content.
+  errorDetail?: string;
+  errorDetailSource?: ErrorDetailSource;
+  errorDetailTruncated?: boolean;
   durationMs?: number;
   ttftMs?: number;
   bytes?: number;

@@ -17,9 +17,21 @@ import {
   attemptProtocolInputs,
   diagnosticCodeLabelKey,
 } from './attempt-display';
+import { RequestErrorDetail } from './RequestErrorDetail';
+import { RequestErrorPanel } from './RequestErrorPanel';
+import {
+  attemptCardShowsErrorDetail,
+  attemptIdentity,
+  candidateIdentity,
+  formatIdentity,
+  formatIdentityParts,
+  shouldShowErrorPanel,
+  type IdentityTemplates,
+} from './request-error';
 
 // FR-UI-015 请求详情：根记录、Key 快照（不含密钥）、候选链、尝试表与用量/费用来源。
 // FR-RT-032 请求详情保存候选完整快照与每次尝试的站点/账号/Key、HTTP、耗时、usage、费用来源。
+// FR-RT-047 请求详情展示上游报错原文与名称化身份（站点/账号/上游 Key 的名称 + 数值 ID）。
 // HTTP 状态是网关的逻辑结果：流式请求可能已返回 200 后中途失败，必须同时看状态与尝试。
 // FR-RT-036 用量来源标记在详情中保留，不把未报告的 token 补成 0。
 
@@ -107,6 +119,18 @@ function RequestDetailContent({ record }: { record: RequestRecord }) {
       return i18n.t(`errors:${code}`);
     }
     return reasonLabel;
+  };
+
+  // FR-RT-047 / FR-UI-015: localized identity templates. Every item keeps its numeric ID
+  // next to the resolved name; only a missing name falls back to "站点 #id / 账号 #id /
+  // 上游 Key #id". The templates are passed to the pure formatters so the i18n guard can
+  // see the literal keys.
+  const identityTemplates: IdentityTemplates = {
+    named: t('requests.detail.identity.named'),
+    site: t('requests.detail.identity.siteId'),
+    account: t('requests.detail.identity.accountId'),
+    token: t('requests.detail.identity.tokenId'),
+    missing: DASH,
   };
 
   const usageSourceLabels: Record<string, string> = {
@@ -318,12 +342,27 @@ function RequestDetailContent({ record }: { record: RequestRecord }) {
     {
       title: t('requests.detail.candidate.path'),
       key: 'path',
-      render: (_, candidate) =>
-        t('requests.detail.candidate.pathValue', {
-          site: idText(candidate.siteId),
-          account: idText(candidate.accountId),
-          token: idText(candidate.tokenId),
-        }),
+      width: 260,
+      // FR-RT-047: real site/account/upstream-key names plus their numeric IDs. Each item
+      // falls back to its ID-only label independently when a name was not resolved.
+      render: (_, candidate) => {
+        const identity = candidateIdentity(candidate);
+        const parts = formatIdentityParts(identity, identityTemplates);
+        const text = t('requests.detail.candidate.pathValue', {
+          site: parts.site,
+          account: parts.account,
+          token: parts.token,
+        });
+        return (
+          <span className="mh-log-identity-path" title={text}>
+            {/* One upstream per line: names and IDs stay together instead of breaking in
+                the middle of "生产 Key-01 #3" in the decision snapshot column. */}
+            <span className="mh-log-identity-path-line">{parts.site}</span>
+            <span className="mh-log-identity-path-line">{parts.account}</span>
+            <span className="mh-log-identity-path-line">{parts.token}</span>
+          </span>
+        );
+      },
     },
     {
       title: t('requests.detail.candidate.model'),
@@ -398,21 +437,37 @@ function RequestDetailContent({ record }: { record: RequestRecord }) {
   };
 
   const attemptItems = (attempt: Attempt): DescriptionsProps['items'] => {
+    // FR-RT-047: attempt.data.siteId/accountId and the attempt-level tokenId each map to
+    // their own resolved name (attempt.data.siteName/accountName/tokenName). Never mix the
+    // account ID with the upstream key ID.
+    const identity = attemptIdentity(attempt);
     const items: DescriptionsProps['items'] = [
       {
         key: 'siteId',
         label: t('requests.detail.attempt.siteId'),
-        children: idText(attempt.data.siteId),
+        children: (
+          <span className="mh-log-identity-value" title={formatIdentity(identity.site, identityTemplates)}>
+            {formatIdentity(identity.site, identityTemplates)}
+          </span>
+        ),
       },
       {
         key: 'accountId',
         label: t('requests.detail.attempt.accountId'),
-        children: idText(attempt.data.accountId),
+        children: (
+          <span className="mh-log-identity-value" title={formatIdentity(identity.account, identityTemplates)}>
+            {formatIdentity(identity.account, identityTemplates)}
+          </span>
+        ),
       },
       {
         key: 'tokenId',
         label: t('requests.detail.attempt.tokenId'),
-        children: idText(attempt.tokenId),
+        children: (
+          <span className="mh-log-identity-value" title={formatIdentity(identity.token, identityTemplates)}>
+            {formatIdentity(identity.token, identityTemplates)}
+          </span>
+        ),
       },
       {
         key: 'upstreamModel',
@@ -577,6 +632,10 @@ function RequestDetailContent({ record }: { record: RequestRecord }) {
 
   const streamHttpWarning =
     data.stream === true && data.httpStatus === 200 && record.status !== 'succeeded';
+  // FR-RT-047: failed requests surface the error panel right below the stream warning and
+  // above the numeric summary. A succeeded request never shows it, even when a switched
+  // attempt failed; its raw text stays visible in that attempt's card.
+  const showErrorPanel = shouldShowErrorPanel(record);
 
   const timelineColor = (status: string): string => {
     const state = requestBusinessState(status);
@@ -595,6 +654,15 @@ function RequestDetailContent({ record }: { record: RequestRecord }) {
             status: data.httpStatus,
             statusLabel: technicalStatus,
           })}
+        />
+      )}
+
+      {showErrorPanel && (
+        <RequestErrorPanel
+          record={record}
+          attempts={attempts}
+          codeLabel={codeLabel}
+          identityTemplates={identityTemplates}
         />
       )}
 
@@ -685,7 +753,10 @@ function RequestDetailContent({ record }: { record: RequestRecord }) {
           <Timeline
             items={attempts.map((attempt) => ({
               color: timelineColor(attempt.status),
-              content: (
+              // AntD Timeline items render the `children` field, not `content`; using the
+              // wrong key silently drops every attempt card (including the raw-error block
+              // for a switched-away failure inside a succeeded request).
+              children: (
                 <Card
                   size="small"
                   className="mh-log-attempt-card"
@@ -720,6 +791,13 @@ function RequestDetailContent({ record }: { record: RequestRecord }) {
                     column={{ xs: 1, sm: 2, md: 3 }}
                     items={attemptItems(attempt)}
                   />
+                  {attemptCardShowsErrorDetail(showErrorPanel, attempt) ? (
+                    // FR-RT-047: failed requests already show each failed attempt's raw
+                    // text once in the top panel, so attempt cards do not repeat it. When
+                    // the top panel is hidden (a switched-away failure inside a succeeded
+                    // request), the failed attempt's card carries the raw text instead.
+                    <RequestErrorDetail data={attempt.data} showMissing />
+                  ) : null}
                 </Card>
               ),
             }))}
