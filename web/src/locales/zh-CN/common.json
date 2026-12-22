@@ -93,7 +93,7 @@
     "allAccounts": "全部账号",
     "allTokens": "全部上游 Key",
     "allKeys": "全部分发 Key",
-    "modelPlaceholder": "输入模型名后回车",
+    "modelPlaceholder": "搜索模型名",
     "siteFallback": "站点 #{{id}}",
     "accountFallback": "账号 #{{id}}",
     "tokenFallback": "上游 Key #{{id}}",

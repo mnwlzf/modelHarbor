@@ -30,6 +30,30 @@
 .mh-dp-page.mh-px-page > .mh-px-panel {
   flex: 1 1 auto;
   min-height: 0;
+  /* FR-UI-033 / FR-UX-019: the tab panel is the page's single scroll container. The
+     shared `.mh-dp-page` fallback used to stay at scrollHeight === clientHeight while the
+     ledger/downstream cards (overflow:hidden) were squeezed to the panel height, so rows
+     below the fold were clipped and the wheel had nothing to scroll. Making the panel
+     scroll and stopping its children from shrinking keeps every row reachable. */
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--mh-border) transparent;
+}
+
+.mh-px-panel::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.mh-px-panel::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--mh-border);
+}
+
+.mh-px-panel::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 .mh-px-panel {
@@ -42,6 +66,30 @@
 
 .mh-px-panel > * {
   min-width: 0;
+}
+
+.mh-px-panel > :not(.mh-px-rec-card) {
+  /* Do not let a tall card shrink inside the fixed-height panel; it must overflow the
+     panel's scrollport instead of being clipped by its own overflow:hidden. The records
+     card is excluded explicitly (not by source order) so it keeps flex:1 and its own
+     table-body scroll. */
+  flex: none;
+}
+
+/* FR-UI-033: dense pricing filter card. The shared ReportFilterToolbar renders the
+   compact variant used only here (single-line controls, inline window dates, tag row
+   appears only when a filter is active). */
+.mh-dp-filters.mh-dp-filters-compact {
+  padding: 6px 10px;
+}
+
+.mh-dp-filters-compact .mh-dp-toolbar {
+  gap: 4px 6px;
+}
+
+.mh-dp-filters-compact .mh-dp-chips {
+  margin-top: 4px;
+  padding-top: 4px;
 }
 
 .mh-px-updated {
@@ -2126,6 +2174,15 @@
 .mh-px-rec-card .mh-dp-table-footer {
   border-top: 1px solid var(--px-border-soft);
   background: var(--px-surface);
+}
+
+/* FR-UX-019: on short viewports the records card must follow the panel height instead of
+   forcing its 360px minimum, which would add a second (panel) scrollbar on top of the
+   table body's own scroll. */
+@media (max-height: 700px) {
+  .mh-px-rec-card {
+    min-height: 0;
+  }
 }
 
 /* ── responsive ──────────────────────────────────────────────────────────────── */
