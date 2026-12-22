@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import type { ProfitMarginReport, ProfitRules } from '../src/api/types.ts';
 import {
   buildProfitConnection, PROFIT_CONNECTION_DEFAULTS, sameRules,
@@ -162,4 +163,21 @@ test('Margin Lens draft recomputes exclusions exactly while cost stays fixed and
   assert.equal(formatUsd(unknown.cost, 4), '$0.4900');
   assert.equal(unknown.keys[0].revenue, null);
   assert.equal(unknown.keys[1].revenue !== null, true, 'other mapped key revenue remains known');
+});
+
+// 回归：添加分组不再把卡片插到目录上方导致抽屉翻滚。目录在选择弹层内固定高度滚动，
+// 点击只原地切换选中状态，不改变行顺序、不禁用行、不把选中卡片插入列表。
+test('group picker stays in a fixed dialog and toggles rows in place without reflowing the drawer', () => {
+  const drawer = readFileSync(new URL('../src/features/profit/ScopeDrawer.tsx', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../src/features/profit/ProfitPage.css', import.meta.url), 'utf8');
+  assert.match(drawer, /import \{[^}]*\bModal\b[^}]*\} from 'antd';/);
+  assert.ok(drawer.includes('className="mh-ml-gm-list"'), 'directory list uses the stable modal list');
+  assert.ok(drawer.includes('role="listbox" aria-multiselectable="true"'), 'directory list is a multi-select listbox');
+  assert.ok(drawer.includes('mh-ml-gm-row'), 'rows have their own stable layout class');
+  assert.ok(drawer.includes('onClick={() => setGroupIncluded(group.id, !included)}'), 'clicking a row toggles inclusion in place');
+  assert.ok(!drawer.includes('disabled={included}'), 'included rows must stay in place instead of being disabled');
+  assert.ok(!drawer.includes('className="mh-ml-group-panel"'), 'the old inline picker below selected cards must be gone');
+  assert.match(css, /\.mh-ml-gm-list \{[^}]*height:\s*min\(56vh,\s*460px\);[^}]*overflow-y:\s*auto;[^}]*overscroll-behavior:\s*contain;/s);
+  assert.ok(css.includes('.mh-ml-group-modal .ant-modal-content'), 'dialog is themed with semantic tokens');
+  assert.ok(css.includes('.mh-ml-group-modal .ant-modal-body { padding: 0; }'), 'dialog body has no extra scroll padding');
 });

@@ -218,6 +218,7 @@
     "groupListLabel": "Sub2API 全部分组",
     "groupIncluded": "已计入",
     "groupAdd": "+ 计入",
+    "groupPickerDone": "完成",
     "groupFoot": "数据来自下游 Sub2API groups 表 · 全部 {{total}} 个可用分组，不要求当前有流量",
     "usersTitle": "② 组内用户排除",
     "usersMeta": "{{rules}} 条规则 · 目录 {{total}} 人",

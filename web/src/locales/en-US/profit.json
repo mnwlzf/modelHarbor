@@ -218,6 +218,7 @@
     "groupListLabel": "All Sub2API groups",
     "groupIncluded": "Included",
     "groupAdd": "+ Include",
+    "groupPickerDone": "Done",
     "groupFoot": "From the downstream Sub2API groups table · all {{total}} available groups, no traffic required",
     "usersTitle": "② Exclude users within a group",
     "usersMeta": "{{rules}} rules · {{total}} users in directory",

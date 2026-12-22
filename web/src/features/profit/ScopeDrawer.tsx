@@ -3,7 +3,7 @@ import {
   ArrowRightOutlined, CheckOutlined, CloseOutlined, DatabaseOutlined, InfoCircleOutlined,
   ReloadOutlined, SearchOutlined, TeamOutlined,
 } from '@ant-design/icons';
-import { Alert, Button, Drawer, Skeleton } from 'antd';
+import { Alert, Button, Drawer, Modal, Skeleton } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/endpoints';
 import type {
@@ -208,6 +208,11 @@ export function ScopeDrawer({
     onChange({ ...draft, groupIds, excludedGroupIds });
   };
 
+  const closeGroupPicker = () => {
+    setGroupPickerOpen(false);
+    setGroupQuery('');
+  };
+
   const addRule = () => {
     if (!chosen || alreadyExcluded) return;
     const key = ruleKey(exclGroup, chosen.user.id);
@@ -396,33 +401,53 @@ export function ScopeDrawer({
               );
             })}
           </div>
-          <button type="button" className="mh-ml-group-add" disabled={!directoryReady} onClick={() => setGroupPickerOpen((value) => !value)} aria-expanded={groupPickerOpen}>
+          <button type="button" className="mh-ml-group-add" disabled={!directoryReady} onClick={() => setGroupPickerOpen(true)} aria-haspopup="dialog" aria-expanded={groupPickerOpen}>
             <DatabaseOutlined />
             <span><b>{groupPickerOpen ? t('scope.groupPickerClose') : t('scope.groupPickerOpen')}</b><small>{t('scope.groupPickerSub', { count: groups.length })}</small></span>
           </button>
           {groupPickerOpen && directoryReady ? (
-            <div className="mh-ml-group-panel">
-              <div className="mh-ml-group-search"><SearchOutlined />
-                <input type="search" value={groupQuery} onChange={(event) => setGroupQuery(event.target.value)} placeholder={t('scope.groupSearchPlaceholder')} aria-label={t('scope.groupSearchLabel')} />
-                <span>{shownGroups.length} / {groups.length}</span>
+            <Modal
+              open
+              centered
+              width={660}
+              footer={null}
+              onCancel={closeGroupPicker}
+              className="mh-ml-group-modal"
+              title={(
+                <div className="mh-ml-gm-title">
+                  <span className="mh-ml-gm-title-icon"><DatabaseOutlined /></span>
+                  <span><b>{t('scope.groupPickerOpen')}</b><small>{t('scope.groupsMeta', { selected: includedIds.size, total: groups.length })}</small></span>
+                </div>
+              )}
+            >
+              <div className="mh-ml-gm-body">
+                <div className="mh-ml-gm-search"><SearchOutlined />
+                  <input autoFocus type="search" value={groupQuery} onChange={(event) => setGroupQuery(event.target.value)} placeholder={t('scope.groupSearchPlaceholder')} aria-label={t('scope.groupSearchLabel')} />
+                  <span>{shownGroups.length} / {groups.length}</span>
+                </div>
+                <div className="mh-ml-gm-list" role="listbox" aria-multiselectable="true" aria-label={t('scope.groupListLabel')}>
+                  {shownGroups.map((group) => {
+                    const included = includedIds.has(group.id);
+                    const hasTraffic = groupUsage.has(group.id);
+                    return (
+                      <button type="button" key={group.id} role="option" aria-selected={included} className={`mh-ml-gm-row ${included ? 'is-in' : ''}`}
+                        title={included ? t('scope.removeGroup', { name: group.name }) : t('scope.groupAdd')}
+                        onClick={() => setGroupIncluded(group.id, !included)}>
+                        <span className="mh-ml-gm-check">{included ? <CheckOutlined /> : null}</span>
+                        <span className="mh-ml-group-id">#{group.id}</span>
+                        <span className="mh-ml-group-main"><b>{group.name}</b><small>{group.platform || DASH} · {t('scope.groupRate', { rate: group.rateMultiplier || DASH })} {hasTraffic ? `· ${t('scope.groupHasTraffic')}` : ''}</small></span>
+                        <span className={`mh-ml-group-action ${included ? 'is-on' : ''}`}>{included ? <><CheckOutlined /> {t('scope.groupIncluded')}</> : t('scope.groupAdd')}</span>
+                      </button>
+                    );
+                  })}
+                  {shownGroups.length === 0 ? <div className="mh-ml-map-empty">{t('scope.groupSearchEmpty')}</div> : null}
+                </div>
+                <div className="mh-ml-gm-foot">
+                  <span>{t('scope.groupFoot', { total: groups.length })}</span>
+                  <Button type="primary" onClick={closeGroupPicker}>{t('scope.groupPickerDone')}</Button>
+                </div>
               </div>
-              <div className="mh-ml-group-list" role="listbox" aria-label={t('scope.groupListLabel')}>
-                {shownGroups.map((group) => {
-                  const included = includedIds.has(group.id);
-                  const hasTraffic = groupUsage.has(group.id);
-                  return (
-                    <button type="button" key={group.id} role="option" aria-selected={included} disabled={included} className={included ? 'is-in' : ''}
-                      onClick={() => setGroupIncluded(group.id, true)}>
-                      <span className="mh-ml-group-id">#{group.id}</span>
-                      <span className="mh-ml-group-main"><b>{group.name}</b><small>{group.platform || DASH} · {t('scope.groupRate', { rate: group.rateMultiplier || DASH })} {hasTraffic ? `· ${t('scope.groupHasTraffic')}` : ''}</small></span>
-                      <span className="mh-ml-group-action">{included ? <><CheckOutlined /> {t('scope.groupIncluded')}</> : t('scope.groupAdd')}</span>
-                    </button>
-                  );
-                })}
-                {shownGroups.length === 0 ? <div className="mh-ml-map-empty">{t('scope.groupSearchEmpty')}</div> : null}
-              </div>
-              <div className="mh-ml-group-foot">{t('scope.groupFoot', { total: groups.length })}</div>
-            </div>
+            </Modal>
           ) : null}
         </section>
 
