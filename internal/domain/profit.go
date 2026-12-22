@@ -5,6 +5,9 @@ type ProfitRules struct {
 	GroupIDs         []string          `json:"groupIds"`
 	ExcludedGroupIDs []string          `json:"excludedGroupIds"`
 	ExcludedUsers    []ProfitGroupUser `json:"excludedUsers"`
+	// FR-BILL-045: 分发 Key → 下游承接账号的显式映射。下游 usage_logs.account_id
+	// 只有在映射里才会归因为本站某条分发 Key 的实收；不按名称猜测。
+	KeyAccounts []ProfitKeyAccount `json:"keyAccounts"`
 }
 
 type ProfitGroupUser struct {
@@ -12,12 +15,16 @@ type ProfitGroupUser struct {
 	UserID  string `json:"userId"`
 }
 
+type ProfitKeyAccount struct {
+	KeyID     string `json:"keyId"`
+	AccountID string `json:"accountId"`
+}
+
 type ProfitSettings struct {
 	Configured bool `json:"configured"`
 	// Connection carries only the editable, non-secret fields. FR-BILL-036:
 	// the password (and the assembled DSN) never leave the server.
 	Connection *ProfitConnection `json:"connection"`
-	ProfitRules
 }
 
 type ProfitConnection struct {

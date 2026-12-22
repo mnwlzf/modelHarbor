@@ -50,6 +50,10 @@ import type {
   ProfitReport,
   ProfitSettings,
   ProfitSettingsInput,
+  ProfitMarginReport,
+  ProfitRules,
+  ProfitDirectory,
+  ProfitDirectoryAccount,
   ReportPageQuery,
   ReportQuery,
   RequestFilters,
@@ -99,6 +103,13 @@ export const api = {
     put<ProbeSettings>(`${ADMIN}/settings/probe`, input),
   profitReport: (input: { start: string; end: string }) =>
     get<ProfitReport>(withQuery(`${ADMIN}/profit`, input)),
+  profitMargin: (input: { start: string; end: string }) =>
+    get<ProfitMarginReport>(withQuery(`${ADMIN}/profit/margin`, input)),
+  profitScope: () => get<ProfitRules>(`${ADMIN}/profit/scope`),
+  updateProfitScope: (input: ProfitRules) =>
+    put<ProfitRules>(`${ADMIN}/profit/scope`, input),
+  profitDirectory: () => get<ProfitDirectory>(`${ADMIN}/profit/directory`),
+  profitAccount: (id: string) => get<ProfitDirectoryAccount | null>(`${ADMIN}/profit/accounts/${encodeURIComponent(id)}`),
   profitSettings: () => get<ProfitSettings>(`${ADMIN}/profit/settings`),
   updateProfitSettings: (input: ProfitSettingsInput) =>
     put<ProfitSettings>(`${ADMIN}/profit/settings`, input),

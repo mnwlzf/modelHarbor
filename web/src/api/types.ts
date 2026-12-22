@@ -1171,14 +1171,147 @@ export interface ProfitConnectionSettings {
 export interface ProfitSettingsInput {
   connection?: ProfitConnectionInput;
   clearConnection?: boolean;
+}
+
+export interface ProfitSettings {
+  configured: boolean;
+  connection: ProfitConnectionSettings | null;
+}
+
+export interface ProfitKeyAccount {
+  keyId: string;
+  accountId: string;
+}
+
+export interface ProfitRules {
   groupIds: string[];
   excludedGroupIds: string[];
   excludedUsers: { groupId: string; userId: string }[];
+  keyAccounts: ProfitKeyAccount[];
 }
 
-export interface ProfitSettings extends Omit<ProfitSettingsInput, 'connection' | 'clearConnection'> {
-  configured: boolean;
-  connection: ProfitConnectionSettings | null;
+export interface ProfitLedgerAccount {
+  accountId: string;
+  accountName: string;
+  platform: string;
+  status: string;
+  deleted: boolean;
+}
+
+export interface ProfitLedgerKey {
+  keyId: string;
+  name: string;
+  enabled: boolean;
+  accounts: ProfitLedgerAccount[];
+}
+
+export interface ProfitCostRow {
+  day: string;
+  keyId: string;
+  model: string;
+  siteId: string;
+  siteName: string;
+  accountId: string;
+  accountName: string;
+  status: 'confirmed' | 'pending' | 'unmatchable' | 'not_applicable' | 'other_unknown' | 'unseeded';
+  confirmedUsd: string | null;
+  count: number;
+}
+
+export interface ProfitProbeCosts {
+  confirmedUsd: string;
+  confirmedCount: number;
+  unpricedCount: number;
+  sites: { siteId: string; siteName: string; confirmedUsd: string; count: number }[];
+}
+
+export interface ProfitRevenueRow {
+  day: string;
+  keyId: string;
+  accountId: string;
+  accountName: string;
+  groupId: string;
+  groupName: string;
+  userId: string;
+  model: string;
+  requests: number;
+  amountUsd: string | null;
+}
+
+export interface ProfitEvidence {
+  requestRows: number;
+  confirmedRows: number;
+  pendingRows: number;
+  unmatchableRows: number;
+  otherUnknownRows: number;
+  unseededRows: number;
+  notApplicableRows: number;
+  probeConfirmedRows: number;
+  probeUnpricedRows: number;
+}
+
+export interface ProfitMarginTotals {
+  attributedRevenueUsd: string | null;
+  excludedUsd: string | null;
+  excludedByGroupUsd: string | null;
+  excludedByUserUsd: string | null;
+  requestConfirmedCostUsd: string | null;
+  probeConfirmedCostUsd: string | null;
+  confirmedCostUsd: string | null;
+  confirmedMarginUsd: string | null;
+}
+
+export interface ProfitMarginReport {
+  status: 'unconfigured' | 'scope_required' | 'mapping_required' | 'unavailable' | 'ok';
+  window: { start: string; end: string; days: number; timeZone: string };
+  scope: ProfitRules;
+  keys: ProfitLedgerKey[];
+  costs: ProfitCostRow[];
+  probes: ProfitProbeCosts;
+  revenueRows: ProfitRevenueRow[];
+  evidence: ProfitEvidence;
+  totals: ProfitMarginTotals;
+}
+
+export interface ProfitDirectoryGroup {
+  id: string;
+  name: string;
+  status: string;
+  platform: string;
+  subscriptionType: string;
+  exclusive: boolean;
+  rateMultiplier: string;
+  createdAt: string;
+}
+
+export interface ProfitDirectoryUser {
+  id: string;
+  username: string;
+  email: string;
+  display: string;
+  status: string;
+  role: string;
+  createdAt: string;
+}
+
+export interface ProfitDirectoryAccount {
+  id: string;
+  name: string;
+  platform: string;
+  type: string;
+  status: string;
+  deleted: boolean;
+}
+
+export interface ProfitDirectory {
+  capturedAt: string;
+  groups: ProfitDirectoryGroup[];
+  users: ProfitDirectoryUser[];
+  accounts: ProfitDirectoryAccount[];
+  activeKeyPairs: string[];
+  liveKeyPairs: string[];
+  allowedPairs: string[];
+  usagePairs: { key: string; requests: number; lastAt: string }[];
 }
 
 export interface ProfitAmounts {

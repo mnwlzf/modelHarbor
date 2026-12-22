@@ -1,6 +1,10 @@
-import type { ProfitConnectionInput, ProfitSettingsInput } from '@/api/types';
+import type { ProfitConnectionInput } from '@/api/types';
 
+// FR-BILL-036/045: 系统设置只保存数据库连接；统计口径由盈亏分析页独立读写。
 export const PROFIT_SETTINGS_QUERY_KEY = ['profit-settings'] as const;
+export const PROFIT_SCOPE_QUERY_KEY = ['profit-scope'] as const;
+export const PROFIT_DIRECTORY_QUERY_KEY = ['profit-directory'] as const;
+export const PROFIT_MARGIN_QUERY_KEY = ['profit-margin'] as const;
 export const PROFIT_REPORT_QUERY_KEY = ['profit-report'] as const;
 export const PROFIT_SETTINGS_PATH = '/settings?tab=profit';
 
@@ -22,8 +26,6 @@ export interface ProfitConnectionDraft {
   connectTimeoutSeconds?: number | null;
 }
 
-// FR-BILL-036: 设置页只收集主机、端口、库名、账号、密码等关键数据，
-// 连接字符串由服务端组装。密码留空表示沿用已保存密码。
 export function buildProfitConnection(draft: ProfitConnectionDraft): ProfitConnectionInput | undefined {
   const host = (draft.host ?? '').trim();
   const database = (draft.database ?? '').trim();
@@ -41,32 +43,11 @@ export function buildProfitConnection(draft: ProfitConnectionDraft): ProfitConne
   return connection;
 }
 
-const ID_PATTERN = /^\d+$/;
-const MAX_ID = '9223372036854775807';
-const MAX_RULES = 1000;
-
-function checkedId(value: string): string {
-  const id = value.replace(/^0+/, '');
-  if (!ID_PATTERN.test(value) || !id || id.length > MAX_ID.length ||
-      (id.length === MAX_ID.length && id > MAX_ID)) throw new Error('invalid_id');
-  return id;
-}
-
-export function parseProfitIds(text: string): string[] {
-  const ids = new Set(text.split(/[\s,，]+/).filter(Boolean).map(checkedId));
-  if (ids.size > MAX_RULES) throw new Error('too_many_rules');
-  return [...ids];
-}
-
-export function parseProfitUserExclusions(text: string): ProfitSettingsInput['excludedUsers'] {
-  const pairs = new Map<string, ProfitSettingsInput['excludedUsers'][number]>();
-  for (const line of text.split(/\r?\n/).map((value) => value.trim()).filter(Boolean)) {
-    const match = /^(\d+)\s*:\s*(\d+)$/.exec(line);
-    if (!match) throw new Error('invalid_pair');
-    const groupId = checkedId(match[1]);
-    const userId = checkedId(match[2]);
-    pairs.set(`${groupId}:${userId}`, { groupId, userId });
-  }
-  if (pairs.size > MAX_RULES) throw new Error('too_many_rules');
-  return [...pairs.values()];
+export function sameRules(a: { groupIds: string[]; excludedGroupIds: string[]; excludedUsers: { groupId: string; userId: string }[]; keyAccounts: { keyId: string; accountId: string }[] }, b: typeof a): boolean {
+  const normalize = (rules: typeof a) => JSON.stringify({
+    groupIds: [...rules.groupIds], excludedGroupIds: [...rules.excludedGroupIds],
+    excludedUsers: [...rules.excludedUsers].map(({ groupId, userId }) => `${groupId}:${userId}`).sort(),
+    keyAccounts: [...rules.keyAccounts].map(({ keyId, accountId }) => `${keyId}:${accountId}`).sort(),
+  });
+  return normalize(a) === normalize(b);
 }

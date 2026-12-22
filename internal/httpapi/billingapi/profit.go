@@ -133,13 +133,12 @@ func (h *handlers) handlePutProfitSettings(w http.ResponseWriter, r *http.Reques
 		DSN             *string                `json:"dsn"`
 		Connection      *profitConnectionInput `json:"connection"`
 		ClearConnection bool                   `json:"clearConnection"`
-		domain.ProfitRules
 	}
 	if err := httpx.Decode(w, r, &in, 128<<10); err != nil {
 		httpx.WriteError(w, http.StatusBadRequest, domain.CodeInvalidFilter, "盈亏设置格式无效")
 		return
 	}
-	rules, ok := normalizeProfitRules(in.ProfitRules)
+	ok := true
 	var dsn *string
 	switch {
 	case in.ClearConnection && (in.Connection != nil || in.DSN != nil):
@@ -164,10 +163,10 @@ func (h *handlers) handlePutProfitSettings(w http.ResponseWriter, r *http.Reques
 		}
 	}
 	if !ok {
-		httpx.WriteError(w, http.StatusBadRequest, domain.CodeInvalidFilter, "下游连接或分组/用户 ID 无效")
+		httpx.WriteError(w, http.StatusBadRequest, domain.CodeInvalidFilter, "下游数据库连接无效")
 		return
 	}
-	if _, err := h.store.PutProfitSettings(r.Context(), rules, dsn); err != nil {
+	if _, err := h.store.PutProfitDSN(r.Context(), dsn); err != nil {
 		h.writeFailure(w, r, "management.profit_settings_write_failed", err)
 		return
 	}
@@ -181,7 +180,7 @@ func (h *handlers) handlePutProfitSettings(w http.ResponseWriter, r *http.Reques
 
 func normalizeProfitRules(in domain.ProfitRules) (domain.ProfitRules, bool) {
 	const limit = 1000
-	if len(in.GroupIDs) > limit || len(in.ExcludedGroupIDs) > limit || len(in.ExcludedUsers) > limit {
+	if len(in.GroupIDs) > limit || len(in.ExcludedGroupIDs) > limit || len(in.ExcludedUsers) > limit || len(in.KeyAccounts) > limit {
 		return domain.ProfitRules{}, false
 	}
 	id := func(raw string) string {
@@ -214,7 +213,7 @@ func normalizeProfitRules(in domain.ProfitRules) (domain.ProfitRules, bool) {
 	if !ok {
 		return domain.ProfitRules{}, false
 	}
-	out := domain.ProfitRules{GroupIDs: groups, ExcludedGroupIDs: excluded, ExcludedUsers: []domain.ProfitGroupUser{}}
+	out := domain.ProfitRules{GroupIDs: groups, ExcludedGroupIDs: excluded, ExcludedUsers: []domain.ProfitGroupUser{}, KeyAccounts: []domain.ProfitKeyAccount{}}
 	seen := make(map[domain.ProfitGroupUser]bool)
 	for _, row := range in.ExcludedUsers {
 		key := domain.ProfitGroupUser{GroupID: id(row.GroupID), UserID: id(row.UserID)}
@@ -226,7 +225,68 @@ func normalizeProfitRules(in domain.ProfitRules) (domain.ProfitRules, bool) {
 			seen[key] = true
 		}
 	}
+	// FR-BILL-045: 一个下游承接账号只能映射到一条本站分发 Key；同 Key 可承接多个
+	// 下游账号（含历史账号），保证同一笔下游实收不会被重复计入多条 Key。
+	accountOwner := map[string]string{}
+	seenMapping := map[domain.ProfitKeyAccount]bool{}
+	for _, row := range in.KeyAccounts {
+		keyID, accountID := id(row.KeyID), id(row.AccountID)
+		if keyID == "" || accountID == "" {
+			return domain.ProfitRules{}, false
+		}
+		if owner, exists := accountOwner[accountID]; exists && owner != keyID {
+			return domain.ProfitRules{}, false
+		}
+		accountOwner[accountID] = keyID
+		key := domain.ProfitKeyAccount{KeyID: keyID, AccountID: accountID}
+		if !seenMapping[key] {
+			out.KeyAccounts = append(out.KeyAccounts, key)
+			seenMapping[key] = true
+		}
+	}
+	sort.SliceStable(out.KeyAccounts, func(i, j int) bool {
+		if out.KeyAccounts[i].KeyID != out.KeyAccounts[j].KeyID {
+			return len(out.KeyAccounts[i].KeyID) < len(out.KeyAccounts[j].KeyID) ||
+				(len(out.KeyAccounts[i].KeyID) == len(out.KeyAccounts[j].KeyID) && out.KeyAccounts[i].KeyID < out.KeyAccounts[j].KeyID)
+		}
+		return len(out.KeyAccounts[i].AccountID) < len(out.KeyAccounts[j].AccountID) ||
+			(len(out.KeyAccounts[i].AccountID) == len(out.KeyAccounts[j].AccountID) && out.KeyAccounts[i].AccountID < out.KeyAccounts[j].AccountID)
+	})
 	return out, true
+}
+
+// FR-BILL-045: 盈亏统计口径独立于系统设置，供盈亏分析页的「统计口径」抽屉读写。
+func (h *handlers) handleProfitScope(w http.ResponseWriter, r *http.Request) {
+	if !h.storageReady(w) {
+		return
+	}
+	rules, err := h.store.ProfitRules(r.Context())
+	if err != nil {
+		h.writeFailure(w, r, "management.profit_settings_failed", err)
+		return
+	}
+	h.writeJSON(w, rules)
+}
+
+func (h *handlers) handlePutProfitScope(w http.ResponseWriter, r *http.Request) {
+	if !h.storageReady(w) {
+		return
+	}
+	var in domain.ProfitRules
+	if err := httpx.Decode(w, r, &in, 256<<10); err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, domain.CodeInvalidFilter, "统计口径格式无效")
+		return
+	}
+	rules, ok := normalizeProfitRules(in)
+	if !ok {
+		httpx.WriteError(w, http.StatusBadRequest, domain.CodeInvalidFilter, "分组、用户或 Key 承接账号 ID 无效")
+		return
+	}
+	if err := h.store.PutProfitRules(r.Context(), rules); err != nil {
+		h.writeFailure(w, r, "management.profit_settings_write_failed", err)
+		return
+	}
+	h.writeJSON(w, rules)
 }
 
 func (h *handlers) handleProfit(w http.ResponseWriter, r *http.Request) {
@@ -246,6 +306,11 @@ func (h *handlers) handleProfit(w http.ResponseWriter, r *http.Request) {
 		h.writeFailure(w, r, "management.profit_failed", err)
 		return
 	}
+	rules, err := h.store.ProfitRules(ctx)
+	if err != nil {
+		h.writeFailure(w, r, "management.profit_failed", err)
+		return
+	}
 	costs, err := h.store.ProfitCosts(ctx, f, loc)
 	if err != nil {
 		h.writeFailure(w, r, "management.profit_costs_failed", err)
@@ -256,7 +321,7 @@ func (h *handlers) handleProfit(w http.ResponseWriter, r *http.Request) {
 	end = end.AddDate(0, 0, 1)
 	var rows []profit.RevenueRow
 	status := "unconfigured"
-	if settings.Configured && len(settings.GroupIDs) == 0 {
+	if settings.Configured && len(rules.GroupIDs) == 0 {
 		status = "scope_required"
 	} else if settings.Configured {
 		status = "unavailable"
@@ -266,7 +331,7 @@ func (h *handlers) handleProfit(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	report := buildProfitReport(settings.ProfitRules, status, start, end, costs, rows)
+	report := buildProfitReport(rules, status, start, end, costs, rows)
 	h.writeJSON(w, report)
 }
 

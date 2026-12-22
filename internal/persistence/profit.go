@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math/big"
 	"time"
 
@@ -14,22 +15,14 @@ import (
 const profitRulesKey = "profit.rules"
 const profitDSNKey = "profit.dsn"
 
-// FR-BILL-036: 凭证与报表规则原子更新；读取设置不解密凭证。
+// FR-BILL-036/045: 凭证读写与统计口径分开持久化。读取设置不解密凭证；
+// 保存数据库连接不再改写分组/排除规则。
 func (s *Store) ProfitSettings(ctx context.Context) (domain.ProfitSettings, string, error) {
-	settings := domain.ProfitSettings{ProfitRules: domain.ProfitRules{
-		GroupIDs: []string{}, ExcludedGroupIDs: []string{}, ExcludedUsers: []domain.ProfitGroupUser{},
-	}}
-	var rules, cipher string
-	err := s.db.QueryRowContext(ctx, `SELECT
-		COALESCE((SELECT value FROM gateway_settings WHERE name=?), ''),
-		COALESCE((SELECT value FROM gateway_settings WHERE name=?), '')`, profitRulesKey, profitDSNKey).Scan(&rules, &cipher)
+	settings := domain.ProfitSettings{}
+	var cipher string
+	err := s.db.QueryRowContext(ctx, `SELECT COALESCE((SELECT value FROM gateway_settings WHERE name=?), '')`, profitDSNKey).Scan(&cipher)
 	if err != nil {
 		return settings, "", err
-	}
-	if rules != "" {
-		if err := json.Unmarshal([]byte(rules), &settings.ProfitRules); err != nil {
-			return settings, "", err
-		}
 	}
 	settings.Configured = cipher != ""
 	return settings, cipher, nil
@@ -37,14 +30,52 @@ func (s *Store) ProfitSettings(ctx context.Context) (domain.ProfitSettings, stri
 
 func (s *Store) OpenProfitDSN(cipher string) (string, error) { return s.decrypt(cipher) }
 
-func (s *Store) PutProfitSettings(ctx context.Context, rules domain.ProfitRules, dsn *string) (domain.ProfitSettings, error) {
-	var view domain.ProfitSettings
+// ProfitRules 读取盈亏统计口径；旧记录没有 keyAccounts 时返回空数组。
+func (s *Store) ProfitRules(ctx context.Context) (domain.ProfitRules, error) {
+	rules := domain.ProfitRules{
+		GroupIDs: []string{}, ExcludedGroupIDs: []string{}, ExcludedUsers: []domain.ProfitGroupUser{}, KeyAccounts: []domain.ProfitKeyAccount{},
+	}
+	var raw string
+	err := s.db.QueryRowContext(ctx, `SELECT COALESCE((SELECT value FROM gateway_settings WHERE name=?), '')`, profitRulesKey).Scan(&raw)
+	if err != nil {
+		return rules, err
+	}
+	if raw != "" {
+		if err := json.Unmarshal([]byte(raw), &rules); err != nil {
+			return domain.ProfitRules{}, err
+		}
+	}
+	if rules.GroupIDs == nil {
+		rules.GroupIDs = []string{}
+	}
+	if rules.ExcludedGroupIDs == nil {
+		rules.ExcludedGroupIDs = []string{}
+	}
+	if rules.ExcludedUsers == nil {
+		rules.ExcludedUsers = []domain.ProfitGroupUser{}
+	}
+	if rules.KeyAccounts == nil {
+		rules.KeyAccounts = []domain.ProfitKeyAccount{}
+	}
+	return rules, nil
+}
+
+// PutProfitRules 只更新盈亏统计口径，不触碰加密保存的数据库连接。
+func (s *Store) PutProfitRules(ctx context.Context, rules domain.ProfitRules) error {
 	raw, err := json.Marshal(rules)
 	if err != nil {
-		return view, err
+		return err
 	}
+	_, err = s.db.ExecContext(ctx, `INSERT INTO gateway_settings(name,value) VALUES(?,?) ON CONFLICT(name) DO UPDATE SET value=excluded.value`, profitRulesKey, string(raw))
+	return err
+}
+
+// PutProfitDSN 只更新数据库连接（nil 表示不改动）；读取设置不解密凭证。
+func (s *Store) PutProfitDSN(ctx context.Context, dsn *string) (domain.ProfitSettings, error) {
+	var view domain.ProfitSettings
 	var cipher string
 	if dsn != nil {
+		var err error
 		cipher, err = s.encrypt(*dsn)
 		if err != nil {
 			return view, err
@@ -56,9 +87,6 @@ func (s *Store) PutProfitSettings(ctx context.Context, rules domain.ProfitRules,
 	}
 	defer tx.Rollback()
 	const upsert = `INSERT INTO gateway_settings(name,value) VALUES(?,?) ON CONFLICT(name) DO UPDATE SET value=excluded.value`
-	if _, err = tx.ExecContext(ctx, upsert, profitRulesKey, string(raw)); err != nil {
-		return view, err
-	}
 	if dsn != nil {
 		if _, err = tx.ExecContext(ctx, upsert, profitDSNKey, cipher); err != nil {
 			return view, err
@@ -66,7 +94,38 @@ func (s *Store) PutProfitSettings(ctx context.Context, rules domain.ProfitRules,
 	} else if err = tx.QueryRowContext(ctx, `SELECT value FROM gateway_settings WHERE name=?`, profitDSNKey).Scan(&cipher); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return view, err
 	}
-	return domain.ProfitSettings{Configured: cipher != "", ProfitRules: rules}, tx.Commit()
+	return domain.ProfitSettings{Configured: cipher != ""}, tx.Commit()
+}
+
+// ProfitDownstreamKeys 列出本站全部分发 Key（只含名称/启停，不含密钥与哈希）。
+// Margin Lens 的 Key 台账以它为全集，保证没有流量的 Key 也可见。
+func (s *Store) ProfitDownstreamKeys(ctx context.Context) ([]domain.ProfitLedgerKey, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, policy FROM downstream_keys ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]domain.ProfitLedgerKey, 0)
+	for rows.Next() {
+		var id int64
+		var raw string
+		if err := rows.Scan(&id, &raw); err != nil {
+			return nil, err
+		}
+		var policy domain.KeyPolicy
+		if err := json.Unmarshal([]byte(raw), &policy); err != nil {
+			return nil, err
+		}
+		name := policy.Name
+		if name == "" {
+			name = fmt.Sprintf("#%d", id)
+		}
+		out = append(out, domain.ProfitLedgerKey{
+			KeyID: fmt.Sprintf("%d", id), Name: name,
+			Enabled: policy.Enabled && !policy.Revoked, Accounts: []domain.ProfitLedgerAccount{},
+		})
+	}
+	return out, rows.Err()
 }
 
 // ProfitCosts includes unseeded and unsupported attempts instead of silently omitting them.

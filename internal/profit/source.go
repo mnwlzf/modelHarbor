@@ -270,6 +270,12 @@ func validRevenueHost(host string) bool {
 }
 
 func revenueConnConfig(dsn string) (*pgx.ConnConfig, error) {
+	return revenueConnConfigWithStatementTimeout(dsn, 9000)
+}
+
+// revenueConnConfigWithStatementTimeout 在保持只读安全连接选项的前提下，
+// 允许目录查询使用单独的语句超时（目录聚合读取历史关联，耗时长于收入窗口）。
+func revenueConnConfigWithStatementTimeout(dsn string, statementTimeoutMS int) (*pgx.ConnConfig, error) {
 	u, ok := parseRevenueURL(dsn)
 	// pgx processes PGSERVICE before it returns the config, so clearing its
 	// effects afterwards is insufficient. Refuse it without changing process env.
@@ -305,7 +311,7 @@ func revenueConnConfig(dsn string) (*pgx.ConnConfig, error) {
 	config.RuntimeParams = map[string]string{
 		"application_name":  "modelharbor_profit",
 		"search_path":       "pg_catalog",
-		"statement_timeout": "9000",
+		"statement_timeout": strconv.Itoa(statementTimeoutMS),
 	}
 	return config, nil
 }

@@ -1,33 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import type { ProfitMarginReport, ProfitRules } from '../src/api/types.ts';
 import {
-  buildProfitConnection, parseProfitIds, parseProfitUserExclusions, PROFIT_CONNECTION_DEFAULTS,
+  buildProfitConnection, PROFIT_CONNECTION_DEFAULTS, sameRules,
 } from '../src/features/profit/profit-utils.ts';
-import { DASH, formatExactUsd } from '../src/lib/format.ts';
+import {
+  decAdd, decFixed, formatPercentOf, formatScaled, formatUsd, parseDec, percentage, scaledRound, ZERO,
+} from '../src/features/profit/profit-decimal.ts';
+import { computeMarginMetrics } from '../src/features/profit/profit-margin.ts';
 
-test('profit scopes preserve signed bigint IDs and deduplicate equivalent entries', () => {
-  assert.deepEqual(parseProfitIds('7，0007, 9007199254740993\r\n9223372036854775807,'), [
-    '7', '9007199254740993', '9223372036854775807',
-  ]);
-  assert.deepEqual(parseProfitIds(''), []);
-  assert.throws(() => parseProfitIds('9223372036854775808'));
-  assert.throws(() => parseProfitIds('7,0'));
-});
-
-test('a user exclusion preserves its group and does not exclude the same user globally', () => {
-  assert.deepEqual(parseProfitUserExclusions('7:9007199254740993\r\n8 : 9007199254740993\n007:9007199254740993'), [
-    { groupId: '7', userId: '9007199254740993' },
-    { groupId: '8', userId: '9007199254740993' },
-  ]);
-  assert.throws(() => parseProfitUserExclusions('7:8:9'));
-  assert.throws(() => parseProfitUserExclusions('7:0'));
-});
-
-test('profit formatting distinguishes unknown, zero, and tiny negative amounts without losing precision', () => {
-  assert.equal(formatExactUsd(null, 'en-US'), DASH);
-  assert.equal(formatExactUsd('0', 'zh-CN'), '$0.00');
-  assert.equal(formatExactUsd('-0.000000000012345678901', 'en-US'), '-$0.000000000012345678901');
-  assert.equal(formatExactUsd('9007199254740993.12345678901', 'en-US'), '$9,007,199,254,740,993.12345678901');
+test('profit decimal arithmetic is exact, never uses floats for money, and never turns unknown into zero', () => {
+  const tiny = parseDec('0.30000000000000000001');
+  const half = parseDec('0.50');
+  assert.ok(tiny && half);
+  const sum = decAdd(tiny, half);
+  assert.equal(formatScaled(scaledRound(sum, 20), 20, false), '0.80000000000000000001');
+  assert.equal(formatUsd(parseDec('4.7608605895'), 4), '$4.7609');
+  assert.equal(formatUsd(parseDec('0'), 4), '$0.0000');
+  assert.equal(formatUsd(parseDec('-1.23456'), 4), '-$1.2346');
+  assert.equal(formatUsd(null, 4), '—');
+  assert.equal(formatUsd(parseDec('not-a-number'), 4), '—');
+  assert.equal(decFixed(parseDec('123456789.123456789012'), 10), '123456789.1234567890');
+  assert.equal(formatPercentOf(null, ZERO), '—');
+  assert.ok(Math.abs((percentage(parseDec('2.4101915264'), parseDec('2.50857768')) ?? 0) - 96.07801048441122) < 1e-9);
 });
 
 test('profit connection input collects key fields and never sends an empty password', () => {
@@ -50,4 +45,121 @@ test('profit connection input collects key fields and never sends an empty passw
   });
   const kept = buildProfitConnection({ host: 'db.example', database: 'sub2api', username: 'read' });
   assert.equal(kept !== undefined && 'password' in kept, false, 'blank password must keep the saved one');
+});
+
+test('profit rules equality ignores ordering of user rules and key mappings', () => {
+  const base: ProfitRules = {
+    groupIds: ['12', '52'], excludedGroupIds: [], excludedUsers: [{ groupId: '12', userId: '8' }],
+    keyAccounts: [{ keyId: '1', accountId: '31752' }, { keyId: '2', accountId: '31751' }],
+  };
+  assert.equal(sameRules(base, {
+    ...base, excludedUsers: [{ groupId: '12', userId: '8' }], keyAccounts: [...base.keyAccounts].reverse(),
+  }), true);
+  assert.equal(sameRules(base, { ...base, excludedUsers: [] }), false);
+  assert.equal(sameRules(base, { ...base, keyAccounts: [{ keyId: '1', accountId: '31752' }] }), false);
+});
+
+function money(value: string | null) {
+  return value;
+}
+
+function reportFixture(): ProfitMarginReport {
+  const day = '2026-12-21';
+  return {
+    status: 'ok',
+    window: { start: day, end: day, days: 1, timeZone: 'Asia/Shanghai' },
+    scope: {
+      groupIds: ['12', '52'], excludedGroupIds: ['52'], excludedUsers: [{ groupId: '12', userId: '8' }],
+      keyAccounts: [{ keyId: '1', accountId: '101' }, { keyId: '2', accountId: '102' }],
+    },
+    keys: [
+      { keyId: '1', name: 'Key One', enabled: true, accounts: [{ accountId: '101', accountName: 'acct-one', platform: 'openai', status: 'active', deleted: false }] },
+      { keyId: '2', name: 'Key Two', enabled: true, accounts: [{ accountId: '102', accountName: 'acct-two', platform: 'deepseek', status: 'active', deleted: false }] },
+      { keyId: '3', name: 'Key Three', enabled: true, accounts: [] },
+    ],
+    costs: [
+      { day, keyId: '1', model: 'model-a', siteId: '1', siteName: 'site-one', accountId: '11', accountName: 'a1', status: 'confirmed', confirmedUsd: money('0.12'), count: 3 },
+      { day, keyId: '1', model: 'model-a', siteId: '1', siteName: 'site-one', accountId: '11', accountName: 'a1', status: 'pending', confirmedUsd: null, count: 2 },
+      { day, keyId: '2', model: 'model-b', siteId: '2', siteName: 'site-two', accountId: '22', accountName: 'a2', status: 'confirmed', confirmedUsd: money('0.30'), count: 5 },
+      { day, keyId: '3', model: 'model-c', siteId: '3', siteName: 'site-three', accountId: '33', accountName: 'a3', status: 'confirmed', confirmedUsd: money('0.02'), count: 1 },
+    ],
+    probes: { confirmedUsd: '0.05', confirmedCount: 2, unpricedCount: 1, sites: [{ siteId: '9', siteName: 'probe-site', confirmedUsd: '0.05', count: 2 }] },
+    revenueRows: [
+      { day, keyId: '1', accountId: '101', accountName: 'acct-one', groupId: '12', groupName: 'Stable', userId: '7', model: 'model-a', requests: 2, amountUsd: money('0.30') },
+      { day, keyId: '1', accountId: '101', accountName: 'acct-one', groupId: '12', groupName: 'Stable', userId: '8', model: 'model-a', requests: 1, amountUsd: money('1.25') },
+      { day, keyId: '2', accountId: '102', accountName: 'acct-two', groupId: '12', groupName: 'Stable', userId: '7', model: 'model-b', requests: 4, amountUsd: money('0.50') },
+      { day, keyId: '2', accountId: '102', accountName: 'acct-two', groupId: '52', groupName: 'Student', userId: '7', model: 'model-b', requests: 1, amountUsd: money('4.10') },
+      { day, keyId: '2', accountId: '102', accountName: 'acct-two', groupId: '99', groupName: 'Not counted', userId: '7', model: 'model-b', requests: 1, amountUsd: money('9') },
+    ],
+    evidence: {
+      requestRows: 11, confirmedRows: 9, pendingRows: 2, unmatchableRows: 0, otherUnknownRows: 0, unseededRows: 0,
+      notApplicableRows: 0, probeConfirmedRows: 2, probeUnpricedRows: 1,
+    },
+    totals: {
+      attributedRevenueUsd: '0.8', excludedUsd: '14.35', excludedByGroupUsd: '13.1', excludedByUserUsd: '1.25',
+      requestConfirmedCostUsd: '0.44', probeConfirmedCostUsd: '0.05', confirmedCostUsd: '0.49', confirmedMarginUsd: '0.31',
+    },
+  };
+}
+
+test('Margin Lens draft recomputes exclusions exactly while cost stays fixed and unknown stays unknown', () => {
+  const report = reportFixture();
+  const metrics = computeMarginMetrics(report, report.scope);
+  assert.equal(formatUsd(metrics.revenue, 4), '$0.8000');
+  assert.equal(formatUsd(metrics.excludedByGroup, 4), '$13.1000');
+  assert.equal(formatUsd(metrics.excludedByUser, 4), '$1.2500');
+  assert.equal(formatUsd(metrics.excluded, 4), '$14.3500');
+  assert.equal(formatUsd(metrics.requestCost, 4), '$0.4400');
+  assert.equal(formatUsd(metrics.probeCost, 4), '$0.0500');
+  assert.equal(formatUsd(metrics.cost, 4), '$0.4900');
+  assert.equal(formatUsd(metrics.margin, 4), '$0.3100');
+  assert.equal(metrics.requests, 6);
+  assert.equal(metrics.keys[0].evidence.confirmed, 3);
+  assert.equal(metrics.keys[0].evidence.unknown, 2);
+  assert.equal(metrics.evidence.confirmed, 11);
+  assert.equal(metrics.evidence.unknown, 3);
+  assert.equal(metrics.evidence.coverage, 11 / 14 * 100);
+  assert.equal(formatPercentOf(metrics.margin, metrics.revenue), '38.75%');
+  assert.deepEqual(metrics.keys.map((key) => [key.key.keyId, formatUsd(key.revenue, 4), formatUsd(key.cost, 4), formatUsd(key.margin, 4)]), [
+    ['1', '$0.3000', '$0.1200', '$0.1800'],
+    ['2', '$0.5000', '$0.3000', '$0.2000'],
+    ['3', '—', '$0.0200', '—'],
+  ]);
+  assert.equal(metrics.unmappedKey, true);
+  assert.deepEqual(metrics.sites.map((site) => [site.siteName, formatUsd(site.cost, 4)]), [
+    ['site-two', '$0.3000'], ['site-one', '$0.1200'], ['probe-site', '$0.0500'], ['site-three', '$0.0200'],
+  ]);
+  assert.equal(formatUsd(metrics.modelsAll.find((model) => model.id === 'model-c')?.margin ?? null, 4), '-$0.0200');
+  assert.equal(formatUsd(metrics.modelsByKey['3'].find((model) => model.id === 'model-c')?.margin ?? null, 4), '—');
+  assert.equal(metrics.modelsByKey['1'].length, 1, 'a key view only shows its own model costs and revenue');
+  assert.equal(metrics.modelsByKey['1'][0].evidence.unknown, 2);
+  const allUser7 = metrics.usersAll.find((row) => row.groupId === '12' && row.userId === '7');
+  assert.equal(formatUsd(allUser7?.amount ?? null, 4), '$0.8000');
+  assert.equal(allUser7?.requests, 6);
+  assert.equal(metrics.usersAll.find((row) => row.groupId === '12' && row.userId === '8')?.state, 'user-out');
+  assert.equal(metrics.usersAll.find((row) => row.groupId === '52')?.state, 'group-out');
+
+  // What-if: 恢复被排除用户只增加收入，成本不变。
+  const restored = computeMarginMetrics(report, { ...report.scope, excludedUsers: [] });
+  assert.equal(formatUsd(restored.revenue, 4), '$2.0500');
+  assert.equal(formatUsd(restored.margin, 4), '$1.5600');
+  assert.equal(formatUsd(restored.cost, 4), '$0.4900');
+  assert.equal(formatUsd(restored.excludedByUser, 4), '$0.0000');
+
+  // 整组未计入时，用户规则金额不会重复扣减。
+  const onlyStable = computeMarginMetrics(report, { ...report.scope, groupIds: ['12'], excludedGroupIds: [], excludedUsers: [{ groupId: '12', userId: '8' }, { groupId: '52', userId: '7' }] });
+  assert.equal(formatUsd(onlyStable.revenue, 4), '$0.8000');
+  assert.equal(formatUsd(onlyStable.excludedByGroup, 4), '$13.1000');
+  assert.equal(formatUsd(onlyStable.excludedByUser, 4), '$1.2500');
+  assert.equal(onlyStable.usersAll.find((row) => row.groupId === '52')?.state, 'group-out');
+
+  // 未知收入不补 0，也不抹掉已确认成本。
+  const withUnknown = reportFixture();
+  withUnknown.revenueRows.push({ day: '2026-12-21', keyId: '1', accountId: '101', accountName: 'acct-one', groupId: '12', groupName: 'Stable', userId: '9', model: 'model-a', requests: 2, amountUsd: null });
+  const unknown = computeMarginMetrics(withUnknown, withUnknown.scope);
+  assert.equal(unknown.revenue, null);
+  assert.equal(unknown.margin, null);
+  assert.equal(formatUsd(unknown.cost, 4), '$0.4900');
+  assert.equal(unknown.keys[0].revenue, null);
+  assert.equal(unknown.keys[1].revenue !== null, true, 'other mapped key revenue remains known');
 });

@@ -1,0 +1,272 @@
+{
+  "passed": 53,
+  "failed": 0,
+  "results": [
+    [
+      "report captured from real local API with saved scope",
+      true,
+      "rows=16"
+    ],
+    [
+      "compact toolbar; removed top explanation",
+      true,
+      ""
+    ],
+    [
+      "three-row scalable key ledger",
+      true,
+      "自开发-openai-0.14 | 自开发-deepseek-0.1 | openai-订阅独享-0.26"
+    ],
+    [
+      "summary confirmed margin equals captured report",
+      true,
+      "$9.7075\nUSD · 非最终利润 vs $9.7075"
+    ],
+    [
+      "summary attributed revenue equals captured report",
+      true,
+      "$13.2108\n1,977 次成功 vs $13.2108"
+    ],
+    [
+      "summary confirmed cost includes direct + actual probe spend",
+      true,
+      "$3.5033\n2,368 笔实扣 vs $3.5033"
+    ],
+    [
+      "summary coverage matches evidence counts",
+      true,
+      "53.85%\n实收已知 · 成本未全知 vs 53.85%"
+    ],
+    [
+      "evidence site shares use aligned decimal scales and sum to ~100%",
+      true,
+      "[{\"name\":\"magic\",\"pct\":\"36.8%\",\"amount\":\"$1.2905\"},{\"name\":\"star\",\"pct\":\"36.4%\",\"amount\":\"$1.2766\"},{\"name\":\"sail\",\"pct\":\"14.2%\",\"amount\":\"$0.4980\"},{\"name\":\"spec\",\"pct\":\"12.5%\",\"amount\":\"$0.4381\"}]"
+    ],
+    [
+      "evidence site list sorted by confirmed cost descending",
+      true,
+      "magic > star > sail > spec"
+    ],
+    [
+      "model matrix shows every model in all-key view",
+      true,
+      "dom=8 expected=8"
+    ],
+    [
+      "clicking key row focuses it",
+      true,
+      "自开发-openai-0.14 下游 #31752 · 自开发-openai-0.14 587 单 · 8 位用户 · 1 个分组 $5.5786 $3.045"
+    ],
+    [
+      "model matrix narrows to selected key",
+      true,
+      "dom=7 expected=7"
+    ],
+    [
+      "user contribution is its own tab filtered by key",
+      true,
+      "dom=8 expected=8"
+    ],
+    [
+      "found an attributable user to exclude",
+      true,
+      "{\"uid\":\"21\",\"gid\":\"12\",\"label\":\"ysy\"}"
+    ],
+    [
+      "what-if marks draft dirty",
+      true,
+      ""
+    ],
+    [
+      "what-if lowers confirmed margin across top summary",
+      true,
+      "$6.6415\nUSD · 非最终利润 vs $6.6415"
+    ],
+    [
+      "what-if keeps confirmed cost rigid",
+      true,
+      "$3.5033\n2,368 笔实扣 vs $3.5033"
+    ],
+    [
+      "key ledger margin updates with draft exclusion",
+      true,
+      "自开发-openai-0.14 下游 #31752 · 自开发-openai-0.14 441 单 · 7 位用户 · 1 个分组 $2.5125 $3.0452 -$0.5327 -21.20% 528 已核 · 7 未知 vs -$0.5327"
+    ],
+    [
+      "excluded user row turns into restore action",
+      true,
+      ""
+    ],
+    [
+      "drawer exposes full directory provenance",
+      true,
+      ""
+    ],
+    [
+      "drawer loaded all 30 available groups and 209 users",
+      true,
+      ""
+    ],
+    [
+      "user-tab exclusion is synchronized into rules drawer",
+      true,
+      "ysy"
+    ],
+    [
+      "drawer maps all three distribution keys",
+      true,
+      ""
+    ],
+    [
+      "drawer preview mirrors draft margin with fixed cost",
+      true,
+      ""
+    ],
+    [
+      "reset restores saved baseline (no rule)",
+      true,
+      ""
+    ],
+    [
+      "group picker exposes all 30 directory groups",
+      true,
+      "dom=30"
+    ],
+    [
+      "zero-traffic directory group #23 can be included",
+      true,
+      ""
+    ],
+    [
+      "including zero-traffic group does not fabricate revenue or margin",
+      true,
+      "$13.2108\n1,977 次成功"
+    ],
+    [
+      "removing added directory group restores 5 included cards",
+      true,
+      ""
+    ],
+    [
+      "user picker lists all 209 directory users regardless of traffic",
+      true,
+      "dom=209"
+    ],
+    [
+      "search by email finds directory-only user #20",
+      true,
+      "I injer9246@wshu.net #20 目录用户 · 本组暂无记录 $0.0000"
+    ],
+    [
+      "zero-traffic directory user previews $0.0000 impact",
+      true,
+      "将排除 稳定分组(动态倍率) injer9246@wshu.net #20 −$0.0000 目录用户 · 当前窗口在本组暂无本站归因流量，添加后当前影响 $0.0000"
+    ],
+    [
+      "zero-traffic rule is preset with clear zero-impact explanation",
+      true,
+      "injer9246@wshu.net #20 ∈ 稳定分组(动态倍率) #12 目录用户 · 本组暂无记录 · 规则已预置，产生本站归因流量时生效 −$0.0000"
+    ],
+    [
+      "preset zero-traffic rule leaves all confirmed amounts unchanged",
+      true,
+      "[\"$9.7075\\nUSD · 非最终利润\",\"$13.2108\\n1,977 次成功\",\"$3.5033\\n2,368 笔实扣\",\"53.85%\\n实收已知 · 成本未全知\"]"
+    ],
+    [
+      "mapping picker prefetches recent receiving accounts, including deleted history",
+      true,
+      ""
+    ],
+    [
+      "exact-ID lookup maps an older account into draft chips",
+      true,
+      ""
+    ],
+    [
+      "mapping edits stay draft until save: confirmed numbers unchanged",
+      true,
+      ""
+    ],
+    [
+      "removing draft mapping restores three saved mappings",
+      true,
+      ""
+    ],
+    [
+      "profit rules persist only through /profit/scope",
+      true,
+      "{\"groupIds\":[\"12\",\"52\",\"61\",\"80\",\"43\"],\"excludedGroupIds\":[],\"excludedUsers\":[{\"groupId\":\"12\",\"userId\":\"20\"}],\"keyAccounts\":[{\"keyId\":\"1\",\"accountId\":\"31752\"},{\"keyId\":\"2\",\"accountId\":\"31751\"},{\"keyId\":\"3\",\"accountId\":\"31753\"}]}"
+    ],
+    [
+      "settings API now exposes only connection state",
+      true,
+      "[\"configured\",\"connection\"]"
+    ],
+    [
+      "saved draft bar disappears after persistence",
+      true,
+      ""
+    ],
+    [
+      "saved zero-traffic rule survives a page reload",
+      true,
+      "injer9246@wshu.net #20 ∈ 稳定分组(动态倍率) #12 目录用户 · 本组暂无记录 · 规则已预置，产生本站归因流量时生效 −$0.0000"
+    ],
+    [
+      "cleanup leaves scope clean with three explicit key mappings",
+      true,
+      "{\"groupIds\":[\"12\",\"52\",\"61\",\"80\",\"43\"],\"excludedGroupIds\":[],\"excludedUsers\":[],\"keyAccounts\":[{\"keyId\":\"1\",\"accountId\":\"31752\"},{\"keyId\":\"2\",\"accountId\":\"31751\"},{\"keyId\":\"3\",\"accountId\":\"31753\"}]}"
+    ],
+    [
+      "final baseline restored after cleanup",
+      true,
+      "$9.7075"
+    ],
+    [
+      "model CSV export runs without JS exception",
+      true,
+      ""
+    ],
+    [
+      "settings tab is database connection only",
+      true,
+      ""
+    ],
+    [
+      "no group/user rule inputs remain in settings form",
+      true,
+      "{\"labels\":[\"主机\",\"端口\",\"数据库名\",\"用户名\",\"密码\",\"SSL 模式\",\"连接超时（秒）\",\"清除已保存的连接\"],\"textareas\":0,\"moved\":true}"
+    ],
+    [
+      "no page-level horizontal overflow at 1600px",
+      true,
+      "{\"sw\":1600,\"iw\":1600,\"root\":[{\"sw\":1344,\"cw\":1344}],\"keyScroll\":false}"
+    ],
+    [
+      "no page-level horizontal overflow at 1440px",
+      true,
+      "{\"sw\":1440,\"iw\":1440,\"root\":[{\"sw\":1192,\"cw\":1192}],\"keyScroll\":false}"
+    ],
+    [
+      "no page-level horizontal overflow at 1280px",
+      true,
+      "{\"sw\":1280,\"iw\":1280,\"root\":[{\"sw\":1040,\"cw\":1040}],\"keyScroll\":false}"
+    ],
+    [
+      "no page-level horizontal overflow at 1024px",
+      true,
+      "{\"sw\":1024,\"iw\":1024,\"root\":[{\"sw\":917,\"cw\":917}],\"keyScroll\":false}"
+    ],
+    [
+      "no page-level horizontal overflow at 768px",
+      true,
+      "{\"sw\":768,\"iw\":768,\"root\":[{\"sw\":674,\"cw\":674}],\"keyScroll\":false}"
+    ],
+    [
+      "zero uncaught JS exceptions during all interactions",
+      true,
+      "[]"
+    ]
+  ],
+  "jsErrors": []
+}

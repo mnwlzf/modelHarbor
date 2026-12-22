@@ -8,9 +8,8 @@ import type { ProfitSettings, ProfitSettingsInput } from '@/api/types';
 import { ReportError } from '@/features/cost/report-parts';
 import {
   buildProfitConnection,
-  parseProfitIds,
-  parseProfitUserExclusions,
   PROFIT_CONNECTION_DEFAULTS,
+  PROFIT_MARGIN_QUERY_KEY,
   PROFIT_REPORT_QUERY_KEY,
   PROFIT_SETTINGS_QUERY_KEY,
   PROFIT_SSL_MODES,
@@ -33,9 +32,6 @@ interface Fields {
   sslMode: string;
   connectTimeoutSeconds: number | null;
   clearConnection: boolean;
-  groups: string;
-  excludedGroups: string;
-  excludedUsers: string;
 }
 
 function settingsFields(settings: ProfitSettings): Fields {
@@ -49,12 +45,11 @@ function settingsFields(settings: ProfitSettings): Fields {
     sslMode: connection?.sslMode ?? PROFIT_CONNECTION_DEFAULTS.sslMode,
     connectTimeoutSeconds: connection?.connectTimeoutSeconds ?? PROFIT_CONNECTION_DEFAULTS.connectTimeoutSeconds,
     clearConnection: false,
-    groups: settings.groupIds.join('\n'),
-    excludedGroups: settings.excludedGroupIds.join('\n'),
-    excludedUsers: settings.excludedUsers.map(({ groupId, userId }) => `${groupId}:${userId}`).join('\n'),
   };
 }
 
+// FR-BILL-036/045: 设置页这块只保留数据库连接；分组、用户排除与 Key 承接关系
+// 全部在盈亏分析页的「统计口径」抽屉维护，保存连接不会改写这些规则。
 export function ProfitSettingsCard() {
   const { t } = useTranslation(['profit', 'common']);
   const query = useQuery({ queryKey: PROFIT_SETTINGS_QUERY_KEY, queryFn: api.profitSettings });
@@ -83,10 +78,10 @@ function ProfitSettingsForm({ settings }: { settings: ProfitSettings }) {
     && (settings.configured || Boolean(host?.trim() || database?.trim() || username?.trim() || password));
   const save = useMutation({
     mutationFn: api.updateProfitSettings,
-    // Do not retain a submitted password in the mutation cache after the form is gone.
     gcTime: 0,
     onSuccess: (saved) => {
       queryClient.setQueryData(PROFIT_SETTINGS_QUERY_KEY, saved);
+      void queryClient.invalidateQueries({ queryKey: PROFIT_MARGIN_QUERY_KEY });
       void queryClient.invalidateQueries({ queryKey: PROFIT_REPORT_QUERY_KEY });
       form.setFieldsValue(settingsFields(saved));
       save.reset();
@@ -98,11 +93,6 @@ function ProfitSettingsForm({ settings }: { settings: ProfitSettings }) {
   });
 
   const submit = (values: Fields) => {
-    const input: ProfitSettingsInput = {
-      groupIds: parseProfitIds(values.groups ?? ''),
-      excludedGroupIds: parseProfitIds(values.excludedGroups ?? ''),
-      excludedUsers: parseProfitUserExclusions(values.excludedUsers ?? ''),
-    };
     if (values.clearConnection) {
       modal.confirm({
         title: t('settings.clearConfirmTitle'),
@@ -110,23 +100,15 @@ function ProfitSettingsForm({ settings }: { settings: ProfitSettings }) {
         okText: t('settings.clearConnection'),
         okButtonProps: { danger: true },
         cancelText: t('common:action.cancel'),
-        onOk: () => save.mutate({ ...input, clearConnection: true }),
+        onOk: () => save.mutate({ clearConnection: true }),
       });
+
       return;
     }
     const connection = buildProfitConnection(values);
-    save.mutate(connection ? { ...input, connection } : input);
+    const input: ProfitSettingsInput = connection ? { connection } : {};
+    save.mutate(input);
   };
-
-  const idRule = (parse: (value: string) => unknown, error: string) => ({
-    validator: async (_: unknown, value?: string) => {
-      try {
-        parse(value ?? '');
-      } catch {
-        throw new Error(error);
-      }
-    },
-  });
 
   return (
     <Flex vertical gap="small">
@@ -193,19 +175,10 @@ function ProfitSettingsForm({ settings }: { settings: ProfitSettings }) {
             <Checkbox>{t('settings.clearConnection')}</Checkbox>
           </Form.Item>
         ) : null}
-        <Form.Item name="groups" label={t('settings.groups')} extra={t('settings.groupsHelp')}
-          rules={[idRule(parseProfitIds, t('settings.invalidIds'))]}>
-          <Input.TextArea autoSize={{ minRows: 2, maxRows: 6 }} spellCheck={false} />
-        </Form.Item>
-        <Form.Item name="excludedGroups" label={t('settings.excludedGroups')} extra={t('settings.excludedGroupsHelp')}
-          rules={[idRule(parseProfitIds, t('settings.invalidIds'))]}>
-          <Input.TextArea autoSize={{ minRows: 2, maxRows: 6 }} spellCheck={false} />
-        </Form.Item>
-        <Form.Item name="excludedUsers" label={t('settings.excludedUsers')} extra={t('settings.excludedUsersHelp')}
-          rules={[idRule(parseProfitUserExclusions, t('settings.invalidPairs'))]}>
-          <Input.TextArea autoSize={{ minRows: 2, maxRows: 6 }} spellCheck={false} />
-        </Form.Item>
-        <Button type="primary" htmlType="submit" loading={save.isPending}>{t('common:action.save')}</Button>
+        <Flex vertical gap="small" align="flex-start">
+          <Button type="primary" htmlType="submit" loading={save.isPending}>{t('common:action.save')}</Button>
+          <span className="mh-dp-secondary">{t('settings.scopeMoved')}</span>
+        </Flex>
       </Form>
     </Flex>
   );
