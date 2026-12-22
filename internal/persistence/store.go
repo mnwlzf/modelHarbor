@@ -208,7 +208,9 @@ func (s *Store) migrate(ctx context.Context) error {
 	}
 	// 热路径时间与请求筛选字段由 SQLite 虚拟生成列维护：旧库只需补列，无需逐行回填，
 	// 文本时间仍是唯一事实源（NFR-REL-002 / MH-SPEC-10 §2.3）。
-	const millisExpr = "INTEGER GENERATED ALWAYS AS (CAST(ROUND((julianday(at)-2440587.5)*86400000.0) AS INTEGER)) VIRTUAL"
+	// 毫秒列必须用整数拼接计算：julianday()*86400000 的浮点舍入在 CLI 与内嵌
+	// SQLite 实现间可能差 1 毫秒，不能用作持久索引键。
+	const millisExpr = "INTEGER GENERATED ALWAYS AS (CAST(strftime('%s', substr(at,1,19)) AS INTEGER)*1000 + CAST(substr(CASE WHEN instr(at,'.')>0 THEN replace(substr(at,instr(at,'.')+1,3),'Z','') ELSE '' END || '000',1,3) AS INTEGER)) VIRTUAL"
 	for _, table := range []string{"model_pool_probe_decisions", "model_pool_probe_events",
 		"model_pool_first_reads", "model_pool_origin_reads"} {
 		if err := ensureColumns(ctx, tx, table, []columnDef{{"at_ms", millisExpr}}); err != nil {
@@ -216,12 +218,12 @@ func (s *Store) migrate(ctx context.Context) error {
 		}
 	}
 	if err := ensureColumns(ctx, tx, "token_log_rates", []columnDef{
-		{"occurred_at_ms", "INTEGER GENERATED ALWAYS AS (CAST(ROUND((julianday(occurred_at)-2440587.5)*86400000.0) AS INTEGER)) VIRTUAL"},
+		{"occurred_at_ms", "INTEGER GENERATED ALWAYS AS (CAST(strftime('%s', substr(occurred_at,1,19)) AS INTEGER)*1000 + CAST(substr(CASE WHEN instr(occurred_at,'.')>0 THEN replace(substr(occurred_at,instr(occurred_at,'.')+1,3),'Z','') ELSE '' END || '000',1,3) AS INTEGER)) VIRTUAL"},
 	}); err != nil {
 		return fmt.Errorf("migrate token log rate millis column: %w", err)
 	}
 	if err := ensureColumns(ctx, tx, "proxy_requests", []columnDef{
-		{"started_at_ms", "INTEGER GENERATED ALWAYS AS (CAST(ROUND((julianday(started_at)-2440587.5)*86400000.0) AS INTEGER)) VIRTUAL"},
+		{"started_at_ms", "INTEGER GENERATED ALWAYS AS (CAST(strftime('%s', substr(started_at,1,19)) AS INTEGER)*1000 + CAST(substr(CASE WHEN instr(started_at,'.')>0 THEN replace(substr(started_at,instr(started_at,'.')+1,3),'Z','') ELSE '' END || '000',1,3) AS INTEGER)) VIRTUAL"},
 		{"model_norm", "TEXT GENERATED ALWAYS AS (lower(trim(COALESCE(json_extract(data,'$.model'),'')))) VIRTUAL"},
 		{"switched", "INTEGER GENERATED ALWAYS AS (CASE WHEN json_type(data,'$.attempts')='array' AND json_array_length(data,'$.attempts')>1 THEN 1 ELSE 0 END) VIRTUAL"},
 		{"usage_known", "INTEGER GENERATED ALWAYS AS (CASE WHEN json_type(data,'$.usage.promptTokens') IN ('integer','real') AND json_type(data,'$.usage.completionTokens') IN ('integer','real') THEN 1 ELSE 0 END) VIRTUAL"},
@@ -230,6 +232,10 @@ func (s *Store) migrate(ctx context.Context) error {
 		{"duration_ms", "INTEGER GENERATED ALWAYS AS (COALESCE(CAST(json_extract(data,'$.durationMs') AS INTEGER),0)) VIRTUAL"},
 	}); err != nil {
 		return fmt.Errorf("migrate request query columns: %w", err)
+	}
+	millisRebuilt, err := migrateIntegerMillisColumns(ctx, tx)
+	if err != nil {
+		return fmt.Errorf("migrate integer millisecond columns: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_account_tokens_upstream ON account_tokens(account_id, upstream_id)`); err != nil {
 		return fmt.Errorf("create token upstream index: %w", err)
@@ -294,15 +300,15 @@ func (s *Store) migrate(ctx context.Context) error {
 	// 让索引按虚拟列重新取值；守卫避免每次启动重建全部索引。
 	var reindexed int
 	if err := tx.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM schema_migrations WHERE name='perf_indexes_reindex_v1'`).Scan(&reindexed); err != nil {
+		`SELECT COUNT(*) FROM schema_migrations WHERE name='perf_indexes_reindex_v2'`).Scan(&reindexed); err != nil {
 		return fmt.Errorf("check performance index migration: %w", err)
 	}
-	if reindexed == 0 {
+	if reindexed == 0 || millisRebuilt {
 		if _, err := tx.ExecContext(ctx, `REINDEX`); err != nil {
 			return fmt.Errorf("reindex performance columns: %w", err)
 		}
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO schema_migrations(name, applied_at) VALUES('perf_indexes_reindex_v1', ?)
+			`INSERT INTO schema_migrations(name, applied_at) VALUES('perf_indexes_reindex_v2', ?)
 			 ON CONFLICT(name) DO NOTHING`, nowString()); err != nil {
 			return fmt.Errorf("record performance index migration: %w", err)
 		}
