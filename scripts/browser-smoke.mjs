@@ -438,10 +438,10 @@ async function locationState() {
   })()`);
 }
 
-// FR-UI-033 option B: /pricing has four top-level tabs rendered as <button role="tab"
+// FR-UI-033 option B: /pricing has five top-level tabs rendered as <button role="tab"
 // aria-selected>; the active tab is read from aria-selected and matched by its accessible
 // name (or visible-text prefix), because a count badge may be appended to innerText.
-const PRICING_TABS_ZH = ['上游报价台账', '下游 Key 倒挂', '模型区间与口径', '逐行明细'];
+const PRICING_TABS_ZH = ['上游报价台账', '下游 Key 倒挂', '上游 Key → 可用下游 Key', '模型区间与口径', '逐行明细'];
 
 async function pricingTabState() {
   return evaluate(`(() => {
@@ -653,6 +653,7 @@ try {
   // Hoisted so the pricing-only scope can still build the same report shape.
   let requestsTimeChecks = [];
   let darkTheme = '';
+  let upstreamChecks = [];
 
   const zhPages = [
     ['/reports', 'reports', true, ['用量与费用报表', '流量去向', '每日活动', '用量构成', '账单对账'], { waitApi: ['/api/v1/admin/consumption', '/api/v1/admin/cache'] }],
@@ -732,9 +733,9 @@ try {
       'pricing',
       true,
 // FR-UI-033 option B: the default view is the upstream quote ledger, not a stacked
-      // price-change list; the four top-level tabs are present on first paint and the two
+      // price-change list; the five top-level tabs are present on first paint and the two
       // window-wide checks load with the report. The trend series must not be requested yet.
-      ['上游报价台账', '下游 Key 倒挂', '模型区间与口径', '逐行明细', '下游倒挂', '下游未核验'],
+      ['上游报价台账', '下游 Key 倒挂', '上游 Key → 可用下游 Key', '模型区间与口径', '逐行明细', '下游倒挂', '下游未核验'],
       {
         waitApi: [
           '/api/v1/admin/pricing',
@@ -1100,7 +1101,7 @@ try {
   // table (no 查看 Key, no row navigation, five rows per page); /upstream/accounts
   // combines the two-column key workbench with the account ledger in one page.
   // Seed enough fixtures for both list pagers and the height-adaptive key pager.
-  const upstreamChecks = [];
+  upstreamChecks = [];
   const siteList = (await adminJson('GET', '/api/v1/admin/sites')).sites ?? [];
   const demoSite = siteList.find((site) => site.name === 'Demo Site');
   const managedSite = siteList.find((site) => site.name === 'Managed Site');
@@ -2132,12 +2133,39 @@ try {
   }
 
   // Downstream Key 倒挂 tab: a pure view switch (window-wide data is already loaded), with
-  // KPI + key cards, the mapping table, status filters, search and the per-row drawer.
+  // KPI + downstream key cards and their own pager. The mapping table, status filters, search
+  // and the per-row drawer live in the independent mappings tab below.
   await clickTabAndWait('下游 Key 倒挂', []);
   await poll('pricing downstream tab', async () =>
     (await evaluate('new URLSearchParams(location.search).get("priceTab")')) === 'downstream');
   await expectPricingTab('下游 Key 倒挂', ['downstream']);
   expectWindowRequestsUnchanged(pricingCounts(), 'when switching to the downstream tab');
+  const downstreamKeys = await evaluate(`(() => {
+    const content = document.querySelector('.ant-layout-content') || document.body;
+    return {
+      text: content.innerText,
+      keyCards: content.querySelectorAll('.mh-px-keycard').length,
+      pagers: content.querySelectorAll('.mh-px-pager .ant-pagination').length,
+    };
+  })()`);
+  pricingEvidence.downstreamKeys = { keyCards: downstreamKeys.keyCards, pagers: downstreamKeys.pagers };
+  for (const expected of ['demo-key', '倍率上限 / 默认计费倍率', '模型范围', '来源范围', '可用映射', '已核验', '确认倒挂', '无对账样本']) {
+    if (!downstreamKeys.text.includes(expected)) throw new Error(`/pricing downstream tab is missing ${expected}`);
+  }
+  if (!downstreamKeys.text.includes('个下游 Key')) {
+    throw new Error('/pricing downstream tab is missing the downstream key pager summary');
+  }
+  await screenshot('zh-pricing-downstream.png');
+  billingChecks.push('pricing-downstream-keys-tab');
+
+  // The mapping table is now an independent top-level tab; switching is still a pure view
+  // switch, with status filters, search and the per-row drawer.
+  await clickTabAndWait('上游 Key → 可用下游 Key', []);
+  await poll('pricing mappings tab', async () =>
+    (await evaluate('new URLSearchParams(location.search).get("priceTab")')) === 'mappings');
+  await expectPricingTab('上游 Key → 可用下游 Key', ['mappings']);
+  expectWindowRequestsUnchanged(pricingCounts(), 'when switching to the mappings tab');
+
   const downstreamRows = () => evaluate(`(() => {
     const content = document.querySelector('.ant-layout-content') || document.body;
     const tables = [...content.querySelectorAll('table')];
@@ -2163,7 +2191,7 @@ try {
     };
   })()`);
   pricingEvidence.downstream = { search: downstream.search, chips: downstream.chips };
-  for (const expected of ['demo-key', '倍率上限 / 默认计费倍率', '模型范围', '来源范围', '上游 Key → 可用下游 Key', '可用映射', '已核验', '确认倒挂', '无对账样本']) {
+  for (const expected of ['demo-key', '模型范围', '来源范围', '上游 Key → 可用下游 Key', '已核验', '无对账样本']) {
     if (!downstream.text.includes(expected)) throw new Error(`/pricing downstream tab is missing ${expected}`);
   }
   if (!downstream.search) throw new Error('/pricing downstream tab has no search input');
@@ -2175,7 +2203,7 @@ try {
       throw new Error(`/pricing downstream tab is missing status filter ${chip}: ${JSON.stringify(downstream.chips)}`);
     }
   }
-  await screenshot('zh-pricing-downstream.png');
+  await screenshot('zh-pricing-downstream-mappings.png');
   billingChecks.push('pricing-downstream-tab');
 
   const downstreamInitialRows = await downstreamRows();
@@ -2348,17 +2376,29 @@ try {
     billingChecks.push('pricing-records-request-deeplink');
   }
 
-  // Deep link: priceTab=downstream opens the downstream tab directly (and still never asks
-  // for the trend series on load).
+  // Deep link: priceTab=downstream opens the downstream key cards directly (and still never
+  // asks for the trend series on load).
   await openPage('zh-pricing-deeplink-downstream', '/pricing?priceTab=downstream', {
     waitApi: pricingWait,
     forbidApi: ['/api/v1/admin/pricing/series'],
   });
   await expectPricingTab('下游 Key 倒挂', ['downstream']);
-  if (!(await contentText()).includes('上游 Key → 可用下游 Key')) {
-    throw new Error('/pricing?priceTab=downstream did not render the downstream mapping view');
+  const downstreamDeepLink = await contentText();
+  if (!downstreamDeepLink.includes('demo-key') || !downstreamDeepLink.includes('个下游 Key')) {
+    throw new Error('/pricing?priceTab=downstream did not render the downstream key-card view');
   }
   billingChecks.push('pricing-tab-deeplink');
+
+  // Deep link: priceTab=mappings opens the independent upstream → downstream mapping tab.
+  await openPage('zh-pricing-deeplink-mappings', '/pricing?priceTab=mappings', {
+    waitApi: pricingWait,
+    forbidApi: ['/api/v1/admin/pricing/series'],
+  });
+  await expectPricingTab('上游 Key → 可用下游 Key', ['mappings']);
+  if (!(await contentText()).includes('上游 Key · 站点 / 账号')) {
+    throw new Error('/pricing?priceTab=mappings did not render the independent mappings view');
+  }
+  billingChecks.push('pricing-tab-deeplink-mappings');
 
   if (!pricingOnly) {
   // /cache: the "compare with cost" link keeps the window (FR-BILL-034).
@@ -2532,10 +2572,11 @@ try {
       'pricing',
       true,
 // FR-UI-033 option B: English tabs and the ledger summary; the trend series must not be
-      // requested on load. Deep links further down walk the other three tabs for CJK residue.
+      // requested on load. Deep links further down walk the other tabs for CJK residue.
       [
         'Upstream price ledger',
         'Downstream key inversion',
+        'Upstream key → eligible downstream key',
         'Model ranges & basis',
         'Line-by-line records',
         'Downstream inverted',
@@ -2555,7 +2596,21 @@ try {
       '/pricing?priceTab=downstream',
       'pricing-downstream',
       true,
-      ['Downstream key inversion', 'demo-key', 'Available mappings', 'Upstream key → eligible downstream key'],
+      ['Downstream key inversion', 'demo-key', 'Available mappings', 'Rate cap / default billing rate', 'downstream keys'],
+      {
+        waitApi: [
+          '/api/v1/admin/pricing',
+          '/api/v1/admin/pricing/standard-check',
+          '/api/v1/admin/pricing/downstream-check',
+        ],
+        forbidApi: ['/api/v1/admin/pricing/series'],
+      },
+    ],
+    [
+      '/pricing?priceTab=mappings',
+      'pricing-downstream-mappings',
+      true,
+      ['Upstream key → eligible downstream key', 'Upstream key · site / account', 'Eligible downstream key · billing', 'Highest upstream equivalent · discounted ÷ standard'],
       {
         waitApi: [
           '/api/v1/admin/pricing',
