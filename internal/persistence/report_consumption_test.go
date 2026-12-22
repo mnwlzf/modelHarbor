@@ -479,6 +479,12 @@ func TestConsumptionReportDaysStatesAndFreshness(t *testing.T) {
 	if fr.OldestPendingMinutes == nil || *fr.OldestPendingMinutes != 60 {
 		t.Errorf("oldestPendingMinutes = %v, want 60", fr.OldestPendingMinutes)
 	}
+	if fr.NormalPendingRows != 1 || fr.OldestNormalPendingMinutes == nil || *fr.OldestNormalPendingMinutes != 60 {
+		t.Errorf("normal pending = %d/%v, want 1/60 (attempt log absent counts as normal)", fr.NormalPendingRows, fr.OldestNormalPendingMinutes)
+	}
+	if fr.UpstreamFailedPendingRows != 0 || fr.OldestUpstreamFailedPendingMinutes != nil {
+		t.Errorf("upstream failed pending = %d/%v, want 0/nil", fr.UpstreamFailedPendingRows, fr.OldestUpstreamFailedPendingMinutes)
+	}
 	if fr.NextQueryAt == nil || fr.NextQueryAt.Format(time.RFC3339) != "2026-12-15T09:05:00+08:00" {
 		t.Errorf("nextQueryAt = %v, want 2026-12-15T09:05:00+08:00", fr.NextQueryAt)
 	}

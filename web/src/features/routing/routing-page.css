@@ -1,0 +1,436 @@
+/* FR-UI-013 / FR-UI-034: shell for the model pool & routing cockpit (Route Tower + Pool
+   Atlas). All colors derive from the built-in Harbor semantic tokens, so the page follows
+   light/dark modes without a second palette. View-specific layout lives with each view. */
+
+.mh-rp-page {
+  --rp-ink: var(--mh-text);
+  --rp-ink-2: var(--mh-text-secondary);
+  --rp-muted: var(--mh-text-tertiary);
+  --rp-surface: var(--mh-bg-container);
+  --rp-elevated: var(--mh-bg-elevated);
+  --rp-sunken: var(--mh-bg-sunken);
+  --rp-border: var(--mh-border-subtle);
+  --rp-border-strong: var(--mh-border);
+  --rp-brand: var(--mh-brand);
+  --rp-brand-strong: var(--mh-brand-active);
+  --rp-brand-soft: color-mix(in srgb, var(--mh-brand) 10%, var(--mh-bg-container));
+  --rp-good: var(--mh-status-success);
+  --rp-warn: var(--mh-status-warning);
+  --rp-bad: var(--mh-status-error);
+  --rp-info: var(--mh-status-info);
+  --rp-num: 'Bahnschrift', 'Segoe UI', 'DIN Alternate', 'Microsoft YaHei UI', sans-serif;
+  --rp-mono: 'Cascadia Mono', Consolas, 'SFMono-Regular', monospace;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+  min-height: 0;
+  padding-block: 10px 6px;
+}
+
+.mh-rp-page > * {
+  flex: none;
+  min-width: 0;
+}
+
+/* ── Hero: view title, snapshot stamp, retained management entry and view switch ── */
+.mh-rp-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 64px;
+  padding: 9px 12px 9px 16px;
+  border: 1px solid var(--rp-border);
+  border-radius: var(--mh-radius-lg);
+  background:
+    radial-gradient(ellipse 48% 160% at 100% 0%, color-mix(in srgb, var(--rp-brand) 8%, transparent), transparent 70%),
+    linear-gradient(105deg, var(--rp-elevated), color-mix(in srgb, var(--rp-brand) 4%, var(--rp-surface)));
+  box-shadow: 0 16px 32px -30px color-mix(in srgb, var(--rp-ink) 42%, transparent);
+}
+
+.mh-rp-hero-lead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.mh-rp-kicker {
+  flex: none;
+  padding: 4px 7px;
+  border: 1px solid color-mix(in srgb, var(--rp-brand) 22%, var(--rp-border));
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--rp-brand) 8%, transparent);
+  color: var(--rp-brand-strong);
+  font-size: 9.5px;
+  font-weight: 760;
+  line-height: 1;
+  letter-spacing: 0.075em;
+  white-space: nowrap;
+}
+
+.mh-rp-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.mh-rp-heading h1 {
+  margin: 0;
+  color: var(--rp-ink);
+  font-size: clamp(21px, 1.75vw, 26px);
+  font-weight: 760;
+  line-height: 1.12;
+  letter-spacing: -0.035em;
+  white-space: nowrap;
+}
+
+.mh-rp-heading p {
+  margin: 0;
+  color: var(--rp-ink-2);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mh-rp-hero-side {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+}
+
+.mh-rp-hero-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  min-width: 0;
+  color: var(--rp-ink-2);
+  font-size: 10.5px;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.mh-rp-stamp {
+  color: var(--rp-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.mh-rp-snapshot {
+  color: var(--rp-muted);
+  font-family: var(--rp-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.01em;
+}
+
+.mh-rp-refreshing {
+  color: var(--rp-brand-strong);
+  font-size: 9.5px;
+}
+
+.mh-rp-hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mh-rp-page .mh-rp-manage.ant-btn,
+.mh-rp-page .mh-rp-sim.ant-btn {
+  height: 34px;
+  padding-inline: 11px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 650;
+  box-shadow: none;
+}
+
+.mh-rp-page .mh-rp-manage.ant-btn {
+  border-color: var(--rp-border-strong);
+  background: var(--rp-elevated);
+  color: var(--rp-ink);
+}
+
+.mh-rp-page .mh-rp-manage.ant-btn:hover {
+  border-color: var(--rp-brand);
+  color: var(--rp-brand-strong);
+  background: var(--rp-elevated);
+}
+
+.mh-rp-page .mh-rp-sim.ant-btn {
+  border-color: transparent;
+  background: var(--rp-brand);
+  color: var(--mh-brand-contrast);
+  box-shadow: 0 8px 16px -10px color-mix(in srgb, var(--rp-brand) 68%, transparent);
+}
+
+.mh-rp-page .mh-rp-sim.ant-btn:hover {
+  background: var(--mh-brand-hover);
+  color: var(--mh-brand-contrast);
+}
+
+.mh-rp-sim-arrow {
+  margin-inline-start: 1px;
+  font-size: 12px;
+  line-height: 1;
+  opacity: 0.88;
+}
+
+.mh-rp-switch {
+  display: flex;
+  flex: none;
+  align-items: stretch;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--rp-border-strong);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--rp-sunken) 84%, var(--rp-border));
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--rp-ink) 6%, transparent);
+}
+
+.mh-rp-tab {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 148px;
+  height: 34px;
+  padding: 0 8px 0 7px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--rp-ink-2);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.17s ease, color 0.17s ease, box-shadow 0.17s ease;
+}
+
+.mh-rp-tab:hover {
+  color: var(--rp-ink);
+  background: color-mix(in srgb, var(--rp-surface) 66%, transparent);
+}
+
+.mh-rp-tab:focus-visible {
+  outline: 2px solid var(--rp-brand);
+  outline-offset: 2px;
+}
+
+.mh-rp-tab.is-active {
+  background: var(--rp-brand);
+  color: var(--mh-brand-contrast);
+  box-shadow: 0 5px 11px -6px color-mix(in srgb, var(--rp-brand) 72%, transparent);
+}
+
+.mh-rp-tab-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--rp-brand) 11%, transparent);
+  color: var(--rp-brand-strong);
+  transition: background 0.17s ease, color 0.17s ease;
+}
+
+.mh-rp-tab:hover .mh-rp-tab-icon {
+  background: color-mix(in srgb, var(--rp-brand) 16%, transparent);
+}
+
+.mh-rp-tab.is-active .mh-rp-tab-icon {
+  background: color-mix(in srgb, var(--mh-brand-contrast) 19%, transparent);
+  color: var(--mh-brand-contrast);
+}
+
+.mh-rp-tab-icon svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.mh-rp-tab-copy {
+  display: block;
+  min-width: 0;
+  line-height: 1.15;
+}
+
+.mh-rp-tab-copy b {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 680;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.mh-rp-tab-copy small {
+  display: block;
+  margin-top: 3px;
+  font-size: 8.5px;
+  letter-spacing: 0.01em;
+  opacity: 0.74;
+  white-space: nowrap;
+}
+
+.mh-rp-tab kbd {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-width: 15px;
+  height: 15px;
+  margin-inline-start: 1px;
+  padding: 0 3px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--rp-ink) 8%, transparent);
+  color: var(--rp-muted);
+  font: 600 8px/1 var(--rp-mono);
+}
+
+.mh-rp-tab.is-active kbd {
+  background: color-mix(in srgb, var(--mh-brand-contrast) 18%, transparent);
+  color: var(--mh-brand-contrast);
+}
+
+.mh-rp-view {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.mh-rp-view > * {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.mh-rp-stale {
+  flex: none;
+  margin: 0;
+}
+
+.mh-rp-state {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  min-height: 280px;
+  padding: 24px;
+  overflow: auto;
+  border: 1px solid var(--rp-border);
+  border-radius: var(--mh-radius-lg);
+  background: var(--rp-surface);
+}
+
+.mh-rp-state > .ant-skeleton {
+  width: min(920px, 100%);
+}
+
+.mh-rp-state > .ant-alert {
+  width: min(680px, 100%);
+  border-radius: 12px;
+}
+
+.mh-rp-error-detail {
+  margin: 4px 0 0;
+  color: var(--rp-ink-2);
+  font-family: var(--rp-mono);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.mh-rp-empty-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 460px;
+  white-space: normal;
+}
+
+.mh-rp-empty-copy strong {
+  color: var(--rp-ink);
+  font-size: 14px;
+}
+
+.mh-rp-empty-copy span {
+  color: var(--rp-ink-2);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.mh-rp-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+@media (max-width: 1320px) {
+  .mh-rp-hero {
+    flex-wrap: wrap;
+    padding-block: 9px;
+  }
+  .mh-rp-hero-lead {
+    flex: 1 1 auto;
+  }
+  .mh-rp-hero-side {
+    flex: 1 1 100%;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+  }
+  .mh-rp-hero-meta {
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+  }
+  .mh-rp-hero-actions {
+    margin-inline-start: auto;
+  }
+}
+
+@media (max-width: 900px) {
+  .mh-rp-hero {
+    padding: 9px 10px;
+  }
+  .mh-rp-heading {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+  }
+  .mh-rp-heading p {
+    white-space: normal;
+  }
+  .mh-rp-hero-actions {
+    flex-wrap: wrap;
+  }
+  .mh-rp-switch {
+    order: 3;
+    width: 100%;
+  }
+  .mh-rp-tab {
+    flex: 1;
+    min-width: 0;
+  }
+  .mh-rp-page .mh-rp-manage.ant-btn,
+  .mh-rp-page .mh-rp-sim.ant-btn {
+    height: 32px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mh-rp-tab,
+  .mh-rp-tab-icon {
+    transition: none;
+  }
+}

@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { classifyScope, type ScopeStatusInput } from '../src/features/log-probe/log-probe-model.ts';
+import {
+  classifyScope,
+  isNormalWritebackStalled,
+  splitPendingFreshness,
+  type PendingFreshnessSignals,
+  type ScopeStatusInput,
+} from '../src/features/log-probe/log-probe-model.ts';
 
 const healthyPage2: ScopeStatusInput = {
   page: 2,
@@ -49,6 +55,65 @@ test('log probe copy no longer treats page 2 as a stalled cursor', () => {
     assert.doesNotMatch(raw.diag.cursor.title, /停在第 2 页|page 2/i);
     for (const key of ['noteP2', 'noteP2Approx', 'meaningP2']) assert.equal(raw.drawer[key], undefined);
   }
+});
+
+const failedOnly: PendingFreshnessSignals = {
+  pendingRows: 3,
+  normalPendingRows: 0,
+  oldestPendingMinutes: 265,
+  upstreamFailedPendingRows: 3,
+  oldestUpstreamFailedPendingMinutes: 265,
+  oldestNormalPendingMinutes: null,
+  targetDelaySeconds: 300,
+  paused: false,
+};
+
+test('upstream-failed pending rows stay in the total but never trigger the writeback-stall P0', () => {
+  assert.deepEqual(splitPendingFreshness(failedOnly), {
+    normalRows: 0,
+    failedRows: 3,
+    oldestNormalMinutes: null,
+    oldestFailedMinutes: 265,
+  });
+  // 19 minutes without a match and 4h25m old failed rows would both have tripped the old alert.
+  assert.equal(isNormalWritebackStalled(failedOnly, 19 * 60_000), false);
+  assert.equal(isNormalWritebackStalled(failedOnly, null), false);
+});
+
+test('normal pending backlog drives the stall alert with its own oldest age', () => {
+  const mixed: PendingFreshnessSignals = {
+    ...failedOnly,
+    pendingRows: 4,
+    normalPendingRows: 1,
+    oldestNormalPendingMinutes: 4,
+    oldestPendingMinutes: 265,
+  };
+  assert.deepEqual(splitPendingFreshness(mixed), {
+    normalRows: 1,
+    failedRows: 3,
+    oldestNormalMinutes: 4,
+    oldestFailedMinutes: 265,
+  });
+  assert.equal(isNormalWritebackStalled(mixed, 60_000), false);
+  assert.equal(isNormalWritebackStalled({ ...mixed, oldestNormalPendingMinutes: 6 }, 60_000), true);
+  assert.equal(isNormalWritebackStalled(mixed, 6 * 60_000), true);
+  assert.equal(isNormalWritebackStalled({ ...mixed, paused: true }, 6 * 60_000), false);
+});
+
+test('freshness without split fields falls back conservatively to the full pending queue', () => {
+  const legacy = {
+    pendingRows: 2,
+    oldestPendingMinutes: 7,
+    targetDelaySeconds: 300,
+    paused: false,
+  } satisfies PendingFreshnessSignals;
+  assert.deepEqual(splitPendingFreshness(legacy), {
+    normalRows: 2,
+    failedRows: 0,
+    oldestNormalMinutes: 7,
+    oldestFailedMinutes: null,
+  });
+  assert.equal(isNormalWritebackStalled(legacy, 60_000), true);
 });
 
 test('the log probe page scrolls itself when the flush shell is shorter than its content', () => {

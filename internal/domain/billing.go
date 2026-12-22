@@ -189,8 +189,18 @@ type ConsumptionFreshness struct {
 	NextQueryAt          *time.Time `json:"nextQueryAt"`
 	TargetDelaySeconds   int        `json:"targetDelaySeconds"`
 	PendingRows          int        `json:"pendingRows"`
-	Paused               bool       `json:"paused"`
-	PauseReasons         []string   `json:"pauseReasons"`
+	// NormalPendingRows 是仍按正常目标延迟衡量的待回写行：来源尝试为 succeeded，
+	// 或尝试日志已清理而无法归因（保守计入）。上游失败待确认行不计入该值与
+	// 对应的最久等待时间，避免失败孤儿长期冒充回写停滞。
+	NormalPendingRows          int  `json:"normalPendingRows"`
+	OldestNormalPendingMinutes *int `json:"oldestNormalPendingMinutes"`
+	// UpstreamFailedPendingRows 是来源尝试状态为 failed/cancelled/outcome_unknown
+	// 的待回写行。它们仍保留 pending 与未知金额，送达上游的 usage 出现后仍可匹配，
+	// 但不参与“正常回写停滞”P0 判定。
+	UpstreamFailedPendingRows          int      `json:"upstreamFailedPendingRows"`
+	OldestUpstreamFailedPendingMinutes *int     `json:"oldestUpstreamFailedPendingMinutes"`
+	Paused                             bool     `json:"paused"`
+	PauseReasons                       []string `json:"pauseReasons"`
 }
 
 // Sub2APIBillingRequestID 把上游客户端关联 ID 折成账本 request_id。

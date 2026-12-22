@@ -1,0 +1,291 @@
+{
+  "common": {
+    "comma": "，",
+    "enumeration": "、",
+    "semicolon": "；",
+    "period": "。",
+    "and": " 与 "
+  },
+  "rail": {
+    "title": "需求航线",
+    "aria": "模型路由列表",
+    "scopeAria": "路由范围",
+    "scopeReal": "有实流",
+    "scopeAll": "全部路由",
+    "countReal": "按真实请求量排序",
+    "countAll": "全部 {{count}} 条 · 含零实流",
+    "countMatch": "匹配 {{count}} 条",
+    "searchPlaceholder": "搜索模型 / 路由名…",
+    "searchAria": "搜索路由",
+    "listAria": "选择路由",
+    "emptyTitle": "没有匹配「{{query}}」的路由。",
+    "emptyHint": "试试 gpt、deepseek 或 image。",
+    "zeroTraffic": "零实流",
+    "lanesOnly": "{{count}} 条航道",
+    "lanesReview": "{{count}} 条航道 · 看复盘 →",
+    "footerZeroLead": "条在线路由尚未接到真实请求。",
+    "footerZeroLeadOne": "条在线路由尚未接到真实请求。",
+    "showAll": "查看全部 {{count}} 条 →",
+    "footerAllLead": "零实流 ≠ 不可用",
+    "footerAllBody": "：只代表快照内没有真实请求，也可能是没被下游选中。"
+  },
+  "stage": {
+    "aria": "所选路由的航道解剖",
+    "routeNo": "ROUTE {{no}}",
+    "live": "有真实流量",
+    "idle": "快照内零实流",
+    "maxAttempts": "最多 {{value}} 次尝试",
+    "timeout": "超时 {{value}}s",
+    "conversion": "跨协议转换 · {{state}}",
+    "on": "开",
+    "off": "关",
+    "requests": "快照内真实请求",
+    "requestsUnit": "次",
+    "completion": "实际完成率",
+    "p50Duration": "完成请求 P50 耗时",
+    "p50Ttft": "首 Token · P50 TTFT"
+  },
+  "laneHead": {
+    "title": "上游航道",
+    "aria": "上游航道列表",
+    "countOnly": "{{count}} 条",
+    "allZero": "{{count}} 条 · 全部 priority=0",
+    "samePriority": "{{count}} 条 · priority {{priority}}",
+    "priorityRange": "{{count}} 条 · priority {{min}}–{{max}}",
+    "legendChosen": "真实命中",
+    "legendCandidate": "候选未上场",
+    "legendBlocked": "未进候选"
+  },
+  "lane": {
+    "empty": "这条路由还没有在池航道",
+    "rowTitle": "查看航道 #{{id}} 档案",
+    "rateChipTitle": "生效倍率 effectiveRate",
+    "badgeChosen": "真实命中 {{count}}",
+    "badgeCandidate": "候选 · 未上场",
+    "badgeBlockedFallback": "未进入候选集",
+    "noteChosen": "完成 {{pct}}",
+    "noteChosenTtft": "完成 {{pct}} · TTFT {{ttft}}",
+    "noteCandidate": "入候选 {{count}} 次 · 实流 0",
+    "noteBlocked": "入候选 0 次",
+    "noteIdle": "仅看供给侧证据",
+    "footLiveLead": "点击任一航道查看",
+    "footLiveStrong1": "倍率、协议证据与实战结果",
+    "footLiveMid": "。列表只使用快照；",
+    "footLiveStrong2": "“候选”",
+    "footLiveTail": " 表示真实规划曾放行，但没有一次请求最终落到它。",
+    "footZeroLead": "这条路由没有真实请求。航道状态只反映 ",
+    "footZeroStrong": "启停与探测证据",
+    "footZeroTail": "，不代表它已经被实际调度过。"
+  },
+  "brief": {
+    "aria": "调度复盘或航道档案",
+    "eye": "DISPATCH BRIEF · 复盘",
+    "titleLive": "这一班，为什么是它？",
+    "titleZero": "还没有真实航班",
+    "tagLive": "实流证据",
+    "tagZero": "供给观察",
+    "evalTitle": "候选评估去了哪里",
+    "evalMeta": "{{count}} 次 · 单请求可含多条",
+    "landingTitle": "真实请求落在哪里",
+    "landingMeta": "{{count}} 次尝试",
+    "attemptUnit": "次",
+    "noReasons": "快照没有记录到这条路由的候选评估明细。",
+    "noLanding": "快照内没有请求落到任何航道。",
+    "landingFoot": "{{eligible}} 条航道入过候选，{{chosen}} 条被真正选中。候选只是“允许上场”，实流才说明谁真的接住了请求。",
+    "empty": "这条路由在快照内没有请求，因此没有候选评估与落点可以复盘。左侧仍可查看它的上游航道、倍率与探测状态。"
+  },
+  "dossier": {
+    "back": "← 返回调度复盘",
+    "eye": "LANE FILE · CH#{{id}}",
+    "tag": "航道档案",
+    "effectiveLabel": "当前生效倍率 · effectiveRate",
+    "groupRate": "分组倍率 {{rate}}",
+    "snapshotRate": "计费快照 {{rate}}",
+    "keyEnabled": "Key 已启用",
+    "keyDisabled": "Key 已停用",
+    "laneEnabled": "启用",
+    "laneDisabled": "停用",
+    "laneChip": "航道 {{state}} · priority {{priority}}",
+    "channelChip": "ch#{{id}}",
+    "evidenceTitle": "协议证据",
+    "evidenceMeta": "{{count}} 个航道协议",
+    "protoNoRecord": "无记录",
+    "protoHttpTime": "HTTP {{status}} · {{time}}",
+    "errorWithClass": "{{code}} · {{failureClass}}",
+    "errorOnly": "{{code}}",
+    "modelMapping": "模型映射：",
+    "resultsTitle": "真实结果",
+    "resultsMeta": "REQUEST ATTEMPTS",
+    "attemptsLabel": "落在此航道的尝试",
+    "attemptsValue": "{{count}} 次",
+    "completedLabel": "完成 / 完成率",
+    "completedValue": "{{succeeded}} · {{pct}}",
+    "ttftLabel": "首 Token · P50",
+    "durationLabel": "耗时 · P50",
+    "attemptsNote": "取消 {{cancelled}} · 结果未知 {{outcomeUnknown}} · 失败 {{failed}}。结果未知多为已向上游发送后的流中断或超时。",
+    "attemptsNoteZero": "还没有真实请求落到这条航道；不能把“探测通过”当成稳定运行证明。",
+    "planningTitle": "真实规划记录",
+    "planningMeta": "{{count}} 条请求快照",
+    "eligibleLabel": "标记 eligible",
+    "chosenLabel": "最终被选中",
+    "eligibleValue": "{{count}} 次",
+    "chosenValue": "{{count}} 次",
+    "planningReasons": "出现过的原因：{{reasons}}。",
+    "planningNoReasons": "这条航道没有出现在已捕获的候选列表中，快照无法说明具体跳过原因。",
+    "planningNone": "该路由未接到请求，没有真实规划记录。",
+    "pricesTitle": "模型单价配置",
+    "pricesMeta": "ROUTE CHANNEL PRICES",
+    "pricesAllUnsetLead": "输入 / 输出 / 缓存读 / 缓存写：",
+    "pricesAllUnsetStrong": "全部未配置（—）",
+    "pricesAllUnsetTail": "。当前只有分组倍率，不能据此推算美元单价。",
+    "priceInput": "输入",
+    "priceOutput": "输出",
+    "priceCacheRead": "缓存读",
+    "priceCacheWrite": "缓存写",
+    "pricesConfiguredNote": "单价为每百万 Token 的最终价（微单位，1 = 1,000,000 微单位）；— 表示未配置。倍率不是美元单价，不能据此推算。"
+  },
+  "risk": {
+    "zeroFlow": {
+      "tag": "供给观察",
+      "title": "没有真实调用，不等于没有供给。",
+      "body": "快照内 {{lanes}} 条航道：{{ready}} 条探测全通、{{partial}} 条部分待复验、{{stopped}} 条挂在停用 Key 下。是否值得保留，要看需求是否到来。"
+    },
+    "sameSource": {
+      "tag": "同源风险",
+      "title": "表面有 {{candidates}} 条候选，实际只有 {{accounts}} 个上游账户。",
+      "pair": "ch#{{a}}{{and}}ch#{{b}} 都指向 {{site}} / {{account}} / {{token}}。",
+      "blocked": "另一条 {{token}} 倍率 {{rate}}，被 {{cap}} 的 Key 上限挡住。",
+      "tail": "同账户故障时，候选池没有跨账户备援。"
+    },
+    "lowCompletion": {
+      "tag": "主力失速",
+      "titleBand": "每 4 次请求只有约 3 次完成，慢与中断都集中在低价航道。",
+      "titleLow": "实际完成率只有 {{pct}}%，慢与中断都集中在低价航道。",
+      "titleHigh": "实际完成率 {{pct}}%，完成率偏低，中断集中在低价航道。",
+      "intro": "{{total}} 次请求：{{succeeded}} 完成",
+      "cancelled": "{{count}} 取消",
+      "outcomeUnknown": "{{count}} 结果未知",
+      "failed": "{{count}} 失败",
+      "running": "{{count}} 次遗留运行中",
+      "weakLane": "{{token}} {{attempts}} 次仅 {{succeeded}} 次完成",
+      "strongLane": "{{token}} {{succeeded}}/{{attempts}} 完成，却只被选中 {{attempts}} 次，TTFT 中位 {{ttft}} 秒。",
+      "strongLaneNoTtft": "{{token}} {{succeeded}}/{{attempts}} 完成，却只被选中 {{attempts}} 次；暂无 TTFT 样本。"
+    },
+    "lowPrice": {
+      "tag": "低价依赖",
+      "title": "{{token}} 一条接走 {{attempts}} / {{total}} 次请求。",
+      "body": "候选池有 {{eligible}} 条曾被规划放行，但 {{chosen}} 条上场后，其他航道合计只分担 {{rest}} 次。一旦这条 {{rate}} 的低价航道受阻，备用航道几乎没有实战证据。"
+    },
+    "underused": {
+      "tag": "备而不用",
+      "title": "{{eligible}} 条入过候选，只有 {{chosen}} 条真正接管过流量。",
+      "body": "{{top}}（{{topRate}}）与{{second}}（{{secondRate}}）承担了全部请求。其余候选即便证据通过，也缺少真实延迟与完成率样本，降级时只能“盲切”。"
+    },
+    "tinySample": {
+      "tag": "样本极小",
+      "title": "只有 {{total}} 次请求，还不能给稳定性下结论。",
+      "body": "目前只验证过 {{token}}（{{rate}}）。候选池里还有 {{extra}} 条曾被规划放行，但都没有实证样本；保留证据，不急着封神或淘汰。"
+    },
+    "sameAccount": {
+      "tag": "同账户风险",
+      "title": "{{candidates}} 条候选看似有备援，其实都挂在 {{account}}。",
+      "body": "本路由实际只由 {{token}} 接过单。入过候选的 {{tokens}} 同属一个上游账户，账户限流或封禁会同时失效。"
+    },
+    "singlePoint": {
+      "tag": "单点承载",
+      "title": "{{lanes}} 条航道接单，{{token}} 一条包办全部 {{attempts}} 次。",
+      "body": "候选池有 {{candidates}} 条曾被规划放行，但没有一条拿到真实流量。现有可靠性只在这个上游上得到过验证，备用航道仍是纸面供给。"
+    },
+    "review": {
+      "tag": "复盘观察",
+      "title": "{{chosen}} 条航道分享了 {{attempts}} 次请求，主航道占 {{share}}%。",
+      "body": "首次请求量 {{eligible}} 条候选曾入池；真实结果可用于下一次排序，而不是只看“探测通过”。"
+    },
+    "noLanding": {
+      "title": "有真实请求，但快照里没有落到任何航道的尝试。",
+      "body": "请求可能仍在运行或未产生尝试记录；暂不能据此判断哪条航道上场。"
+    }
+  },
+  "sim": {
+    "kicker": "WHAT-IF · 只在浏览器本地演算",
+    "titleWithRoute": "调度推演 · {{name}}",
+    "close": "关闭调度推演",
+    "intro": "把真实候选与实战结果放进三种提案目标，看看接力顺序会怎么变。不会写入配置，也不会向上游发请求。",
+    "objectiveLabel": "目标函数",
+    "objectiveMeta": "本地状态 · 切换即时重排",
+    "objectivesAria": "推演目标",
+    "objectives": {
+      "steady": {
+        "label": "稳态优先",
+        "hint": "先守住完成率"
+      },
+      "price": {
+        "label": "低价优先",
+        "hint": "倍率先低后高"
+      },
+      "fast": {
+        "label": "低延迟优先",
+        "hint": "先看首 Token"
+      }
+    },
+    "rule": {
+      "box": "线上仍是 {{strategy}} / 同级 {{level}}。",
+      "levelMixed": "混合",
+      "steady": {
+        "lead": "稳态优先：",
+        "body": "先看真实完成率。实战 ≥5 次才可当主力；1–4 次只进观察席，不让“1 次成功”压过百次验证；仅有探测证据的放储备席。"
+      },
+      "price": {
+        "lead": "低价优先：",
+        "body": "按生效倍率从低到高；同倍率下再看实战层级与完成率。未知倍率不享受低价优势。倍率不是美元单价，不等于最终成本最低。"
+      },
+      "fast": {
+        "lead": "低延迟优先：",
+        "body": "按已观测的首 Token 中位数升序，未跑过实流或没有 TTFT 的航道排在后面；不把未知延迟当成 0。"
+      }
+    },
+    "sequenceLabel": "推演接力序列",
+    "sequenceMeta": "候选资格沿用真实规划 · {{count}} 条",
+    "tier": {
+      "main": "主力候选",
+      "observe": "观察席 · 样本<5",
+      "reserve": "储备席 · 仅探测"
+    },
+    "role": {
+      "primary": "建议主航道",
+      "relay": "接力备援",
+      "watch": "观察席",
+      "reserve": "储备席"
+    },
+    "actual": {
+      "observed": "实战 {{attempts}} 次 · 完成 {{pct}} · TTFT {{ttft}}",
+      "zero": "0 次实流 · 仅探测通过，延迟与稳定性未知"
+    },
+    "empty": {
+      "noTrafficTitle": "这条路由没有真实请求，快照里没有“曾进入候选”的航道可以重排。",
+      "noTrafficHint": "它的 {{lanes}} 条航道只反映供给侧；先有真实流量，才谈得上用结果排序。",
+      "noCandidateTitle": "这条路由有真实请求，但快照里没有“曾进入候选”的航道可以重排。",
+      "noCandidateHint": "它的 {{lanes}} 条航道只反映供给侧；先有真实规划放行，才谈得上用结果排序。"
+    },
+    "callout": {
+      "oneAccount": {
+        "title": "怎么重排都只有 1 个上游账户。",
+        "body": "候选里的 {{tokens}} 共属 {{accounts}}，只覆盖 {{keys}} 个 Key。账户级故障会同时命中整个候选池，真正兜底只能靠提高下游倍率上限或接入新账户。"
+      },
+      "lowFlow": {
+        "title": "备援很多，但几乎都没实战过。",
+        "body": "{{total}} 条候选中只有 {{withFlow}} 条拿到过真实流量。其余 {{withoutFlow}} 条可能在故障时接不住，应该先用小流量验证，而不是把“探测通过”当成已经稳定。"
+      },
+      "price": {
+        "title": "便宜的不一定最稳，贵的也不一定有机会。",
+        "body": "当前顺序里，{{rate}} 的低价候选排在前列，但若它只有探测证据，仍会排在已实战的同价候选之后。实际只有 {{withFlow}} 条候选有真实完成率可比较。",
+        "bodyNoRate": "当前顺序里，最低价的候选排在前列，但若它只有探测证据，仍会排在已实战的同价候选之后。实际只有 {{withFlow}} 条候选有真实完成率可比较。"
+      },
+      "good": {
+        "title": "候选池覆盖了多个独立账户，具备做跨账户接力的基础。",
+        "body": "{{total}} 条候选来自 {{keys}} 个上游 Key、{{accounts}} 个账户；其中 {{withFlow}} 条有真实流量，{{withoutFlow}} 条仍只有探测证据。"
+      }
+    },
+    "foot": "推演是界面提案的透明规则，不代表线上实际调度算法；候选资格沿用快照中真实规划结果。"
+  }
+}

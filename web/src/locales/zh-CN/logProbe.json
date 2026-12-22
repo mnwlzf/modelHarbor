@@ -38,28 +38,33 @@
     "error": {
       "kicker": "P0 · WRITEBACK STALLED",
       "title": "回写停滞：待回写队列没有及时消化",
-      "desc": "探针最近心跳 {{heartbeat}}，但最近一次业务回写停在 {{last}}，已静默 {{silent}}；仍有 {{pending}} 条待回写。",
+      "desc": "探针最近心跳 {{heartbeat}}，但最近一次业务回写停在 {{last}}，已静默 {{silent}}；仍有 {{pending}} 条正常待回写。",
       "badge": "严重"
     },
     "warn": {
       "kicker": "ATTENTION · COLLECTION DELAYED",
       "title": "日志探测采集暂时未运行或被暂停",
-      "desc": "后台采集未启用或已暂停，当前有 {{pending}} 条待回写；页面只读展示已落库的数据，不会自动恢复采集。",
-      "pausedDesc": "后台采集已暂停，当前有 {{pending}} 条待回写；页面只读展示已落库的数据，恢复请前往金额与消费的采集状态。",
-      "disabledDesc": "后台采集进程未启用，当前有 {{pending}} 条待回写；页面只读展示已落库的数据。",
+      "desc": "后台采集未启用或已暂停，当前有 {{pending}} 条正常待回写；页面只读展示已落库的数据，不会自动恢复采集。",
+      "pausedDesc": "后台采集已暂停，当前有 {{pending}} 条正常待回写；页面只读展示已落库的数据，恢复请前往金额与消费的采集状态。",
+      "disabledDesc": "后台采集进程未启用，当前有 {{pending}} 条正常待回写；页面只读展示已落库的数据。",
       "badge": "注意"
     },
     "ok": {
       "kicker": "HEALTHY · WRITEBACK FLOWING",
       "title": "日志探测采集中，回写链路未发现停滞",
-      "desc": "探针最近心跳 {{heartbeat}}，当前待回写 {{pending}} 条。",
+      "desc": "探针最近心跳 {{heartbeat}}，当前正常待回写 {{pending}} 条。",
       "badge": "正常"
     }
   },
+  "upstreamFailed": {
+    "title": "上游失败待确认：{{count}} 条，不计入回写停滞 P0",
+    "desc": "这些待回写行来自已发送上游、但网关记录为失败、取消或结果未知的调用，最久已等待 {{age}}。它们仍保留待确认状态与未知金额，不补 0；上游若生成 usage 仍会正常匹配回写，否则按规则到期归档，因此不参与正常回写停滞告警。"
+  },
   "kpi": {
     "aria": "日志探测关键指标",
-    "pending": "待回写队列",
+    "pending": "正常待回写",
     "pendingSub": "最久已等 {{age}} · 目标回写延迟 ≤{{target}} 分钟",
+    "pendingClearSub": "当前无正常待回写积压 · 目标回写延迟 ≤{{target}} 分钟",
     "silence": "回写静默",
     "silenceUnit": "无业务回写",
     "silenceSub": "最近成功 {{time}}",

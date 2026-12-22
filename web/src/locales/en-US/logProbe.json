@@ -38,28 +38,33 @@
     "error": {
       "kicker": "P0 · WRITEBACK STALLED",
       "title": "Writeback is stalled: the pending queue is not draining in time",
-      "desc": "The probe last sent a heartbeat at {{heartbeat}}, but the latest business writeback stopped at {{last}} — silent for {{silent}} — with {{pending}} rows still pending.",
+      "desc": "The probe last sent a heartbeat at {{heartbeat}}, but the latest business writeback stopped at {{last}} — silent for {{silent}} — with {{pending}} normal rows still pending.",
       "badge": "Critical"
     },
     "warn": {
       "kicker": "ATTENTION · COLLECTION DELAYED",
       "title": "Usage-log collection is currently disabled or paused",
-      "desc": "Background collection is disabled or paused with {{pending}} rows pending. This page only reads stored data and never resumes collection.",
-      "pausedDesc": "Background collection is paused with {{pending}} rows pending. This page only reads stored data; resume it from the billing collection status.",
-      "disabledDesc": "The background collector is disabled with {{pending}} rows pending. This page only reads stored data.",
+      "desc": "Background collection is disabled or paused with {{pending}} normal rows pending. This page only reads stored data and never resumes collection.",
+      "pausedDesc": "Background collection is paused with {{pending}} normal rows pending. This page only reads stored data; resume it from the billing collection status.",
+      "disabledDesc": "The background collector is disabled with {{pending}} normal rows pending. This page only reads stored data.",
       "badge": "Attention"
     },
     "ok": {
       "kicker": "HEALTHY · WRITEBACK FLOWING",
       "title": "The log probe is collecting and no writeback stall is detected",
-      "desc": "The probe last sent a heartbeat at {{heartbeat}} with {{pending}} rows pending.",
+      "desc": "The probe last sent a heartbeat at {{heartbeat}} with {{pending}} normal rows pending.",
       "badge": "Healthy"
     }
   },
+  "upstreamFailed": {
+    "title": "Upstream failures awaiting confirmation: {{count}} — not a writeback-stall P0",
+    "desc": "These pending rows come from calls sent upstream that the gateway recorded as failed, cancelled or outcome unknown; the oldest has waited {{age}}. They remain pending with unknown cost and are never filled with zero. If upstream produces usage they still match and write back normally; otherwise they expire by rule. They are excluded from the normal writeback-stall alert."
+  },
   "kpi": {
     "aria": "Log probe key indicators",
-    "pending": "Pending writebacks",
+    "pending": "Normal pending writebacks",
     "pendingSub": "Oldest waiting {{age}} · target writeback ≤{{target}} min",
+    "pendingClearSub": "No normal writeback backlog · target writeback ≤{{target}} min",
     "silence": "Writeback silence",
     "silenceUnit": "without business writeback",
     "silenceSub": "Last success at {{time}}",
