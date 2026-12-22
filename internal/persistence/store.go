@@ -289,6 +289,24 @@ func (s *Store) migrate(ctx context.Context) error {
 			return fmt.Errorf("create performance index: %w", err)
 		}
 	}
+	// 旧表在同一迁移事务中先 ADD VIRTUAL 列再建索引时，部分恰好向上取整的毫秒
+	// 旧行可能写入偏差 1ms 的索引键（表值正确，索引查找不一致）。一次性 REINDEX
+	// 让索引按虚拟列重新取值；守卫避免每次启动重建全部索引。
+	var reindexed int
+	if err := tx.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM schema_migrations WHERE name='perf_indexes_reindex_v1'`).Scan(&reindexed); err != nil {
+		return fmt.Errorf("check performance index migration: %w", err)
+	}
+	if reindexed == 0 {
+		if _, err := tx.ExecContext(ctx, `REINDEX`); err != nil {
+			return fmt.Errorf("reindex performance columns: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO schema_migrations(name, applied_at) VALUES('perf_indexes_reindex_v1', ?)
+			 ON CONFLICT(name) DO NOTHING`, nowString()); err != nil {
+			return fmt.Errorf("record performance index migration: %w", err)
+		}
+	}
 	if _, err := tx.ExecContext(ctx,
 		`INSERT INTO schema_migrations(name, applied_at) VALUES('v1', ?) ON CONFLICT(name) DO NOTHING`,
 		nowString()); err != nil {
