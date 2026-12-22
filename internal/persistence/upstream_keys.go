@@ -52,7 +52,7 @@ func tokenLogRate(ctx context.Context, q queryRower, tokenID int64) (rate *float
 	var rateRaw string
 	err = q.QueryRowContext(ctx, `
 		SELECT rate, occurred_at, matched_at FROM token_log_rates
-		WHERE token_id=? ORDER BY julianday(occurred_at) DESC, id DESC LIMIT 1`, tokenID).
+		WHERE token_id=? ORDER BY occurred_at_ms DESC, id DESC LIMIT 1`, tokenID).
 		Scan(&rateRaw, &occurredAt, &matchedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, "", "", nil

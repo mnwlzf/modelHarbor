@@ -438,7 +438,7 @@ func (s *Store) CountOriginReads(ctx context.Context, origin, kind string, since
 	var n int
 	err := s.db.QueryRowContext(ctx, `
 		SELECT COALESCE(SUM(request_count),0) FROM model_pool_origin_reads
-		WHERE origin=? AND kind=? AND at >= ?`, origin, kind, FormatTime(since)).Scan(&n)
+		WHERE origin=? AND kind=? AND at_ms >= ?`, origin, kind, since.UnixMilli()).Scan(&n)
 	return n, wrap("count origin reads", err)
 }
 
@@ -558,4 +558,36 @@ func (s *Store) ListProbeEvents(ctx context.Context, tokenID int64, limit int) (
 		out = append(out, e)
 	}
 	return out, wrap("list probe events", rows.Err())
+}
+
+// ListRecentProbeEvents 一次取全局最近 limit 条探测事件，供 timeline 使用；
+// 不再先列全部 probe 再按 token 逐个查最近若干条（旧实现为 N+1 且会多取）。
+func (s *Store) ListRecentProbeEvents(ctx context.Context, limit int) ([]ProbeEvent, error) {
+	if limit <= 0 || limit > 500 {
+		limit = 50
+	}
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT id, token_id, model, protocol, tier, status, http_status, error_code, failure_class,
+		       duration_ms, at, client_protocol
+		FROM model_pool_probe_events
+		ORDER BY at_ms DESC, id DESC LIMIT ?`, limit)
+	if err != nil {
+		return nil, wrap("list recent probe events", err)
+	}
+	defer rows.Close()
+	out := make([]ProbeEvent, 0, limit)
+	for rows.Next() {
+		var e ProbeEvent
+		var errCode, failClass sql.NullString
+		var at string
+		if err := rows.Scan(&e.ID, &e.TokenID, &e.Model, &e.Protocol, &e.Tier, &e.Status, &e.HTTPStatus,
+			&errCode, &failClass, &e.DurationMS, &at, &e.ClientProtocol); err != nil {
+			return nil, wrap("scan recent probe event", err)
+		}
+		e.ErrorCode = errCode.String
+		e.FailureClass = failClass.String
+		e.At = parseTime(at)
+		out = append(out, e)
+	}
+	return out, wrap("list recent probe events", rows.Err())
 }

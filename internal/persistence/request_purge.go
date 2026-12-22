@@ -3,6 +3,7 @@ package persistence
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strings"
 	"time"
 )
@@ -66,11 +67,13 @@ type purgeQueryer interface {
 // execution so their definition of safety cannot drift.
 func classifyRequests(ctx context.Context, q purgeQueryer, before *time.Time) (RequestPurgePreview, []requestPurgeRow, error) {
 	cutoff := ""
+	cutoffMS := int64(-1)
 	if before != nil {
 		cutoff = FormatTime(*before)
+		cutoffMS = ceilUnixMilli(*before)
 	}
 	rows, err := q.QueryContext(ctx, `
-		WITH params AS (SELECT ? AS cutoff),
+		WITH params AS (SELECT ? AS cutoff_ms),
 		classified AS (
 			SELECT r.id AS id,
 				COALESCE(r.key_id, 0) AS key_id,
@@ -83,8 +86,8 @@ func classifyRequests(ctx context.Context, q purgeQueryer, before *time.Time) (R
 					WHEN r.status = 'running'
 						OR EXISTS (SELECT 1 FROM proxy_attempts a
 							WHERE a.request_id = r.id AND a.status = 'running') THEN 'running'
-					WHEN (SELECT cutoff FROM params) <> ''
-						AND julianday(r.started_at) >= julianday((SELECT cutoff FROM params)) THEN 'recent'
+					WHEN (SELECT cutoff_ms FROM params) >= 0
+						AND r.started_at_ms >= (SELECT cutoff_ms FROM params) THEN 'recent'
 					WHEN EXISTS (
 						SELECT 1 FROM proxy_attempts a
 						WHERE a.request_id = r.id
@@ -100,7 +103,7 @@ func classifyRequests(ctx context.Context, q purgeQueryer, before *time.Time) (R
 		)
 		SELECT c.id, c.category, c.key_id, c.started_at, c.commitment, c.has_billing,
 			(SELECT COUNT(*) FROM proxy_attempts a WHERE a.request_id = c.id)
-		FROM classified c ORDER BY c.id`, cutoff)
+		FROM classified c ORDER BY c.id`, cutoffMS)
 	if err != nil {
 		return RequestPurgePreview{}, nil, wrap("classify request logs", err)
 	}
@@ -202,12 +205,18 @@ func (s *Store) PurgeRequestLogs(ctx context.Context, before *time.Time) (Reques
 	// FR-UI-015: key last-used is derived from logs; retain the newest deleted time.
 	for keyID, started := range latestUsed {
 		latest := FormatTime(started)
-		if _, err := tx.ExecContext(ctx, `
-			UPDATE downstream_keys
-			SET last_used_at = CASE
-				WHEN last_used_at = '' OR julianday(last_used_at) < julianday(?) THEN ?
-				ELSE last_used_at END
-			WHERE id = ?`, latest, latest, keyID); err != nil {
+		var current string
+		err := tx.QueryRowContext(ctx, `SELECT last_used_at FROM downstream_keys WHERE id = ?`, keyID).Scan(&current)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return RequestPurgeResult{}, wrap("read key last used time", err)
+		}
+		if current != "" && !parseTime(current).Before(started) {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE downstream_keys SET last_used_at = ? WHERE id = ?`, latest, keyID); err != nil {
 			return RequestPurgeResult{}, wrap("carry key last used time", err)
 		}
 	}

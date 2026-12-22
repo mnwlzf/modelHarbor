@@ -35,7 +35,7 @@ func (s *Store) CreateKey(ctx context.Context, policy domain.KeyPolicy, keyHash,
 func (s *Store) ListKeys(ctx context.Context) ([]domain.KeyPolicy, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT k.id, k.policy, k.created_at,
-		       (SELECT r.started_at FROM proxy_requests r WHERE r.key_id = k.id ORDER BY julianday(r.started_at) DESC, r.id DESC LIMIT 1),
+		       (SELECT r.started_at FROM proxy_requests r WHERE r.key_id = k.id ORDER BY r.started_at_ms DESC, r.id DESC LIMIT 1),
 		       k.last_used_at
 		FROM downstream_keys k ORDER BY k.id`)
 	if err != nil {
@@ -72,7 +72,7 @@ func (s *Store) GetKey(ctx context.Context, id int64) (domain.KeyPolicy, error) 
 	var stored string
 	err := s.db.QueryRowContext(ctx, `
 		SELECT k.id, k.policy, k.created_at,
-		       (SELECT r.started_at FROM proxy_requests r WHERE r.key_id = k.id ORDER BY julianday(r.started_at) DESC, r.id DESC LIMIT 1),
+		       (SELECT r.started_at FROM proxy_requests r WHERE r.key_id = k.id ORDER BY r.started_at_ms DESC, r.id DESC LIMIT 1),
 		       k.last_used_at
 		FROM downstream_keys k WHERE k.id = ?`, id).Scan(&id, &raw, &created, &live, &stored)
 	if err != nil {
@@ -98,7 +98,7 @@ func (s *Store) GetKeyByHash(ctx context.Context, keyHash string) (domain.KeyPol
 	)
 	err := s.db.QueryRowContext(ctx, `
 		SELECT k.id, k.policy, k.created_at,
-		       (SELECT r.started_at FROM proxy_requests r WHERE r.key_id = k.id ORDER BY julianday(r.started_at) DESC, r.id DESC LIMIT 1),
+		       (SELECT r.started_at FROM proxy_requests r WHERE r.key_id = k.id ORDER BY r.started_at_ms DESC, r.id DESC LIMIT 1),
 		       k.last_used_at
 		FROM downstream_keys k WHERE k.key_hash = ?`, keyHash).Scan(&id, &raw, &created, &live, &stored)
 	if err != nil {
@@ -111,6 +111,47 @@ func (s *Store) GetKeyByHash(ctx context.Context, keyHash string) (domain.KeyPol
 	p.ID = id
 	p.CreatedAt = parseTime(created)
 	p.LastUsedAt = parseTimePtr(latestKeyUsage(live, stored))
+	return p, nil
+}
+
+// GetKeyAuthByHash 是下游鉴权专用轻量读取：不计算实时 lastUsedAt（管理页才需要），
+// 避免每个请求都去 proxy_requests 找该 Key 最近一条。只返回存储的清理后兜底值。
+func (s *Store) GetKeyAuthByHash(ctx context.Context, keyHash string) (domain.KeyPolicy, error) {
+	var raw, created, stored string
+	var id int64
+	err := s.db.QueryRowContext(ctx, `
+		SELECT k.id, k.policy, k.created_at, k.last_used_at
+		FROM downstream_keys k WHERE k.key_hash = ?`, keyHash).Scan(&id, &raw, &created, &stored)
+	if err != nil {
+		return domain.KeyPolicy{}, wrap("get key for auth", err)
+	}
+	var p domain.KeyPolicy
+	if err := decodeJSON(raw, &p); err != nil {
+		return p, wrap("decode key for auth", err)
+	}
+	p.ID = id
+	p.CreatedAt = parseTime(created)
+	if stored != "" {
+		p.LastUsedAt = parseTimePtr(sql.NullString{String: stored, Valid: true})
+	}
+	return p, nil
+}
+
+// GetKeyState 返回运行中请求复查 Key 启停/吊销/到期所需字段，不做 lastUsedAt 子查询。
+func (s *Store) GetKeyState(ctx context.Context, id int64) (domain.KeyPolicy, error) {
+	var raw, created string
+	err := s.db.QueryRowContext(ctx, `
+		SELECT k.id, k.policy, k.created_at FROM downstream_keys k WHERE k.id = ?`, id).
+		Scan(&id, &raw, &created)
+	if err != nil {
+		return domain.KeyPolicy{}, wrap("get key state", err)
+	}
+	var p domain.KeyPolicy
+	if err := decodeJSON(raw, &p); err != nil {
+		return p, wrap("decode key state", err)
+	}
+	p.ID = id
+	p.CreatedAt = parseTime(created)
 	return p, nil
 }
 

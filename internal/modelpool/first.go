@@ -52,8 +52,12 @@ type FirstWorker struct {
 	adapter platform.Adapter
 	logger  *slog.Logger
 
-	mu      sync.Mutex // 防止上一轮未结束时叠加执行（首探自己的锁，与主动探测无关）
-	trigger chan struct{}
+	mu        sync.Mutex // 防止上一轮未结束时叠加执行（首探自己的锁，与主动探测无关）
+	trigger   chan struct{}
+	decisions decisionTrace
+
+	pauseMu    sync.Mutex
+	pauseUntil map[string]time.Time
 }
 
 // NewFirst 构造首探队列执行器；logger/clock 为空时取安全默认值。
@@ -144,6 +148,11 @@ func (f *FirstWorker) RunOnce(ctx context.Context) error {
 	tasks := make([]firstTask, 0, len(tokens))
 	var errs []error
 	for _, token := range tokens {
+		if f.originPaused(siteOriginKey(token.SiteID), now) {
+			// 同源预算耗尽后先让出一个窗口，避免每 2 秒对同一站点所有 Key
+			// 反复做设置/队列/预算查询。最多暂停一分钟，设置调整后不会久等。
+			continue
+		}
 		task, err := f.planToken(ctx, token, siteByID, accounts, now, settings)
 		if err != nil {
 			errs = append(errs, err)
@@ -291,6 +300,7 @@ func (f *FirstWorker) planToken(ctx context.Context, token domain.UpstreamToken,
 		return nil, err
 	}
 	if minute >= settings.FirstSiteRatePerMinute {
+		f.pauseOrigin(origin, now)
 		return nil, f.recordDecision(ctx, token.ID, decisionSkipped, reasonFirstRateLimited, now)
 	}
 	hour, err := f.store.CountFirstReads(ctx, origin, firstKindProbe, now.Add(-time.Hour))
@@ -298,6 +308,7 @@ func (f *FirstWorker) planToken(ctx context.Context, token domain.UpstreamToken,
 		return nil, err
 	}
 	if hour >= settings.FirstSiteRatePerHour {
+		f.pauseOrigin(origin, now)
 		return nil, f.recordDecision(ctx, token.ID, decisionSkipped, reasonFirstRateLimited, now)
 	}
 	if settings.FirstKeyDailyLimit > 0 {
@@ -320,7 +331,35 @@ func (f *FirstWorker) planToken(ctx context.Context, token domain.UpstreamToken,
 	return &firstTask{token: token, site: site, item: *pick, settings: settings}, nil
 }
 
+func (f *FirstWorker) pauseOrigin(origin string, now time.Time) {
+	f.pauseMu.Lock()
+	if f.pauseUntil == nil {
+		f.pauseUntil = make(map[string]time.Time)
+	}
+	if until := now.Add(time.Minute); until.After(f.pauseUntil[origin]) {
+		f.pauseUntil[origin] = until
+	}
+	f.pauseMu.Unlock()
+}
+
+func (f *FirstWorker) originPaused(origin string, now time.Time) bool {
+	f.pauseMu.Lock()
+	defer f.pauseMu.Unlock()
+	until, ok := f.pauseUntil[origin]
+	if !ok {
+		return false
+	}
+	if !now.Before(until) {
+		delete(f.pauseUntil, origin)
+		return false
+	}
+	return true
+}
+
 func (f *FirstWorker) recordDecision(ctx context.Context, tokenID int64, decision, reason string, now time.Time) error {
+	if !f.decisions.allow(tokenID, decision, reason, TierFirst, now) {
+		return nil
+	}
 	return f.store.AddProbeDecision(ctx, tokenID, decision, reason, TierFirst, now)
 }
 

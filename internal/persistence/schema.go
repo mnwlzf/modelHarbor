@@ -221,7 +221,8 @@ CREATE TABLE IF NOT EXISTS model_pool_first_reads (
 	origin        TEXT NOT NULL,
 	at            TEXT NOT NULL,
 	kind          TEXT NOT NULL,
-	request_count INTEGER NOT NULL DEFAULT 1
+	request_count INTEGER NOT NULL DEFAULT 1,
+	at_ms         INTEGER GENERATED ALWAYS AS (CAST(ROUND((julianday(at)-2440587.5)*86400000.0) AS INTEGER)) VIRTUAL
 );
 
 CREATE INDEX IF NOT EXISTS idx_first_reads ON model_pool_first_reads(origin, at);
@@ -253,7 +254,8 @@ CREATE TABLE IF NOT EXISTS model_pool_origin_reads (
 	origin        TEXT NOT NULL,
 	at            TEXT NOT NULL,
 	kind          TEXT NOT NULL,
-	request_count INTEGER NOT NULL DEFAULT 1
+	request_count INTEGER NOT NULL DEFAULT 1,
+	at_ms         INTEGER GENERATED ALWAYS AS (CAST(ROUND((julianday(at)-2440587.5)*86400000.0) AS INTEGER)) VIRTUAL
 );
 
 CREATE INDEX IF NOT EXISTS idx_pool_origin_reads ON model_pool_origin_reads(origin, at);
@@ -291,7 +293,8 @@ CREATE TABLE IF NOT EXISTS model_pool_probe_events (
 	cache_read_tokens  INTEGER,
 	cache_write_tokens INTEGER,
 	-- M3：转换探测事件记录客户端协议（原生事件为空串）；protocol 列记上游协议。
-	client_protocol    TEXT NOT NULL DEFAULT ''
+	client_protocol    TEXT NOT NULL DEFAULT '',
+	at_ms              INTEGER GENERATED ALWAYS AS (CAST(ROUND((julianday(at)-2440587.5)*86400000.0) AS INTEGER)) VIRTUAL
 );
 
 CREATE INDEX IF NOT EXISTS idx_probe_events_token ON model_pool_probe_events(token_id, at);
@@ -303,7 +306,8 @@ CREATE TABLE IF NOT EXISTS model_pool_probe_decisions (
 	decision   TEXT NOT NULL,
 	reason     TEXT,
 	tier       TEXT,
-	at         TEXT NOT NULL
+	at         TEXT NOT NULL,
+	at_ms      INTEGER GENERATED ALWAYS AS (CAST(ROUND((julianday(at)-2440587.5)*86400000.0) AS INTEGER)) VIRTUAL
 );
 
 CREATE TABLE IF NOT EXISTS proxy_requests (
@@ -314,7 +318,14 @@ CREATE TABLE IF NOT EXISTS proxy_requests (
 	status         TEXT NOT NULL,
 	reserved_micro INTEGER,
 	settled_micro  INTEGER,
-	data           TEXT NOT NULL
+	data           TEXT NOT NULL,
+	started_at_ms  INTEGER GENERATED ALWAYS AS (CAST(ROUND((julianday(started_at)-2440587.5)*86400000.0) AS INTEGER)) VIRTUAL,
+	model_norm     TEXT GENERATED ALWAYS AS (lower(trim(COALESCE(json_extract(data,'$.model'),'')))) VIRTUAL,
+	switched       INTEGER GENERATED ALWAYS AS (CASE WHEN json_type(data,'$.attempts')='array' AND json_array_length(data,'$.attempts')>1 THEN 1 ELSE 0 END) VIRTUAL,
+	usage_known    INTEGER GENERATED ALWAYS AS (CASE WHEN json_type(data,'$.usage.promptTokens') IN ('integer','real') AND json_type(data,'$.usage.completionTokens') IN ('integer','real') THEN 1 ELSE 0 END) VIRTUAL,
+	prompt_tokens  INTEGER GENERATED ALWAYS AS (CASE WHEN json_type(data,'$.usage.promptTokens') IN ('integer','real') THEN CAST(json_extract(data,'$.usage.promptTokens') AS INTEGER) ELSE 0 END) VIRTUAL,
+	completion_tokens INTEGER GENERATED ALWAYS AS (CASE WHEN json_type(data,'$.usage.completionTokens') IN ('integer','real') THEN CAST(json_extract(data,'$.usage.completionTokens') AS INTEGER) ELSE 0 END) VIRTUAL,
+	duration_ms    INTEGER GENERATED ALWAYS AS (COALESCE(CAST(json_extract(data,'$.durationMs') AS INTEGER),0)) VIRTUAL
 );
 
 CREATE INDEX IF NOT EXISTS idx_proxy_requests_started ON proxy_requests(started_at);
@@ -464,7 +475,8 @@ CREATE TABLE IF NOT EXISTS token_log_rates (
 	rate        TEXT NOT NULL,
 	occurred_at TEXT NOT NULL,
 	matched_at  TEXT NOT NULL,
-	request_id  INTEGER NOT NULL DEFAULT 0
+	request_id  INTEGER NOT NULL DEFAULT 0,
+	occurred_at_ms INTEGER GENERATED ALWAYS AS (CAST(ROUND((julianday(occurred_at)-2440587.5)*86400000.0) AS INTEGER)) VIRTUAL
 );
 
 CREATE INDEX IF NOT EXISTS idx_token_log_rates_token ON token_log_rates(token_id, occurred_at);

@@ -124,6 +124,7 @@ type Worker struct {
 	manualUntil atomic.Int64 // unix nano；Trigger 后 1 分钟内的探测按 manual 档
 	sem         chan struct{}
 	runMu       sync.Mutex // 防止上一轮未结束时叠加执行
+	decisions   decisionTrace
 }
 
 // New 构造 worker；logger/clock 为空时取安全默认值。
@@ -257,6 +258,11 @@ func (w *Worker) RunOnce(ctx context.Context) error {
 
 	now := w.clock.Now()
 	var errs []error
+
+	if err := w.store.PurgeExpiredCooldowns(ctx, now); err != nil {
+		w.logger.Warn("model pool cooldown cleanup failed", "error", err.Error())
+		errs = append(errs, err)
+	}
 
 	// FR-POOL-001/003/004：每轮先做一次幂等补建与目录对账。
 	if err := w.Maintain(ctx, now); err != nil {
@@ -682,6 +688,9 @@ func testedBefore(a, b domain.Probe) bool {
 
 func (w *Worker) recordDecision(ctx context.Context, tokenID int64, decision, reason, tier string, now time.Time) error {
 	// FR-POOL-022：被闸门挡住也落一条 skipped + reason，否则"为什么没探测"只剩日志。
+	if !w.decisions.allow(tokenID, decision, reason, tier, now) {
+		return nil
+	}
 	return w.store.AddProbeDecision(ctx, tokenID, decision, reason, tier, now)
 }
 

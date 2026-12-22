@@ -47,11 +47,38 @@ func (s *Store) ListModelMappings(ctx context.Context) ([]domain.ModelNameMappin
 
 // ModelNameResolver 读取当前映射表构造只读解析器；请求路径只读本地库，不联网。
 func (s *Store) ModelNameResolver(ctx context.Context) (domain.ModelNameResolver, error) {
+	s.mappingMu.RLock()
+	if s.mappingReady {
+		cached := cloneModelResolver(s.mappingCache)
+		s.mappingMu.RUnlock()
+		return cached, nil
+	}
+	s.mappingMu.RUnlock()
 	list, err := s.ListModelMappings(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return domain.NewModelNameResolver(list), nil
+	resolver := domain.NewModelNameResolver(list)
+	s.mappingMu.Lock()
+	s.mappingCache = cloneModelResolver(resolver)
+	s.mappingReady = true
+	s.mappingMu.Unlock()
+	return resolver, nil
+}
+
+func cloneModelResolver(src domain.ModelNameResolver) domain.ModelNameResolver {
+	out := make(domain.ModelNameResolver, len(src))
+	for k, v := range src {
+		out[k] = v
+	}
+	return out
+}
+
+func (s *Store) invalidateModelResolver() {
+	s.mappingMu.Lock()
+	s.mappingReady = false
+	s.mappingCache = nil
+	s.mappingMu.Unlock()
 }
 
 // ResolveModelName 把下游输入或历史原始名解析为规范模型名。
@@ -121,6 +148,7 @@ func (s *Store) CreateModelMapping(ctx context.Context, alias, target string) (d
 	if err := tx.Commit(); err != nil {
 		return domain.ModelNameMapping{}, wrap("commit create model mapping", err)
 	}
+	s.invalidateModelResolver()
 	if _, err := s.BumpCatalog(ctx); err != nil {
 		return domain.ModelNameMapping{}, err
 	}
@@ -178,6 +206,7 @@ func (s *Store) UpdateModelMapping(ctx context.Context, id int64, alias, target 
 	if err := tx.Commit(); err != nil {
 		return domain.ModelNameMapping{}, wrap("commit update model mapping", err)
 	}
+	s.invalidateModelResolver()
 	if _, err := s.BumpCatalog(ctx); err != nil {
 		return domain.ModelNameMapping{}, err
 	}
@@ -200,6 +229,7 @@ func (s *Store) DeleteModelMapping(ctx context.Context, id int64) error {
 	if err := tx.Commit(); err != nil {
 		return wrap("commit delete model mapping", err)
 	}
+	s.invalidateModelResolver()
 	_, err = s.BumpCatalog(ctx)
 	return err
 }

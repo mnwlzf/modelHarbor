@@ -241,26 +241,5 @@ func (d Deps) handleProbeFlowTimeline(w http.ResponseWriter, r *http.Request) {
 
 // recentEvents 汇总所有 Key 的最近探测事件（按时间倒序）。
 func (d Deps) recentEvents(ctx context.Context, limit int) ([]persistence.ProbeEvent, error) {
-	probes, err := d.Store.ListAllProbes(ctx)
-	if err != nil {
-		return nil, err
-	}
-	seen := map[int64]struct{}{}
-	out := make([]persistence.ProbeEvent, 0, limit)
-	for _, probe := range probes {
-		if _, ok := seen[probe.TokenID]; ok {
-			continue
-		}
-		seen[probe.TokenID] = struct{}{}
-		events, err := d.Store.ListProbeEvents(ctx, probe.TokenID, limit)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, events...)
-	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].At.After(out[j].At) })
-	if len(out) > limit {
-		out = out[:limit]
-	}
-	return out, nil
+	return d.Store.ListRecentProbeEvents(ctx, limit)
 }

@@ -9,10 +9,12 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	_ "modernc.org/sqlite"
 
+	"modelharbor/internal/domain"
 	"modelharbor/internal/secure"
 )
 
@@ -31,6 +33,9 @@ type Store struct {
 	path                   string
 	vault                  *secure.Vault
 	billingFirstReadJitter time.Duration // set at startup before workers start
+	mappingMu              sync.RWMutex
+	mappingCache           domain.ModelNameResolver
+	mappingReady           bool
 }
 
 // SetBillingFirstReadJitter configures the startup fallback before work begins.
@@ -201,11 +206,88 @@ func (s *Store) migrate(ctx context.Context) error {
 	}); err != nil {
 		return fmt.Errorf("migrate probe owner: %w", err)
 	}
+	// 热路径时间与请求筛选字段由 SQLite 虚拟生成列维护：旧库只需补列，无需逐行回填，
+	// 文本时间仍是唯一事实源（NFR-REL-002 / MH-SPEC-10 §2.3）。
+	const millisExpr = "INTEGER GENERATED ALWAYS AS (CAST(ROUND((julianday(at)-2440587.5)*86400000.0) AS INTEGER)) VIRTUAL"
+	for _, table := range []string{"model_pool_probe_decisions", "model_pool_probe_events",
+		"model_pool_first_reads", "model_pool_origin_reads"} {
+		if err := ensureColumns(ctx, tx, table, []columnDef{{"at_ms", millisExpr}}); err != nil {
+			return fmt.Errorf("migrate %s millis column: %w", table, err)
+		}
+	}
+	if err := ensureColumns(ctx, tx, "token_log_rates", []columnDef{
+		{"occurred_at_ms", "INTEGER GENERATED ALWAYS AS (CAST(ROUND((julianday(occurred_at)-2440587.5)*86400000.0) AS INTEGER)) VIRTUAL"},
+	}); err != nil {
+		return fmt.Errorf("migrate token log rate millis column: %w", err)
+	}
+	if err := ensureColumns(ctx, tx, "proxy_requests", []columnDef{
+		{"started_at_ms", "INTEGER GENERATED ALWAYS AS (CAST(ROUND((julianday(started_at)-2440587.5)*86400000.0) AS INTEGER)) VIRTUAL"},
+		{"model_norm", "TEXT GENERATED ALWAYS AS (lower(trim(COALESCE(json_extract(data,'$.model'),'')))) VIRTUAL"},
+		{"switched", "INTEGER GENERATED ALWAYS AS (CASE WHEN json_type(data,'$.attempts')='array' AND json_array_length(data,'$.attempts')>1 THEN 1 ELSE 0 END) VIRTUAL"},
+		{"usage_known", "INTEGER GENERATED ALWAYS AS (CASE WHEN json_type(data,'$.usage.promptTokens') IN ('integer','real') AND json_type(data,'$.usage.completionTokens') IN ('integer','real') THEN 1 ELSE 0 END) VIRTUAL"},
+		{"prompt_tokens", "INTEGER GENERATED ALWAYS AS (CASE WHEN json_type(data,'$.usage.promptTokens') IN ('integer','real') THEN CAST(json_extract(data,'$.usage.promptTokens') AS INTEGER) ELSE 0 END) VIRTUAL"},
+		{"completion_tokens", "INTEGER GENERATED ALWAYS AS (CASE WHEN json_type(data,'$.usage.completionTokens') IN ('integer','real') THEN CAST(json_extract(data,'$.usage.completionTokens') AS INTEGER) ELSE 0 END) VIRTUAL"},
+		{"duration_ms", "INTEGER GENERATED ALWAYS AS (COALESCE(CAST(json_extract(data,'$.durationMs') AS INTEGER),0)) VIRTUAL"},
+	}); err != nil {
+		return fmt.Errorf("migrate request query columns: %w", err)
+	}
 	if _, err := tx.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_account_tokens_upstream ON account_tokens(account_id, upstream_id)`); err != nil {
 		return fmt.Errorf("create token upstream index: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_billing_pending_epoch ON billing_pending(account_id, account_epoch, status)`); err != nil {
 		return fmt.Errorf("create billing pending epoch index: %w", err)
+	}
+	// 查询计划需要的复合索引全部走幂等迁移；仅补列后会随之创建，不依赖新库建表顺序。
+	for _, stmt := range []string{
+		`CREATE INDEX IF NOT EXISTS idx_billing_matches_account_external_epoch
+			ON billing_matches(account_id, external_id, account_epoch)`,
+		`CREATE INDEX IF NOT EXISTS idx_billing_matches_matched_at ON billing_matches(matched_at)`,
+		`CREATE INDEX IF NOT EXISTS idx_billing_pending_queued_at ON billing_pending(queued_at)`,
+		`CREATE INDEX IF NOT EXISTS idx_billing_reads_at ON billing_reads(at)`,
+		`CREATE INDEX IF NOT EXISTS idx_billing_pending_due_lookup
+			ON billing_pending(account_id, status, lower(model), day)`,
+		`CREATE INDEX IF NOT EXISTS idx_probe_decisions_at_ms_id
+			ON model_pool_probe_decisions(at_ms DESC, id DESC)`,
+		`CREATE INDEX IF NOT EXISTS idx_probe_decisions_token_at_ms_id
+			ON model_pool_probe_decisions(token_id, at_ms DESC, id DESC)`,
+		`CREATE INDEX IF NOT EXISTS idx_probe_events_at_ms_id
+			ON model_pool_probe_events(at_ms DESC, id DESC)`,
+		`CREATE INDEX IF NOT EXISTS idx_probe_events_token_at_ms_id
+			ON model_pool_probe_events(token_id, at_ms DESC, id DESC)`,
+		`CREATE INDEX IF NOT EXISTS idx_probe_events_token_id
+			ON model_pool_probe_events(token_id, id DESC)`,
+		`CREATE INDEX IF NOT EXISTS idx_probe_events_recent_native
+			ON model_pool_probe_events(token_id, model, protocol, at_ms DESC, id DESC)
+			WHERE COALESCE(client_protocol, '') = ''`,
+		`CREATE INDEX IF NOT EXISTS idx_probe_events_unmatched_billing
+			ON model_pool_probe_events(cost_source, account_id, external_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_first_reads_origin_kind_ms
+			ON model_pool_first_reads(origin, kind, at_ms)`,
+		`CREATE INDEX IF NOT EXISTS idx_pool_origin_reads_origin_kind_ms
+			ON model_pool_origin_reads(origin, kind, at_ms)`,
+		`CREATE INDEX IF NOT EXISTS idx_proxy_requests_key_started_ms_id
+			ON proxy_requests(key_id, started_at_ms DESC, id DESC)`,
+		`CREATE INDEX IF NOT EXISTS idx_proxy_requests_started_ms_id
+			ON proxy_requests(started_at_ms DESC, id DESC)`,
+		`CREATE INDEX IF NOT EXISTS idx_proxy_requests_status_id
+			ON proxy_requests(status, id DESC)`,
+		`CREATE INDEX IF NOT EXISTS idx_proxy_requests_key_id_id
+			ON proxy_requests(key_id, id DESC)`,
+		`CREATE INDEX IF NOT EXISTS idx_proxy_requests_key_micros
+			ON proxy_requests(key_id, settled_micro, reserved_micro)`,
+		`CREATE INDEX IF NOT EXISTS idx_proxy_requests_model_norm_id
+			ON proxy_requests(model_norm, id DESC)`,
+		`CREATE INDEX IF NOT EXISTS idx_proxy_requests_switched_id
+			ON proxy_requests(switched, id DESC)`,
+		`CREATE INDEX IF NOT EXISTS idx_token_log_rates_token_ms_id
+			ON token_log_rates(token_id, occurred_at_ms DESC, id DESC)`,
+		`CREATE INDEX IF NOT EXISTS idx_proxy_attempts_channel_request
+			ON proxy_attempts(channel_id, request_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_gateway_cooldowns_until ON gateway_cooldowns(until_at)`,
+	} {
+		if _, err := tx.ExecContext(ctx, stmt); err != nil {
+			return fmt.Errorf("create performance index: %w", err)
+		}
 	}
 	if _, err := tx.ExecContext(ctx,
 		`INSERT INTO schema_migrations(name, applied_at) VALUES('v1', ?) ON CONFLICT(name) DO NOTHING`,
@@ -345,7 +427,9 @@ type columnDef struct {
 // ensureColumns 在事务内按 PRAGMA table_info 补齐缺失列；只做 ADD COLUMN，不重建表
 // （MH-SPEC-10 §2.3 / NFR-REL-002）。表名与列定义只能来自代码常量，不拼接外部输入。
 func ensureColumns(ctx context.Context, tx *sql.Tx, table string, columns []columnDef) error {
-	rows, err := tx.QueryContext(ctx, `PRAGMA table_info(`+table+`)`)
+	// table_xinfo 与 table_info 的区别是包含生成列/隐藏列；虚拟生成列不会出现在
+	// table_info 中，若按它判断会重复 ADD COLUMN（SQLite 返回 duplicate column name）。
+	rows, err := tx.QueryContext(ctx, `PRAGMA table_xinfo(`+table+`)`)
 	if err != nil {
 		return err
 	}
@@ -353,9 +437,9 @@ func ensureColumns(ctx context.Context, tx *sql.Tx, table string, columns []colu
 	for rows.Next() {
 		var cid int
 		var name, ctype string
-		var notNull, pk int
+		var notNull, pk, hidden int
 		var dflt sql.NullString
-		if err := rows.Scan(&cid, &name, &ctype, &notNull, &dflt, &pk); err != nil {
+		if err := rows.Scan(&cid, &name, &ctype, &notNull, &dflt, &pk, &hidden); err != nil {
 			rows.Close()
 			return err
 		}

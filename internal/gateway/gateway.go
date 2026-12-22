@@ -293,7 +293,7 @@ func (g *Gateway) serve(w http.ResponseWriter, r *http.Request, kind protocol.Ki
 		attempted[candidateAttemptKey(cand, kind)] = true
 
 		// 再次检查 Key 状态：请求期间被停用/吊销 → key_disabled_during_request。
-		if fresh, err := g.store.GetKey(ctx, key.ID); err != nil || !keyUsable(fresh, g.clock.Now()) {
+		if fresh, err := g.store.GetKeyState(ctx, key.ID); err != nil || !keyUsable(fresh, g.clock.Now()) {
 			final = &attemptResult{final: true, status: domain.RequestFailed, settled: microPtr(0),
 				errorCode: domain.ReasonKeyDisabledDuringRequest, httpStatus: http.StatusForbidden}
 			break
