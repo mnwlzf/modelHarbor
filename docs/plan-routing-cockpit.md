@@ -5,8 +5,8 @@
 | 文档性质 | 实施记录（不是需求；冲突时以 [MH-SPEC-08](08-功能需求-管理台与可观测.md) FR-UI-034、[MH-SPEC-10](10-数据与接口规格.md) §3.3 与 [DEC-038](decisions/DEC-038-模型池与路由改版为路由塔台与池谱.md) 为准） |
 | 日期 | 2026-12-22 |
 | 范围 | 把用户选定的 01 路由塔台 + 03 池谱合并定稿（`mockups/model-pool-routing-redesign/`）落成生产 `/routing`，替代旧模型池卡片/矩阵与路由表格（FR-UI-013 作废） |
-| 合并基线 | `origin/main` 6bceb60（含远程 DEC-034 运行导航精简、DEC-035 请求失败诊断、DEC-036 热路径治理等 #21–#26）；本改版的决策原编号 DEC-034 与远程冲突，已重编号为 **DEC-038**，远程 DEC-034/035/036 保持不变 |
-| 状态 | 已合并交付（2026-12-22）：`cd web && npm run check` **317/317**、`npm run build`；Go 合并后 `go build ./...`、`go vet`、`go test ./internal/httpapi/routeapi ./internal/persistence -run ModelPoolRouting -count=1` 通过；lead 合并后浏览器 QA **164/164**（`generatedAt 2026-12-22T07:28:51.264Z`）；规格守卫三项通过 |
+| 合并基线 | `origin/main` 6bceb60（含远程 DEC-034 运行导航精简、DEC-035 请求失败诊断、DEC-036 热路径治理等 #21–#26）；最终合入 `origin/main` af7430f（含站点表格 DEC-037）并解决冲突：路由决策先因远程占用 DEC-034 而重编号为 DEC-037，再因远程占用 DEC-037 重编号为 **DEC-038**，远程 DEC-034~037 保持不变 |
+| 状态 | 已合并交付（2026-12-22）：`cd web && npm run check` **318/318**、`npm run build`；Go 合并后 `go build ./...`、`go vet`、`go test ./internal/httpapi/routeapi ./internal/persistence -run ModelPoolRouting -count=1` 通过；lead 合并后浏览器 QA **164/164**（`generatedAt 2026-12-22T07:28:51.264Z`）；规格守卫三项通过 |
 
 ---
 
@@ -82,13 +82,13 @@
 - 行为：点击 → `manageRouteId = selectedRoute.id` → `RouteDrawer` 打开；`GET /routes` 仅在 `manageRouteId !== null` 时启用；抽屉复用旧组件与 `routing.json` 旧文案；保存/启停/删除后关闭抽屉并 `invalidateQueries` 快照与 `routes`；删除当前路由后由 URL 修复逻辑回落默认模型/空态。
 - 边界：抽屉沿用旧版 antd 视觉与既有 M0 能力限制（如渠道优先级/启停写接口未提供等提示），不属于新定稿视觉验收范围；本轮未修改旧抽屉代码。
 
-## 7. 测试与验证证据（2026-12-22 合并 origin/main 6bceb60 后最终实测）
+## 7. 测试与验证证据（2026-12-22 合并 origin/main af7430f 后最终实测）
 
 > 合并说明：本页原分支实测已由合并后的最终实测取代；以下数字为 lead 在合并树（含远程 DEC-034 运行导航 `/runtime`→`/runtime/probe`、DEC-035/036 与 #21–#26）上重跑的结果。本分支与远程的冲突仅涉及文档；代码已同步远程导航：`RoutingPage` 空态第二按钮跳 `/runtime/probe`，`routing.json` `state.goRuntime` 中文「查看模型探测」/英文 "Open model probing"。
 
 ### 7.1 前端静态与单测（lead 合并后最终运行）
 
-- `cd web && npm run check` → exit 0：**317 tests / 317 pass / 0 fail**；`typecheck` OK；`i18n:check` OK（2 languages, 19 namespaces, 158 error codes, 3888 literal references, 29 unused ≤ 30）；`ui:check` OK（17 routes, 17 page files）；`theme:check` OK；`lint:web` OK（155 TS files）。
+- `cd web && npm run check` → exit 0：**318 tests / 318 pass / 0 fail**；`typecheck` OK；`i18n:check` OK（2 languages, 19 namespaces, 158 error codes, 3888 literal references, 29 unused ≤ 30）；`ui:check` OK（17 routes, 17 page files）；`theme:check` OK；`lint:web` OK（155 TS files）。
 - 本改版新增测试仍为：`web/tests/routing-tower.test.ts`（46 项）、`web/tests/routing-atlas.test.ts`（27 项）、`web/tests/routing-cockpit-shell.test.ts`（7 项），合计 80 项；其余为合并后的既有测试。
 - `cd web && npm run build` → exit 0：`RoutingPage-CHZ_VfMG.js` 158,041 B、`RoutingPage-9aqR8UPa.css` 68,819 B，`dist/index.html` 2026-12-22 15:25:45；`go build -o .tmp/model-pool-routing/bin/qa-harbormaster.exe ./cmd/harbormaster` exit 0（30,633,984 B，15:26:18）。
 - 测试覆盖：壳的默认模型按需求/排序/航道状态/未知≠0/业务时区/单次快照请求/双视图/深链/旧抽屉接线/旧组件退场/双语字典；塔台的分层排序、风险规则通用性与黄金夹具、推演三策略与边界、Dossier 数据、格式化；池谱的两层图数据（6/7/14、8/30/56/191）、高亮集合、焦点映射与层切换、复位、五类 Inspector 数据与回退、观察规则、未知值格式化。
@@ -109,7 +109,7 @@
 
 ### 7.3 浏览器 QA（lead harness，合并后最终构建；主证据）
 
-- 报告：`.tmp/model-pool-routing/qa-report.md`、`.tmp/model-pool-routing/qa-report.json`（与 `.tmp/model-pool-routing/lead-qa-report.json` 相同，均为 lead 最终 harness 结果；`generatedAt 2026-12-22T07:28:51.264Z`；15:27–15:28 在合并后最终构建上重跑并覆盖 14:05 的旧截图；`summary.total=164 / passed=164 / failed=0`）；日志 `.tmp/model-pool-routing/lead-qa-merged.log`（同内容 `lead-qa.log`）；截图目录 `.tmp/model-pool-routing/shots/`（报告登记 28 张，含 `tower-{1440,1920,1366,1280}-zh-light.png`、`tower-dossier.png`、`tower-sim.png`、`tower-route-management.png`、`atlas-demand-*`/`atlas-supply-*` 四视口、`atlas-edge.png`、`atlas-token.png`、`atlas-site.png`、`atlas-hover-edge.png`、`dark-{tower,atlas,atlas-supply}.png`、`en-{tower,atlas,atlas-supply}.png`、`state-empty.png`、`state-error.png`、`state-zero-traffic-atlas.png`）。报告/报告 md 已更新为合并后 317/164 数字、dist 15:25:45、exe 15:26:18、空态按钮「查看模型探测」→ `/runtime/probe`。独立 QA 复核记录：`.tmp/model-pool-routing/qa-independent-findings.md`（其自动 harness 因自身缺陷不作通过依据；有效真实端点/边界证据与已修 F-01 见该文件及 `qa-report.md` §5）。
+- 报告：`.tmp/model-pool-routing/qa-report.md`、`.tmp/model-pool-routing/qa-report.json`（与 `.tmp/model-pool-routing/lead-qa-report.json` 相同，均为 lead 最终 harness 结果；`generatedAt 2026-12-22T07:28:51.264Z`；15:27–15:28 在合并后最终构建上重跑并覆盖 14:05 的旧截图；`summary.total=164 / passed=164 / failed=0`）；日志 `.tmp/model-pool-routing/lead-qa-merged.log`（同内容 `lead-qa.log`）；截图目录 `.tmp/model-pool-routing/shots/`（报告登记 28 张，含 `tower-{1440,1920,1366,1280}-zh-light.png`、`tower-dossier.png`、`tower-sim.png`、`tower-route-management.png`、`atlas-demand-*`/`atlas-supply-*` 四视口、`atlas-edge.png`、`atlas-token.png`、`atlas-site.png`、`atlas-hover-edge.png`、`dark-{tower,atlas,atlas-supply}.png`、`en-{tower,atlas,atlas-supply}.png`、`state-empty.png`、`state-error.png`、`state-zero-traffic-atlas.png`）。报告/报告 md 已更新为合并后 318/164 数字、dist 15:25:45、exe 15:26:18、空态按钮「查看模型探测」→ `/runtime/probe`。独立 QA 复核记录：`.tmp/model-pool-routing/qa-independent-findings.md`（其自动 harness 因自身缺陷不作通过依据；有效真实端点/边界证据与已修 F-01 见该文件及 `qa-report.md` §5）。
 - 数据来源：真实本地服务器 + 真实快照端点经 HTTP 验证（QA 临时库 + 副本中禁用 token 2）；浏览器富数据走查仅拦截 `/model-pool-routing/snapshot` 返回 `mockups/model-pool-routing-redesign/data.json`（30 路由 / 191 航道 / 14 真实边），其余 API 仍走真实本地服务；错误/空/零实流用拦截变体。**不是**对线上生产库的访问。
 - 真实端点断言：缺管理员令牌 401；POST 被拒（404）；GET 200；`Cache-Control: no-store`；顶层 9 键齐全；数组不为 `null`；`sites[].passed/probes` 有值且合计等于 `overview`；停用父 Key 的航道保留（`tokenEnabled=false`，证据保留）；计数合理；未知金额为 `null`、真实 0 为 0；响应无凭据/密钥/URL/原始错误文本。
 - 浏览器走查：塔台默认/切路由/20 航道/风险三类/搜索 `image`=7/`ArrowDown`/档案/推演三目标 + `Esc` + 焦点归还/`1`、`3` 快捷键/旧数字 `route` 与 `search` 深链；池谱 14 边、6 Key、7 模型、hover tooltip、真实线/Key/模型/站点/供给聚合线 Inspector、供给层 8/30/56、复位、零实流模型与空站点；空态（「查看模型探测」→ `/runtime/probe`）；管理抽屉打开/页签/关闭；1920/1366/1280 与 dark、en-US 无页面溢出；错误/空/零实流状态；各段 console 零错误（报告 `consoleErrors` 仅 2 条注入 500 变体的浏览器网络日志，属预期）。
@@ -117,7 +117,7 @@
 
 ### 7.4 规格守卫（合并后复跑）
 
-`node scripts/check-spec.mjs --strict`、`node scripts/check-spec.mjs --code internal`、`node scripts/check-spec.mjs --code web/src` 三项全部通过；合并后需求 436 条、矩阵覆盖 436/436（远程 435 条 + 本分支新增 FR-UI-034），远程 DEC-034/035/036 与本分支 DEC-038 引用各自有效；合并树中源码引用的 FR-UI-034 有效。
+`node scripts/check-spec.mjs --strict`、`node scripts/check-spec.mjs --code internal`、`node scripts/check-spec.mjs --code web/src` 三项全部通过；合并后需求 436 条、矩阵覆盖 436/436（远程 435 条 + 本分支新增 FR-UI-034），远程 DEC-034~037 与本分支 DEC-038 引用各自有效；合并树中源码引用的 FR-UI-034 有效。
 
 ## 8. 已知偏差、风险与后续
 
@@ -125,7 +125,7 @@
 - **与 mockup 的生产化偏差**：查询串替代 hash；30s 自动刷新 + 聚焦重取 + 手动刷新替代静态内联快照；明暗两态替代仅 Harbor 浅色；站点色按 `siteId` 映射主题 chart token（不按站点名固定 hex）；站点首字母取名称前 2 字符（`sp/sa/ma` 等，不是 `S/Sa/M` 特制映射）；耗时统一 `7.5s`（无空格，mockup 池谱为 `7.5 s`）；快照时刻显示 `YYYY-MM-DD HH:mm:ss`（含日期）；hero 两视图共用并多出刷新图标、「快照…」文本；`RouteDrawer` 为保留旧入口、旧版 antd 视觉不属新定稿视觉验收；推演目标状态在关闭抽屉/切路由时保留，刷新或切视图（塔台卸载）后重置。
 - **口径边界**：`demand` 请求维度与 `lane.actual` 尝试维度不配平（快照 route 14：69 次请求 vs 67 次尝试）；`promptTokens/completionTokens` 为请求已上报 usage 合计（含取消/未知请求的 partial usage）；多账号站点水位仅展示首个账号（`accounts[0]`），其余为 `—`/不显示而非补 0；已删除分发 Key/航道/token 的历史请求或尝试仍计入总览但不归入已不存在的行，`Σkeys[].requests` 可小于 `overview.requests`，`keyCapForRoute` 匹配不到 Key 时回落全局 `maxRate`；`data.json` 的黄金数仅作夹具，生产真实库分位值以同一线性插值口径重算，不为对齐 mockup 改算法。
 - **性能风险**：快照按库内全部请求/尝试全表扫描并在 Go 内聚合（约 13 条批量 SELECT，无 N+1），30s 自动刷新会重复读取；当前单机 SQLite 规模可用，若请求量到百万级应给端点增加时间窗/物化汇总或降低刷新频率，而不是让前端拼装或静默截断。
-- **既有门禁/测试风险**：`scripts/check-no-raw-sql.mjs` 在本次改动前即失败（基线全在既有 persistence 文件；新代码只在 `internal/persistence/model_pool_routing*.go` 新增只读 SQL，`routeapi` 新代码 0 裸 SQL）；全量 `go test ./internal/persistence ./internal/httpapi/routeapi` 同跑时既有报表夹具 `TestPricingTieredAndMixed` 长跑失败（单测通过），本轮未完整重跑全量 persistence；合并后 Go 证据为 `go build ./...`、`go vet` 与两包 `-run ModelPoolRouting`（10 条 PASS），未重跑全量 `go test ./...`。
+- **既有门禁/测试风险**：`scripts/check-no-raw-sql.mjs` 在本次改动前即失败（基线全在既有 persistence 文件；新代码只在 `internal/persistence/model_pool_routing*.go` 新增只读 SQL，`routeapi` 新代码 0 裸 SQL）；分支阶段曾记录全量 `internal/persistence` 与 routeapi 同跑时 `TestPricingTieredAndMixed` 长跑失败。合并 origin/main af7430f 并解决冲突后复验：`go test ./... -count=1` 全包通过，`go vet ./...` 与 `go build ./...` exit 0；`npm --prefix web run check` 318/318、`build` exit 0；规格守卫（含 `--code internal`/`--code web/src`）通过。
 - **验收环境**：浏览器验收用合并后最终本地发布构建（dist 15:25:45 / exe 15:26:18）+ QA 临时库（富数据仅拦截快照接口使用定稿 `data.json`），未访问线上生产库；`.tmp/model-pool-routing/qa-report.md` / `qa-report.json` 为 lead 合并后最终 harness 结果（164/164，`generatedAt 2026-12-22T07:28:51.264Z`，28 张截图）；独立 QA 的自动 harness 因自身缺陷不作通过依据，其有效真实端点/边界证据与已修缺陷见 `.tmp/model-pool-routing/qa-independent-findings.md` 与 `qa-report.md` §5。
-- **合并与编号**：本改版决策原编号 DEC-034 与 `origin/main` 6bceb60 的 DEC-034（运行导航精简）冲突，按「远程已占用 034/035/036」重编号为 DEC-038（文件 `docs/decisions/DEC-038-模型池与路由改版为路由塔台与池谱.md`）；docs 中远程运行导航的 DEC-034 引用保持原样。冲突文档（04/05/07/08/10/11/13/15/docs README/decisions README）均以远程最新为基线合并、保留本分支 FR-UI-034/DEC-038 与远程全部条目。
+- **合并与编号**：本改版决策原编号 DEC-034 与 `origin/main` 6bceb60 的 DEC-034（运行导航精简）冲突，按「远程已占用 034/035/036」先重编号为 DEC-037；最终合入 `origin/main` af7430f 时远程 DEC-037 已被站点表格决策占用，再重编号为 **DEC-038**（文件 `docs/decisions/DEC-038-模型池与路由改版为路由塔台与池谱.md`），远程 DEC-034~037 的引用保持不变。冲突文档（04/05/07/08/10/11/13/15/docs README/decisions README）均以远程最新为基线合并、保留本分支 FR-UI-034/DEC-038 与远程全部条目；版本号冲突按顺序合并为两行并顺延路由分支行。
 - **后续可选**：如需分享/刷新恢复航道档案，可在 `RoutingPage` 增加 `lane` query 并校验属于当前路由；如需页面内在线调整路由，仍通过「路由管理」抽屉（本轮不把写操作并入塔台/池谱）；请求量级增长后按上条做后端窗口/汇总优化。
