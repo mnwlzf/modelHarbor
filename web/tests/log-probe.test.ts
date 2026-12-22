@@ -4,7 +4,11 @@ import test from 'node:test';
 import {
   classifyScope,
   isNormalWritebackStalled,
+  parseUpstreamFailedDismissedRows,
+  reconcileUpstreamFailedDismissedRows,
+  shouldShowUpstreamFailedNotice,
   splitPendingFreshness,
+  UPSTREAM_FAILED_DISMISSED_STORAGE_KEY,
   type PendingFreshnessSignals,
   type ScopeStatusInput,
 } from '../src/features/log-probe/log-probe-model.ts';
@@ -114,6 +118,51 @@ test('freshness without split fields falls back conservatively to the full pendi
     oldestFailedMinutes: null,
   });
   assert.equal(isNormalWritebackStalled(legacy, 60_000), true);
+});
+
+test('upstream-failed notice dismissal only hides the acknowledged row count and returns for a larger backlog', () => {
+  assert.equal(UPSTREAM_FAILED_DISMISSED_STORAGE_KEY, 'mh.logProbe.upstreamFailed.dismissedRows');
+  assert.equal(shouldShowUpstreamFailedNotice(4, 0), true);
+  assert.equal(shouldShowUpstreamFailedNotice(4, 4), false);
+  assert.equal(shouldShowUpstreamFailedNotice(5, 4), true);
+  assert.equal(shouldShowUpstreamFailedNotice(0, 0), false);
+
+  const lowered = reconcileUpstreamFailedDismissedRows(3, 4);
+  assert.equal(lowered, 3);
+  assert.equal(shouldShowUpstreamFailedNotice(4, lowered), true, 'a backlog that shrinks and regrows is new');
+
+  const cleared = reconcileUpstreamFailedDismissedRows(0, 4);
+  assert.equal(cleared, 0);
+  assert.equal(shouldShowUpstreamFailedNotice(1, cleared), true, 'a later first failure shows again after the queue clears');
+});
+
+test('missing or malformed dismissal storage falls back to showing the notice', () => {
+  assert.equal(parseUpstreamFailedDismissedRows(null), 0);
+  assert.equal(parseUpstreamFailedDismissedRows('4'), 4);
+  assert.equal(parseUpstreamFailedDismissedRows('0'), 0);
+  assert.equal(parseUpstreamFailedDismissedRows('-2'), 0);
+  assert.equal(parseUpstreamFailedDismissedRows('4.5'), 0);
+  assert.equal(parseUpstreamFailedDismissedRows('not-a-number'), 0);
+});
+
+test('log probe wires the upstream-failed alert to an accessible local close action', () => {
+  const source = requireText('../src/features/log-probe/LogProbePage.tsx');
+  const wired = source.match(
+    /<Alert[\s\S]*?className="mh-lp-upstream-failed"[\s\S]*?closable=\{\{\s*'aria-label':\s*t\('upstreamFailed\.dismiss'\)\s*\}\}[\s\S]*?onClose=\{dismissUpstreamFailed\}/,
+  );
+  assert.ok(wired, 'the warning alert should be closable with a localized name and local dismiss handler');
+  assert.match(source, /useState\(readDismissedUpstreamFailedRows\)/);
+  assert.match(source, /showUpstreamFailed \?/);
+  assert.match(source, /localStorage\.setItem\(UPSTREAM_FAILED_DISMISSED_STORAGE_KEY/);
+  const css = requireText('../src/features/log-probe/LogProbePage.css');
+  assert.match(css, /\.mh-lp-upstream-failed \.ant-alert-close-icon:focus-visible\s*\{[^}]*outline\s*:\s*2px solid var\(--lp-brand\)/);
+
+  for (const language of ['zh-CN', 'en-US']) {
+    const raw = JSON.parse(requireText(`../src/locales/${language}/logProbe.json`)) as {
+      upstreamFailed: { dismiss?: string };
+    };
+    assert.ok(raw.upstreamFailed.dismiss?.trim());
+  }
 });
 
 test('the log probe page scrolls itself when the flush shell is shorter than its content', () => {

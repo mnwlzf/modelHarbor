@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -22,6 +22,7 @@ import {
   ArrowRightOutlined,
   CheckCircleOutlined,
   ClockCircleOutlined,
+  CloseOutlined,
   CopyOutlined,
   ReloadOutlined,
   SearchOutlined,
@@ -36,7 +37,16 @@ import { errorText } from '@/lib/errors';
 import { copyText } from '@/lib/clipboard';
 import { DASH, formatDateTime, formatNumber, formatShortTime } from '@/lib/format';
 import BillingScheduleModal from '@/features/cost/BillingScheduleModal';
-import { classifyScope, isNormalWritebackStalled, splitPendingFreshness, type ScopeStatus } from './log-probe-model.ts';
+import {
+  classifyScope,
+  isNormalWritebackStalled,
+  parseUpstreamFailedDismissedRows,
+  reconcileUpstreamFailedDismissedRows,
+  shouldShowUpstreamFailedNotice,
+  splitPendingFreshness,
+  UPSTREAM_FAILED_DISMISSED_STORAGE_KEY,
+  type ScopeStatus,
+} from './log-probe-model.ts';
 import './LogProbePage.css';
 
 // FR-UI-029 / FR-BILL-037: read-only on-call overview for the independent
@@ -108,6 +118,24 @@ function hourLabel(iso: string, locale: string, timeZone: string): string {
   return `${parts.find((p) => p.type === 'hour')?.value ?? '00'}:00`;
 }
 
+function readDismissedUpstreamFailedRows(): number {
+  if (typeof window === 'undefined') return 0;
+  try {
+    return parseUpstreamFailedDismissedRows(window.localStorage.getItem(UPSTREAM_FAILED_DISMISSED_STORAGE_KEY));
+  } catch {
+    return 0;
+  }
+}
+
+function storeDismissedUpstreamFailedRows(rows: number): void {
+  try {
+    if (rows > 0) window.localStorage.setItem(UPSTREAM_FAILED_DISMISSED_STORAGE_KEY, String(rows));
+    else window.localStorage.removeItem(UPSTREAM_FAILED_DISMISSED_STORAGE_KEY);
+  } catch {
+    // Storage may be unavailable; dismissal still applies to this page mount.
+  }
+}
+
 function TrendChart({ data, locale, timeZone, silent }: { data: BillingOverviewHour[]; locale: string; timeZone: string; silent: string | null }) {
   const { t } = useTranslation('logProbe');
   const W = 820;
@@ -173,6 +201,7 @@ export default function LogProbePage() {
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<Row | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [dismissedUpstreamFailedRows, setDismissedUpstreamFailedRows] = useState(readDismissedUpstreamFailedRows);
 
   const query = useQuery({
     queryKey: ['billing-overview'],
@@ -189,6 +218,21 @@ export default function LogProbePage() {
   const tr = t as unknown as TKey;
   const model = useMemo(() => buildModel(query.data, tr, locale, timeZone, filter, account, search, page), [query.data, tr, locale, timeZone, filter, account, search, page]);
   const clockNow = model?.now ?? Date.now();
+  const upstreamFailedRows = model?.upstreamFailedPendingRows ?? 0;
+  const showUpstreamFailed = shouldShowUpstreamFailedNotice(upstreamFailedRows, dismissedUpstreamFailedRows);
+
+  useEffect(() => {
+    if (!model) return;
+    const next = reconcileUpstreamFailedDismissedRows(model.upstreamFailedPendingRows, dismissedUpstreamFailedRows);
+    if (next === dismissedUpstreamFailedRows) return;
+    setDismissedUpstreamFailedRows(next);
+    storeDismissedUpstreamFailedRows(next);
+  }, [model, dismissedUpstreamFailedRows]);
+
+  const dismissUpstreamFailed = () => {
+    setDismissedUpstreamFailedRows(upstreamFailedRows);
+    storeDismissedUpstreamFailedRows(upstreamFailedRows);
+  };
 
   const columns: TableColumnsType<Row> = [
     {
@@ -240,11 +284,14 @@ export default function LogProbePage() {
             <div className="mh-lp-alert-side"><span className={`mh-lp-sev mh-lp-sev-${model.alertTone}`}><i />{t(ALERT_KEYS[model.alertTone].badge)}</span><span className="mh-lp-snapshot"><ClockCircleOutlined />{t('snapshot.label', { time: formatDateTime(model.snapshot, locale, timeZone) })}</span></div>
           </section>
 
-          {model.upstreamFailedPendingRows > 0 ? (
+          {showUpstreamFailed ? (
             <Alert
               className="mh-lp-upstream-failed"
               type="warning"
               showIcon
+              closeIcon={<CloseOutlined />}
+              closable={{ 'aria-label': t('upstreamFailed.dismiss') }}
+              onClose={dismissUpstreamFailed}
               message={t('upstreamFailed.title', { count: formatNumber(model.upstreamFailedPendingRows, locale) })}
               description={t('upstreamFailed.desc', { count: formatNumber(model.upstreamFailedPendingRows, locale), age: model.oldestUpstreamFailedAgeText })}
             />

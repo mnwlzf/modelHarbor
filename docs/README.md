@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档集编号 | MH-SPEC |
-| 版本 | 1.41 |
+| 版本 | 1.42 |
 | 状态 | 基线（Baseline） |
 | 适用系统 | ModelHarbor（Go 网关 + React 管理台），代码基线 `E:\zf\ModelHarbor` |
 | 编写依据 | 现有实现（代码）、`docs/` 下既有设计与实测记录、原始手写说明 `详细说明.md` |
@@ -195,3 +195,4 @@ NFR-<域>-<三位序号>     非功能需求（Non-Functional Requirement）
 - 性能指标多为单机实测值（见各文档"性能"节），未做容量规划结论。
 - 未覆盖 UI 视觉稿（`mockups/probe-observatory/` 为方案 04 的设计来源与评审素材，不是需求基线；`mockups/model-pool-routing-redesign/` 为 FR-UI-034 路由塔台 + 池谱的定稿来源与评审素材，其 `option-01/02/03`、`index.html`、`review.png` 仅供留档，生产范围以 MH-SPEC-08 FR-UI-034 为准）。
 | 1.41 | 2026-12-22 | 合并 origin/main af7430f（保留远程 1.35–1.40：多下游 Key 映射页签、DEC-035/036 实测与 SQL 性能整改/毫秒列修复等全部条目）；新增 [DEC-038](decisions/DEC-038-模型池与路由改版为路由塔台与池谱.md)（模型池与路由改版为路由塔台与池谱；本决策原编号 DEC-034，经远程 DEC-034 与 DEC-037 两次占用后重编号为 DEC-038，远程 DEC-034~037 保留）与 [plan-routing-cockpit.md](plan-routing-cockpit.md) 落地记录；FR-UI-034 落生产、FR-UI-013 作废；决策索引改为 DEC-001~038；同步 MH-SPEC-08 1.76、10 1.36、11 1.67、04 1.9、05 1.6、07 1.20、13 1.19、15 1.46；合并后最终实测：`npm run check` 318/318（新增 routing 测试 80 项）、`npm run build` exit 0（RoutingPage 158,041 B / CSS 68,819 B，dist 15:25:45）、Go 定向两包 10 条 PASS、lead 浏览器 QA 164/164（`generatedAt 2026-12-22T07:28:51.264Z`，28 张截图） | 需求整理 |
+| 1.42 | 2026-12-22 | 修复 MH-SPEC-08 FR-UI-029 上游失败待确认提示不可关闭：新增本地化关闭按钮与焦点环，按已确认行数在 `localStorage` 收起并在行数增长或清零后再现；不改待回写、未知金额、分桶与 P0；补 3 项测试和真实浏览器验证；同步 MH-SPEC-11 1.68 | 实现同步 |

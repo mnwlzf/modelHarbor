@@ -58,7 +58,8 @@
   },
   "upstreamFailed": {
     "title": "Upstream failures awaiting confirmation: {{count}} — not a writeback-stall P0",
-    "desc": "These pending rows come from calls sent upstream that the gateway recorded as failed, cancelled or outcome unknown; the oldest has waited {{age}}. They remain pending with unknown cost and are never filled with zero. If upstream produces usage they still match and write back normally; otherwise they expire by rule. They are excluded from the normal writeback-stall alert."
+    "desc": "These pending rows come from calls sent upstream that the gateway recorded as failed, cancelled or outcome unknown; the oldest has waited {{age}}. They remain pending with unknown cost and are never filled with zero. If upstream produces usage they still match and write back normally; otherwise they expire by rule. They are excluded from the normal writeback-stall alert.",
+    "dismiss": "Dismiss upstream-failure notice"
   },
   "kpi": {
     "aria": "Log probe key indicators",

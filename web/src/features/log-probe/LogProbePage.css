@@ -22,3 +22,6 @@
 .mh-lp-page::-webkit-scrollbar{width:8px}
 .mh-lp-page::-webkit-scrollbar-thumb{background:var(--mh-border);border-radius:999px}
 .mh-lp-page::-webkit-scrollbar-track{background:transparent}
+
+/* FR-UI-029 / FR-FE-007: the alert's close button has a visible keyboard focus ring. */
+.mh-lp-upstream-failed .ant-alert-close-icon:focus-visible{outline:2px solid var(--lp-brand);outline-offset:2px}

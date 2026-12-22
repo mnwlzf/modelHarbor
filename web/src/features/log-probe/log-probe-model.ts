@@ -49,6 +49,8 @@ export interface PendingSplit {
   oldestFailedMinutes: number | null;
 }
 
+export const UPSTREAM_FAILED_DISMISSED_STORAGE_KEY = 'mh.logProbe.upstreamFailed.dismissedRows';
+
 // FR-BILL-018 / FR-UI-029：待回写总量仍含上游失败待确认行；正常积压只看 normal 桶。
 // 失败桶的金额仍是未知，不能补 0，也不能让长期无 usage 的失败调用触发回写停滞 P0。
 export function splitPendingFreshness(freshness: PendingFreshnessSignals): PendingSplit {
@@ -63,6 +65,28 @@ export function splitPendingFreshness(freshness: PendingFreshnessSignals): Pendi
     oldestNormalMinutes: hasNormalBucket ? (freshness.oldestNormalPendingMinutes ?? null) : (freshness.oldestPendingMinutes ?? null),
     oldestFailedMinutes: freshness.oldestUpstreamFailedPendingMinutes ?? null,
   };
+}
+
+function nonNegativeCount(value: number): number {
+  return Number.isFinite(value) ? Math.max(0, Math.trunc(value)) : 0;
+}
+
+// FR-UI-029：上游失败待确认提示只按“已确认的待确认行数”本地收起，不改变任何告警口径。
+export function parseUpstreamFailedDismissedRows(raw: string | null): number {
+  if (raw === null) return 0;
+  const rows = Number(raw);
+  return Number.isSafeInteger(rows) && rows > 0 ? rows : 0;
+}
+
+export function shouldShowUpstreamFailedNotice(failedRows: number, dismissedRows: number): boolean {
+  const failed = nonNegativeCount(failedRows);
+  return failed > 0 && failed > nonNegativeCount(dismissedRows);
+}
+
+export function reconcileUpstreamFailedDismissedRows(failedRows: number, dismissedRows: number): number {
+  const failed = nonNegativeCount(failedRows);
+  const dismissed = nonNegativeCount(dismissedRows);
+  return failed < dismissed ? failed : dismissed;
 }
 
 export function isNormalWritebackStalled(freshness: PendingFreshnessSignals, silentMs: number | null): boolean {
