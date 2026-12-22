@@ -18,11 +18,13 @@ import {
   formatPercentText,
   formatPriceUsd,
   hasLedgerSignal,
+  laneDownstreamVerdict,
   laneDownstreamNames,
   laneKeyOf,
   ledgerModelOptions,
   matchAuditRow,
   multiplyDecimalStrings,
+  paginateItems,
   pairForLane,
   pairHeadroomValue,
   pairsForLane,
@@ -310,6 +312,34 @@ test('downstream pairs join to ledger lanes by upstream token + eligible model',
   assert.deepEqual(laneDownstreamNames(both, { model: 'gpt-6.3-astra', tokenId: 10 }), ['open-0.14', 'ds-0.1']);
 });
 
+test('ledger lane status uses the lane model classes, not the pair-wide inverted flag', () => {
+  const invertedPair = pair({
+    inverted: true,
+    status: 'inverted',
+    invertedClasses: 3,
+    weightedInvertedClasses: 3,
+    classes: [
+      { model: 'gpt-6.2-sol', class: 'input', equivalentMultiplier: '0.2', weightedEquivalentMultiplier: '0.2', status: 'inverted', weightedStatus: 'inverted' },
+      { model: 'gpt-6.2-sol', class: 'output', equivalentMultiplier: '0.15', weightedEquivalentMultiplier: '0.15', status: 'inverted', weightedStatus: 'inverted' },
+      { model: 'gpt-6.2-sol', class: 'cacheRead', equivalentMultiplier: '0.2', weightedEquivalentMultiplier: '0.2', status: 'inverted', weightedStatus: 'inverted' },
+      { model: 'gpt-6.1-sol', class: 'input', equivalentMultiplier: '0.1', weightedEquivalentMultiplier: '0.1', status: 'below', weightedStatus: 'below' },
+      { model: 'gpt-6.1-terra', class: 'input', equivalentMultiplier: '0.1', weightedEquivalentMultiplier: '0.1', status: 'below', weightedStatus: 'below' },
+    ],
+  });
+  assert.equal(laneDownstreamVerdict(invertedPair, 'gpt-6.2-sol'), 'inverted');
+  assert.equal(laneDownstreamVerdict(invertedPair, 'gpt-6.1-sol'), 'clear', 'same pair, but this model is below ×0.14');
+  assert.equal(laneDownstreamVerdict(invertedPair, 'gpt-6.1-terra'), 'clear', 'same pair, but this model is below ×0.14');
+  assert.equal(laneDownstreamVerdict(invertedPair, 'gpt-unpriced'), 'unverified', 'no classes for this model → unknown, never a pass');
+
+  const weightedOnly = pair({
+    classes: [
+      { model: 'gpt-6.2-sol', class: 'input', equivalentMultiplier: '0.1', weightedEquivalentMultiplier: '0.2', status: 'below', weightedStatus: 'inverted' },
+    ],
+  });
+  assert.equal(laneDownstreamVerdict(weightedOnly, 'gpt-6.2-sol'), 'inverted', 'weighted-only inversion still belongs to this lane');
+  assert.equal(laneDownstreamVerdict(pair(), 'gpt-6.2-sol'), 'unverified', 'missing classes stay unknown');
+});
+
 test('downstream verdicts: unverified is neither pass nor inverted; zero headroom is called out', () => {
   const verified = pair();
   const zeroVerified = pair({ id: 'a', zeroHeadroom: true, minHeadroom: '0' });
@@ -356,4 +386,25 @@ test('records map downstream key ids without guessing, and scope lists keep excl
   assert.deepEqual(scopeLists({ mode: 'allow', models: ['gpt-*'] }), { all: false, allow: ['gpt-*'], exclude: [] }, 'legacy models list is an allow list');
   assert.deepEqual(scopeLists({ mode: 'all', exclude: ['x'] }), { all: false, allow: [], exclude: ['x'] });
   assert.deepEqual(scopeLists(null), { all: true, allow: [], exclude: [] });
+});
+
+test('client-side pagination clamps pages and keeps the full-window totals intact', () => {
+  const items = Array.from({ length: 24 }, (_, index) => index + 1);
+  const second = paginateItems(items, 2, 6);
+  assert.deepEqual(second.items, [7, 8, 9, 10, 11, 12]);
+  assert.equal(second.page, 2);
+  assert.equal(second.pageCount, 4);
+  assert.equal(second.start, 7);
+  assert.equal(second.end, 12);
+
+  const last = paginateItems(items, 99, 6);
+  assert.deepEqual(last.items, [19, 20, 21, 22, 23, 24], 'an out-of-range page clamps to the last page');
+  assert.equal(last.page, 4);
+  assert.equal(last.start, 19);
+  assert.equal(last.end, 24);
+
+  assert.deepEqual(paginateItems([], 1, 6), { items: [], page: 1, pageCount: 1, start: 0, end: 0 });
+  assert.equal(paginateItems(items, Number.NaN, 6).page, 1);
+  assert.equal(paginateItems(items, 1, 20).pageCount, 2);
+  assert.equal(items.length, 24, 'pagination slices the client list without mutating the source');
 });

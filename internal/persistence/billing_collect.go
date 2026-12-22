@@ -201,6 +201,7 @@ func originOf(baseURL string) string {
 
 // billingSeedRow 是播种候选：一条已完成、已发往上游、尚未入账的尝试。
 type billingSeedRow struct {
+	attemptID      int64
 	requestID      int64
 	sequence       int
 	tokenID        int64
@@ -241,8 +242,29 @@ func (s *Store) SeedBillingPending(ctx context.Context, now time.Time) error {
 	// 2) 选候选尝试：仅 sub2api 站点、已完成请求、真正发往上游（upstreamSent=true）。
 	// M4（FR-UP-012）：只播种管理代次与账号当前代次一致的尝试（缺省 0）；账号已删时
 	// 保留原有终态 detached 语义（旧尝试仍入队为 detached/account_deleted）。
+	cursor, err := s.billingSeedCursor(ctx)
+	if err != nil {
+		return err
+	}
+	// 游标不能越过仍在 running 的尝试/请求，否则当时不能播种、完成后却再也
+	// 扫不到。没有活动请求时只检查新增 attempt，避免每轮从历史起点全表反连接。
+	var activeFloor int64
+	if err := s.db.QueryRowContext(ctx, `
+		SELECT COALESCE(MIN(a.id), 0) FROM proxy_attempts a
+		JOIN proxy_requests r ON r.id = a.request_id
+		WHERE a.status = 'running' OR r.status = 'running'`).Scan(&activeFloor); err != nil {
+		return wrap("read billing seed active floor", err)
+	}
+	if activeFloor > 0 && cursor >= activeFloor {
+		cursor = activeFloor - 1
+	}
+	cursorCeiling := int64(0)
+	if activeFloor > 0 {
+		cursorCeiling = activeFloor - 1
+	}
+	limit := currentBillingSeedLimit()
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT a.request_id, a.sequence, a.token_id, a.status, a.data, r.started_at,
+		SELECT a.id, a.request_id, a.sequence, a.token_id, a.status, a.data, r.started_at,
 		       COALESCE(t.account_id, 0), COALESCE(ac.site_id, 0),
 		       COALESCE(s.platform, ''), COALESCE(s.base_url, ''), s.id, COALESCE(r.key_id, 0)
 		FROM proxy_attempts a
@@ -252,13 +274,13 @@ func (s *Store) SeedBillingPending(ctx context.Context, now time.Time) error {
 		LEFT JOIN accounts ac ON ac.id = COALESCE(t.account_id, CAST(json_extract(a.data, '$.accountId') AS INTEGER))
 		LEFT JOIN sites s ON s.id = COALESCE(ac.site_id,
 			CAST(json_extract(a.data, '$.siteId') AS INTEGER))
-		WHERE p.request_id IS NULL
+		WHERE p.request_id IS NULL AND a.id > ?
 		  AND r.status <> 'running' AND a.status <> 'running'
 		  AND s.platform = 'sub2api'
 		  AND COALESCE(CAST(json_extract(a.data, '$.upstreamSent') AS INTEGER), 0) = 1
 		  AND (ac.id IS NULL OR COALESCE(CAST(json_extract(a.data, '$.managementEpoch') AS INTEGER), 0) = ac.management_epoch)
 		ORDER BY a.id
-		LIMIT ?`, currentBillingSeedLimit())
+		LIMIT ?`, cursor, limit)
 	if err != nil {
 		return wrap("select billing seed attempts", err)
 	}
@@ -267,7 +289,7 @@ func (s *Store) SeedBillingPending(ctx context.Context, now time.Time) error {
 		var row billingSeedRow
 		var raw string
 		var tokenAccount, tokenSite, siteID int64
-		if err := rows.Scan(&row.requestID, &row.sequence, &row.tokenID, &row.requestStatus, &raw,
+		if err := rows.Scan(&row.attemptID, &row.requestID, &row.sequence, &row.tokenID, &row.requestStatus, &raw,
 			&row.requestStarted, &tokenAccount, &tokenSite, &row.sitePlatform, &row.siteBaseURL, &siteID, &row.keyID); err != nil {
 			rows.Close()
 			return wrap("scan billing seed attempt", err)
@@ -296,6 +318,16 @@ func (s *Store) SeedBillingPending(ctx context.Context, now time.Time) error {
 	}
 	rows.Close()
 	if len(pending) == 0 {
+		var scannedTo int64
+		if err := s.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(id), 0) FROM proxy_attempts`).Scan(&scannedTo); err != nil {
+			return wrap("read billing seed max attempt", err)
+		}
+		if cursorCeiling > 0 && scannedTo > cursorCeiling {
+			scannedTo = cursorCeiling
+		}
+		if err := s.setBillingSeedCursor(ctx, scannedTo); err != nil {
+			return err
+		}
 		return nil
 	}
 
@@ -445,7 +477,52 @@ func (s *Store) SeedBillingPending(ctx context.Context, now time.Time) error {
 			}
 		}
 	}
-	return wrap("commit billing seed", tx.Commit())
+	if err := tx.Commit(); err != nil {
+		return wrap("commit billing seed", err)
+	}
+	var scannedTo int64
+	if len(pending) < limit {
+		if err := s.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(id), 0) FROM proxy_attempts`).Scan(&scannedTo); err != nil {
+			return wrap("read billing seed max attempt", err)
+		}
+	} else {
+		for _, row := range pending {
+			if row.attemptID > scannedTo {
+				scannedTo = row.attemptID
+			}
+		}
+	}
+	if cursorCeiling > 0 && scannedTo > cursorCeiling {
+		scannedTo = cursorCeiling
+	}
+	return s.setBillingSeedCursor(ctx, scannedTo)
+}
+
+// billingSeedCursor 是 SeedBillingPending 的持久化高水位；旧库没有该设置时从 0
+// 开始（等价于旧的全表扫描），升级后自然迁移。
+func (s *Store) billingSeedCursor(ctx context.Context) (int64, error) {
+	var raw string
+	err := s.db.QueryRowContext(ctx, `SELECT value FROM gateway_settings WHERE name='billing.seed_cursor'`).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, wrap("read billing seed cursor", err)
+	}
+	var cursor int64
+	if _, err := fmt.Sscan(raw, &cursor); err != nil || cursor < 0 {
+		return 0, nil
+	}
+	return cursor, nil
+}
+
+func (s *Store) setBillingSeedCursor(ctx context.Context, to int64) error {
+	_, err := s.db.ExecContext(ctx, `
+		INSERT INTO gateway_settings(name, value) VALUES('billing.seed_cursor', ?)
+		ON CONFLICT(name) DO UPDATE SET value=excluded.value
+		WHERE CAST(gateway_settings.value AS INTEGER) <> CAST(excluded.value AS INTEGER)`,
+		strconv.FormatInt(to, 10))
+	return wrap("advance billing seed cursor", err)
 }
 
 // ensureBillingTaskTx 建/续一个对账任务：model 是网关实际发往上游的原始拼写（区分大小写），
@@ -572,7 +649,7 @@ func (s *Store) DueBillingTasks(ctx context.Context, now time.Time, limit int) (
 		  AND (t.active_until > ? OR t.page > 1 OR t.head_id <> 0 OR EXISTS(
 			SELECT 1 FROM billing_pending p
 			WHERE p.account_id = t.account_id AND LOWER(p.model) = LOWER(t.model) AND p.status = 'pending'
-			  AND (p.day = t.day OR p.day = date(t.day, '-1 day'))))
+			  AND p.day IN (t.day, date(t.day, '-1 day'))))
 		ORDER BY CASE WHEN t.page > 1 OR t.head_id <> 0 THEN 0 ELSE 1 END,
 		         t.next_at, t.account_id, t.model, t.day
 		LIMIT ?`, nowText, nowText, limit)
@@ -1131,10 +1208,6 @@ func (s *Store) ApplyBillingPage(ctx context.Context, t BillingTask, records []d
 	if err != nil {
 		return out, err
 	}
-	if err := pruneBillingLedgerTx(ctx, tx, now); err != nil {
-		return out, err
-	}
-
 	// 游标推进（FR-BILL-005）。先把本轮状态归结为几个互斥事实，再按优先级决定转换：
 	//   - progressed：本页出现比本轮持久化 tail 更旧的行，页面确实向旧方向推进；
 	//   - end：按本次返回的 total，本页已经是最后一页（越过末尾的空页也属于 end）；
@@ -1344,9 +1417,10 @@ func matchBillingCacheTx(ctx context.Context, tx *sql.Tx, now time.Time) ([]Bill
 			  AND (SELECT COUNT(*) FROM billing_ledger b
 			       WHERE b.account_id=l.account_id AND b.request_id=l.request_id AND b.model=l.model)=1
 			  AND NOT EXISTS(SELECT 1 FROM billing_matches m
-			       WHERE (m.account_id=p.account_id AND m.account_epoch=p.account_epoch
-			              AND m.external_id=l.external_id)
-			          OR (m.request_id=p.request_id AND m.sequence=p.sequence))
+			       WHERE m.request_id=p.request_id AND m.sequence=p.sequence)
+			  AND NOT EXISTS(SELECT 1 FROM billing_matches m
+			       WHERE m.account_id=p.account_id AND m.external_id=l.external_id
+			         AND m.account_epoch=p.account_epoch)
 			ORDER BY l.expires_at, l.account_id, l.external_id
 			LIMIT 100`, nowText)
 		if err != nil {
@@ -1528,9 +1602,6 @@ func (s *Store) MatchCachedBilling(ctx context.Context, now time.Time) (BillingM
 	if err != nil {
 		return out, err
 	}
-	if err := pruneBillingLedgerTx(ctx, tx, now); err != nil {
-		return out, err
-	}
 	if err := tx.Commit(); err != nil {
 		return out, wrap("commit cached billing match", err)
 	}
@@ -1559,10 +1630,13 @@ func (s *Store) CleanupBilling(ctx context.Context, now time.Time) error {
 // 过期行、非 client: 行、已匹配行，以及超出每账号 2000 条/2 MiB 与全局 10000 条/8 MiB 的行。
 // 上限用 SQLite 窗口函数在库内裁剪，不把整张缓存读进内存。
 func pruneBillingLedgerTx(ctx context.Context, tx *sql.Tx, now time.Time) error {
-	if _, err := tx.ExecContext(ctx, `
-		DELETE FROM billing_ledger WHERE expires_at <= ? OR substr(request_id, 1, 7) <> 'client:'`,
+	// 拆开 OR：过期行可以走 expires_at 索引，非法前缀单独清理，避免整表扫描。
+	if _, err := tx.ExecContext(ctx, `DELETE FROM billing_ledger WHERE expires_at <= ?`,
 		billingTime(now)); err != nil {
 		return wrap("prune expired billing ledger", err)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM billing_ledger WHERE substr(request_id, 1, 7) <> 'client:'`); err != nil {
+		return wrap("prune non-client billing ledger", err)
 	}
 	// 已匹配行按 (账号, 外部行 ID, 当前代次) 判断（FR-UP-012）：旧代次匹配保留供审计，
 	// 不阻止新代次缓存同一外部行 ID。

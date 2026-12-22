@@ -1,4 +1,4 @@
-// FR-UI-030: pure derivation model for the "探测运行 · 因果台账" page (option 04).
+// FR-UI-030: pure derivation model for the "模型探测 · 因果台账" page (原探测运行, option 04).
 //
 // The confirmed mockup (mockups/probe-observatory/source/option-04) derives every
 // count, stage, reason, traffic window and manual-trigger simulation from one
@@ -36,7 +36,6 @@ export const LEDGER_ISSUES = [
   'active-blocked',
   'traffic',
   'backoff',
-  'disabled',
 ] as const;
 export type LedgerIssue = (typeof LEDGER_ISSUES)[number];
 
@@ -196,7 +195,6 @@ export interface LedgerStripStats {
   first: number;
   active: number;
   firstPending: number;
-  firstPendingDisabled: number;
   firstRetry: number;
   activeBlocked: number;
   blockedAccount: number;
@@ -253,6 +251,26 @@ function nullable(value: string | null | undefined): string | null {
 /** Stable target identity: `tokenId|model|protocol` (same shape as the mock deep link). */
 export function targetKey(tokenId: number, model: string, protocol: string): string {
   return `${tokenId}|${model}|${protocol}`;
+}
+
+/**
+ * FR-UI-030 / FR-POOL-038: the local enable chain the scheduler checks before a
+ * target can ever be probed. A disabled site, account or upstream Key, a
+ * config.enabled/autoProbe switch that is off, or a Key missing from key-sources
+ * makes the target non-operational.
+ */
+function tokenIsOperational(
+  token: LedgerTokenInfo | null,
+  config: ProbeFlowLedgerTokenConfigValues | undefined,
+): boolean {
+  if (!token) return false;
+  return (
+    token.enabled === true &&
+    token.siteEnabled === true &&
+    token.accountEnabled === true &&
+    config?.enabled !== false &&
+    config?.autoProbe !== false
+  );
 }
 
 /** Build the read model from the ledger snapshot + key sources (names and enabled flags). */
@@ -315,7 +333,7 @@ export function buildLedgerModel(
     decisions.set(reason, (decisions.get(reason) ?? 0) + Math.max(0, finiteNumber(row.count)));
   }
 
-  const targets: LedgerTarget[] = (ledger.probes ?? []).map((probe) => {
+  const allTargets: LedgerTarget[] = (ledger.probes ?? []).map((probe) => {
     const key = targetKey(probe.tokenId, probe.model, probe.protocol);
     const token = tokenInfo.get(probe.tokenId) ?? null;
     const owner: LedgerPhase = probe.owner === 'first' ? 'first' : 'active';
@@ -344,6 +362,12 @@ export function buildLedgerModel(
       tokenName: token?.name ?? nullable(probe.tokenName),
     };
   });
+
+  // FR-UI-030: 停用目标（站点/账号/Key 任一停用，或模型池 enabled/autoProbe 关闭）不进入
+  // 模型探测列表，也不参与概览计数与状态筛选；既有证据仍留在库里，重新启用后下一轮快照恢复展示。
+  const targets = allTargets.filter((target) =>
+    tokenIsOperational(target.token, tokenConfigs.get(target.tokenId)),
+  );
 
   const targetByKey = new Map<string, LedgerTarget>();
   for (const target of targets) targetByKey.set(target.key, target);
@@ -376,16 +400,7 @@ export function firstMaxAttempts(model: LedgerModel): number {
  * A target missing from key-sources cannot be verified as enabled and stays disabled.
  */
 export function isTokenOperational(model: LedgerModel, target: LedgerTarget): boolean {
-  const token = target.token;
-  if (!token) return false;
-  const config = model.tokenConfigs.get(target.tokenId);
-  return (
-    token.enabled === true &&
-    token.siteEnabled === true &&
-    token.accountEnabled === true &&
-    config?.enabled !== false &&
-    config?.autoProbe !== false
-  );
+  return tokenIsOperational(target.token, model.tokenConfigs.get(target.tokenId));
 }
 
 export interface FirstSiteRate {
@@ -791,8 +806,6 @@ export function passesIssue(row: LedgerRow, issue: LedgerIssue): boolean {
       return target.phase === 'active' && row.trafficHit;
     case 'backoff':
       return row.why.code === 'backoff';
-    case 'disabled':
-      return row.why.code === 'disabled';
     default:
       return true;
   }
@@ -872,7 +885,6 @@ export function stripStats(model: LedgerModel, rows: LedgerRow[]): LedgerStripSt
     first: firstRows.length,
     active: activeRows.length,
     firstPending: firstPendingRows.length,
-    firstPendingDisabled: firstPendingRows.filter((row) => row.why.code === 'disabled').length,
     firstRetry: firstRows.filter((row) => row.target.queue?.status === 'failed').length,
     activeBlocked: activeBlockedRows.length,
     blockedAccount: activeBlockedRows.filter((row) => row.target.failureClass === 'account').length,

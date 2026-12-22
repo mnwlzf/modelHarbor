@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { Link } from 'react-router-dom';
-import { Drawer, Empty, Input, Skeleton, Table, Tag } from 'antd';
+import { Drawer, Empty, Input, Pagination, Skeleton, Table, Tag } from 'antd';
 import type { TableColumnsType } from 'antd';
 import type {
   PricingDownstreamClass,
@@ -25,6 +25,7 @@ import {
   formatPercentText,
   formatPriceUsd,
   isPairVerified,
+  paginateItems,
   pairHeadroomValue,
   scopeLists,
   signedMultiplierX,
@@ -92,6 +93,8 @@ const CLASS_STATUS_COLORS: Record<string, string> = {
 };
 
 const CLASS_ORDER: Record<string, number> = { input: 0, output: 1, cacheRead: 2, cacheCreation: 3 };
+const KEY_PAGE_SIZE = 6;
+const MAPPING_PAGE_SIZE = 20;
 
 function classLabel(t: TFunction, code: string | null | undefined): string {
   if (!code) return '';
@@ -143,7 +146,10 @@ function isNegative(raw: string | null | undefined): boolean {
   return raw !== null && raw !== undefined && compareDecimalStrings(raw, '0') < 0;
 }
 
+export type PricingDownstreamView = 'keys' | 'mappings';
+
 export interface PricingDownstreamProps {
+  view?: PricingDownstreamView;
   data?: PricingDownstreamReport;
   loading: boolean;
   error: unknown;
@@ -152,13 +158,17 @@ export interface PricingDownstreamProps {
   locale: string;
 }
 
-// FR-BILL-043 / FR-UI-033: downstream key inversion tab. Unverified mappings are explained
-// (nominal headroom only) and are never given fabricated quotes, margins or a pass verdict.
-export default function PricingDownstream({ data, loading, error, onRetry, retrying, locale }: PricingDownstreamProps) {
+// FR-BILL-043 / FR-UI-033: `view="keys"` is the downstream key inversion summary (KPI +
+// paginated downstream key cards); `view="mappings"` is the independent upstream key →
+// eligible downstream key tab. Unverified mappings are explained (nominal headroom only)
+// and are never given fabricated quotes, margins or a pass verdict.
+export default function PricingDownstream({ view = 'keys', data, loading, error, onRetry, retrying, locale }: PricingDownstreamProps) {
   const { t } = useTranslation(['pricing', 'common']);
   const [filter, setFilter] = useState<DownstreamFilter>('all');
   const [query, setQuery] = useState('');
   const [openPairId, setOpenPairId] = useState<string | null>(null);
+  const [mappingPage, setMappingPage] = useState(1);
+  const [keyPage, setKeyPage] = useState(1);
 
   const pairs = data?.pairs ?? [];
   const counts = useMemo(() => downstreamFilterCounts(pairs), [pairs]);
@@ -174,6 +184,7 @@ export default function PricingDownstream({ data, loading, error, onRetry, retry
       }),
     [pairs, filter, query, t],
   );
+  const mappingPageState = paginateItems(rows, mappingPage, MAPPING_PAGE_SIZE);
 
   const openPair = openPairId ? pairs.find((pair) => pair.id === openPairId) ?? null : null;
   const keyById = useMemo(() => {
@@ -203,6 +214,7 @@ export default function PricingDownstream({ data, loading, error, onRetry, retry
   }
 
   const summary = data.summary;
+  const keyPageState = paginateItems(data.keys, keyPage, KEY_PAGE_SIZE);
   const inverted = summary.invertedPairs > 0;
   const zeroUnverified = pairs.filter((pair) => pair.zeroHeadroom && pair.evidence !== 'priced').length;
   const excludedEntries = Object.entries(summary.excludedByReason ?? {}).sort((left, right) => right[1] - left[1]);
@@ -454,235 +466,296 @@ export default function PricingDownstream({ data, loading, error, onRetry, retry
 
   return (
     <>
-      <section className="mh-px-card mh-px-hero" aria-label={t('tabs.downstream')}>
-        <div className="mh-px-hero-main">
-          <div className="mh-px-eyebrow">
-            {t('downstream.eyebrow', { start: data.window.start, end: data.window.end, days: formatNumber(data.window.days, locale) })}
-          </div>
-          <h2>{headline}</h2>
-          <p>{verdictSub}</p>
-          <div className="mh-px-formula">
-            <span>{t('downstream.formula.billing')}</span>
-            <span>{t('downstream.formula.cost')}</span>
-            <span>{t('downstream.formula.rule')}</span>
-          </div>
-        </div>
-        <div className="mh-px-kpis">
-          <div className="mh-px-kpi">
-            <span>{t('downstream.kpi.pairs')}</span>
-            <b>
-              {formatNumber(summary.pairs, locale)}
-              <small>{t('downstream.kpi.pairsUnit')}</small>
-            </b>
-            <em>{t('downstream.kpi.pairsNote', { eligible: formatNumber(summary.eligibleUpstreamKeys, locale), keys: formatNumber(summary.downstreamKeysTotal, locale) })}</em>
-          </div>
-          <div className="mh-px-kpi">
-            <span>{t('downstream.kpi.verified')}</span>
-            <b>
-              {formatNumber(summary.verifiedPairs, locale)}
-              <small>{t('downstream.kpi.pairsUnit')}</small>
-            </b>
-            <em>{t('downstream.kpi.verifiedNote', { classes: formatNumber(summary.comparableClasses, locale), rows: formatNumber(summary.trafficRows, locale) })}</em>
-          </div>
-          <div className={`mh-px-kpi${inverted ? ' is-danger' : ''}`}>
-            <span>{t('downstream.kpi.inverted')}</span>
-            <b className={inverted ? 'is-danger' : 'is-ok'}>
-              {formatNumber(summary.invertedPairs, locale)}
-              <small>{t('downstream.kpi.pairsUnit')}</small>
-            </b>
-            <em>{t('downstream.kpi.invertedNote', { current: formatNumber(summary.invertedClasses, locale), weighted: formatNumber(summary.weightedInvertedClasses, locale) })}</em>
-          </div>
-          <div className="mh-px-kpi">
-            <span>{t('downstream.kpi.unverified')}</span>
-            <b className={summary.unverifiedPairs > 0 ? 'is-warn' : ''}>
-              {formatNumber(summary.unverifiedPairs, locale)}
-              <small>{t('downstream.kpi.pairsUnit')}</small>
-            </b>
-            <em>{zeroUnverified > 0 ? t('downstream.kpi.unverifiedZero', { count: formatNumber(zeroUnverified, locale) }) : t('downstream.kpi.unverifiedNote')}</em>
-          </div>
-        </div>
-      </section>
-
-      <div className="mh-px-keys">
-        {data.keys.map((key) => {
-          const src = key.sourcesSummary ?? { sites: 0, accounts: 0, tokens: 0 };
-          const marginNegative = isNegative(key.modeledMarginUsd);
-          const billingRate = key.billingRate ?? key.maxRate ?? '1';
-          return (
-            <div key={key.id} className={`mh-px-keycard${key.enabled ? '' : ' is-off'}`}>
-              <div className="mh-px-ak-head">
-                <div className="mh-px-ak-name">
-                  <strong>{key.name}</strong>
-                  <Tag className="mh-px-tag" color={key.enabled ? 'green' : 'default'}>
-                    {t(key.enabled ? 'downstream.key.enabled' : 'downstream.key.disabled')}
-                  </Tag>
-                  <span className="mh-px-ak-prefix">{key.prefix}…</span>
-                </div>
-                <div className="mh-px-ak-kpis">
-                  <span>{t('downstream.key.eligible', { count: formatNumber(key.eligibleTokenIds.length, locale) })}</span>
-                  <span className="mh-px-sep">·</span>
-                  <span>{t('downstream.key.visibleModels', { count: formatNumber(key.visibleModelCount, locale) })}</span>
-                </div>
+      {view === 'keys' ? (
+        <>
+          <section className="mh-px-card mh-px-hero" aria-label={t('tabs.downstream')}>
+            <div className="mh-px-hero-main">
+              <div className="mh-px-eyebrow">
+                {t('downstream.eyebrow', { start: data.window.start, end: data.window.end, days: formatNumber(data.window.days, locale) })}
               </div>
-              <div className="mh-px-ak-body">
-                <div className="mh-px-ak-rate">
-                  <span className="mh-px-ak-rate-label">{t('downstream.key.maxRateLabel')}</span>
-                  <b>{key.maxRate !== null && key.maxRate !== undefined ? `× ${key.maxRate}` : t('downstream.key.unlimited')}</b>
-                  <span className="mh-px-ak-billing">
-                    {key.maxRate !== null && key.maxRate !== undefined
-                      ? t('downstream.key.billing', { rate: billingRate })
-                      : t('downstream.key.unlimitedNote', { rate: billingRate })}
-                  </span>
-                </div>
-                <div className="mh-px-ak-facts">
-                  <span>
-                    <i>{t('downstream.key.scopeModel')}</i>
-                    {scopeLabel(t, key.scope)}
-                  </span>
-                  <span>
-                    <i>{t('downstream.key.scopeSource')}</i>
-                    {t('downstream.key.sources', {
-                      sites: formatNumber(src.sites ?? 0, locale),
-                      accounts: formatNumber(src.accounts ?? 0, locale),
-                      tokens: formatNumber(src.tokens ?? 0, locale),
-                    })}
-                  </span>
-                </div>
-                <div className="mh-px-ak-result">
-                  <Tag className="mh-px-tag" color={key.invertedPairs > 0 ? 'red' : key.verifiedPairs > 0 ? 'green' : 'default'}>
-                    {key.invertedPairs > 0
-                      ? t('downstream.key.invertedCount', { count: formatNumber(key.invertedPairs, locale) })
-                      : key.verifiedPairs > 0
-                        ? t('downstream.key.noInversion')
-                        : t('downstream.key.unverifiedThisWindow')}
-                  </Tag>
-                  {key.zeroHeadroomPairs > 0 ? (
-                    <Tag className="mh-px-tag" color="orange">
-                      {t('downstream.key.zeroHeadroom', { count: formatNumber(key.zeroHeadroomPairs, locale) })}
-                    </Tag>
-                  ) : null}
-                  <span className="mh-px-ak-counts">
-                    {t('downstream.key.verifiedCount', { count: formatNumber(key.verifiedPairs, locale) })}
-                    {key.unverifiedPairs > 0
-                      ? t('downstream.key.unverifiedCount', { count: formatNumber(key.unverifiedPairs, locale) })
-                      : ''}
-                    {key.verifiedPairs > 0 ? (
-                      <b className={marginNegative ? 'is-danger' : 'is-ok'}>
-                        {t('downstream.key.modeledMargin', { value: signedUsd(key.modeledMarginUsd, locale) })}
-                      </b>
-                    ) : null}
-                  </span>
-                </div>
+              <h2>{headline}</h2>
+              <p>{verdictSub}</p>
+              <div className="mh-px-formula">
+                <span>{t('downstream.formula.billing')}</span>
+                <span>{t('downstream.formula.cost')}</span>
+                <span>{t('downstream.formula.rule')}</span>
               </div>
             </div>
-          );
-        })}
-      </div>
-
-      <section className="mh-px-card mh-px-down-card" aria-label={t('downstream.table.title')}>
-        <div className="mh-px-down-head">
-          <div>
-            <h3>
-              {t('downstream.table.title')}{' '}
-              <span className="mh-px-count-pill">
-                {t('downstream.table.count', { shown: formatNumber(rows.length, locale), total: formatNumber(pairs.length, locale) })}
-              </span>
-            </h3>
-            <p>{t('downstream.table.subtitle')}</p>
-          </div>
-          <div className="mh-px-down-tools">
-            <div className="mh-px-chips" role="group" aria-label={t('downstream.table.col.verdict')}>
-              {DOWNSTREAM_FILTERS.map((key) => (
-                <button
-                  key={key}
-                  type="button"
-                  className={`mh-px-chip${filter === key ? ' is-active' : ''}`}
-                  aria-pressed={filter === key}
-                  onClick={() => setFilter(key)}
-                >
-                  <span>{t(FILTER_KEYS[key])}</span>
-                  <span className="mh-px-chip-count">{formatNumber(counts[key], locale)}</span>
-                </button>
-              ))}
+            <div className="mh-px-kpis">
+              <div className="mh-px-kpi">
+                <span>{t('downstream.kpi.pairs')}</span>
+                <b>
+                  {formatNumber(summary.pairs, locale)}
+                  <small>{t('downstream.kpi.pairsUnit')}</small>
+                </b>
+                <em>{t('downstream.kpi.pairsNote', { eligible: formatNumber(summary.eligibleUpstreamKeys, locale), keys: formatNumber(summary.downstreamKeysTotal, locale) })}</em>
+              </div>
+              <div className="mh-px-kpi">
+                <span>{t('downstream.kpi.verified')}</span>
+                <b>
+                  {formatNumber(summary.verifiedPairs, locale)}
+                  <small>{t('downstream.kpi.pairsUnit')}</small>
+                </b>
+                <em>{t('downstream.kpi.verifiedNote', { classes: formatNumber(summary.comparableClasses, locale), rows: formatNumber(summary.trafficRows, locale) })}</em>
+              </div>
+              <div className={`mh-px-kpi${inverted ? ' is-danger' : ''}`}>
+                <span>{t('downstream.kpi.inverted')}</span>
+                <b className={inverted ? 'is-danger' : 'is-ok'}>
+                  {formatNumber(summary.invertedPairs, locale)}
+                  <small>{t('downstream.kpi.pairsUnit')}</small>
+                </b>
+                <em>{t('downstream.kpi.invertedNote', { current: formatNumber(summary.invertedClasses, locale), weighted: formatNumber(summary.weightedInvertedClasses, locale) })}</em>
+              </div>
+              <div className="mh-px-kpi">
+                <span>{t('downstream.kpi.unverified')}</span>
+                <b className={summary.unverifiedPairs > 0 ? 'is-warn' : ''}>
+                  {formatNumber(summary.unverifiedPairs, locale)}
+                  <small>{t('downstream.kpi.pairsUnit')}</small>
+                </b>
+                <em>{zeroUnverified > 0 ? t('downstream.kpi.unverifiedZero', { count: formatNumber(zeroUnverified, locale) }) : t('downstream.kpi.unverifiedNote')}</em>
+              </div>
             </div>
-            <Input
+          </section>
+
+          <div className="mh-px-keys">
+            {keyPageState.items.map((key) => {
+              const src = key.sourcesSummary ?? { sites: 0, accounts: 0, tokens: 0 };
+              const marginNegative = isNegative(key.modeledMarginUsd);
+              const billingRate = key.billingRate ?? key.maxRate ?? '1';
+              return (
+                <div key={key.id} className={`mh-px-keycard${key.enabled ? '' : ' is-off'}`}>
+                  <div className="mh-px-ak-head">
+                    <div className="mh-px-ak-name">
+                      <strong>{key.name}</strong>
+                      <Tag className="mh-px-tag" color={key.enabled ? 'green' : 'default'}>
+                        {t(key.enabled ? 'downstream.key.enabled' : 'downstream.key.disabled')}
+                      </Tag>
+                      <span className="mh-px-ak-prefix">{key.prefix}…</span>
+                    </div>
+                    <div className="mh-px-ak-kpis">
+                      <span>{t('downstream.key.eligible', { count: formatNumber(key.eligibleTokenIds.length, locale) })}</span>
+                      <span className="mh-px-sep">·</span>
+                      <span>{t('downstream.key.visibleModels', { count: formatNumber(key.visibleModelCount, locale) })}</span>
+                    </div>
+                  </div>
+                  <div className="mh-px-ak-body">
+                    <div className="mh-px-ak-rate">
+                      <span className="mh-px-ak-rate-label">{t('downstream.key.maxRateLabel')}</span>
+                      <b>{key.maxRate !== null && key.maxRate !== undefined ? `× ${key.maxRate}` : t('downstream.key.unlimited')}</b>
+                      <span className="mh-px-ak-billing">
+                        {key.maxRate !== null && key.maxRate !== undefined
+                          ? t('downstream.key.billing', { rate: billingRate })
+                          : t('downstream.key.unlimitedNote', { rate: billingRate })}
+                      </span>
+                    </div>
+                    <div className="mh-px-ak-facts">
+                      <span>
+                        <i>{t('downstream.key.scopeModel')}</i>
+                        {scopeLabel(t, key.scope)}
+                      </span>
+                      <span>
+                        <i>{t('downstream.key.scopeSource')}</i>
+                        {t('downstream.key.sources', {
+                          sites: formatNumber(src.sites ?? 0, locale),
+                          accounts: formatNumber(src.accounts ?? 0, locale),
+                          tokens: formatNumber(src.tokens ?? 0, locale),
+                        })}
+                      </span>
+                    </div>
+                    <div className="mh-px-ak-result">
+                      <Tag className="mh-px-tag" color={key.invertedPairs > 0 ? 'red' : key.verifiedPairs > 0 ? 'green' : 'default'}>
+                        {key.invertedPairs > 0
+                          ? t('downstream.key.invertedCount', { count: formatNumber(key.invertedPairs, locale) })
+                          : key.verifiedPairs > 0
+                            ? t('downstream.key.noInversion')
+                            : t('downstream.key.unverifiedThisWindow')}
+                      </Tag>
+                      {key.zeroHeadroomPairs > 0 ? (
+                        <Tag className="mh-px-tag" color="orange">
+                          {t('downstream.key.zeroHeadroom', { count: formatNumber(key.zeroHeadroomPairs, locale) })}
+                        </Tag>
+                      ) : null}
+                      <span className="mh-px-ak-counts">
+                        {t('downstream.key.verifiedCount', { count: formatNumber(key.verifiedPairs, locale) })}
+                        {key.unverifiedPairs > 0
+                          ? t('downstream.key.unverifiedCount', { count: formatNumber(key.unverifiedPairs, locale) })
+                          : ''}
+                        {key.verifiedPairs > 0 ? (
+                          <b className={marginNegative ? 'is-danger' : 'is-ok'}>
+                            {t('downstream.key.modeledMargin', { value: signedUsd(key.modeledMarginUsd, locale) })}
+                          </b>
+                        ) : null}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="mh-px-pager mh-px-key-pager">
+            <span>
+              {data.keys.length > 0
+                ? t('downstream.keyPager.summary', {
+                    start: formatNumber(keyPageState.start, locale),
+                    end: formatNumber(keyPageState.end, locale),
+                    total: formatNumber(data.keys.length, locale),
+                  })
+                : t('downstream.keyPager.empty')}
+            </span>
+            {keyPageState.pageCount > 1 ? (
+              <nav aria-label={t('downstream.keyPager.aria')}>
+                <Pagination
+                  size="small"
+                  current={keyPageState.page}
+                  pageSize={KEY_PAGE_SIZE}
+                  total={data.keys.length}
+                  showSizeChanger={false}
+                  onChange={setKeyPage}
+                />
+              </nav>
+            ) : null}
+          </div>
+        </>
+      ) : null}
+
+      {view === 'mappings' ? (
+        <>
+          <section className="mh-px-card mh-px-down-card" aria-label={t('downstream.table.title')}>
+            <div className="mh-px-down-head">
+              <div>
+                <h3>
+                  {t('downstream.table.title')}{' '}
+                  <span className="mh-px-count-pill">
+                    {t('downstream.table.count', { shown: formatNumber(rows.length, locale), total: formatNumber(pairs.length, locale) })}
+                  </span>
+                </h3>
+                <p>{t('downstream.table.subtitle')}</p>
+              </div>
+              <div className="mh-px-down-tools">
+                <div className="mh-px-chips" role="group" aria-label={t('downstream.table.col.verdict')}>
+                  {DOWNSTREAM_FILTERS.map((key) => (
+                    <button
+                      key={key}
+                      type="button"
+                      className={`mh-px-chip${filter === key ? ' is-active' : ''}`}
+                      aria-pressed={filter === key}
+                      onClick={() => {
+                        setFilter(key);
+                        setMappingPage(1);
+                      }}
+                    >
+                      <span>{t(FILTER_KEYS[key])}</span>
+                      <span className="mh-px-chip-count">{formatNumber(counts[key], locale)}</span>
+                    </button>
+                  ))}
+                </div>
+                <Input
+                  size="small"
+                  allowClear
+                  type="search"
+                  className="mh-px-down-search"
+                  value={query}
+                  placeholder={t('downstream.table.searchPlaceholder')}
+                  aria-label={t('downstream.table.searchAria')}
+                  onChange={(event) => {
+                    setQuery(event.target.value);
+                    setMappingPage(1);
+                  }}
+                />
+              </div>
+            </div>
+            <Table<PricingDownstreamPair>
+              className="mh-px-table mh-px-down-table"
+              rowKey={(pair) => pair.id}
               size="small"
-              allowClear
-              type="search"
-              className="mh-px-down-search"
-              value={query}
-              placeholder={t('downstream.table.searchPlaceholder')}
-              aria-label={t('downstream.table.searchAria')}
-              onChange={(event) => setQuery(event.target.value)}
+              tableLayout="fixed"
+              columns={columns}
+              dataSource={mappingPageState.items}
+              pagination={false}
+              scroll={{ x: 1224 }}
+              locale={{ emptyText }}
+              rowClassName={(pair) => `mh-px-down-row${pair.inverted ? ' is-inverted' : ''}`}
+              onRow={(pair) => ({
+                tabIndex: 0,
+                role: 'button',
+                onClick: () => setOpenPairId(pair.id),
+                onKeyDown: (event) => {
+                  if (event.target !== event.currentTarget) return;
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    setOpenPairId(pair.id);
+                  }
+                },
+              })}
             />
-          </div>
-        </div>
-        <Table<PricingDownstreamPair>
-          className="mh-px-table mh-px-down-table"
-          rowKey={(pair) => pair.id}
-          size="small"
-          tableLayout="fixed"
-          columns={columns}
-          dataSource={rows}
-          pagination={false}
-          scroll={{ x: 1224 }}
-          locale={{ emptyText }}
-          rowClassName={(pair) => `mh-px-down-row${pair.inverted ? ' is-inverted' : ''}`}
-          onRow={(pair) => ({
-            tabIndex: 0,
-            role: 'button',
-            onClick: () => setOpenPairId(pair.id),
-            onKeyDown: (event) => {
-              if (event.target !== event.currentTarget) return;
-              if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault();
-                setOpenPairId(pair.id);
-              }
-            },
-          })}
-        />
-        <div className="mh-px-down-foot">
-          <span>
-            {summary.excludedUpstreamKeys > 0
-              ? t('downstream.table.footExcluded', {
-                  count: formatNumber(summary.excludedUpstreamKeys, locale),
-                  reasons: excludedText,
-                })
-              : t('downstream.table.footExcludedNone', { count: formatNumber(summary.upstreamKeysTotal, locale) })}
-          </span>
-          <span>{t('downstream.table.footNote')}</span>
-        </div>
-      </section>
-
-      <Drawer
-        open={openPair !== null}
-        onClose={() => setOpenPairId(null)}
-        width="min(840px, 96vw)"
-        rootClassName="mh-px-drawer"
-        title={
-          openPair ? (
-            <div className="mh-px-drawer-title">
-              <h3>
-                {t('downstream.drawer.title', {
-                  site: openPair.upstream.siteName,
-                  token: openPair.upstream.tokenName,
-                  downstream: openPair.downstream.name,
-                })}
-              </h3>
-              <p>
-                {t('downstream.drawer.subtitle', {
-                  tokenId: openPair.upstreamTokenId,
-                  keyId: openPair.downstreamKeyId,
-                  start: data.window.start,
-                  end: data.window.end,
-                })}
-              </p>
+            {rows.length > 0 ? (
+              <div className="mh-px-pager mh-px-mapping-pager">
+                <span>
+                  {t('downstream.table.pageSummary', {
+                    start: formatNumber(mappingPageState.start, locale),
+                    end: formatNumber(mappingPageState.end, locale),
+                    total: formatNumber(rows.length, locale),
+                  })}
+                </span>
+                {mappingPageState.pageCount > 1 ? (
+                  <nav aria-label={t('downstream.table.pageAria')}>
+                    <Pagination
+                      size="small"
+                      current={mappingPageState.page}
+                      pageSize={MAPPING_PAGE_SIZE}
+                      total={rows.length}
+                      showSizeChanger={false}
+                      onChange={setMappingPage}
+                    />
+                  </nav>
+                ) : null}
+              </div>
+            ) : null}
+            <div className="mh-px-down-foot">
+              <span>
+                {summary.excludedUpstreamKeys > 0
+                  ? t('downstream.table.footExcluded', {
+                      count: formatNumber(summary.excludedUpstreamKeys, locale),
+                      reasons: excludedText,
+                    })
+                  : t('downstream.table.footExcludedNone', { count: formatNumber(summary.upstreamKeysTotal, locale) })}
+              </span>
+              <span>{t('downstream.table.footNote')}</span>
             </div>
-          ) : null
-        }
-      >
-        {drawerContent}
-      </Drawer>
+          </section>
+
+          <Drawer
+            open={openPair !== null}
+            onClose={() => setOpenPairId(null)}
+            width="min(840px, 96vw)"
+            rootClassName="mh-px-drawer"
+            title={
+              openPair ? (
+                <div className="mh-px-drawer-title">
+                  <h3>
+                    {t('downstream.drawer.title', {
+                      site: openPair.upstream.siteName,
+                      token: openPair.upstream.tokenName,
+                      downstream: openPair.downstream.name,
+                    })}
+                  </h3>
+                  <p>
+                    {t('downstream.drawer.subtitle', {
+                      tokenId: openPair.upstreamTokenId,
+                      keyId: openPair.downstreamKeyId,
+                      start: data.window.start,
+                      end: data.window.end,
+                    })}
+                  </p>
+                </div>
+              ) : null
+            }
+          >
+            {drawerContent}
+          </Drawer>
+        </>
+      ) : null}
     </>
   );
 }

@@ -1,6 +1,6 @@
 {
   "page": {
-    "title": "探测运行 · 因果台账",
+    "title": "模型探测 · 因果台账",
     "tag": "02 + 03 合并 · 只读",
     "subtitle": "02 的台账 + 03 的生命线；同一屏查清为什么还没探。",
     "snapshot": "快照 {{time}} · {{timeZone}}",
@@ -22,7 +22,7 @@
     "traffic": "流量窗口命中",
     "decisions": "近 24h 调度决策",
     "subAll": "首探 {{first}} · 后续 {{active}}",
-    "subFirstPending": "首次验证，尚未有结论 · 含 {{disabled}} 停用",
+    "subFirstPending": "首次验证，尚未有结论",
     "subFirstRetry": "固定 {{minutes}} 分钟 · 最多 {{max}} 次",
     "subActiveBlocked": "账号 {{account}} · 模型 {{model}} · 传输 {{transport}}",
     "subTraffic": "{{records}} 条记录 · {{targets}} 个目标在窗口内",
@@ -68,8 +68,7 @@
     "first-rate": "首探限速",
     "active-blocked": "后续受阻",
     "traffic": "流量窗口",
-    "backoff": "账号退避",
-    "disabled": "停用"
+    "backoff": "账号退避"
   },
   "columns": {
     "target": "目标",

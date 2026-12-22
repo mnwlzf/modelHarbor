@@ -487,6 +487,7 @@ export interface TokenUpstreamFields {
   quotaUsed?: number | null;
   groupId?: number | null;
   groupName?: string;
+  groupDeleted?: boolean;
   groupRate?: number | null;
   upstreamSyncedAt?: string;
 }
@@ -504,6 +505,34 @@ export function tokenUpstreamWritable(
   if (!tokenUpstreamBound(token)) return false;
   const value = (platform ?? '').trim();
   return value === '' || value === 'sub2api';
+}
+
+// FR-UP-043: groupDeleted is the server's explicit "the key still references a group id
+// that the current snapshot no longer lists" marker. Responses from older servers omit
+// it, so fall back to the same condition (id present, no resolved group name) — but
+// never treat a key that simply has no group association as deleted.
+export function tokenGroupDeleted(token: TokenUpstreamFields | null | undefined): boolean {
+  if (!token) return false;
+  if (token.groupDeleted === true) return true;
+  if (token.groupDeleted === false) return false;
+  return token.groupId !== null
+    && token.groupId !== undefined
+    && !(token.groupName ?? '').trim();
+}
+
+// FR-UI-012: a status write must be reflected as soon as its own response arrives. Merge
+// the returned row into the cached token list before the invalidation refetch: enriched
+// read-only fields that the mutation response omits (groupName/groupRate/quota/...) stay
+// on the existing row, while mutable fields such as enabled are replaced immediately.
+export function mergeTokenRow<T extends { id: number }>(
+  tokens: T[],
+  update: Partial<T> & { id: number },
+): T[] {
+  const index = tokens.findIndex((token) => token.id === update.id);
+  if (index < 0) return tokens;
+  const next = tokens.slice();
+  next[index] = { ...tokens[index], ...update };
+  return next;
 }
 
 export interface TokenEditInput {

@@ -27,7 +27,7 @@
     "database": "Database",
     "gateway": "Gateway",
     "workers": "Background loops",
-    "openRuntime": "Open probing and observation"
+    "openRuntime": "Open model probing"
   },
   "sources": {
     "title": "Upstream sources",
@@ -120,7 +120,7 @@
       "route": {
         "title": "Probe and create routes",
         "description": "Generate usable routes from probe evidence.",
-        "action": "Open probing and observation"
+        "action": "Open model probing"
       },
       "key": {
         "title": "Issue a distribution key",
@@ -145,7 +145,7 @@
     "none": "No unreachable models or failed requests found right now.",
     "openRouting": "Open model pools and routes",
     "openRequests": "Open request log",
-    "openRuntime": "Open probing and observation"
+    "openRuntime": "Open model probing"
   },
   "scheduler": {
     "title": "Background tasks",

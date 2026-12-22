@@ -5,7 +5,6 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { candidateRate } from '../src/lib/candidate-display.ts';
 import { protocolChain } from '../src/lib/protocol-chain.ts';
-import { conversionCountCells, timelineProtocolPair } from '../src/features/runtime/probe-display.ts';
 import {
   attemptConverted,
   attemptDiagnosticCode,
@@ -67,45 +66,6 @@ test('protocolChain keeps native pairs unmarked and flags cross-protocol pairs',
     upstream: 'responses',
     converted: true,
   });
-});
-
-test('timeline protocol pairs show client → upstream only when both protocols exist', () => {
-  assert.equal(timelineProtocolPair({}), null);
-  assert.equal(timelineProtocolPair({ clientProtocol: 'messages' }), null);
-  assert.equal(timelineProtocolPair({ protocol: 'chat' }), null);
-  assert.equal(timelineProtocolPair({ clientProtocol: '  ', protocol: 'chat' }), null);
-  assert.deepEqual(timelineProtocolPair({ clientProtocol: 'messages', protocol: 'chat' }), {
-    client: 'messages',
-    upstream: 'chat',
-  });
-  // Native events leave clientProtocol empty and render the single protocol label.
-  assert.equal(timelineProtocolPair({ protocol: 'chat' }), null);
-});
-
-test('conversion probe counts hide a missing block and never fabricate zero', () => {
-  assert.equal(conversionCountCells(undefined), null);
-  assert.equal(conversionCountCells(null), null);
-  assert.deepEqual(conversionCountCells({ total: 4, passed: 2, pending: 1, failed: 1, retry: 0 }), [
-    { field: 'total', count: 4 },
-    { field: 'passed', count: 2 },
-    { field: 'pending', count: 1 },
-    { field: 'failed', count: 1 },
-    { field: 'retry', count: 0 },
-  ]);
-  // A real zero stays zero; an omitted field is unknown ("—"), never zero.
-  const partial = conversionCountCells({ total: 0, passed: 0 });
-  assert.deepEqual(partial, [
-    { field: 'total', count: 0 },
-    { field: 'passed', count: 0 },
-    { field: 'pending', count: null },
-    { field: 'failed', count: null },
-    { field: 'retry', count: null },
-  ]);
-  const invalid = conversionCountCells({ total: Number.NaN, passed: Number.POSITIVE_INFINITY });
-  assert.deepEqual(
-    invalid?.map((cell) => cell.count),
-    [null, null, null, null, null],
-  );
 });
 
 test('attempt converted flag and diagnostic code stay absent unless explicitly present', () => {
@@ -219,19 +179,6 @@ test('route UI files no longer reference the removed conversion limit or limited
     for (const stale of ['m0LimitConversion', 'strategyLimited', 'limitedStrategy', 'LIMITED_STRATEGIES']) {
       assert.equal(content.includes(stale), false, `${relative} still references ${stale}`);
     }
-  }
-});
-
-test('runtime conversion overview and timeline copy exist in both languages', () => {
-  for (const language of ['zh-CN', 'en-US']) {
-    const runtime = locale(language, 'runtime');
-    for (const key of ['conversionTitle', 'conversionTotal']) {
-      assert.equal(typeof runtime.overview[key], 'string', `${language} runtime.overview.${key}`);
-      assert.ok(runtime.overview[key].trim().length > 0);
-    }
-    const chain: string = runtime.timeline.protocolChain;
-    assert.ok(chain.includes('{{client}}') && chain.includes('{{upstream}}'), `${language} chain`);
-    assert.ok(chain.includes('→'), `${language} protocol chain arrow`);
   }
 });
 

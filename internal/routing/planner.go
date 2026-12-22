@@ -252,11 +252,15 @@ type protocolPath struct {
 //   - already_attempted 按 domain.CandidateKey(channel.ID, upstreamProtocol) 判定（FR-RT-016）。
 func (p *Planner) evaluate(ctx context.Context, ec *evalContext, channel domain.RouteChannel) ([]domain.Candidate, error) {
 	candidate := domain.Candidate{
-		RouteID:          ec.route.ID,
-		ChannelID:        channel.ID,
-		TokenID:          channel.TokenID,
-		SiteID:           channel.SiteID,
-		AccountID:        channel.AccountID,
+		RouteID:   ec.route.ID,
+		ChannelID: channel.ID,
+		TokenID:   channel.TokenID,
+		SiteID:    channel.SiteID,
+		AccountID: channel.AccountID,
+		// FR-RT-047：渠道上的名称作为兜底；事实加载后再用 facts 中的当前名称覆盖。
+		SiteName:         channel.SiteName,
+		AccountName:      channel.AccountName,
+		TokenName:        channel.TokenName,
 		PublicModel:      ec.in.Model,
 		UpstreamModel:    channel.UpstreamModel,
 		ClientProtocol:   ec.in.ClientProtocol,
@@ -298,6 +302,17 @@ func (p *Planner) evaluate(ctx context.Context, ec *evalContext, channel domain.
 	// 管理代次（FR-UP-012 / plan-m4 §8）：事实里已有 account 时，候选一律携带准入时的
 	// 账号代次，由网关写入 attempt.data.managementEpoch 供计费代次隔离使用。
 	candidate.ManagementEpoch = facts.account.ManagementEpoch
+	// FR-RT-047：候选快照保留准入时的真实站点/账号/上游 Key 名称（管理台请求详情用）；
+	// facts 名称为准，缺失时沿用渠道同名兜底。仅展示，不参与准入/健康判定。
+	if facts.site.Name != "" {
+		candidate.SiteName = facts.site.Name
+	}
+	if facts.account.Name != "" {
+		candidate.AccountName = facts.account.Name
+	}
+	if facts.token.Name != "" {
+		candidate.TokenName = facts.token.Name
+	}
 
 	// 4. 站点/账号/上游 Key 三级启停（FR-RT-005）：只做运行时判定，不级联写库。
 	if !facts.site.Enabled {

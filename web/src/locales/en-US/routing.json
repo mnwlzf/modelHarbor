@@ -137,7 +137,7 @@
     "emptyTitle": "No model pool or routing data yet",
     "emptyDescription": "Connect an upstream site and sync its model catalog first; routes are generated automatically after probes pass.",
     "goUpstream": "Go to sites & accounts",
-    "goRuntime": "Open probes & observability",
+    "goRuntime": "Open model probing",
     "routesNotFoundTitle": "Route not found",
     "routesNotFoundDescription": "The route may have been deleted, or the route ID in the link is invalid."
   },

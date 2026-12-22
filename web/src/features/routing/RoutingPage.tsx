@@ -461,7 +461,7 @@ export default function RoutingPage() {
               <Button type="primary" onClick={() => navigate('/upstream/sites')}>
                 {t('routing:state.goUpstream')}
               </Button>
-              <Button onClick={() => navigate('/runtime')}>{t('routing:state.goRuntime')}</Button>
+              <Button onClick={() => navigate('/runtime/probe')}>{t('routing:state.goRuntime')}</Button>
             </div>
           </Empty>
         </div>

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -54,51 +55,179 @@ func (s *Store) AddAttempt(ctx context.Context, a domain.Attempt) error {
 	return wrap("add attempt", err)
 }
 
-func (s *Store) requestWhere(f domain.RequestFilter) (string, []any) {
+func ceilUnixMilli(t time.Time) int64 {
+	ms := t.UnixMilli()
+	if t.After(time.UnixMilli(ms)) {
+		ms++
+	}
+	return ms
+}
+
+// requestPredicate 把可 SQL 化的请求筛选全部下推；模型筛选先把当前映射下
+// 规范名相同的原始值收集为 model_norm 候选集，保持既有“读取时规范化再筛选”
+// 的语义，同时让查询只解码真正命中的页。alias 只来自本文件的常量。
+func (s *Store) requestPredicate(ctx context.Context, f domain.RequestFilter,
+	resolver domain.ModelNameResolver, alias string) (string, []any, error) {
 	where := " WHERE 1=1"
 	var args []any
+	col := func(name string) string { return alias + "." + name }
 	if f.KeyID > 0 {
-		where += " AND key_id = ?"
+		where += " AND " + col("key_id") + " = ?"
 		args = append(args, f.KeyID)
 	}
 	if f.Status != "" {
-		where += " AND status = ?"
+		where += " AND " + col("status") + " = ?"
 		args = append(args, f.Status)
 	}
 	if f.From != nil {
-		where += " AND started_at >= ?"
-		args = append(args, FormatTime(*f.From))
+		where += " AND " + col("started_at_ms") + " >= ?"
+		args = append(args, ceilUnixMilli(*f.From))
 	}
 	if f.To != nil {
-		where += " AND started_at < ?"
-		args = append(args, FormatTime(*f.To))
+		where += " AND " + col("started_at_ms") + " < ?"
+		args = append(args, ceilUnixMilli(*f.To))
 	}
-	return where, args
+	if strings.TrimSpace(f.Model) != "" {
+		canonical := resolver.Canonical(f.Model)
+		if canonical != "" {
+			set := map[string]struct{}{canonical: {}}
+			for aliasName := range resolver {
+				if resolver.Canonical(aliasName) == canonical {
+					set[aliasName] = struct{}{}
+				}
+			}
+			names := make([]string, 0, len(set))
+			for name := range set {
+				names = append(names, name)
+			}
+			sort.Strings(names)
+			placeholders := make([]string, len(names))
+			for i, name := range names {
+				placeholders[i] = "?"
+				args = append(args, name)
+			}
+			where += " AND " + col("model_norm") + " IN (" + strings.Join(placeholders, ",") + ")"
+		}
+	}
+	if f.Platform != "" {
+		// 平台由规范模型名推导，先把当前库出现过的原始模型归入平台候选集。
+		rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT model_norm FROM proxy_requests WHERE model_norm <> ''`)
+		if err != nil {
+			return "", nil, wrap("list request model platforms", err)
+		}
+		names := make([]string, 0)
+		for rows.Next() {
+			var raw string
+			if err := rows.Scan(&raw); err != nil {
+				rows.Close()
+				return "", nil, wrap("scan request model platform", err)
+			}
+			if domain.ModelPlatformFor(resolver.Canonical(raw)) == f.Platform {
+				names = append(names, raw)
+			}
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return "", nil, wrap("iterate request model platforms", err)
+		}
+		rows.Close()
+		sort.Strings(names)
+		if len(names) == 0 {
+			where += " AND 0"
+		} else {
+			placeholders := make([]string, len(names))
+			for i, name := range names {
+				placeholders[i] = "?"
+				args = append(args, name)
+			}
+			where += " AND " + col("model_norm") + " IN (" + strings.Join(placeholders, ",") + ")"
+		}
+	}
+	if f.Switched {
+		where += " AND " + col("switched") + " = 1"
+	}
+	return where, args, nil
 }
 
 func (s *Store) ListRequests(ctx context.Context, f domain.RequestFilter) ([]domain.RequestRecord, error) {
 	// FR-BILL-035: include upstream actual costs after reconciliation.
 	f = f.Normalize()
-	all, err := s.listAllRequests(ctx, f)
+	resolver, err := s.ModelNameResolver(ctx)
 	if err != nil {
 		return nil, err
 	}
-	start := (f.Page - 1) * f.PageSize
-	if start >= len(all) {
-		return []domain.RequestRecord{}, nil
+	where, args, err := s.requestPredicate(ctx, f, resolver, "r")
+	if err != nil {
+		return nil, err
 	}
-	end := start + f.PageSize
-	if end > len(all) {
-		end = len(all)
+	query := `
+		SELECT r.id, COALESCE(r.key_id,0), COALESCE(r.route_id,0), r.started_at, r.status,
+		       r.reserved_micro, r.settled_micro, r.data
+		FROM proxy_requests r` + where + ` ORDER BY r.id DESC LIMIT ? OFFSET ?`
+	args = append(args, f.PageSize, (f.Page-1)*f.PageSize)
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, wrap("list requests", err)
 	}
-	page := make([]*domain.RequestRecord, 0, end-start)
-	for i := start; i < end; i++ {
-		page = append(page, &all[i])
+	out := make([]domain.RequestRecord, 0, f.PageSize)
+	for rows.Next() {
+		var rec domain.RequestRecord
+		var started, raw string
+		var reserved, settled sql.NullInt64
+		if err := rows.Scan(&rec.ID, &rec.KeyID, &rec.RouteID, &started, &rec.Status, &reserved, &settled, &raw); err != nil {
+			rows.Close()
+			return nil, wrap("scan request", err)
+		}
+		rec.StartedAt = parseTime(started)
+		rec.ReservedMicro = ptrIfValid(reserved)
+		rec.SettledMicro = ptrIfValid(settled)
+		if err := decodeJSON(raw, &rec.Data); err != nil {
+			rows.Close()
+			return nil, wrap("decode request", err)
+		}
+		normalizeRequestModels(&rec.Data, resolver)
+		out = append(out, rec)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, wrap("list requests", err)
+	}
+	rows.Close()
+	page := make([]*domain.RequestRecord, len(out))
+	for i := range out {
+		page[i] = &out[i]
 	}
 	if err := s.attachUpstreamActualCosts(ctx, page); err != nil {
 		return nil, err
 	}
-	return all[start:end], nil
+	// FR-RT-047 / NFR-SEC-016：诊断原文只在管理员请求详情（GetRequest）返回。
+	// 列表只保留既有 attempts 语义（数量/状态/错误码/usage/名称等），在响应副本上剔除
+	// errorDetail*；不写库、不影响详情与计数/概览。
+	for _, record := range page {
+		stripAttemptErrorDetails(record)
+	}
+	return out, nil
+}
+
+// stripAttemptErrorDetails 清除列表响应副本中的失败诊断原文
+// （data.attempts[].data.errorDetail/errorDetailSource/errorDetailTruncated，及
+// 可能存在的顶层 attempts 同名字段）。名称与其他尝试字段保持不变。
+func stripAttemptErrorDetails(record *domain.RequestRecord) {
+	if record == nil {
+		return
+	}
+	for i := range record.Data.Attempts {
+		a := &record.Data.Attempts[i]
+		a.Data.ErrorDetail = ""
+		a.Data.ErrorDetailSource = ""
+		a.Data.ErrorDetailTruncated = false
+	}
+	for i := range record.Attempts {
+		a := &record.Attempts[i]
+		a.Data.ErrorDetail = ""
+		a.Data.ErrorDetailSource = ""
+		a.Data.ErrorDetailTruncated = false
+	}
 }
 
 // FR-BILL-035: attachUpstreamActualCosts adds exact upstream actual_cost totals only when every
@@ -148,65 +277,19 @@ func (s *Store) attachUpstreamActualCosts(ctx context.Context, records []*domain
 	return wrap("read request upstream actual cost", rows.Err())
 }
 
-func (s *Store) listAllRequests(ctx context.Context, f domain.RequestFilter) ([]domain.RequestRecord, error) {
-	where, args := s.requestWhere(f)
+func (s *Store) CountRequests(ctx context.Context, f domain.RequestFilter) (int, error) {
+	f = f.Normalize()
 	resolver, err := s.ModelNameResolver(ctx)
 	if err != nil {
-		return nil, err
+		return 0, err
 	}
-	filterModel := ""
-	if strings.TrimSpace(f.Model) != "" {
-		filterModel = resolver.Canonical(f.Model)
-	}
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, COALESCE(key_id,0), COALESCE(route_id,0), started_at, status, reserved_micro, settled_micro, data
-		FROM proxy_requests`+where+` ORDER BY id DESC`, args...)
+	where, args, err := s.requestPredicate(ctx, f, resolver, "r")
 	if err != nil {
-		return nil, wrap("list requests", err)
+		return 0, err
 	}
-	defer rows.Close()
-	var all []domain.RequestRecord
-	for rows.Next() {
-		var rec domain.RequestRecord
-		var started, raw string
-		var reserved, settled sql.NullInt64
-		if err := rows.Scan(&rec.ID, &rec.KeyID, &rec.RouteID, &started, &rec.Status, &reserved, &settled, &raw); err != nil {
-			return nil, wrap("scan request", err)
-		}
-		rec.StartedAt = parseTime(started)
-		rec.ReservedMicro = ptrIfValid(reserved)
-		rec.SettledMicro = ptrIfValid(settled)
-		if err := decodeJSON(raw, &rec.Data); err != nil {
-			return nil, wrap("decode request", err)
-		}
-		// FR-POOL-036：历史请求记录可能保存大小写不同的原始模型名，读取时归一后再筛选/聚合。
-		normalizeRequestModels(&rec.Data, resolver)
-		all = append(all, rec)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, wrap("list requests", err)
-	}
-	// 模型与切换标记存在 data JSON 中，M0 在内存里过滤（数据量小；后续迁移为列）。
-	filtered := all[:0]
-	for _, rec := range all {
-		if filterModel != "" && rec.Data.Model != filterModel {
-			continue
-		}
-		// FR-UI-015：平台由请求公开模型名归类（FR-POOL-036 归一后），不落库、不改写历史。
-		if f.Platform != "" && domain.ModelPlatformFor(rec.Data.Model) != f.Platform {
-			continue
-		}
-		if f.Switched && len(rec.Data.Attempts) <= 1 {
-			continue
-		}
-		filtered = append(filtered, rec)
-	}
-	return filtered, nil
-}
-
-func (s *Store) CountRequests(ctx context.Context, f domain.RequestFilter) (int, error) {
-	list, err := s.listAllRequests(ctx, f)
-	return len(list), err
+	var n int
+	err = s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM proxy_requests r`+where, args...).Scan(&n)
+	return n, wrap("count requests", err)
 }
 
 func (s *Store) GetRequest(ctx context.Context, id int64) (domain.RequestRecord, error) {
@@ -240,7 +323,150 @@ func (s *Store) GetRequest(ctx context.Context, id int64) (domain.RequestRecord,
 	}
 	rec.Attempts = attempts
 	rec.Data.Attempts = attempts
+	// FR-RT-047：旧记录没有名称快照/诊断原文时，只按当前库 best-effort 回填名称；
+	// 已保存名称优先，查不到实体时名称保持空串（由前端按语言回退 ID 占位），errorDetail 不补造。
+	s.backfillRequestIdentityNames(ctx, &rec)
 	return rec, nil
+}
+
+// ----------------------------- 名称回填（FR-RT-047） -----------------------------
+
+// requestTokenIdentity 是回填尝试/候选身份时从当前库读到的上游 Key 链路事实。
+type requestTokenIdentity struct {
+	name      string
+	accountID int64
+	siteID    int64
+}
+
+// requestIdentityResolver 在一次请求详情读取内按 ID 缓存名称查询（同一 ID 只查一次）。
+type requestIdentityResolver struct {
+	store    *Store
+	ctx      context.Context
+	sites    map[int64]string
+	accounts map[int64]string
+	tokens   map[int64]requestTokenIdentity
+}
+
+func newRequestIdentityResolver(ctx context.Context, store *Store) *requestIdentityResolver {
+	return &requestIdentityResolver{
+		store:    store,
+		ctx:      ctx,
+		sites:    make(map[int64]string),
+		accounts: make(map[int64]string),
+		tokens:   make(map[int64]requestTokenIdentity),
+	}
+}
+
+// siteName 按 ID 查当前站点名称；实体已删/查询失败返回空串（不写占位，前端本地化回退）。
+func (r *requestIdentityResolver) siteName(id int64) string {
+	if id <= 0 {
+		return ""
+	}
+	if name, ok := r.sites[id]; ok {
+		return name
+	}
+	name := ""
+	if site, err := r.store.GetSite(r.ctx, id); err == nil {
+		name = site.Name
+	}
+	r.sites[id] = name
+	return name
+}
+
+// accountName 按 ID 查当前账号名称；实体已删/查询失败返回空串（不写占位）。
+func (r *requestIdentityResolver) accountName(id int64) string {
+	if id <= 0 {
+		return ""
+	}
+	if name, ok := r.accounts[id]; ok {
+		return name
+	}
+	name := ""
+	if account, err := r.store.GetAccount(r.ctx, id); err == nil {
+		name = account.Name
+	}
+	r.accounts[id] = name
+	return name
+}
+
+// token 按 ID 查当前上游 Key（名称 + 所属账号/站点），用于 ID 缺失时沿 token 链路回填。
+func (r *requestIdentityResolver) token(id int64) requestTokenIdentity {
+	if id <= 0 {
+		return requestTokenIdentity{}
+	}
+	if tok, ok := r.tokens[id]; ok {
+		return tok
+	}
+	tok := requestTokenIdentity{}
+	if token, err := r.store.GetToken(r.ctx, id); err == nil {
+		tok = requestTokenIdentity{name: token.Name, accountID: token.AccountID, siteID: token.SiteID}
+	}
+	r.tokens[id] = tok
+	return tok
+}
+
+// backfillRequestIdentityNames 为旧记录回填候选与尝试的站点/账号/上游 Key 名称快照：
+//   - 仅当记录缺少名称时，才按 ID 用当前库名称回填（已保存快照优先，不被改名覆盖）；
+//   - 尝试缺少站点/账号 ID 时，沿 tokenId 的当前账号/站点链路取 ID 再查名称；
+//   - 只有查到真实名称才写入；实体缺失/已删除/查询失败/ID 缺失时保持空串（omitempty），
+//     由管理台按当前语言本地化回退成 "站点 #id / 账号 #id / 上游 Key #id"；
+//     后端不写中文占位，避免与前端名称+ID 拼装重复或被英文界面误用；
+//   - 不触碰 errorDetail：旧记录没有原文就保持缺失，不补造、不回填原文。
+//
+// 只读、无表列/迁移。
+func (s *Store) backfillRequestIdentityNames(ctx context.Context, rec *domain.RequestRecord) {
+	if rec == nil {
+		return
+	}
+	r := newRequestIdentityResolver(ctx, s)
+	for i := range rec.Data.Decision.Candidates {
+		c := &rec.Data.Decision.Candidates[i]
+		var tok requestTokenIdentity
+		if c.TokenID > 0 && (c.SiteName == "" || c.AccountName == "" || c.TokenName == "" || c.SiteID <= 0 || c.AccountID <= 0) {
+			tok = r.token(c.TokenID)
+		}
+		siteID, accountID := c.SiteID, c.AccountID
+		if siteID <= 0 {
+			siteID = tok.siteID
+		}
+		if accountID <= 0 {
+			accountID = tok.accountID
+		}
+		if c.SiteName == "" {
+			c.SiteName = r.siteName(siteID)
+		}
+		if c.AccountName == "" {
+			c.AccountName = r.accountName(accountID)
+		}
+		if c.TokenName == "" {
+			c.TokenName = tok.name
+		}
+	}
+	// GetRequest 把同一 attempts 切片同时挂到 rec.Attempts 与 rec.Data.Attempts，
+	// 回填 rec.Attempts 即同时生效。
+	for i := range rec.Attempts {
+		a := &rec.Attempts[i]
+		var tok requestTokenIdentity
+		if a.TokenID > 0 && (a.Data.SiteName == "" || a.Data.AccountName == "" || a.Data.TokenName == "" || a.Data.SiteID <= 0 || a.Data.AccountID <= 0) {
+			tok = r.token(a.TokenID)
+		}
+		siteID, accountID := a.Data.SiteID, a.Data.AccountID
+		if siteID <= 0 {
+			siteID = tok.siteID
+		}
+		if accountID <= 0 {
+			accountID = tok.accountID
+		}
+		if a.Data.SiteName == "" {
+			a.Data.SiteName = r.siteName(siteID)
+		}
+		if a.Data.AccountName == "" {
+			a.Data.AccountName = r.accountName(accountID)
+		}
+		if a.Data.TokenName == "" {
+			a.Data.TokenName = tok.name
+		}
+	}
 }
 
 // normalizeRequestModels 统一请求公开维度模型名；attempts.upstreamModel 保留原始上游名不在此处改写。
@@ -300,7 +526,12 @@ type RequestSummary struct {
 }
 
 func (s *Store) SummarizeRequests(ctx context.Context, f domain.RequestFilter) (RequestSummary, error) {
-	list, err := s.listAllRequests(ctx, f)
+	f = f.Normalize()
+	resolver, err := s.ModelNameResolver(ctx)
+	if err != nil {
+		return RequestSummary{}, err
+	}
+	where, args, err := s.requestPredicate(ctx, f, resolver, "r")
 	if err != nil {
 		return RequestSummary{}, err
 	}
@@ -308,40 +539,92 @@ func (s *Store) SummarizeRequests(ctx context.Context, f domain.RequestFilter) (
 		ByStatus: map[string]int{}, Reasons: map[string]int{}, Models: map[string]int{},
 	}
 	var totalMS int64
-	for _, rec := range list {
-		out.Total++
-		out.ByStatus[rec.Status]++
-		out.Models[rec.Data.Model]++
-		if len(rec.Data.Attempts) > 1 {
-			out.Switched++
-		}
-		for _, c := range rec.Data.Decision.Candidates {
-			if c.Reason != domain.ReasonEligible {
-				out.Reasons[c.Reason]++
-			}
-		}
-		if rec.Data.Usage != nil {
-			if rec.Data.Usage.PromptTokens != nil && rec.Data.Usage.CompletionTokens != nil {
-				out.UsageKnown++
-				out.InputTokens += *rec.Data.Usage.PromptTokens
-				out.OutputTokens += *rec.Data.Usage.CompletionTokens
-			}
-		}
-		totalMS += rec.Data.DurationMS
+	if err := s.db.QueryRowContext(ctx, `
+		SELECT COUNT(*), COALESCE(SUM(r.switched),0),
+		       COALESCE(SUM(CASE WHEN r.usage_known=1 THEN r.prompt_tokens ELSE 0 END),0),
+		       COALESCE(SUM(CASE WHEN r.usage_known=1 THEN r.completion_tokens ELSE 0 END),0),
+		       COALESCE(SUM(r.usage_known),0), COALESCE(SUM(r.duration_ms),0)
+		FROM proxy_requests r`+where, args...).
+		Scan(&out.Total, &out.Switched, &out.InputTokens, &out.OutputTokens, &out.UsageKnown, &totalMS); err != nil {
+		return RequestSummary{}, wrap("summarize requests totals", err)
 	}
 	if out.Total > 0 {
 		out.AverageMS = totalMS / int64(out.Total)
 	}
+
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT r.status, COUNT(*) FROM proxy_requests r`+where+` GROUP BY r.status`, args...)
+	if err != nil {
+		return RequestSummary{}, wrap("summarize request statuses", err)
+	}
+	for rows.Next() {
+		var status string
+		var n int
+		if err := rows.Scan(&status, &n); err != nil {
+			rows.Close()
+			return RequestSummary{}, wrap("scan request status summary", err)
+		}
+		out.ByStatus[status] = n
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return RequestSummary{}, wrap("iterate request status summary", err)
+	}
+	rows.Close()
+
+	rows, err = s.db.QueryContext(ctx, `
+		SELECT r.model_norm, COUNT(*) FROM proxy_requests r`+where+` GROUP BY r.model_norm`, args...)
+	if err != nil {
+		return RequestSummary{}, wrap("summarize request models", err)
+	}
+	for rows.Next() {
+		var raw string
+		var n int
+		if err := rows.Scan(&raw, &n); err != nil {
+			rows.Close()
+			return RequestSummary{}, wrap("scan request model summary", err)
+		}
+		out.Models[resolver.Canonical(raw)] += n
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return RequestSummary{}, wrap("iterate request model summary", err)
+	}
+	rows.Close()
+
+	// 选路快照的候选原因仍在 data JSON 中；只对已经由 SQL 过滤后的请求做 JSON1 聚合，
+	// 不再把完整 data 读入 Go。原因码口径与旧实现一致：非 eligible 的候选逐条计数。
+	reasonArgs := append(append([]any(nil), args...), domain.ReasonEligible)
+	rows, err = s.db.QueryContext(ctx, `
+		SELECT COALESCE(json_extract(c.value, '$.reason'), ''), COUNT(*)
+		FROM proxy_requests r, json_each(r.data, '$.decision.candidates') c`+
+		where+` AND COALESCE(json_extract(c.value, '$.reason'), '') <> ? GROUP BY 1`, reasonArgs...)
+	if err != nil {
+		return RequestSummary{}, wrap("summarize request reasons", err)
+	}
+	for rows.Next() {
+		var reason string
+		var n int
+		if err := rows.Scan(&reason, &n); err != nil {
+			rows.Close()
+			return RequestSummary{}, wrap("scan request reason summary", err)
+		}
+		out.Reasons[reason] = n
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return RequestSummary{}, wrap("iterate request reason summary", err)
+	}
+	rows.Close()
 	return out, nil
 }
 
 // ----------------------------- 冷却与全局设置 -----------------------------
 
 func (s *Store) ListActiveCooldowns(ctx context.Context, now time.Time) ([]domain.Cooldown, error) {
-	if _, err := s.db.ExecContext(ctx, `DELETE FROM gateway_cooldowns WHERE until_at <= ?`, FormatTime(now)); err != nil {
-		return nil, wrap("purge cooldowns", err)
-	}
-	rows, err := s.db.QueryContext(ctx, `SELECT scope, until_at, reason FROM gateway_cooldowns ORDER BY scope`)
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT scope, until_at, reason FROM gateway_cooldowns
+		WHERE until_at > ? ORDER BY scope`, FormatTime(now))
 	if err != nil {
 		return nil, wrap("list cooldowns", err)
 	}
@@ -359,6 +642,13 @@ func (s *Store) ListActiveCooldowns(ctx context.Context, now time.Time) ([]domai
 		out = append(out, c)
 	}
 	return out, wrap("list cooldowns", rows.Err())
+}
+
+// PurgeExpiredCooldowns 由后台维护循环调用；读路径只做 SELECT，避免每个请求都
+// 在唯一写连接上开启一次 DELETE 事务（FR-RT-025 / NFR-PERF-002）。
+func (s *Store) PurgeExpiredCooldowns(ctx context.Context, now time.Time) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM gateway_cooldowns WHERE until_at <= ?`, FormatTime(now))
+	return wrap("purge cooldowns", err)
 }
 
 func (s *Store) SetCooldown(ctx context.Context, scope string, until time.Time, reason string) error {

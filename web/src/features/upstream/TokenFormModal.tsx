@@ -25,7 +25,12 @@ import {
   tokenUpstreamBound,
   tokenUpstreamWritable,
 } from './management-display';
-import { ErrorAlert, invalidateUpstreamSurface, upstreamLocale } from './shared';
+import {
+  ErrorAlert,
+  invalidateUpstreamSurface,
+  mergeAccountTokenCache,
+  upstreamLocale,
+} from './shared';
 
 interface TokenFormValues {
   name: string;
@@ -87,6 +92,9 @@ export function TokenFormModal({ open, accountId, platform, token, onClose }: To
     onSuccess: (result) => {
       const synced = 'upstreamSynced' in result ? result.upstreamSynced : undefined;
       const localOnly = 'localOnly' in result ? result.localOnly : undefined;
+      // FR-UI-012: reflect the saved status/name on the row before the invalidation
+      // refetch finishes; the merge keeps enriched read-only fields the response omits.
+      mergeAccountTokenCache(queryClient, result.token);
       invalidateUpstreamSurface(queryClient, accountId);
       if (editing) {
         if (localOnly === true) message.success(t('common:message.saved'));

@@ -137,7 +137,7 @@
     "emptyTitle": "还没有模型池与路由数据",
     "emptyDescription": "先接入上游站点并同步模型目录；探测通过后，路由会自动生成。",
     "goUpstream": "前往站点与账号",
-    "goRuntime": "查看探测与观测",
+    "goRuntime": "查看模型探测",
     "routesNotFoundTitle": "路由不存在",
     "routesNotFoundDescription": "该路由可能已被删除，或链接中的路由 ID 无效。"
   },

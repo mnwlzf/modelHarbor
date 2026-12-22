@@ -155,9 +155,9 @@ func (s *Store) ListFirstQueueByToken(ctx context.Context, tokenID int64) ([]Fir
 	var out []FirstQueueItem
 	for rows.Next() {
 		var (
-			item                      FirstQueueItem
-			next, enqueued, expires   string
-			lastError, tested         sql.NullString
+			item                    FirstQueueItem
+			next, enqueued, expires string
+			lastError, tested       sql.NullString
 		)
 		if err := rows.Scan(&item.TokenID, &item.Model, &item.Protocol, &item.Status, &item.Attempts,
 			&next, &enqueued, &expires, &lastError, &tested); err != nil {
@@ -210,8 +210,8 @@ func (s *Store) AddFirstRead(ctx context.Context, origin, kind string, at time.T
 func (s *Store) CountFirstReads(ctx context.Context, origin, kind string, since time.Time) (int, error) {
 	var n int
 	err := s.db.QueryRowContext(ctx,
-		`SELECT COALESCE(SUM(request_count),0) FROM model_pool_first_reads WHERE origin=? AND kind=? AND at >= ?`,
-		origin, kind, FormatTime(since)).Scan(&n)
+		`SELECT COALESCE(SUM(request_count),0) FROM model_pool_first_reads WHERE origin=? AND kind=? AND at_ms >= ?`,
+		origin, kind, since.UnixMilli()).Scan(&n)
 	return n, wrap("count first reads", err)
 }
 

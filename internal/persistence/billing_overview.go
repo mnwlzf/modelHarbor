@@ -125,40 +125,45 @@ func (s *Store) BillingOverview(ctx context.Context, now time.Time, loc *time.Lo
 		hourly[i].Start = st
 		index[st.UTC().Unix()] = i
 	}
-	bucketOf := func(raw string) (int, bool) {
-		t := parseBillingTime(raw)
-		if t.IsZero() {
-			return 0, false
-		}
+	bucketOf := func(t time.Time) (int, bool) {
 		l := t.In(loc)
 		h := time.Date(l.Year(), l.Month(), l.Day(), l.Hour(), 0, 0, 0, loc)
 		i, ok := index[h.UTC().Unix()]
 		return i, ok
 	}
 	from, to := billingTime(start), billingTime(end)
-	addEvents := func(query string, assign func(*domain.BillingOverviewHour)) error {
+	addEvents := func(query string, assign func(*domain.BillingOverviewHour, int)) error {
 		r, err := s.db.QueryContext(ctx, query, from, to)
 		if err != nil {
 			return err
 		}
 		defer r.Close()
 		for r.Next() {
-			var raw string
-			if err := r.Scan(&raw); err != nil {
+			var bucket string
+			var count int
+			if err := r.Scan(&bucket, &count); err != nil {
 				return err
 			}
-			if i, ok := bucketOf(raw); ok {
-				assign(&hourly[i])
+			t, err := time.Parse("2006-01-02T15", bucket)
+			if err != nil {
+				continue
+			}
+			if i, ok := bucketOf(t); ok {
+				assign(&hourly[i], count)
 			}
 		}
 		return r.Err()
 	}
-	if err := addEvents(`SELECT queued_at FROM billing_pending WHERE queued_at >= ? AND queued_at < ?`,
-		func(h *domain.BillingOverviewHour) { h.Arrivals++ }); err != nil {
+	// 账单时间统一为固定宽度 UTC，按 UTC 小时分组后再映回业务时区，避免把窗口内
+	// 每一行事件都搬到 Go 里分桶。
+	if err := addEvents(`SELECT substr(queued_at,1,13), COUNT(*) FROM billing_pending
+		WHERE queued_at >= ? AND queued_at < ? GROUP BY 1`,
+		func(h *domain.BillingOverviewHour, n int) { h.Arrivals += n }); err != nil {
 		return out, wrap("billing overview hourly arrivals", err)
 	}
-	if err := addEvents(`SELECT matched_at FROM billing_matches WHERE matched_at >= ? AND matched_at < ?`,
-		func(h *domain.BillingOverviewHour) { h.Matched++ }); err != nil {
+	if err := addEvents(`SELECT substr(matched_at,1,13), COUNT(*) FROM billing_matches
+		WHERE matched_at >= ? AND matched_at < ? GROUP BY 1`,
+		func(h *domain.BillingOverviewHour, n int) { h.Matched += n }); err != nil {
 		return out, wrap("billing overview hourly matches", err)
 	}
 	out.Hourly = hourly

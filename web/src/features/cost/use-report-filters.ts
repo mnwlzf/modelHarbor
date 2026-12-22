@@ -1,7 +1,7 @@
 // Shared report filter state: URL is the single source of truth (FR-UI-004),
 // presets are recomputed against the business-zone today on every minute tick
 // (FR-UI-005), and only "custom" writes explicit dates to the URL.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useRuntime } from '@/app/runtime';
 import type { ReportGroupKind } from '@/api/types';
@@ -39,7 +39,16 @@ export function useReportFilters(prefix: ReportPrefix, options: ReportFilterOpti
   const defaultPreset: 'today' | typeof DEFAULT_REPORT_PRESET = prefix === 'cost' ? 'today' : DEFAULT_REPORT_PRESET;
   const { timeZone } = useRuntime();
   const [searchParams, setSearchParams] = useSearchParams();
+  // FR-UI-004: mirror the newest URLSearchParams this hook has written. Two controls can
+  // fire in the same tick (for example the model field commits on blur while the click
+  // also switches tab or page); React Router's functional updater would feed both writes
+  // the render-time params and the second write would silently drop the first one.
+  const latestParams = useRef(searchParams);
   const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    latestParams.current = searchParams;
+  }, [searchParams]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 60_000);
@@ -74,14 +83,10 @@ export function useReportFilters(prefix: ReportPrefix, options: ReportFilterOpti
   const hasFilters = hasEntityFilters || hasWindowFilter;
 
   const update = (mutate: (next: URLSearchParams) => void) => {
-    setSearchParams(
-      (previous) => {
-        const next = new URLSearchParams(previous);
-        mutate(next);
-        return next;
-      },
-      { replace: true },
-    );
+    const next = new URLSearchParams(latestParams.current);
+    mutate(next);
+    latestParams.current = next;
+    setSearchParams(next, { replace: true });
   };
 
   // Any filter or range change goes back to page 1 (FR-UX-012).

@@ -116,6 +116,16 @@ test('freshness without split fields falls back conservatively to the full pendi
   assert.equal(isNormalWritebackStalled(legacy, 60_000), true);
 });
 
+test('the log probe page scrolls itself when the flush shell is shorter than its content', () => {
+  const css = requireText('../src/features/log-probe/LogProbePage.css');
+  const pageRules = [...css.matchAll(/\.mh-lp-page\s*\{([^{}]*)\}/g)].map((match) => match[1]).join(';');
+  assert.match(pageRules, /display\s*:\s*flex/);
+  assert.match(pageRules, /flex\s*:\s*1 1 auto/);
+  assert.match(pageRules, /min-height\s*:\s*0/);
+  assert.match(pageRules, /overflow-y\s*:\s*auto/);
+  assert.match(css, /\.mh-lp-page\s*>\s*\*\s*\{\s*flex\s*:\s*none\s*\}/);
+});
+
 function requireText(relative: string): string {
   // Small local wrapper keeps the test free of runtime path aliases.
   return readFileSync(new URL(relative, import.meta.url), 'utf8');

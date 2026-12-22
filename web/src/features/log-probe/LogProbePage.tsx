@@ -39,8 +39,8 @@ import BillingScheduleModal from '@/features/cost/BillingScheduleModal';
 import { classifyScope, isNormalWritebackStalled, splitPendingFreshness, type ScopeStatus } from './log-probe-model.ts';
 import './LogProbePage.css';
 
-// FR-UI-029 / FR-BILL-037 / DEC-033: read-only on-call overview for the independent
-// 日志探测 subpage under 探测与观测. It never contacts upstream or writes billing state.
+// FR-UI-029 / FR-BILL-037: read-only on-call overview for the independent
+// 日志探测 page under 运行 (DEC-034). It never contacts upstream or writes billing state.
 type ScopeFilter = 'all' | 'stalled' | 'never' | 'error' | 'overdue';
 type TKey = (key: string, options?: Record<string, unknown>) => string;
 

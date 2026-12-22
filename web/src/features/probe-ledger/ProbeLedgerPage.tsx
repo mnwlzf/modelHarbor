@@ -59,7 +59,7 @@ import {
 } from './probe-ledger-model';
 import './ProbeLedgerPage.css';
 
-// FR-UI-030: "探测运行 · 因果台账" (confirmed option 04 of the probe-observatory mockup).
+// FR-UI-030: "模型探测 · 因果台账"（原探测运行，DEC-034）— option 04 of the probe-observatory mockup.
 // The page is the read-only combination of the 02 ledger and the 03 lifecycle inspector:
 // one ledger on the left, the 5-step causal rail + real traffic window + manual simulation
 // on the right. Every number, stage and reason is derived from the ledger snapshot
@@ -77,7 +77,6 @@ const ISSUE_LABEL_KEYS: Record<LedgerIssue, string> = {
   'active-blocked': 'issues.active-blocked',
   traffic: 'issues.traffic',
   backoff: 'issues.backoff',
-  disabled: 'issues.disabled',
 };
 
 const ISSUE_TONES: Record<LedgerIssue, LedgerTone> = {
@@ -89,7 +88,6 @@ const ISSUE_TONES: Record<LedgerIssue, LedgerTone> = {
   'active-blocked': 'red',
   traffic: 'violet',
   backoff: 'red',
-  disabled: 'muted',
 };
 
 const SORT_LABEL_KEYS: Record<LedgerSort, string> = {
@@ -1313,9 +1311,7 @@ export default function ProbeLedgerPage() {
       tone: 'blue',
       label: tr('strip.firstPending'),
       value: stats.firstPending,
-      sub: tr('strip.subFirstPending', {
-        disabled: formatNumber(stats.firstPendingDisabled, locale),
-      }),
+      sub: tr('strip.subFirstPending'),
       active: ui.phase === 'first' && ui.issue === 'first-pending',
     },
     {

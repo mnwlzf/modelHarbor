@@ -193,7 +193,7 @@ func (s *Store) ListAllGates(ctx context.Context) ([]ProbeLedgerGate, error) {
 // 的 SUM(request_count)，hourUsed = 最近 1h 的同口径合计。
 //
 // 窗口以 now 切边界，等价于现有 CountFirstReads(..., now.Add(-window)) 的 at >= since，
-// 但用 julianday() 按真实时刻比较，避免小数秒文本比较错序。只做一次聚合查询，
+// 用 at_ms 按真实时刻比较，避免小数秒文本比较错序。只做一次聚合查询，
 // 不对每个站点逐个 COUNT（避免 N+1）。
 func (s *Store) ListSiteFirstReadUsage(ctx context.Context, now time.Time) ([]ProbeLedgerSiteUsage, error) {
 	minuteSince := now.Add(-ProbeLedgerMinuteWindow)
@@ -201,16 +201,16 @@ func (s *Store) ListSiteFirstReadUsage(ctx context.Context, now time.Time) ([]Pr
 	rows, err := s.db.QueryContext(ctx, `
 		WITH windowed AS (
 			SELECT origin,
-			       COALESCE(SUM(CASE WHEN julianday(at) >= julianday(?) THEN request_count ELSE 0 END), 0) AS minute_used,
+			       COALESCE(SUM(CASE WHEN at_ms >= ? THEN request_count ELSE 0 END), 0) AS minute_used,
 			       COALESCE(SUM(request_count), 0) AS hour_used
 			FROM model_pool_first_reads
-			WHERE kind = 'probe' AND julianday(at) >= julianday(?)
+			WHERE kind = 'probe' AND at_ms >= ?
 			GROUP BY origin
 		)
 		SELECT s.id, COALESCE(w.minute_used, 0), COALESCE(w.hour_used, 0)
 		FROM sites s
 		LEFT JOIN windowed w ON w.origin = 'site:' || s.id
-		ORDER BY s.id`, FormatTime(minuteSince), FormatTime(hourSince))
+		ORDER BY s.id`, minuteSince.UnixMilli(), hourSince.UnixMilli())
 	if err != nil {
 		return nil, wrap("list site first read usage", err)
 	}
@@ -257,25 +257,25 @@ func (s *Store) ListAllPoolConfigs(ctx context.Context) ([]ProbeLedgerTokenConfi
 // 原生探测事件（COALESCE(client_protocol,”)=”，转换链事件不进入台账），
 // 组内按 at DESC, id DESC；整体也按 at DESC, id DESC 输出。空结果非 nil。
 //
-// 用 SQLite 窗口函数一次取回，不按 Key/模型逐个查询；时间比较用 julianday() 按时刻。
+// 用 SQLite 窗口函数一次取回，不按 Key/模型逐个查询；时间比较用 at_ms。
 func (s *Store) ListRecentNativeProbeEvents(ctx context.Context, perPair int) ([]ProbeLedgerEvent, error) {
 	if perPair <= 0 {
 		perPair = 3
 	}
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, token_id, model, protocol, tier, status, http_status, error_code, failure_class, duration_ms, at
+		SELECT id, token_id, model, protocol, tier, status, http_status, error_code, failure_class, duration_ms, at, at_ms
 		FROM (
 			SELECT id, token_id, model, protocol, tier, status, http_status, error_code, failure_class,
-			       duration_ms, at,
+			       duration_ms, at, at_ms,
 			       ROW_NUMBER() OVER (
 			           PARTITION BY token_id, model, protocol
-			           ORDER BY julianday(at) DESC, id DESC
+			           ORDER BY at_ms DESC, id DESC
 			       ) AS rn
 			FROM model_pool_probe_events
 			WHERE COALESCE(client_protocol, '') = ''
 		)
 		WHERE rn <= ?
-		ORDER BY julianday(at) DESC, id DESC`, perPair)
+		ORDER BY at_ms DESC, id DESC`, perPair)
 	if err != nil {
 		return nil, wrap("list recent native probe events", err)
 	}
@@ -286,9 +286,10 @@ func (s *Store) ListRecentNativeProbeEvents(ctx context.Context, perPair int) ([
 			item               ProbeLedgerEvent
 			errCode, failClass sql.NullString
 			at                 string
+			atMS               int64
 		)
 		if err := rows.Scan(&item.ID, &item.TokenID, &item.Model, &item.Protocol, &item.Tier, &item.Status,
-			&item.HTTPStatus, &errCode, &failClass, &item.DurationMS, &at); err != nil {
+			&item.HTTPStatus, &errCode, &failClass, &item.DurationMS, &at, &atMS); err != nil {
 			return nil, wrap("scan recent native probe event", err)
 		}
 		item.ErrorCode = errCode.String
@@ -305,9 +306,9 @@ func (s *Store) ListProbeDecisionReasonCounts(ctx context.Context, since time.Ti
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT COALESCE(NULLIF(reason, ''), decision) AS reason_key, COUNT(*) AS n
 		FROM model_pool_probe_decisions
-		WHERE julianday(at) >= julianday(?)
+		WHERE at_ms >= ?
 		GROUP BY COALESCE(NULLIF(reason, ''), decision)
-		ORDER BY n DESC, reason_key ASC`, FormatTime(since))
+		ORDER BY n DESC, reason_key ASC`, since.UnixMilli())
 	if err != nil {
 		return nil, wrap("count probe decision reasons", err)
 	}

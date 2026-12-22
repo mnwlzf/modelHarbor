@@ -23,9 +23,7 @@
     "profit": "盈亏分析",
     "pricing": "价格核查",
     "cache": "缓存与复用",
-    "runtime": "探测与观测",
     "modelProbe": "模型探测",
-    "probeLedger": "探测运行",
     "logProbe": "日志探测",
     "logProbeBackfill": "回填明细",
     "settings": "全局设置"
@@ -51,7 +49,6 @@
     "details": "详情",
     "logout": "退出",
     "clearFilters": "清除筛选",
-    "saveChanges": "保存更改",
     "open": "打开"
   },
   "field": {
@@ -61,10 +58,8 @@
     "createdAt": "创建时间",
     "updatedAt": "更新时间",
     "actions": "操作",
-    "reason": "原因",
     "model": "模型",
     "protocol": "协议",
-    "type": "类型",
     "enabled": "启用",
     "disabled": "停用",
     "version": "版本",
@@ -98,7 +93,7 @@
     "allAccounts": "全部账号",
     "allTokens": "全部上游 Key",
     "allKeys": "全部分发 Key",
-    "modelPlaceholder": "输入模型名后回车",
+    "modelPlaceholder": "搜索模型名",
     "siteFallback": "站点 #{{id}}",
     "accountFallback": "账号 #{{id}}",
     "tokenFallback": "上游 Key #{{id}}",

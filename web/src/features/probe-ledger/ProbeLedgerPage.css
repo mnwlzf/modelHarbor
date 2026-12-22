@@ -1,4 +1,4 @@
-/* FR-UI-030: "探测运行 · 因果台账" (confirmed option 04).
+/* FR-UI-030: "模型探测 · 因果台账"（原探测运行，DEC-034）— option 04.
    Dense data page inside the flush /runtime shell: no page scroll on desktop, no inner
    table scroll; only the 372px inspector scrolls internally. Every color comes from the
    semantic theme tokens so light and dark modes follow the built-in harbor theme. */

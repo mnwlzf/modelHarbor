@@ -973,26 +973,33 @@
 
 .mh-sk-groupcell {
   min-width: 0;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 2px;
 }
 
-.mh-sk-groupname,
-.mh-sk-rate {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .mh-sk-groupname {
+  max-width: 100%;
   color: var(--mh-text-secondary);
   font-size: 10.6px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .mh-sk-rate {
   color: var(--mh-text-tertiary);
   font: 9.4px/1.25 "Bahnschrift", sans-serif;
+  white-space: nowrap;
+}
+
+.mh-sk-groupdel.ant-tag {
+  margin: 0;
+  padding: 0 4px;
+  font-size: 9px;
+  line-height: 1.45;
 }
 
 .mh-sk-quota {

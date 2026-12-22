@@ -15,9 +15,9 @@ import (
 // 上限 500。空结果返回非 nil 空切片，调用方与 JSON 序列化无需区分 nil。
 // reason/tier 在表中可空，读取时统一还原为空字符串。
 //
-// at 以 UTC RFC3339Nano 文本存储（FormatTime 会裁掉小数尾零，导致同一秒内文本长度
-// 不同），因此窗口比较与排序用 julianday() 按时刻而非原始字符串，毫秒以下相同时刻
-// 再由 id DESC 稳定决胜；语义仍是 at >= since、按 at 倒序。
+// at 以 UTC RFC3339Nano 文本存储（FormatTime 会裁掉小数尾零），原文仍返回给调用方。
+// 窗口比较与排序走虚拟生成列 at_ms（毫秒），避免每行调用 julianday()；同一毫秒由
+// id DESC 稳定决胜；语义仍是 at >= since、按 at 倒序。
 func (s *Store) ListProbeDecisions(ctx context.Context, since time.Time, limit int) ([]domain.ProbeDecision, error) {
 	if limit <= 0 {
 		limit = 50
@@ -28,9 +28,9 @@ func (s *Store) ListProbeDecisions(ctx context.Context, since time.Time, limit i
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, token_id, decision, reason, tier, at
 		FROM model_pool_probe_decisions
-		WHERE julianday(at) >= julianday(?)
-		ORDER BY julianday(at) DESC, id DESC
-		LIMIT ?`, FormatTime(since), limit)
+		WHERE at_ms >= ?
+		ORDER BY at_ms DESC, id DESC
+		LIMIT ?`, since.UnixMilli(), limit)
 	if err != nil {
 		return nil, wrap("list probe decisions", err)
 	}

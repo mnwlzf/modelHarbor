@@ -31,7 +31,7 @@ WITH eligible AS (
 		-- 任务 model 保留上游原始拼写，pending.model 仍是规范小写；按小写归一判断该范围
 		-- 是否仍有待补账行，避免大写拼写任务因大小写不相等被误判为无 pending。
 		WHERE p.account_id = t.account_id AND LOWER(p.model) = LOWER(t.model) AND p.status = 'pending'
-		  AND (p.day = t.day OR p.day = date(t.day, '-1 day'))))
+		  AND p.day IN (t.day, date(t.day, '-1 day'))))
 ),
 account_served AS (
 	SELECT account_id, MAX(last_at) AS last_served_at

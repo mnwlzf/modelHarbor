@@ -20,18 +20,19 @@ import ReportFilterToolbar from './ReportFilterToolbar';
 import { downstreamKeyLookup, recordDownstreamKeyName } from './pricing-utils';
 import './PricingPage.css';
 
-// FR-BILL-043 / FR-UI-033: price audit, option B. Four top-level tabs live in `priceTab`
-// (upstreams | downstream | models | records; default upstreams). Legacy `changes` links fall
-// back to upstreams. The window report, standard-price check and downstream-key check are
-// all fetched for {start,end} only and run in parallel; ledger filters are applied in memory
-// so the summary bar stays the window total. Records are requested only when their tab is
-// open, and /pricing/series only after a trend button is clicked. Nothing auto-refreshes.
-const PRICE_TABS = ['upstreams', 'downstream', 'models', 'records'] as const;
+// FR-BILL-043 / FR-UI-033: price audit, option B. Five top-level tabs live in `priceTab`
+// (upstreams | downstream | mappings | models | records; default upstreams). Legacy `changes`
+// links fall back to upstreams. The window report, standard-price check and downstream-key
+// check are all fetched for {start,end} only and run in parallel; ledger filters are applied
+// in memory so the summary bar stays the window total. Records are requested only when their
+// tab is open, and /pricing/series only after a trend button is clicked. Nothing auto-refreshes.
+const PRICE_TABS = ['upstreams', 'downstream', 'mappings', 'models', 'records'] as const;
 type PriceTab = (typeof PRICE_TABS)[number];
 
 const TAB_KEYS: Record<PriceTab, string> = {
   upstreams: 'tabs.upstreams',
   downstream: 'tabs.downstream',
+  mappings: 'tabs.mappings',
   models: 'tabs.models',
   records: 'tabs.records',
 };
@@ -56,6 +57,7 @@ export default function PricingPage() {
   const [jumpDraft, setJumpDraft] = useState('');
   const [tableBodyHeight, setTableBodyHeight] = useState(0);
   const recordsScrollRef = useRef<HTMLDivElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
 
   const rawTab = controller.getExtra('Tab');
   const tab: PriceTab = isPriceTab(rawTab) ? rawTab : 'upstreams';
@@ -177,6 +179,12 @@ export default function PricingPage() {
     setJumpDraft('');
   }, [controller.page, pageSize, tab, start, end]);
 
+  // FR-UI-033 / FR-UX-019: the panel is now the page's scroll container. A tab or window
+  // switch must start from the top instead of inheriting the previous pane's scroll offset.
+  useEffect(() => {
+    panelRef.current?.scrollTo({ top: 0 });
+  }, [tab, start, end]);
+
   const goToPage = (target: number) => {
     const parsed = Number.isFinite(target) ? Math.trunc(target) : 1;
     const next = Math.min(Math.max(1, parsed), pageCount);
@@ -216,13 +224,9 @@ export default function PricingPage() {
 
   const hasAnyFilter = controller.hasFilters || keyIdFilter !== undefined;
   const clearAll = () => {
-    controller.setMany({
-      SiteId: undefined,
-      AccountId: undefined,
-      TokenId: undefined,
-      KeyId: undefined,
-      Model: undefined,
-    });
+    // A non-default window is a filter too (FR-UX-008), so clearing puts the page back on
+    // the default preset as well as dropping every entity filter.
+    controller.clearFilters();
   };
 
   const keyTag =
@@ -274,13 +278,16 @@ export default function PricingPage() {
 
       <ReportFilterToolbar
         controller={controller}
+        compact
         extraTags={keyTag}
         onClearAll={clearAll}
         clearDisabled={!hasAnyFilter || busy}
         right={
           <>
-            <Tooltip title={t('updatedHint')}>
-              <span className="mh-px-updated">{updatedLabel ?? t('updatedHint')}</span>
+            <Tooltip title={t('updatedHint')} trigger={['hover', 'focus']}>
+              <span className="mh-px-updated" tabIndex={0}>
+                {updatedLabel ?? t('updatedHint')}
+              </span>
             </Tooltip>
             <Button
               size="small"
@@ -365,6 +372,7 @@ export default function PricingPage() {
         id={`price-panel-${tab}`}
         role="tabpanel"
         aria-labelledby={`price-tab-${tab}`}
+        ref={panelRef}
       >
         {tab === 'upstreams' ? (
           <PricingLedger
@@ -399,7 +407,23 @@ export default function PricingPage() {
 
         {tab === 'downstream' ? (
           <PricingDownstream
-            key={`${start}|${end}`}
+            key={`downstream-keys|${start}|${end}`}
+            view="keys"
+            data={downstream}
+            loading={downstreamQuery.isLoading}
+            error={downstreamQuery.error}
+            onRetry={() => {
+              void downstreamQuery.refetch();
+            }}
+            retrying={downstreamQuery.isFetching}
+            locale={locale}
+          />
+        ) : null}
+
+        {tab === 'mappings' ? (
+          <PricingDownstream
+            key={`downstream-mappings|${start}|${end}`}
+            view="mappings"
             data={downstream}
             loading={downstreamQuery.isLoading}
             error={downstreamQuery.error}

@@ -438,10 +438,10 @@ async function locationState() {
   })()`);
 }
 
-// FR-UI-033 option B: /pricing has four top-level tabs rendered as <button role="tab"
+// FR-UI-033 option B: /pricing has five top-level tabs rendered as <button role="tab"
 // aria-selected>; the active tab is read from aria-selected and matched by its accessible
 // name (or visible-text prefix), because a count badge may be appended to innerText.
-const PRICING_TABS_ZH = ['上游报价台账', '下游 Key 倒挂', '模型区间与口径', '逐行明细'];
+const PRICING_TABS_ZH = ['上游报价台账', '下游 Key 倒挂', '上游 Key → 可用下游 Key', '模型区间与口径', '逐行明细'];
 
 async function pricingTabState() {
   return evaluate(`(() => {
@@ -653,6 +653,7 @@ try {
   // Hoisted so the pricing-only scope can still build the same report shape.
   let requestsTimeChecks = [];
   let darkTheme = '';
+  let upstreamChecks = [];
 
   const zhPages = [
     ['/reports', 'reports', true, ['用量与费用报表', '流量去向', '每日活动', '用量构成', '账单对账'], { waitApi: ['/api/v1/admin/consumption', '/api/v1/admin/cache'] }],
@@ -678,14 +679,19 @@ try {
     ['/keys', 'keys', true, ['demo-key'], {}],
     ['/requests', 'requests', true, ['deepseek-v4-pro'], {}],
     [
-      '/runtime?view=matrix',
-      'runtime',
+      '/runtime/probe',
+      'model-probe',
       true,
-      ['deepseek-v4-pro', '仅看失败或重试'],
-      { waitApi: ['/api/v1/admin/probe-flow/matrix'] },
+      ['模型探测 · 因果台账', '全部目标'],
+      {
+        waitApi: ['/api/v1/admin/probe-flow/ledger', '/api/v1/admin/key-sources'],
+        forbidApi: [
+          '/api/v1/admin/probe-flow/overview',
+          '/api/v1/admin/probe-flow/matrix',
+          '/api/v1/admin/probe-flow/timeline',
+        ],
+      },
     ],
-    ['/runtime', 'runtime-overview', true, ['转换探测', '调查近期事件'], { waitApi: ['/api/v1/admin/probe-flow/overview'] }],
-    ['/runtime?view=timeline&kind=event', 'runtime-timeline', true, ['deepseek-v4-pro', '事件队列'], { waitApi: ['/api/v1/admin/probe-flow/timeline'] }],
     [
       '/runtime/log-probe',
       'runtime-log-probe',
@@ -727,9 +733,9 @@ try {
       'pricing',
       true,
 // FR-UI-033 option B: the default view is the upstream quote ledger, not a stacked
-      // price-change list; the four top-level tabs are present on first paint and the two
+      // price-change list; the five top-level tabs are present on first paint and the two
       // window-wide checks load with the report. The trend series must not be requested yet.
-      ['上游报价台账', '下游 Key 倒挂', '模型区间与口径', '逐行明细', '下游倒挂', '下游未核验'],
+      ['上游报价台账', '下游 Key 倒挂', '上游 Key → 可用下游 Key', '模型区间与口径', '逐行明细', '下游倒挂', '下游未核验'],
       {
         waitApi: [
           '/api/v1/admin/pricing',
@@ -765,35 +771,36 @@ try {
   const runtimeChecks = [];
   if (!pricingOnly) {
 
-  // DEC-033: 探测与观测 has separate 模型探测, 探测运行 and 日志探测 child pages.
-  // Each owns the selected sidebar state and breadcrumb instead of sharing one entry.
-  const expectedProbeItems = ['模型探测', '探测运行', '日志探测'];
+  // DEC-034: 运行 exposes only two direct entries — 模型探测（原探测运行）and 日志探测.
+  // The old /runtime model probe and the 探测与观测 parent are gone.
+  const expectedProbeItems = ['模型探测', '日志探测'];
   const readProbeNav = () => evaluate(`(() => {
     const menu = document.querySelector('.mh-app-menu');
-    const submenu = menu?.querySelector('.ant-menu-submenu');
     return {
-      section: submenu?.querySelector('.ant-menu-submenu-title')?.innerText.trim() ?? '',
-      items: [...(submenu?.querySelectorAll('.ant-menu-item') ?? [])].map((item) => item.innerText.trim()),
+      items: [...(menu?.querySelectorAll('.ant-menu-item') ?? [])].map((item) => item.innerText.trim()),
       selected: menu?.querySelector('.ant-menu-item-selected')?.innerText.trim() ?? '',
-      open: submenu?.classList.contains('ant-menu-submenu-open') ?? false,
+      hasSubmenu: Boolean(menu?.querySelector('.ant-menu-submenu')),
       breadcrumb: document.querySelector('.ant-breadcrumb')?.innerText.replace(/\\s+/g, ' ').trim() ?? '',
     };
   })()`);
-  await navigate('/runtime', { expectedPath: '/runtime' });
-  const modelProbeNav = await poll('probe section shows its child pages', async () => {
+  await navigate('/runtime/probe', { expectedPath: '/runtime/probe' });
+  const modelProbeNav = await poll('运行 exposes only the model and log probe entries', async () => {
     const state = await readProbeNav();
-    return state.section === '探测与观测'
-      && JSON.stringify(state.items) === JSON.stringify(expectedProbeItems)
+    return expectedProbeItems.every((item) => state.items.includes(item))
+      && state.items.includes('探测运行') === false
+      && state.items.includes('探测与观测') === false
       && state.selected === '模型探测'
-      && state.open
-      && state.breadcrumb.includes('探测与观测')
+      && state.hasSubmenu === false
+      && state.breadcrumb.includes('运行')
+      && state.breadcrumb.includes('模型探测')
+      && state.breadcrumb.includes('探测与观测') === false
       ? state : false;
   });
   if (!modelProbeNav.breadcrumb.includes('模型探测')) {
     throw new Error(`model probe breadcrumb missing its page name: ${JSON.stringify(modelProbeNav)}`);
   }
   const openedLogProbe = await evaluate(`(() => {
-    const item = [...document.querySelectorAll('.mh-app-menu .ant-menu-submenu .ant-menu-item')]
+    const item = [...document.querySelectorAll('.mh-app-menu .ant-menu-item')]
       .find((node) => node.innerText.trim() === '日志探测');
     if (!item) return false;
     item.click();
@@ -804,15 +811,23 @@ try {
   const logProbeNav = await poll('log probe keeps its own sidebar selection', async () => {
     const state = await readProbeNav();
     return state.selected === '日志探测'
-      && state.open
-      && state.breadcrumb.includes('探测与观测')
+      && state.hasSubmenu === false
+      && state.breadcrumb.includes('运行')
       && state.breadcrumb.includes('日志探测')
+      && state.breadcrumb.includes('探测与观测') === false
       ? state : false;
   });
-  if (JSON.stringify(logProbeNav.items) !== JSON.stringify(expectedProbeItems)) {
-    throw new Error(`probe section children changed: ${JSON.stringify(logProbeNav)}`);
+  for (const item of expectedProbeItems) {
+    if (!logProbeNav.items.includes(item)) {
+      throw new Error(`运行 probe entries changed: ${JSON.stringify(logProbeNav)}`);
+    }
   }
-  runtimeChecks.push('probe-section-sidebar-model-ledger-log');
+  for (const stale of ['探测运行', '探测与观测']) {
+    if (logProbeNav.items.includes(stale)) {
+      throw new Error(`stale probe navigation entry ${stale}: ${JSON.stringify(logProbeNav)}`);
+    }
+  }
+  runtimeChecks.push('probe-sidebar-model-log-direct');
   const zhProfitSettings = await openPage('zh-settings-profit', '/settings?tab=profit', {
     mustContain: ['收益数据源与统计范围', '主机', '端口', '数据库名', '用户名', '密码', 'SSL 模式', '连接超时（秒）'],
     waitApi: ['/api/v1/admin/profit/settings'],
@@ -1042,28 +1057,6 @@ try {
   }
   requestsTimeChecks.push('requests-clear-restores-today');
 
-  await navigate('/runtime?view=matrix', { expectedPath: '/runtime' });
-  await poll('matrix investigation action', () => evaluate(`(() => {
-    const row = [...document.querySelectorAll('tr')].find((item) => item.innerText.includes('deepseek-v4-pro'));
-    const button = row?.querySelector('button');
-    if (!button) return false;
-    button.click();
-    return true;
-  })()`));
-  await poll('matrix context carried into investigation', () => evaluate(`(() => {
-    const params = new URLSearchParams(location.search);
-    return params.get('view') === 'timeline' && params.get('kind') === 'event' && params.get('timelineModel') === 'deepseek-v4-pro' && Boolean(params.get('timelineProtocol'));
-  })()`));
-  // A matrix row can exist without a corresponding event in the bounded history.
-  await navigate('/runtime?view=timeline&kind=event', { expectedPath: '/runtime' });
-  await poll('open recent event', () => evaluate(`(() => {
-    const record = document.querySelector('main button[data-probe-record]');
-    if (!record) return false;
-    record.click();
-    return true;
-  })()`));
-  await poll('record diagnostics visible', () => evaluate(`document.body.innerText.includes('诊断信息') && document.body.innerText.includes('耗时（毫秒）')`));
-
   // FR-UI-014 / FR-DK-033: check the real drawer and preview API without issuing a key.
   await navigate('/keys', { expectedPath: '/keys' });
   const previewPath = '/api/v1/admin/downstream-keys/preview';
@@ -1108,7 +1101,7 @@ try {
   // table (no 查看 Key, no row navigation, five rows per page); /upstream/accounts
   // combines the two-column key workbench with the account ledger in one page.
   // Seed enough fixtures for both list pagers and the height-adaptive key pager.
-  const upstreamChecks = [];
+  upstreamChecks = [];
   const siteList = (await adminJson('GET', '/api/v1/admin/sites')).sites ?? [];
   const demoSite = siteList.find((site) => site.name === 'Demo Site');
   const managedSite = siteList.find((site) => site.name === 'Managed Site');
@@ -2140,12 +2133,39 @@ try {
   }
 
   // Downstream Key 倒挂 tab: a pure view switch (window-wide data is already loaded), with
-  // KPI + key cards, the mapping table, status filters, search and the per-row drawer.
+  // KPI + downstream key cards and their own pager. The mapping table, status filters, search
+  // and the per-row drawer live in the independent mappings tab below.
   await clickTabAndWait('下游 Key 倒挂', []);
   await poll('pricing downstream tab', async () =>
     (await evaluate('new URLSearchParams(location.search).get("priceTab")')) === 'downstream');
   await expectPricingTab('下游 Key 倒挂', ['downstream']);
   expectWindowRequestsUnchanged(pricingCounts(), 'when switching to the downstream tab');
+  const downstreamKeys = await evaluate(`(() => {
+    const content = document.querySelector('.ant-layout-content') || document.body;
+    return {
+      text: content.innerText,
+      keyCards: content.querySelectorAll('.mh-px-keycard').length,
+      pagers: content.querySelectorAll('.mh-px-pager .ant-pagination').length,
+    };
+  })()`);
+  pricingEvidence.downstreamKeys = { keyCards: downstreamKeys.keyCards, pagers: downstreamKeys.pagers };
+  for (const expected of ['demo-key', '倍率上限 / 默认计费倍率', '模型范围', '来源范围', '可用映射', '已核验', '确认倒挂', '无对账样本']) {
+    if (!downstreamKeys.text.includes(expected)) throw new Error(`/pricing downstream tab is missing ${expected}`);
+  }
+  if (!downstreamKeys.text.includes('个下游 Key')) {
+    throw new Error('/pricing downstream tab is missing the downstream key pager summary');
+  }
+  await screenshot('zh-pricing-downstream.png');
+  billingChecks.push('pricing-downstream-keys-tab');
+
+  // The mapping table is now an independent top-level tab; switching is still a pure view
+  // switch, with status filters, search and the per-row drawer.
+  await clickTabAndWait('上游 Key → 可用下游 Key', []);
+  await poll('pricing mappings tab', async () =>
+    (await evaluate('new URLSearchParams(location.search).get("priceTab")')) === 'mappings');
+  await expectPricingTab('上游 Key → 可用下游 Key', ['mappings']);
+  expectWindowRequestsUnchanged(pricingCounts(), 'when switching to the mappings tab');
+
   const downstreamRows = () => evaluate(`(() => {
     const content = document.querySelector('.ant-layout-content') || document.body;
     const tables = [...content.querySelectorAll('table')];
@@ -2171,7 +2191,7 @@ try {
     };
   })()`);
   pricingEvidence.downstream = { search: downstream.search, chips: downstream.chips };
-  for (const expected of ['demo-key', '倍率上限 / 默认计费倍率', '模型范围', '来源范围', '上游 Key → 可用下游 Key', '可用映射', '已核验', '确认倒挂', '无对账样本']) {
+  for (const expected of ['demo-key', '模型范围', '来源范围', '上游 Key → 可用下游 Key', '已核验', '无对账样本']) {
     if (!downstream.text.includes(expected)) throw new Error(`/pricing downstream tab is missing ${expected}`);
   }
   if (!downstream.search) throw new Error('/pricing downstream tab has no search input');
@@ -2183,7 +2203,7 @@ try {
       throw new Error(`/pricing downstream tab is missing status filter ${chip}: ${JSON.stringify(downstream.chips)}`);
     }
   }
-  await screenshot('zh-pricing-downstream.png');
+  await screenshot('zh-pricing-downstream-mappings.png');
   billingChecks.push('pricing-downstream-tab');
 
   const downstreamInitialRows = await downstreamRows();
@@ -2356,17 +2376,29 @@ try {
     billingChecks.push('pricing-records-request-deeplink');
   }
 
-  // Deep link: priceTab=downstream opens the downstream tab directly (and still never asks
-  // for the trend series on load).
+  // Deep link: priceTab=downstream opens the downstream key cards directly (and still never
+  // asks for the trend series on load).
   await openPage('zh-pricing-deeplink-downstream', '/pricing?priceTab=downstream', {
     waitApi: pricingWait,
     forbidApi: ['/api/v1/admin/pricing/series'],
   });
   await expectPricingTab('下游 Key 倒挂', ['downstream']);
-  if (!(await contentText()).includes('上游 Key → 可用下游 Key')) {
-    throw new Error('/pricing?priceTab=downstream did not render the downstream mapping view');
+  const downstreamDeepLink = await contentText();
+  if (!downstreamDeepLink.includes('demo-key') || !downstreamDeepLink.includes('个下游 Key')) {
+    throw new Error('/pricing?priceTab=downstream did not render the downstream key-card view');
   }
   billingChecks.push('pricing-tab-deeplink');
+
+  // Deep link: priceTab=mappings opens the independent upstream → downstream mapping tab.
+  await openPage('zh-pricing-deeplink-mappings', '/pricing?priceTab=mappings', {
+    waitApi: pricingWait,
+    forbidApi: ['/api/v1/admin/pricing/series'],
+  });
+  await expectPricingTab('上游 Key → 可用下游 Key', ['mappings']);
+  if (!(await contentText()).includes('上游 Key · 站点 / 账号')) {
+    throw new Error('/pricing?priceTab=mappings did not render the independent mappings view');
+  }
+  billingChecks.push('pricing-tab-deeplink-mappings');
 
   if (!pricingOnly) {
   // /cache: the "compare with cost" link keeps the window (FR-BILL-034).
@@ -2420,7 +2452,8 @@ try {
     ['/sites?filter=x', '/upstream/sites', '?filter=x'],
     ['/logs?page=2', '/requests', '?page=2'],
     ['/consumption?start=2026-01-01', '/cost', '?start=2026-01-01'],
-    ['/probe-flow?tab=obs-events&trace=x', '/runtime', '?tab=obs-events&trace=x'],
+    ['/probe-flow?tab=obs-events&trace=x', '/runtime/probe', '?tab=obs-events&trace=x'],
+    ['/runtime?view=matrix', '/runtime/probe', '?view=matrix'],
     ['/traffic?tab=cost&x=1', '/cost', '?tab=cost&x=1'],
     ['/traffic?tab=logs', '/requests', '?tab=logs'],
   ];
@@ -2486,13 +2519,19 @@ try {
     ['/keys', 'keys', true, ['demo-key'], {}],
     ['/requests', 'requests', true, ['deepseek-v4-pro'], {}],
     [
-      '/runtime?view=matrix',
-      'runtime',
+      '/runtime/probe',
+      'model-probe',
       true,
-      ['deepseek-v4-pro', 'Failed or retrying only'],
-      { waitApi: ['/api/v1/admin/probe-flow/matrix'] },
+      ['Model probing · Causal ledger', 'All targets'],
+      {
+        waitApi: ['/api/v1/admin/probe-flow/ledger', '/api/v1/admin/key-sources'],
+        forbidApi: [
+          '/api/v1/admin/probe-flow/overview',
+          '/api/v1/admin/probe-flow/matrix',
+          '/api/v1/admin/probe-flow/timeline',
+        ],
+      },
     ],
-    ['/runtime', 'runtime-overview', true, ['Conversion probes'], { waitApi: ['/api/v1/admin/probe-flow/overview'] }],
     [
       '/runtime/log-probe',
       'runtime-log-probe',
@@ -2533,10 +2572,11 @@ try {
       'pricing',
       true,
 // FR-UI-033 option B: English tabs and the ledger summary; the trend series must not be
-      // requested on load. Deep links further down walk the other three tabs for CJK residue.
+      // requested on load. Deep links further down walk the other tabs for CJK residue.
       [
         'Upstream price ledger',
         'Downstream key inversion',
+        'Upstream key → eligible downstream key',
         'Model ranges & basis',
         'Line-by-line records',
         'Downstream inverted',
@@ -2556,7 +2596,21 @@ try {
       '/pricing?priceTab=downstream',
       'pricing-downstream',
       true,
-      ['Downstream key inversion', 'demo-key', 'Available mappings', 'Upstream key → eligible downstream key'],
+      ['Downstream key inversion', 'demo-key', 'Available mappings', 'Rate cap / default billing rate', 'downstream keys'],
+      {
+        waitApi: [
+          '/api/v1/admin/pricing',
+          '/api/v1/admin/pricing/standard-check',
+          '/api/v1/admin/pricing/downstream-check',
+        ],
+        forbidApi: ['/api/v1/admin/pricing/series'],
+      },
+    ],
+    [
+      '/pricing?priceTab=mappings',
+      'pricing-downstream-mappings',
+      true,
+      ['Upstream key → eligible downstream key', 'Upstream key · site / account', 'Eligible downstream key · billing', 'Highest upstream equivalent · discounted ÷ standard'],
       {
         waitApi: [
           '/api/v1/admin/pricing',

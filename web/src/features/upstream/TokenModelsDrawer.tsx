@@ -52,6 +52,9 @@ export function TokenModelsDrawer({ token, onClose }: TokenModelsDrawerProps) {
   const refreshMutation = useMutation({
     mutationFn: () => api.refreshTokenModels(tokenId),
     onSuccess: (data) => {
+      // FR-UI-012: the response already carries the new model list; show it immediately
+      // instead of leaving the old enabled/available states on screen until refetch.
+      queryClient.setQueryData(upstreamQueryKeys.tokenModels(tokenId), data);
       queryClient.invalidateQueries({ queryKey: upstreamQueryKeys.tokenModels(tokenId) });
       setSelectedRowKeys([]);
       message.success(t('token.models.refreshed', { count: data.total }));
@@ -61,7 +64,10 @@ export function TokenModelsDrawer({ token, onClose }: TokenModelsDrawerProps) {
   const bulkMutation = useMutation({
     mutationFn: (input: { names: string[]; enabled: boolean }) =>
       api.patchTokenModels(tokenId, input),
-    onSuccess: (_data, input) => {
+    onSuccess: (data, input) => {
+      // FR-UI-012: status toggles are visible as soon as PATCH resolves, not only after
+      // the follow-up GET; invalidation still canonicalises the list.
+      queryClient.setQueryData(upstreamQueryKeys.tokenModels(tokenId), data);
       queryClient.invalidateQueries({ queryKey: upstreamQueryKeys.tokenModels(tokenId) });
       setSelectedRowKeys([]);
       message.success(t('token.models.updated', { count: input.names.length }));

@@ -52,7 +52,7 @@ func Authenticate(store *persistence.Store, r *http.Request) (domain.KeyPolicy, 
 		return domain.KeyPolicy{}, authError(domain.CodeUnauthorized, "缺少分发 Key：请在 Authorization 头使用 Bearer sk-…")
 	}
 	// 只存哈希：库里没有明文可比（FR-DK-001 / NFR-SEC-004）。
-	policy, err := store.GetKeyByHash(r.Context(), secure.Hash(secret))
+	policy, err := store.GetKeyAuthByHash(r.Context(), secure.Hash(secret))
 	if err != nil {
 		if errors.Is(err, persistence.ErrNotFound) {
 			return domain.KeyPolicy{}, authError(domain.CodeUnauthorized, "分发 Key 无效")
