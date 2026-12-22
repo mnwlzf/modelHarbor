@@ -59,6 +59,17 @@ var (
 	errConvertedStreamClientWrite   = errors.New("client sse write failed")
 )
 
+// convertedStreamUpstreamError 携带上游流内错误事件的原始文本（FR-RT-047 / NFR-SEC-016）。
+// 它包装 errConvertedStreamUpstreamError，使既有 errors.Is 哨兵判定保持不变；原文只随
+// recordAttempt 落库供管理员详情读取，不写日志、不返回下游。
+type convertedStreamUpstreamError struct {
+	event []byte
+}
+
+func (e *convertedStreamUpstreamError) Error() string { return errConvertedStreamUpstreamError.Error() }
+
+func (e *convertedStreamUpstreamError) Unwrap() error { return errConvertedStreamUpstreamError }
+
 // 转换诊断码（plan-m3 §2.3 / FR-PROTO-014）：只进尝试记录与日志，不进客户端错误信封。
 const (
 	diagRequestConversionPrefix               = "request_conversion_"
@@ -270,7 +281,9 @@ func (g *Gateway) runAttempt(parent context.Context, w http.ResponseWriter, r *h
 		return g.relayBody(parent, attemptCtx, w, reqID, seq, meta, cand, switched, attemptStart, resp)
 	}
 
-	// 非 2xx：先关响应体（不读取上游错误原文，NFR-SEC-010）。
+	// 非 2xx：读取上游原始错误正文，仅用于管理员请求详情（FR-RT-047 / NFR-SEC-016）。
+	// 最多保留 64 KiB、读取有 2 秒超时保护；原文绝不写 slog、绝不返回下游。
+	errorBody := captureHTTPErrorBody(resp)
 	_ = resp.Body.Close()
 	duration := g.clock.Now().Sub(attemptStart).Milliseconds()
 	switch {
@@ -281,9 +294,9 @@ func (g *Gateway) runAttempt(parent context.Context, w http.ResponseWriter, r *h
 		if cooldown.Reason != "" {
 			code = cooldown.Reason
 		}
-		g.recordAttempt(parent, reqID, seq, meta, cand, switched, attemptFailed, domain.AttemptData{
+		g.recordAttempt(parent, reqID, seq, meta, cand, switched, attemptFailed, withErrorDetail(domain.AttemptData{
 			HTTPStatus: status, ErrorCode: code, ErrorClass: classAuth, DurationMS: duration,
-		})
+		}, errorBody))
 		return &attemptResult{final: false}
 
 	case status == http.StatusTooManyRequests:
@@ -293,51 +306,51 @@ func (g *Gateway) runAttempt(parent context.Context, w http.ResponseWriter, r *h
 		if cooldown.Reason != "" {
 			code = cooldown.Reason
 		}
-		g.recordAttempt(parent, reqID, seq, meta, cand, switched, attemptFailed, domain.AttemptData{
+		g.recordAttempt(parent, reqID, seq, meta, cand, switched, attemptFailed, withErrorDetail(domain.AttemptData{
 			HTTPStatus: status, ErrorCode: code, ErrorClass: classRateLimit, DurationMS: duration,
-		})
+		}, errorBody))
 		return &attemptResult{final: false}
 
 	case status == http.StatusNotFound || status == http.StatusMethodNotAllowed:
 		// FR-RT-026 / FR-POOL-032：404/405 = 该协议不存在 → 按**上游协议**记 unsupported 证据，
 		// 不冷却，换候选（plan-m3 §5.6）。
 		g.recordUnsupportedEvidence(parent, meta, cand, upstreamKind, status)
-		g.recordAttempt(parent, reqID, seq, meta, cand, switched, attemptFailed, domain.AttemptData{
+		g.recordAttempt(parent, reqID, seq, meta, cand, switched, attemptFailed, withErrorDetail(domain.AttemptData{
 			HTTPStatus: status, ErrorCode: domain.ReasonProtocolUnsupported, ErrorClass: classProtocol, DurationMS: duration,
-		})
+		}, errorBody))
 		return &attemptResult{final: false}
 
 	case status == http.StatusBadRequest || status == http.StatusUnprocessableEntity:
 		// FR-PROTO-028：上游明确拒绝，不重试；保留语义状态，不冷却（FR-PROTO-037）。
-		g.recordAttempt(parent, reqID, seq, meta, cand, switched, attemptFailed, domain.AttemptData{
+		g.recordAttempt(parent, reqID, seq, meta, cand, switched, attemptFailed, withErrorDetail(domain.AttemptData{
 			HTTPStatus: status, ErrorCode: codeUpstreamRequestRejected, ErrorClass: classUpstreamRejected, DurationMS: duration,
-		})
+		}, errorBody))
 		return &attemptResult{final: true, status: domain.RequestFailed, settled: microPtr(0),
 			errorCode: codeUpstreamRequestRejected, httpStatus: status}
 
 	case status >= 500 && status <= 599:
 		// R4：5xx 不重放；通道冷却 15 秒；结果未知（FR-RT-021/FR-RT-028）。
 		g.cooldowns.ApplyNetwork(parent, scopes, CooldownReasonUnavailable)
-		g.recordAttempt(parent, reqID, seq, meta, cand, switched, attemptUnknown, domain.AttemptData{
+		g.recordAttempt(parent, reqID, seq, meta, cand, switched, attemptUnknown, withErrorDetail(domain.AttemptData{
 			HTTPStatus: status, ErrorCode: domain.ReasonUpstreamExecutionStopped, ErrorClass: classUpstreamError, DurationMS: duration,
-		})
+		}, errorBody))
 		return &attemptResult{final: true, status: domain.RequestUnknown, settled: nil,
 			errorCode: domain.ReasonUpstreamExecutionStopped, httpStatus: http.StatusBadGateway}
 
 	case status >= 400 && status < 500:
 		// 其余 4xx（402/409/413…）：上游明确拒绝，保留状态，不重试。
-		g.recordAttempt(parent, reqID, seq, meta, cand, switched, attemptFailed, domain.AttemptData{
+		g.recordAttempt(parent, reqID, seq, meta, cand, switched, attemptFailed, withErrorDetail(domain.AttemptData{
 			HTTPStatus: status, ErrorCode: codeUpstreamRequestRejected, ErrorClass: classUpstreamRejected, DurationMS: duration,
-		})
+		}, errorBody))
 		return &attemptResult{final: true, status: domain.RequestFailed, settled: microPtr(0),
 			errorCode: codeUpstreamRequestRejected, httpStatus: status}
 
 	default:
 		// 1xx/3xx（适配器不跟随重定向）：无效响应，按未知处理。
 		g.cooldowns.ApplyNetwork(parent, scopes, CooldownReasonInvalidReply)
-		g.recordAttempt(parent, reqID, seq, meta, cand, switched, attemptUnknown, domain.AttemptData{
+		g.recordAttempt(parent, reqID, seq, meta, cand, switched, attemptUnknown, withErrorDetail(domain.AttemptData{
 			HTTPStatus: status, ErrorCode: domain.ReasonUpstreamExecutionStopped, ErrorClass: classInvalidResponse, DurationMS: duration,
-		})
+		}, errorBody))
 		return &attemptResult{final: true, status: domain.RequestUnknown, settled: nil,
 			errorCode: domain.ReasonUpstreamExecutionStopped, httpStatus: http.StatusBadGateway}
 	}
@@ -360,20 +373,23 @@ func (g *Gateway) handleForwardError(parent, attemptCtx context.Context, reqID i
 			errorCode: domain.ReasonRequestCancelled, httpStatus: statusClientClosed}
 	}
 
+	// FR-RT-047 / NFR-SEC-016：传输错误原文只进管理员详情；取 *url.Error 内层 cause，
+	// 不写完整 URL。客户端主动取消的分支已在上面返回，不记原文。分类语义保持不变。
+	transport := transportErrorCapture(err)
 	if errors.Is(attemptCtx.Err(), context.DeadlineExceeded) {
 		g.cooldowns.ApplyNetwork(parent, scopes, CooldownReasonUnavailable)
-		g.recordAttempt(parent, reqID, seq, meta, cand, switched, attemptUnknown, domain.AttemptData{
+		g.recordAttempt(parent, reqID, seq, meta, cand, switched, attemptUnknown, withErrorDetail(domain.AttemptData{
 			ErrorCode: domain.ReasonRequestDeadlineExceeded, ErrorClass: classTimeout, DurationMS: duration,
-		})
+		}, transport))
 		return &attemptResult{final: true, status: domain.RequestUnknown, settled: nil,
 			errorCode: domain.ReasonRequestDeadlineExceeded, httpStatus: http.StatusGatewayTimeout}
 	}
 
 	// 网络错误（连接失败/重置/无效响应）：不重放，通道冷却 15 秒。
 	g.cooldowns.ApplyNetwork(parent, scopes, CooldownReasonUnavailable)
-	g.recordAttempt(parent, reqID, seq, meta, cand, switched, attemptUnknown, domain.AttemptData{
+	g.recordAttempt(parent, reqID, seq, meta, cand, switched, attemptUnknown, withErrorDetail(domain.AttemptData{
 		ErrorCode: domain.ReasonUpstreamExecutionStopped, ErrorClass: classNetwork, DurationMS: duration,
-	})
+	}, transport))
 	return &attemptResult{final: true, status: domain.RequestUnknown, settled: nil,
 		errorCode: domain.ReasonUpstreamExecutionStopped, httpStatus: http.StatusBadGateway}
 }
@@ -517,10 +533,12 @@ func (g *Gateway) relayStream(parent, attemptCtx context.Context, w http.Respons
 	if !isEventStream(resp.Header.Get("Content-Type")) {
 		// 上游未按 SSE 返回：M0 不换候选（已收到 2xx），按 5xx 处理（结果未知）。
 		g.cooldowns.ApplyNetwork(parent, scopes, CooldownReasonInvalidReply)
-		g.recordAttempt(parent, reqID, seq, meta, cand, switched, attemptUnknown, domain.AttemptData{
+		// FR-RT-047 / NFR-SEC-016：2xx 非 SSE 的上游正文同样只进管理员详情（≤64 KiB）。
+		errorBody := captureHTTPErrorBody(resp)
+		g.recordAttempt(parent, reqID, seq, meta, cand, switched, attemptUnknown, withErrorDetail(domain.AttemptData{
 			HTTPStatus: resp.StatusCode, ErrorCode: domain.ReasonUpstreamNotSSE, ErrorClass: classInvalidResponse,
 			DurationMS: g.clock.Now().Sub(attemptStart).Milliseconds(),
-		})
+		}, errorBody))
 		return &attemptResult{final: true, status: domain.RequestUnknown, settled: nil,
 			errorCode: domain.ReasonUpstreamNotSSE, httpStatus: http.StatusBadGateway}
 	}
@@ -543,13 +561,15 @@ func (g *Gateway) relayStream(parent, attemptCtx context.Context, w http.Respons
 
 	reader := bufio.NewReaderSize(resp.Body, 64<<10)
 	var (
-		eventBuf    bytes.Buffer
-		usage       *domain.Usage
-		totalBytes  int64
-		firstByteAt time.Time
-		sawDone     bool
-		sawError    bool
-		sawTerminal bool
+		eventBuf            bytes.Buffer
+		usage               *domain.Usage
+		totalBytes          int64
+		firstByteAt         time.Time
+		sawDone             bool
+		sawError            bool
+		sawTerminal         bool
+		errorEventDetail    string
+		errorEventTruncated bool
 	)
 
 	flushEvent := func() {
@@ -562,6 +582,10 @@ func (g *Gateway) relayStream(parent, attemptCtx context.Context, w http.Respons
 			usage = mergeUsage(usage, u)
 		}
 		if isStreamErrorEvent(meta.kind, raw) {
+			// FR-RT-047：保留首个上游错误事件的原始文本，只用于管理员请求详情。
+			if !sawError {
+				errorEventDetail, errorEventTruncated = boundedErrorDetail(raw)
+			}
 			sawError = true
 		}
 	}
@@ -629,6 +653,8 @@ func (g *Gateway) relayStream(parent, attemptCtx context.Context, w http.Respons
 		g.recordAttempt(parent, reqID, seq, meta, cand, switched, attemptFailed, domain.AttemptData{
 			HTTPStatus: resp.StatusCode, DurationMS: duration, TTFTMS: ttft, Bytes: totalBytes,
 			Usage: usage, CostMicro: settled, ErrorCode: codeUpstreamRequestRejected, ErrorClass: classUpstreamError,
+			ErrorDetail: errorEventDetail, ErrorDetailSource: domain.ErrorDetailSourceStreamEvent,
+			ErrorDetailTruncated: errorEventTruncated,
 		})
 		return &attemptResult{final: true, wroteResponse: true, status: domain.RequestFailed,
 			settled: settled, usage: usage, costSource: costSource,
@@ -671,10 +697,12 @@ func (g *Gateway) relayConvertedStream(parent, attemptCtx context.Context, w htt
 	if !isEventStream(resp.Header.Get("Content-Type")) {
 		// 已收到 2xx 但不是 SSE：与原生路径同语义，不换候选，按无效响应处理（FR-PROTO-020）。
 		g.cooldowns.ApplyNetwork(parent, scopes, CooldownReasonInvalidReply)
-		g.recordAttempt(parent, reqID, seq, meta, cand, switched, attemptUnknown, domain.AttemptData{
+		// FR-RT-047 / NFR-SEC-016：2xx 非 SSE 的上游正文同样只进管理员详情（≤64 KiB）。
+		errorBody := captureHTTPErrorBody(resp)
+		g.recordAttempt(parent, reqID, seq, meta, cand, switched, attemptUnknown, withErrorDetail(domain.AttemptData{
 			HTTPStatus: resp.StatusCode, ErrorCode: domain.ReasonUpstreamNotSSE, ErrorClass: classInvalidResponse,
 			DurationMS: g.clock.Now().Sub(attemptStart).Milliseconds(),
-		})
+		}, errorBody))
 		return &attemptResult{final: true, status: domain.RequestUnknown, settled: nil,
 			errorCode: domain.ReasonUpstreamNotSSE, httpStatus: http.StatusBadGateway}
 	}
@@ -746,7 +774,8 @@ func (g *Gateway) relayConvertedStream(parent, attemptCtx context.Context, w htt
 		}
 		if isStreamErrorEvent(upstreamKind, raw) {
 			// 上游错误事件不喂转换器：由调用方写客户端协议的唯一错误事件。
-			return errConvertedStreamUpstreamError
+			// FR-RT-047：原始事件文本随哨兵错误安全带到 convertedStreamUpstreamError。
+			return &convertedStreamUpstreamError{event: raw}
 		}
 		frames, pushErr := conv.Push(raw)
 		if pushErr != nil {
@@ -771,8 +800,14 @@ func (g *Gateway) relayConvertedStream(parent, attemptCtx context.Context, w htt
 		case errors.Is(flushErr, errConvertedStreamClientWrite):
 			return g.streamClientGone(parent, reqID, seq, meta, cand, switched, attemptStart, totalBytes)
 		case errors.Is(flushErr, errConvertedStreamUpstreamError):
+			// FR-RT-047：把上游错误事件原文带进落库分支，供管理员请求详情读取。
+			var eventErr *convertedStreamUpstreamError
+			if errors.As(flushErr, &eventErr) {
+				return g.convertedStreamUpstreamError(parent, w, flusher, reqID, seq, meta, cand, switched,
+					attemptStart, firstByteAt, totalBytes, usage, resp.StatusCode, eventErr.event)
+			}
 			return g.convertedStreamUpstreamError(parent, w, flusher, reqID, seq, meta, cand, switched,
-				attemptStart, firstByteAt, totalBytes, usage, resp.StatusCode)
+				attemptStart, firstByteAt, totalBytes, usage, resp.StatusCode, nil)
 		default:
 			return g.convertedStreamConversionFailure(parent, w, flusher, reqID, seq, meta, cand, switched,
 				attemptStart, firstByteAt, totalBytes, usage, resp.StatusCode, flushErr)
@@ -887,9 +922,12 @@ func (g *Gateway) relayConvertedStream(parent, attemptCtx context.Context, w htt
 // convertedStreamUpstreamError 处理上游流内错误事件（plan-m3 §5.5）：
 // 不喂转换器；写客户端协议唯一的 StreamErrorEvent(client, upstream_request_rejected)；
 // 尝试 failed、请求 failed；settled 按已累积 usage（缺失则 nil，不强写 0）。
+// FR-RT-047 / NFR-SEC-016：upstreamErrorEvent 是上游错误事件的原始文本，只进尝试记录
+// （errorDetail/errorDetailSource，≤64 KiB），不写日志、不返回下游。
 func (g *Gateway) convertedStreamUpstreamError(parent context.Context, w http.ResponseWriter, flusher http.Flusher,
 	reqID int64, seq int, meta requestMeta, cand domain.Candidate, switched bool,
-	attemptStart, firstByteAt time.Time, totalBytes int64, usage *domain.Usage, upstreamStatus int) *attemptResult {
+	attemptStart, firstByteAt time.Time, totalBytes int64, usage *domain.Usage, upstreamStatus int,
+	upstreamErrorEvent []byte) *attemptResult {
 
 	if parent.Err() != nil {
 		return g.streamClientGone(parent, reqID, seq, meta, cand, switched, attemptStart, totalBytes)
@@ -902,11 +940,14 @@ func (g *Gateway) convertedStreamUpstreamError(parent context.Context, w http.Re
 		flusher.Flush()
 	}
 	settled, costSource := g.settle(cand, usage)
+	eventDetail, eventTruncated := boundedErrorDetail(upstreamErrorEvent)
 	g.recordAttempt(parent, reqID, seq, meta, cand, switched, attemptFailed, domain.AttemptData{
 		HTTPStatus: upstreamStatus, DurationMS: g.clock.Now().Sub(attemptStart).Milliseconds(),
 		TTFTMS: ttftMillis(attemptStart, firstByteAt), Bytes: totalBytes,
 		Usage: usage, CostMicro: settled,
 		ErrorCode: codeUpstreamRequestRejected, ErrorClass: classUpstreamError,
+		ErrorDetail: eventDetail, ErrorDetailSource: domain.ErrorDetailSourceStreamEvent,
+		ErrorDetailTruncated: eventTruncated,
 	})
 	return &attemptResult{final: true, wroteResponse: true, status: domain.RequestFailed,
 		settled: settled, usage: usage, costSource: costSource,
@@ -1161,6 +1202,16 @@ func (g *Gateway) recordAttempt(parent context.Context, reqID int64, seq int, me
 	if data.AccountID == 0 {
 		data.AccountID = cand.AccountID
 	}
+	// FR-RT-047：候选快照的站点/账号/上游 Key 名称复制进尝试记录；调用方显式给出则保留。
+	if data.SiteName == "" {
+		data.SiteName = cand.SiteName
+	}
+	if data.AccountName == "" {
+		data.AccountName = cand.AccountName
+	}
+	if data.TokenName == "" {
+		data.TokenName = cand.TokenName
+	}
 	// 管理代次（FR-UP-012 / plan-m4 §8）：候选携带准入时的账号代次；调用方显式给出
 	// 非零代次时保留（例如按候选快照重放的路径），缺省 0 不伪造代次。
 	if data.ManagementEpoch == 0 {
@@ -1320,8 +1371,10 @@ func (g *Gateway) finishRequest(parent context.Context, reqID int64, startedAt t
 	// FR-RT-032：请求快照保存每次尝试链；persistence 的 switched 过滤与
 	// /requests/summary 读的是 data.attempts（GetRequest 另有表合并），
 	// 因此这里在所有 AddAttempt 之后回填一次。
+	// FR-RT-047 / NFR-SEC-016：快照副本剔除 errorDetail*，原文只留在 proxy_attempts.data；
+	// 名称/错误码/usage/状态等其余字段保留（GetRequest 合并尝试表后详情仍返回原文）。
 	if attempts, err := g.store.ListAttempts(pctx, reqID); err == nil {
-		data.Attempts = attempts
+		data.Attempts = stripAttemptErrorDetailsForSnapshot(attempts)
 	} else {
 		g.log.Warn("gateway.attempt_snapshot_failed", "requestDbId", reqID, "error", err)
 	}

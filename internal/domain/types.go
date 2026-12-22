@@ -50,6 +50,16 @@ const (
 	RequestCancelled = "cancelled"
 )
 
+// 失败诊断原文来源（FR-RT-047 / NFR-SEC-016）：只出现在管理员请求详情的
+// attempts[].data.errorDetailSource，旧记录/未捕获时缺失。原文只在失败场景捕获，
+// 不写运行日志、不返回下游、不写遥测。
+const (
+	ErrorDetailSourceHTTPBody      = "upstream_http_body"
+	ErrorDetailSourceBodyReadError = "upstream_body_read_error"
+	ErrorDetailSourceStreamEvent   = "upstream_stream_event"
+	ErrorDetailSourceTransport     = "transport_error"
+)
+
 // 计费模式（FR-UP-031 / FR-POOL-002）。
 const (
 	BillingBalance      = "balance"
@@ -498,11 +508,16 @@ func (e ProtocolEvidence) Supported(now time.Time) bool {
 // ----------------------------- 决策与请求 -----------------------------
 
 type Candidate struct {
-	RouteID          int64   `json:"routeId"`
-	ChannelID        int64   `json:"channelId"`
-	TokenID          int64   `json:"tokenId"`
-	SiteID           int64   `json:"siteId"`
-	AccountID        int64   `json:"accountId"`
+	RouteID   int64 `json:"routeId"`
+	ChannelID int64 `json:"channelId"`
+	TokenID   int64 `json:"tokenId"`
+	SiteID    int64 `json:"siteId"`
+	AccountID int64 `json:"accountId"`
+	// FR-RT-047：候选快照记录准入时的站点/账号/上游 Key 名称，供管理台请求详情
+	// 直接展示实际来源；旧快照缺失时读取端按当前库 best-effort 回填。仅展示，不参与准入。
+	SiteName         string  `json:"siteName,omitempty"`
+	AccountName      string  `json:"accountName,omitempty"`
+	TokenName        string  `json:"tokenName,omitempty"`
 	PublicModel      string  `json:"model"`
 	UpstreamModel    string  `json:"upstreamModel"`
 	ClientProtocol   string  `json:"clientProtocol"`
@@ -576,8 +591,12 @@ type Attempt struct {
 }
 
 type AttemptData struct {
-	SiteID           int64  `json:"siteId,omitempty"`
-	AccountID        int64  `json:"accountId,omitempty"`
+	SiteID    int64 `json:"siteId,omitempty"`
+	AccountID int64 `json:"accountId,omitempty"`
+	// FR-RT-047：尝试发生时的站点/账号/上游 Key 名称快照（由候选复制，显式值优先）。
+	SiteName         string `json:"siteName,omitempty"`
+	AccountName      string `json:"accountName,omitempty"`
+	TokenName        string `json:"tokenName,omitempty"`
 	UpstreamModel    string `json:"upstreamModel,omitempty"`
 	ClientProtocol   string `json:"clientProtocol,omitempty"`
 	UpstreamProtocol string `json:"upstreamProtocol,omitempty"`
@@ -585,6 +604,12 @@ type AttemptData struct {
 	HTTPStatus       int    `json:"httpStatus,omitempty"`
 	ErrorCode        string `json:"errorCode,omitempty"`
 	ErrorClass       string `json:"errorClass,omitempty"`
+	// FR-RT-047 / NFR-SEC-016：仅失败尝试捕获的有限诊断原文（≤64 KiB），只供管理员
+	// 请求详情读取；绝不写 slog/运行日志、不返回下游、不写遥测，也不捕获成功响应正文。
+	// 空正文时只带 errorDetailSource、不写 errorDetail；旧记录缺失时保持缺失、不补造。
+	ErrorDetail          string `json:"errorDetail,omitempty"`
+	ErrorDetailSource    string `json:"errorDetailSource,omitempty"`
+	ErrorDetailTruncated bool   `json:"errorDetailTruncated,omitempty"`
 	// DiagnosticCode 是转换失败的稳定细码（FR-PROTO-014），只进尝试记录与日志，
 	// 不进客户端错误信封；非转换失败为空。
 	DiagnosticCode string `json:"diagnosticCode,omitempty"`

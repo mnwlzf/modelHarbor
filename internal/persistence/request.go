@@ -98,7 +98,34 @@ func (s *Store) ListRequests(ctx context.Context, f domain.RequestFilter) ([]dom
 	if err := s.attachUpstreamActualCosts(ctx, page); err != nil {
 		return nil, err
 	}
+	// FR-RT-047 / NFR-SEC-016：诊断原文只在管理员请求详情（GetRequest）返回。
+	// 列表只保留既有 attempts 语义（数量/状态/错误码/usage/名称等），在响应副本上剔除
+	// errorDetail*；不写库、不影响详情与计数/概览。
+	for _, record := range page {
+		stripAttemptErrorDetails(record)
+	}
 	return all[start:end], nil
+}
+
+// stripAttemptErrorDetails 清除列表响应副本中的失败诊断原文
+// （data.attempts[].data.errorDetail/errorDetailSource/errorDetailTruncated，及
+// 可能存在的顶层 attempts 同名字段）。名称与其他尝试字段保持不变。
+func stripAttemptErrorDetails(record *domain.RequestRecord) {
+	if record == nil {
+		return
+	}
+	for i := range record.Data.Attempts {
+		a := &record.Data.Attempts[i]
+		a.Data.ErrorDetail = ""
+		a.Data.ErrorDetailSource = ""
+		a.Data.ErrorDetailTruncated = false
+	}
+	for i := range record.Attempts {
+		a := &record.Attempts[i]
+		a.Data.ErrorDetail = ""
+		a.Data.ErrorDetailSource = ""
+		a.Data.ErrorDetailTruncated = false
+	}
 }
 
 // FR-BILL-035: attachUpstreamActualCosts adds exact upstream actual_cost totals only when every
@@ -240,7 +267,150 @@ func (s *Store) GetRequest(ctx context.Context, id int64) (domain.RequestRecord,
 	}
 	rec.Attempts = attempts
 	rec.Data.Attempts = attempts
+	// FR-RT-047：旧记录没有名称快照/诊断原文时，只按当前库 best-effort 回填名称；
+	// 已保存名称优先，查不到实体时名称保持空串（由前端按语言回退 ID 占位），errorDetail 不补造。
+	s.backfillRequestIdentityNames(ctx, &rec)
 	return rec, nil
+}
+
+// ----------------------------- 名称回填（FR-RT-047） -----------------------------
+
+// requestTokenIdentity 是回填尝试/候选身份时从当前库读到的上游 Key 链路事实。
+type requestTokenIdentity struct {
+	name      string
+	accountID int64
+	siteID    int64
+}
+
+// requestIdentityResolver 在一次请求详情读取内按 ID 缓存名称查询（同一 ID 只查一次）。
+type requestIdentityResolver struct {
+	store    *Store
+	ctx      context.Context
+	sites    map[int64]string
+	accounts map[int64]string
+	tokens   map[int64]requestTokenIdentity
+}
+
+func newRequestIdentityResolver(ctx context.Context, store *Store) *requestIdentityResolver {
+	return &requestIdentityResolver{
+		store:    store,
+		ctx:      ctx,
+		sites:    make(map[int64]string),
+		accounts: make(map[int64]string),
+		tokens:   make(map[int64]requestTokenIdentity),
+	}
+}
+
+// siteName 按 ID 查当前站点名称；实体已删/查询失败返回空串（不写占位，前端本地化回退）。
+func (r *requestIdentityResolver) siteName(id int64) string {
+	if id <= 0 {
+		return ""
+	}
+	if name, ok := r.sites[id]; ok {
+		return name
+	}
+	name := ""
+	if site, err := r.store.GetSite(r.ctx, id); err == nil {
+		name = site.Name
+	}
+	r.sites[id] = name
+	return name
+}
+
+// accountName 按 ID 查当前账号名称；实体已删/查询失败返回空串（不写占位）。
+func (r *requestIdentityResolver) accountName(id int64) string {
+	if id <= 0 {
+		return ""
+	}
+	if name, ok := r.accounts[id]; ok {
+		return name
+	}
+	name := ""
+	if account, err := r.store.GetAccount(r.ctx, id); err == nil {
+		name = account.Name
+	}
+	r.accounts[id] = name
+	return name
+}
+
+// token 按 ID 查当前上游 Key（名称 + 所属账号/站点），用于 ID 缺失时沿 token 链路回填。
+func (r *requestIdentityResolver) token(id int64) requestTokenIdentity {
+	if id <= 0 {
+		return requestTokenIdentity{}
+	}
+	if tok, ok := r.tokens[id]; ok {
+		return tok
+	}
+	tok := requestTokenIdentity{}
+	if token, err := r.store.GetToken(r.ctx, id); err == nil {
+		tok = requestTokenIdentity{name: token.Name, accountID: token.AccountID, siteID: token.SiteID}
+	}
+	r.tokens[id] = tok
+	return tok
+}
+
+// backfillRequestIdentityNames 为旧记录回填候选与尝试的站点/账号/上游 Key 名称快照：
+//   - 仅当记录缺少名称时，才按 ID 用当前库名称回填（已保存快照优先，不被改名覆盖）；
+//   - 尝试缺少站点/账号 ID 时，沿 tokenId 的当前账号/站点链路取 ID 再查名称；
+//   - 只有查到真实名称才写入；实体缺失/已删除/查询失败/ID 缺失时保持空串（omitempty），
+//     由管理台按当前语言本地化回退成 "站点 #id / 账号 #id / 上游 Key #id"；
+//     后端不写中文占位，避免与前端名称+ID 拼装重复或被英文界面误用；
+//   - 不触碰 errorDetail：旧记录没有原文就保持缺失，不补造、不回填原文。
+//
+// 只读、无表列/迁移。
+func (s *Store) backfillRequestIdentityNames(ctx context.Context, rec *domain.RequestRecord) {
+	if rec == nil {
+		return
+	}
+	r := newRequestIdentityResolver(ctx, s)
+	for i := range rec.Data.Decision.Candidates {
+		c := &rec.Data.Decision.Candidates[i]
+		var tok requestTokenIdentity
+		if c.TokenID > 0 && (c.SiteName == "" || c.AccountName == "" || c.TokenName == "" || c.SiteID <= 0 || c.AccountID <= 0) {
+			tok = r.token(c.TokenID)
+		}
+		siteID, accountID := c.SiteID, c.AccountID
+		if siteID <= 0 {
+			siteID = tok.siteID
+		}
+		if accountID <= 0 {
+			accountID = tok.accountID
+		}
+		if c.SiteName == "" {
+			c.SiteName = r.siteName(siteID)
+		}
+		if c.AccountName == "" {
+			c.AccountName = r.accountName(accountID)
+		}
+		if c.TokenName == "" {
+			c.TokenName = tok.name
+		}
+	}
+	// GetRequest 把同一 attempts 切片同时挂到 rec.Attempts 与 rec.Data.Attempts，
+	// 回填 rec.Attempts 即同时生效。
+	for i := range rec.Attempts {
+		a := &rec.Attempts[i]
+		var tok requestTokenIdentity
+		if a.TokenID > 0 && (a.Data.SiteName == "" || a.Data.AccountName == "" || a.Data.TokenName == "" || a.Data.SiteID <= 0 || a.Data.AccountID <= 0) {
+			tok = r.token(a.TokenID)
+		}
+		siteID, accountID := a.Data.SiteID, a.Data.AccountID
+		if siteID <= 0 {
+			siteID = tok.siteID
+		}
+		if accountID <= 0 {
+			accountID = tok.accountID
+		}
+		if a.Data.SiteName == "" {
+			a.Data.SiteName = r.siteName(siteID)
+		}
+		if a.Data.AccountName == "" {
+			a.Data.AccountName = r.accountName(accountID)
+		}
+		if a.Data.TokenName == "" {
+			a.Data.TokenName = tok.name
+		}
+	}
 }
 
 // normalizeRequestModels 统一请求公开维度模型名；attempts.upstreamModel 保留原始上游名不在此处改写。
