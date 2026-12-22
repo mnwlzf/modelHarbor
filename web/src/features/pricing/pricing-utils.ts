@@ -492,6 +492,15 @@ export function auditRowReason(row: BenchmarkRowLike | null | undefined): string
 export const DOWNSTREAM_FILTERS = ['all', 'inverted', 'clear', 'unverified'] as const;
 export type DownstreamFilter = (typeof DOWNSTREAM_FILTERS)[number];
 
+export interface DownstreamClassLike {
+  model: string;
+  class?: string;
+  equivalentMultiplier?: string | null;
+  weightedEquivalentMultiplier?: string | null;
+  status?: string;
+  weightedStatus?: string;
+}
+
 export interface DownstreamPairLike {
   id: string;
   upstreamTokenId: number;
@@ -528,6 +537,7 @@ export interface DownstreamPairLike {
   downstreamRevenueUsd?: string | null;
   modeledMarginUsd?: string | null;
   modeledMarginPct?: string | null;
+  classes?: readonly DownstreamClassLike[];
 }
 
 export function isPairVerified(pair: Pick<DownstreamPairLike, 'evidence'>): boolean {
@@ -537,6 +547,20 @@ export function isPairVerified(pair: Pick<DownstreamPairLike, 'evidence'>): bool
 export function downstreamVerdict(pair: Pick<DownstreamPairLike, 'evidence' | 'inverted'>): 'inverted' | 'clear' | 'unverified' {
   if (pair.inverted) return 'inverted';
   return pair.evidence === 'priced' ? 'clear' : 'unverified';
+}
+
+// FR-UI-033：台账一行是「模型 × 上游 Key」，下游页一行是「上游 Key × 下游 Key」。
+// 一个 pair 可覆盖多个模型，pair.inverted 是整组状态；行内状态必须只看本行模型自己的价类，
+// 否则同组内全部 below 的模型也会被整组倒挂染红。
+export function laneDownstreamVerdict(
+  pair: Pick<DownstreamPairLike, 'classes'>,
+  model: string,
+): 'inverted' | 'clear' | 'unverified' {
+  const classes = (pair.classes ?? []).filter((item) => item.model === model);
+  if (classes.some((item) => item.status === 'inverted' || item.weightedStatus === 'inverted')) return 'inverted';
+  return classes.some((item) => item.equivalentMultiplier !== null && item.equivalentMultiplier !== undefined)
+    ? 'clear'
+    : 'unverified';
 }
 
 export function downstreamFilterCounts(pairs: readonly DownstreamPairLike[]): Record<DownstreamFilter, number> {

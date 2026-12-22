@@ -18,6 +18,7 @@ import {
   formatPercentText,
   formatPriceUsd,
   hasLedgerSignal,
+  laneDownstreamVerdict,
   laneDownstreamNames,
   laneKeyOf,
   ledgerModelOptions,
@@ -308,6 +309,34 @@ test('downstream pairs join to ledger lanes by upstream token + eligible model',
   // A token that is eligible for two keys lists both names.
   const both = [...pairs, pair({ id: '10|1', upstreamTokenId: 10, downstreamKeyId: 1, downstream: { keyId: 1, name: 'ds-0.1', maxRate: '0.1', billingRate: '0.1' } })];
   assert.deepEqual(laneDownstreamNames(both, { model: 'gpt-6.3-astra', tokenId: 10 }), ['open-0.14', 'ds-0.1']);
+});
+
+test('ledger lane status uses the lane model classes, not the pair-wide inverted flag', () => {
+  const invertedPair = pair({
+    inverted: true,
+    status: 'inverted',
+    invertedClasses: 3,
+    weightedInvertedClasses: 3,
+    classes: [
+      { model: 'gpt-6.2-sol', class: 'input', equivalentMultiplier: '0.2', weightedEquivalentMultiplier: '0.2', status: 'inverted', weightedStatus: 'inverted' },
+      { model: 'gpt-6.2-sol', class: 'output', equivalentMultiplier: '0.15', weightedEquivalentMultiplier: '0.15', status: 'inverted', weightedStatus: 'inverted' },
+      { model: 'gpt-6.2-sol', class: 'cacheRead', equivalentMultiplier: '0.2', weightedEquivalentMultiplier: '0.2', status: 'inverted', weightedStatus: 'inverted' },
+      { model: 'gpt-6.1-sol', class: 'input', equivalentMultiplier: '0.1', weightedEquivalentMultiplier: '0.1', status: 'below', weightedStatus: 'below' },
+      { model: 'gpt-6.1-terra', class: 'input', equivalentMultiplier: '0.1', weightedEquivalentMultiplier: '0.1', status: 'below', weightedStatus: 'below' },
+    ],
+  });
+  assert.equal(laneDownstreamVerdict(invertedPair, 'gpt-6.2-sol'), 'inverted');
+  assert.equal(laneDownstreamVerdict(invertedPair, 'gpt-6.1-sol'), 'clear', 'same pair, but this model is below ×0.14');
+  assert.equal(laneDownstreamVerdict(invertedPair, 'gpt-6.1-terra'), 'clear', 'same pair, but this model is below ×0.14');
+  assert.equal(laneDownstreamVerdict(invertedPair, 'gpt-unpriced'), 'unverified', 'no classes for this model → unknown, never a pass');
+
+  const weightedOnly = pair({
+    classes: [
+      { model: 'gpt-6.2-sol', class: 'input', equivalentMultiplier: '0.1', weightedEquivalentMultiplier: '0.2', status: 'below', weightedStatus: 'inverted' },
+    ],
+  });
+  assert.equal(laneDownstreamVerdict(weightedOnly, 'gpt-6.2-sol'), 'inverted', 'weighted-only inversion still belongs to this lane');
+  assert.equal(laneDownstreamVerdict(pair(), 'gpt-6.2-sol'), 'unverified', 'missing classes stay unknown');
 });
 
 test('downstream verdicts: unverified is neither pass nor inverted; zero headroom is called out', () => {
