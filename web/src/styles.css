@@ -1391,6 +1391,40 @@
   gap: 6px 8px;
 }
 
+/* FR-UI-033 / FR-UX-019: the model search is a single compact field, never a full-width
+   row. antd's `.ant-input-affix-wrapper` / `.ant-input-group-wrapper` claim width:100% in
+   an unlayered rule, so the width has to be stated with equal-or-higher specificity. */
+.mh-dp-toolbar .ant-input-affix-wrapper.mh-dp-model-search,
+.mh-dp-toolbar .ant-input-group-wrapper.mh-dp-model-search {
+  flex: 0 1 200px;
+  width: 200px;
+  max-width: 100%;
+}
+
+.mh-dp-toolbar .mh-dp-model-search .ant-input-prefix {
+  margin-inline-end: 4px;
+  color: var(--mh-text-tertiary);
+}
+
+/* The exact window dates used to live in an always-on filter tag row. In the compact
+   pricing toolbar they sit inline next to the preset selector instead. */
+.mh-dp-window-range {
+  color: var(--mh-text-tertiary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+/* With the 176px sider open at 1280–1360px, a 150px model field keeps the compact pricing
+   row on one line instead of pushing the refresh group onto a second row. */
+@media (max-width: 1360px) {
+  .mh-dp-filters-compact .mh-dp-toolbar .ant-input-affix-wrapper.mh-dp-model-search {
+    flex-basis: 150px;
+    width: 150px;
+  }
+}
+
 .mh-dp-toolbar-right {
   display: flex;
   align-items: center;

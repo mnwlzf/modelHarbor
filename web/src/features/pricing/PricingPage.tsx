@@ -56,6 +56,7 @@ export default function PricingPage() {
   const [jumpDraft, setJumpDraft] = useState('');
   const [tableBodyHeight, setTableBodyHeight] = useState(0);
   const recordsScrollRef = useRef<HTMLDivElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
 
   const rawTab = controller.getExtra('Tab');
   const tab: PriceTab = isPriceTab(rawTab) ? rawTab : 'upstreams';
@@ -177,6 +178,12 @@ export default function PricingPage() {
     setJumpDraft('');
   }, [controller.page, pageSize, tab, start, end]);
 
+  // FR-UI-033 / FR-UX-019: the panel is now the page's scroll container. A tab or window
+  // switch must start from the top instead of inheriting the previous pane's scroll offset.
+  useEffect(() => {
+    panelRef.current?.scrollTo({ top: 0 });
+  }, [tab, start, end]);
+
   const goToPage = (target: number) => {
     const parsed = Number.isFinite(target) ? Math.trunc(target) : 1;
     const next = Math.min(Math.max(1, parsed), pageCount);
@@ -216,13 +223,9 @@ export default function PricingPage() {
 
   const hasAnyFilter = controller.hasFilters || keyIdFilter !== undefined;
   const clearAll = () => {
-    controller.setMany({
-      SiteId: undefined,
-      AccountId: undefined,
-      TokenId: undefined,
-      KeyId: undefined,
-      Model: undefined,
-    });
+    // A non-default window is a filter too (FR-UX-008), so clearing puts the page back on
+    // the default preset as well as dropping every entity filter.
+    controller.clearFilters();
   };
 
   const keyTag =
@@ -274,13 +277,16 @@ export default function PricingPage() {
 
       <ReportFilterToolbar
         controller={controller}
+        compact
         extraTags={keyTag}
         onClearAll={clearAll}
         clearDisabled={!hasAnyFilter || busy}
         right={
           <>
-            <Tooltip title={t('updatedHint')}>
-              <span className="mh-px-updated">{updatedLabel ?? t('updatedHint')}</span>
+            <Tooltip title={t('updatedHint')} trigger={['hover', 'focus']}>
+              <span className="mh-px-updated" tabIndex={0}>
+                {updatedLabel ?? t('updatedHint')}
+              </span>
             </Tooltip>
             <Button
               size="small"
@@ -365,6 +371,7 @@ export default function PricingPage() {
         id={`price-panel-${tab}`}
         role="tabpanel"
         aria-labelledby={`price-tab-${tab}`}
+        ref={panelRef}
       >
         {tab === 'upstreams' ? (
           <PricingLedger

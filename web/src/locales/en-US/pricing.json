@@ -1,5 +1,5 @@
 {
-  "updatedAt": "Updated {{time}} · manual refresh",
+  "updatedAt": "Updated {{time}}",
   "updatedHint": "This page never auto-refreshes; refresh manually when you need the latest result.",
   "error": {
     "report": "Failed to load the price ledger",

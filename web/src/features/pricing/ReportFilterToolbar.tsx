@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Alert, Button, DatePicker, Flex, Input, Select, Tag } from 'antd';
+import { SearchOutlined } from '@ant-design/icons';
 import dayjs, { type Dayjs } from 'dayjs';
 import { api } from '@/api/endpoints';
 import { errorText } from '@/lib/errors';
@@ -55,6 +56,12 @@ interface ReportFilterToolbarProps {
   clearDisabled?: boolean;
   /** Right end of the toolbar: result count pill, column picker, refresh. */
   right?: ReactNode;
+  /**
+   * FR-UI-033 / FR-UX-019: the pricing page runs the dense variant. It keeps the whole
+   * filter row on one line, shows the resolved window dates inline, and only renders the
+   * removable-tag row when a filter is actually narrowing the page.
+   */
+  compact?: boolean;
 }
 
 export default function ReportFilterToolbar({
@@ -64,6 +71,7 @@ export default function ReportFilterToolbar({
   onClearAll,
   clearDisabled,
   right,
+  compact = false,
 }: ReportFilterToolbarProps) {
   const { t } = useTranslation('common');
   const {
@@ -198,11 +206,16 @@ export default function ReportFilterToolbar({
     options.find((option) => option.value === value)?.label ?? String(value ?? DASH);
 
   const tags: FilterTag[] = [];
-  tags.push({
-    key: 'window',
-    label: `${t('filter.preset')}: ${t(PRESET_KEYS[range.preset])} (${range.start} ~ ${range.end})`,
-    onClose: range.preset === DEFAULT_REPORT_PRESET ? undefined : () => setPreset(DEFAULT_REPORT_PRESET),
-  });
+  // The shared pages keep their always-on window tag. The compact pricing toolbar shows
+  // the same window dates inline next to the preset select, so the tag row (and its
+  // extra row height) only appears for an actual filter condition.
+  if (!compact || range.preset !== DEFAULT_REPORT_PRESET) {
+    tags.push({
+      key: 'window',
+      label: `${t('filter.preset')}: ${t(PRESET_KEYS[range.preset])} (${range.start} ~ ${range.end})`,
+      onClose: range.preset === DEFAULT_REPORT_PRESET ? undefined : () => setPreset(DEFAULT_REPORT_PRESET),
+    });
+  }
   if (filters.siteId !== undefined) {
     tags.push({
       key: 'site',
@@ -241,7 +254,7 @@ export default function ReportFilterToolbar({
   const allTags = [...tags, ...extraTags];
 
   return (
-    <section className="mh-dp-filters">
+    <section className={compact ? 'mh-dp-filters mh-dp-filters-compact' : 'mh-dp-filters'}>
       <div className="mh-dp-toolbar">
         <Select<ReportPreset>
           size="small"
@@ -251,6 +264,19 @@ export default function ReportFilterToolbar({
           options={REPORT_PRESETS.map((preset) => ({ value: preset, label: t(PRESET_KEYS[preset]) }))}
           onChange={setPreset}
         />
+        {compact && range.preset !== 'custom' && range.violations.length === 0 ? (
+          <span
+            className="mh-dp-window-range"
+            title={t('filter.windowSummary', {
+              start: range.start,
+              end: range.end,
+              days: range.days,
+              timeZone: controller.timeZone,
+            })}
+          >
+            {range.start} ~ {range.end}
+          </span>
+        ) : null}
         {range.preset === 'custom' ? (
           <DatePicker.RangePicker
             size="small"
@@ -320,22 +346,21 @@ export default function ReportFilterToolbar({
             onChange={(value?: number) => selectKey(value)}
           />
         ) : null}
-        <Input.Search
+        {/* One compact field instead of a full-width Input.Search: Enter commits the
+            model name, blur commits the draft, and clearing restores all models. */}
+        <Input
           size="small"
           allowClear
-          className="w-40"
+          className="mh-dp-model-search"
+          prefix={<SearchOutlined aria-hidden="true" />}
           value={modelDraft}
           placeholder={t('filter.modelPlaceholder')}
           aria-label={t('filter.model')}
-          enterButton={t('action.search')}
           onChange={(event) => {
             setModelDraft(event.target.value);
             if (event.target.value === '') setModel(undefined);
           }}
-          onSearch={(value) => {
-            const next = value.trim();
-            if (next !== (filters.model ?? '')) setModel(next || undefined);
-          }}
+          onPressEnter={applyModelDraft}
           onBlur={applyModelDraft}
         />
         {extra}

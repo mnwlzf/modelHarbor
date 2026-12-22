@@ -1,5 +1,5 @@
 {
-  "updatedAt": "更新于 {{time}} · 手动刷新",
+  "updatedAt": "更新于 {{time}}",
   "updatedHint": "本页不自动刷新；需要最新结果时请手动刷新。",
   "error": {
     "report": "报价台账加载失败",

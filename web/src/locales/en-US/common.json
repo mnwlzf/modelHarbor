@@ -93,7 +93,7 @@
     "allAccounts": "All accounts",
     "allTokens": "All upstream keys",
     "allKeys": "All distribution keys",
-    "modelPlaceholder": "Type a model name and press Enter",
+    "modelPlaceholder": "Search model",
     "siteFallback": "Site #{{id}}",
     "accountFallback": "Account #{{id}}",
     "tokenFallback": "Upstream key #{{id}}",
