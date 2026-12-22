@@ -66,3 +66,24 @@ test('report pages use antd and localized copy', () => {
     assert.ok(/from 'antd'/.test(content), `${relative} should compose antd components`);
   }
 });
+
+test('the standalone reports page is retired and old links redirect to cost', () => {
+  assert.equal(ROUTE_KITS.some((item) => item.route === '/reports'), false);
+  for (const file of ['ReportsPage.tsx', 'DailyUsageChart.tsx', 'report-data.ts']) {
+    assert.equal(existsSync(join(srcRoot, 'features', 'reports', file)), false, `retired reports file still exists: ${file}`);
+  }
+  for (const language of ['zh-CN', 'en-US']) {
+    assert.equal(existsSync(join(srcRoot, 'locales', language, 'reports.json')), false);
+    const common = JSON.parse(readFileSync(join(srcRoot, 'locales', language, 'common.json'), 'utf8'));
+    assert.equal(common.nav.reports, undefined, `${language} still ships the reports navigation label`);
+  }
+
+  const app = readFileSync(join(srcRoot, 'app', 'App.tsx'), 'utf8');
+  assert.equal(app.includes('ReportsPage'), false);
+  assert.match(app, /<Route path="\/reports" element=\{<LegacyRedirect to="\/cost" \/>\} \/>/);
+  const shell = readFileSync(join(srcRoot, 'app', 'AppShell.tsx'), 'utf8');
+  assert.equal(shell.includes("'/reports'"), false);
+  assert.equal(shell.includes('nav.reports'), false);
+  const routes = readFileSync(join(srcRoot, 'app', 'routes.ts'), 'utf8');
+  assert.equal(routes.includes("'/reports'"), false);
+});

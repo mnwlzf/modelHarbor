@@ -21,7 +21,6 @@ import {
 } from 'antd';
 import {
   AimOutlined,
-  BarChartOutlined,
   BranchesOutlined,
   BulbOutlined,
   ClockCircleOutlined,
@@ -68,7 +67,6 @@ const pageLabelKeys: Record<string, string> = {
   '/keys': 'nav.keys',
   '/requests': 'nav.requests',
   '/cost': 'nav.cost',
-  '/reports': 'nav.reports',
   '/profit': 'nav.profit',
   '/pricing': 'nav.pricing',
   '/cache': 'nav.cache',
@@ -179,7 +177,6 @@ export default function AppShell() {
         label: t('nav.group.usage'),
         children: [
           { key: '/requests', icon: <FileSearchOutlined />, label: menuLabel('/requests', t('nav.requests')) },
-          { key: '/reports', icon: <BarChartOutlined />, label: menuLabel('/reports', t('nav.reports')) },
           { key: '/cost', icon: <DollarOutlined />, label: menuLabel('/cost', t('nav.cost')) },
           { key: '/profit', icon: <RiseOutlined />, label: menuLabel('/profit', t('nav.profit')) },
           { key: '/pricing', icon: <TagsOutlined />, label: menuLabel('/pricing', t('nav.pricing')) },

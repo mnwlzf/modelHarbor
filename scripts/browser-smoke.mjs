@@ -678,7 +678,6 @@ try {
   let upstreamChecks = [];
 
   const zhPages = [
-    ['/reports', 'reports', true, ['用量与费用报表', '流量去向', '每日活动', '用量构成', '账单对账'], { waitApi: ['/api/v1/admin/consumption', '/api/v1/admin/cache'] }],
     ['/', 'overview', true, [], { waitApi: ['/api/v1/admin/consumption'] }],
     ['/upstream/sites', 'sites', true, ['Demo Site', '站点总数', '新增站点'], {}],
     [
@@ -789,6 +788,13 @@ try {
       mustContain,
       ...options,
     });
+  }
+  if (!pricingOnly) {
+    await navigate('/reports', { expectedPath: '/cost' });
+    const reportsNavGone = await evaluate(`![...document.querySelectorAll('.mh-app-menu .ant-menu-item')]
+      .some((item) => item.innerText.trim() === '报表')`);
+    if (!reportsNavGone) throw new Error('retired 报表 navigation entry is still visible');
+    billingChecks.push('reports-page-retired');
   }
   const runtimeChecks = [];
   if (!pricingOnly) {
@@ -2569,7 +2575,6 @@ try {
   await sleep(400);
   await evaluate("localStorage.setItem('mh.language', 'en-US')");
   const enPages = [
-    ['/reports', 'reports', true, ['Usage and cost report', 'Traffic breakdown', 'Daily activity', 'Token composition', 'Billing reconciliation'], { waitApi: ['/api/v1/admin/consumption', '/api/v1/admin/cache'] }],
     ['/', 'overview', true, [], { waitApi: ['/api/v1/admin/consumption'] }],
     ['/upstream/sites', 'sites', true, ['Demo Site', 'Total sites'], {}],
     [
