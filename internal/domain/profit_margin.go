@@ -114,7 +114,7 @@ type ProfitMarginTotals struct {
 }
 
 // ProfitDirectory 是下游 Sub2API 的全量可用目录（只读事务内一致快照）。
-// 仅用于管理员在统计口径抽屉中直接选定分组/用户与 Key 承接账号，
+// 仅用于管理员在统计口径弹窗中直接选定分组/用户与 Key 承接账号，
 // 不包含密码哈希、TOTP、API Key 明文或任何凭证。
 type ProfitDirectory struct {
 	CapturedAt     string                   `json:"capturedAt"`
