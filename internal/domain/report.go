@@ -198,6 +198,23 @@ type PricingReport struct {
 	Upstreams   []PricingUpstream `json:"upstreams"`
 	Models      []PricingModel    `json:"models"`
 	GeneratedAt string            `json:"generatedAt"`
+
+	// DownstreamLanes 是仅供 FR-BILL-043 下游 Key 倒挂使用的内部窗口账本聚合。
+	// 它与 Upstreams 同次读取、同一批已对账行，但保留实际下游 Key 归属；不进入
+	// /pricing JSON，避免改变上游报价台账的既有粒度。
+	DownstreamLanes []PricingDownstreamLane `json:"-"`
+}
+
+// PricingDownstreamLane 是 (下游 Key × 模型 × 上游 Key) 的已对账窗口聚合。
+// 下游倒挂的窗口测算只能读取本组自己的已对账行，不能把同一上游链路的全部流量
+// 复制给每个可用的下游 Key（FR-BILL-043）。
+type PricingDownstreamLane struct {
+	KeyID         int64
+	Model         string
+	TokenID       int64
+	Rows          int
+	ActualCostUSD *string
+	UsageTokens   [4]int64
 }
 
 // PricingTotals 计数与发现；不跨上游汇总金额（单价只对模型+上游有意义）。

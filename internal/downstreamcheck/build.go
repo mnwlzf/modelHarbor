@@ -59,7 +59,16 @@ type laneKey struct {
 	tokenID int64
 }
 
-// laneAgg 是「模型 × 上游 Key」的窗口账本聚合：流量行数、逐行上游实报合计、原始用量 token。
+// downstreamLaneKey 是下游倒挂窗口测算的实际归属键。
+// 同一上游 Key 的同模型流量可被多个下游 Key 承接，必须按下游 Key 拆开。
+type downstreamLaneKey struct {
+	model   string
+	tokenID int64
+	keyID   int64
+}
+
+// laneAgg 是「下游 Key × 模型 × 上游 Key」的窗口账本聚合：流量行数、逐行上游
+// 实报合计、原始用量 token。
 type laneAgg struct {
 	trafficRows int
 	actual      *big.Rat
@@ -78,7 +87,7 @@ type builder struct {
 	served    map[string]map[int64]bool
 
 	keys        []*keyModel
-	laneAgg     map[laneKey]*laneAgg
+	laneAgg     map[downstreamLaneKey]*laneAgg
 	benchByLane map[laneKey]*modelsdev.BenchmarkRow
 }
 
@@ -99,7 +108,7 @@ func Build(in Input) (Report, error) {
 	b := &builder{
 		facts: in.Facts, report: in.Report, benchmark: in.Benchmark, now: now, loc: loc,
 		tokenByID: map[int64]*tokenState{}, served: map[string]map[int64]bool{},
-		laneAgg: map[laneKey]*laneAgg{}, benchByLane: map[laneKey]*modelsdev.BenchmarkRow{},
+		laneAgg: map[downstreamLaneKey]*laneAgg{}, benchByLane: map[laneKey]*modelsdev.BenchmarkRow{},
 	}
 	b.indexTokens()
 	b.indexServed()
@@ -197,12 +206,13 @@ func (b *builder) indexServed() {
 	}
 }
 
-// indexLanes 按 (model, tokenId) 聚合窗口报表的流量行数、逐行上游实报（ActualCostUSD）
-// 与原始用量 token；并索引 standard-check 的逐链路行。金额只用逐行实报累加，
-// 绝不用四类 CostUSD（倍率前标牌）相加替代。
+// indexLanes 按 (下游 Key, model, tokenId) 聚合窗口报表的实际已对账流量、逐行上游
+// 实报（ActualCostUSD）与原始用量 token；并索引 standard-check 的逐链路行。
+// pair 的窗口测算只能使用归属于该下游 Key 的行；同一上游链路的其它 Key 流量不得
+// 复制过来（FR-BILL-043）。金额只用逐行实报累加，绝不用四类 CostUSD 相加替代。
 func (b *builder) indexLanes() {
-	for _, u := range b.report.Upstreams {
-		lane := laneKey{model: u.Model, tokenID: u.TokenID}
+	for _, u := range b.report.DownstreamLanes {
+		lane := downstreamLaneKey{model: u.Model, tokenID: u.TokenID, keyID: u.KeyID}
 		agg := b.laneAgg[lane]
 		if agg == nil {
 			agg = &laneAgg{}
@@ -466,7 +476,7 @@ func (b *builder) buildPair(ts *tokenState, km *keyModel, eligible []string) Pai
 				p.Classes = append(p.Classes, buildClass(model, ac, rd, km.rdText))
 			}
 		}
-		agg := b.laneAgg[lane]
+		agg := b.laneAgg[downstreamLaneKey{model: model, tokenID: ts.id, keyID: km.policy.ID}]
 		if agg == nil || agg.trafficRows == 0 {
 			continue
 		}

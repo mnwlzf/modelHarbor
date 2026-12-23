@@ -19,7 +19,8 @@ type Input struct {
 	Facts *catalog.Facts
 	// Keys 是全部下游 Key 策略（含停用/吊销/到期；仅可用 Key 参与映射）。
 	Keys []domain.KeyPolicy
-	// Report 是窗口全量 PricingReport 聚合（Upstreams 携带 ActualCostUSD 与 UsageTokens）。
+	// Report 是窗口全量 PricingReport 聚合；窗口测算只读取按实际下游 Key 拆分的
+	// DownstreamLanes，Upstreams 仅提供上游报价口径，不能再当作每个 pair 的流量。
 	Report domain.PricingReport
 	// Benchmark 是 modelsdev.CheckStandardPrices 对同一报表产出的逐链路逐价类结果。
 	Benchmark modelsdev.BenchmarkReport

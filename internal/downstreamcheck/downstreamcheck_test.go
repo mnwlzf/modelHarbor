@@ -29,13 +29,14 @@ func ch(tokenID int64, enabled bool) channelSpec {
 
 // fx 构造最小但自洽的目录事实 + 下游 Key 策略 + 账本聚合 + 标准价锚点。
 type fx struct {
-	t         *testing.T
-	facts     *catalog.Facts
-	keys      []domain.KeyPolicy
-	upstreams []domain.PricingUpstream
-	bench     []modelsdev.BenchmarkRow
-	now       time.Time
-	loc       *time.Location
+	t          *testing.T
+	facts      *catalog.Facts
+	keys       []domain.KeyPolicy
+	upstreams  []domain.PricingUpstream
+	downstream []domain.PricingDownstreamLane
+	bench      []modelsdev.BenchmarkRow
+	now        time.Time
+	loc        *time.Location
 }
 
 func newFX() *fx {
@@ -109,12 +110,25 @@ func (f *fx) key(p domain.KeyPolicy) {
 }
 
 // lane 添加一条「模型 × 上游 Key」窗口聚合（PricingReport.Upstreams 的一行）。
+// 下游倒挂的窗口测算另走 laneFor；历史单下游 Key 用例默认归属到 Key #1。
 func (f *fx) lane(model string, tokenID int64, rows int, actual string, usage [4]int64) {
+	f.laneFor(1, model, tokenID, rows, actual, usage)
+}
+
+// laneFor 添加一条按实际下游 Key 归属的已对账流量聚合。
+func (f *fx) laneFor(keyID int64, model string, tokenID int64, rows int, actual string, usage [4]int64) {
 	u := domain.PricingUpstream{Model: model, TokenID: tokenID, Rows: rows, UsageTokens: usage}
 	if actual != "" {
 		u.ActualCostUSD = sp(actual)
 	}
 	f.upstreams = append(f.upstreams, u)
+	downstream := domain.PricingDownstreamLane{
+		KeyID: keyID, Model: model, TokenID: tokenID, Rows: rows, UsageTokens: usage,
+	}
+	if actual != "" {
+		downstream.ActualCostUSD = sp(actual)
+	}
+	f.downstream = append(f.downstream, downstream)
 }
 
 // benchRow 添加一条 matched 的 standard-check 行；StandardRef 的标准价从各类 StandardPrice 推导。
@@ -172,7 +186,7 @@ func (f *fx) run() Report {
 func (f *fx) input(window domain.PricingWindow) Input {
 	return Input{
 		Facts: f.facts, Keys: f.keys,
-		Report:    domain.PricingReport{Window: window, Upstreams: f.upstreams},
+		Report:    domain.PricingReport{Window: window, Upstreams: f.upstreams, DownstreamLanes: f.downstream},
 		Benchmark: modelsdev.BenchmarkReport{Rows: f.bench},
 		Now:       f.now, Location: f.loc,
 	}
@@ -767,6 +781,54 @@ func TestNegativeMarginInverts(t *testing.T) {
 	wantStr(t, "key.modeledMarginPct", kv.ModeledMarginPct, "-78.571428571428571429")
 	if kv.InvertedPairs != 1 || kv.VerifiedPairs != 1 || kv.Pairs != 1 || kv.TrafficRows != 10 {
 		t.Errorf("key counts = %+v", kv)
+	}
+}
+
+// TestWindowAmountsStayWithActualDownstreamKey 复现线上误报：同一上游 Key 的同模型
+// 流量分属多个下游 Key 时，旧实现把整条 model×token 的行数和成本复制给每个 pair，
+// 再用低倍率 Key 的 r_d 计算收入，可能凭空产生负毛利。窗口测算只能使用实际归属
+// 该下游 Key 的已对账行（FR-BILL-043）。
+func TestWindowAmountsStayWithActualDownstreamKey(t *testing.T) {
+	f := newFX()
+	f.t = t
+	f.site(1, "s", true)
+	f.account(1, 1, "a", true)
+	f.token(1, 1, 1, "up", true, true, pf(0.10), "snapshot")
+	f.route("m-overlap", true, ch(1, true))
+	f.key(domain.KeyPolicy{ID: 1, Enabled: true, MaxRate: pf(0.14)})
+	f.key(domain.KeyPolicy{ID: 2, Enabled: true, MaxRate: pf(0.10)})
+	f.benchRow("m-overlap", 1,
+		comparableBench("input", "1", "1", "0.1", "0.1", "1", "0.1", "0.1"))
+	// 18 行实际全部属于 Key #1，其中 17 行实报合计 0.10000002；Key #2 只有 1 行，
+	// 实报 0.1、按 r_d=0.10 的标准价收入也是 0.1。把 18 行复制给 Key #2 会得到
+	// 0.2 的收入对 0.20000002 的成本，出现 -$0.00000002 的假倒挂。
+	f.laneFor(1, "m-overlap", 1, 17, "0.10000002", [4]int64{1000000, 0, 0, 0})
+	f.laneFor(2, "m-overlap", 1, 1, "0.1", [4]int64{1000000, 0, 0, 0})
+
+	r := f.run()
+	p1 := pairByID(t, r, "1|1")
+	p2 := pairByID(t, r, "1|2")
+	if p1.TrafficRows != 17 || p1.RevenueRowsKnown != 17 || p2.TrafficRows != 1 || p2.RevenueRowsKnown != 1 {
+		t.Fatalf("pair rows = 1|1 %d/%d, 1|2 %d/%d; want 17/17 and 1/1",
+			p1.TrafficRows, p1.RevenueRowsKnown, p2.TrafficRows, p2.RevenueRowsKnown)
+	}
+	wantStr(t, "pair 1|1 actualCostUsd", p1.ActualCostUSD, "0.10000002")
+	wantStr(t, "pair 1|2 actualCostUsd", p2.ActualCostUSD, "0.1")
+	wantStr(t, "pair 1|2 downstreamRevenueUsd", p2.DownstreamRevenueUSD, "0.1")
+	wantStr(t, "pair 1|2 modeledMarginUsd", p2.ModeledMarginUSD, "0")
+	if p2.Inverted || p2.Status != StatusClear {
+		t.Errorf("pair 1|2 = inverted %v status %s, want clear (one real row, margin 0)", p2.Inverted, p2.Status)
+	}
+	if p1.Inverted || p1.Status != StatusClear {
+		t.Errorf("pair 1|1 = inverted %v status %s, want clear", p1.Inverted, p1.Status)
+	}
+	if r.Summary.TrafficRows != 18 || r.Summary.InvertedPairs != 0 || r.Summary.InvertedClasses != 0 {
+		t.Errorf("summary rows/inverted = %d/%d/%d, want 18/0/0",
+			r.Summary.TrafficRows, r.Summary.InvertedPairs, r.Summary.InvertedClasses)
+	}
+	wantStr(t, "summary actualCostUsd", r.Summary.ActualCostUSD, "0.20000002")
+	if k1, k2 := keyByID(t, r, 1), keyByID(t, r, 2); k1.TrafficRows != 17 || k2.TrafficRows != 1 {
+		t.Errorf("key traffic rows = %d/%d, want 17/1", k1.TrafficRows, k2.TrafficRows)
 	}
 }
 

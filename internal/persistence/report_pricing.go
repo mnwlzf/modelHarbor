@@ -392,6 +392,29 @@ type pricingGroup struct {
 	listedCost *big.Rat
 }
 
+// pricingDownstreamLaneKey 是下游倒挂窗口测算的归属键：同一上游 Key 的
+// 同模型流量分属不同下游 Key 时必须拆开，不能只按 model × tokenID 聚合。
+type pricingDownstreamLaneKey struct {
+	keyID   int64
+	model   string
+	tokenID int64
+}
+
+// pricingDownstreamLane 是同一归属键内已对账行的原始用量与上游实报累计。
+type pricingDownstreamLane struct {
+	rows       int
+	actualCost *big.Rat
+	usage      [pricingClassCount]int64
+}
+
+func (l *pricingDownstreamLane) add(row *reportRow) {
+	l.rows++
+	l.actualCost = reportAddRat(l.actualCost, row.Actual)
+	for class := 0; class < pricingClassCount; class++ {
+		l.usage[class] += row.pricingTokens(class)
+	}
+}
+
 // add 加入一条已对账行；返回该行是否至少有一类能算出单价。
 func (g *pricingGroup) add(row *reportRow, at time.Time, seq int) bool {
 	g.rows++
@@ -737,6 +760,7 @@ func (s *Store) PricingReport(ctx context.Context, f ReportFilter, now time.Time
 	}
 	totals := domain.PricingTotals{}
 	groups := map[pricingGroupKey]*pricingGroup{}
+	downstreamLanes := map[pricingDownstreamLaneKey]*pricingDownstreamLane{}
 	seq := 0
 	for _, row := range rows {
 		totals.Rows++
@@ -764,8 +788,41 @@ func (s *Store) PricingReport(ctx context.Context, f ReportFilter, now time.Time
 		} else {
 			totals.Unpriced++
 		}
+		laneKey := pricingDownstreamLaneKey{keyID: row.KeyID, model: row.Model, tokenID: row.TokenID}
+		lane := downstreamLanes[laneKey]
+		if lane == nil {
+			lane = &pricingDownstreamLane{}
+			downstreamLanes[laneKey] = lane
+		}
+		lane.add(row)
 		seq++
 	}
+
+	lanes := make([]domain.PricingDownstreamLane, 0, len(downstreamLanes))
+	for laneKey, lane := range downstreamLanes {
+		item := domain.PricingDownstreamLane{
+			KeyID: laneKey.keyID, Model: laneKey.model, TokenID: laneKey.tokenID,
+			Rows: lane.rows, UsageTokens: lane.usage,
+		}
+		if lane.rows > 0 {
+			actual := lane.actualCost
+			if actual == nil {
+				actual = new(big.Rat)
+			}
+			item.ActualCostUSD = reportRatText(actual)
+		}
+		lanes = append(lanes, item)
+	}
+	sort.SliceStable(lanes, func(i, j int) bool {
+		if lanes[i].KeyID != lanes[j].KeyID {
+			return lanes[i].KeyID < lanes[j].KeyID
+		}
+		if lanes[i].TokenID != lanes[j].TokenID {
+			return lanes[i].TokenID < lanes[j].TokenID
+		}
+		return lanes[i].Model < lanes[j].Model
+	})
+	report.DownstreamLanes = lanes
 
 	items := make([]*pricingUpstreamRow, 0, len(groups))
 	byModel := map[string][]*pricingUpstreamRow{}

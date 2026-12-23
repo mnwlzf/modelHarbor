@@ -17,6 +17,8 @@ import (
 // 夹具由 .tmp/pricing-redesign/raw2（2026-12-21 11:57 真实只读抓取）聚合而来：
 //   - pricingUpstreams：按 (model, tokenId) 聚合的 d7 已对账行数、逐行 Billing.ActualCostUSD 之和、
 //     原始用量 token（[input, output, cacheRead, cacheCreation]，输入/输出扣图片 token）；
+//     keyId 由 windows.d7 中该 token 唯一有流量的 pair 还原（旧快照没有逐 Key 行，但当时每个
+//     有流量的 token 只对应一个可用下游 Key）；
 //   - benchmarkRows：snapshot.modelsDev.audit.d7（即生产 CheckStandardPrices 对同一报表的输出）；
 //   - windows.*：mockup snapshot.downstream.windows.* 的真实参考输出（去掉契约不包含的
 //     apiVisibleModelCount/lastUsedAt/createdAt 三个展示字段）。
@@ -52,6 +54,7 @@ type realSnapshotFixture struct {
 	Keys             []domain.KeyPolicy `json:"keys"`
 	PricingUpstreams []struct {
 		Model         string   `json:"model"`
+		KeyID         int64    `json:"keyId"`
 		TokenID       int64    `json:"tokenId"`
 		Rows          int      `json:"rows"`
 		ActualCostUSD *string  `json:"actualCostUsd"`
@@ -144,6 +147,10 @@ func TestBuildMatchesRealSnapshot(t *testing.T) {
 						Model: u.Model, TokenID: u.TokenID, Rows: u.Rows,
 						ActualCostUSD: cloneStr(u.ActualCostUSD), UsageTokens: u.UsageTokens,
 					})
+					report.DownstreamLanes = append(report.DownstreamLanes, domain.PricingDownstreamLane{
+						KeyID: u.KeyID, Model: u.Model, TokenID: u.TokenID, Rows: u.Rows,
+						ActualCostUSD: cloneStr(u.ActualCostUSD), UsageTokens: u.UsageTokens,
+					})
 				}
 				bench.Rows = append(bench.Rows, fx.BenchmarkRows...)
 			}
@@ -185,6 +192,10 @@ func TestBuildRealSnapshotKeyNumbers(t *testing.T) {
 	for _, u := range fx.PricingUpstreams {
 		report.Upstreams = append(report.Upstreams, domain.PricingUpstream{
 			Model: u.Model, TokenID: u.TokenID, Rows: u.Rows,
+			ActualCostUSD: cloneStr(u.ActualCostUSD), UsageTokens: u.UsageTokens,
+		})
+		report.DownstreamLanes = append(report.DownstreamLanes, domain.PricingDownstreamLane{
+			KeyID: u.KeyID, Model: u.Model, TokenID: u.TokenID, Rows: u.Rows,
 			ActualCostUSD: cloneStr(u.ActualCostUSD), UsageTokens: u.UsageTokens,
 		})
 	}

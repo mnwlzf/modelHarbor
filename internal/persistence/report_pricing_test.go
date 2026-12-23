@@ -1085,3 +1085,65 @@ func TestPricingUpstreamActualCostAndUsage(t *testing.T) {
 		t.Error("pricing JSON must not include internal UsageTokens")
 	}
 }
+
+// TestPricingReportDownstreamLanesKeepKeyAttribution 覆盖 FR-BILL-043 的下游倒挂
+// 窗口测算输入：同一上游 Key、同一模型的已对账行必须按 billing_pending.key_id
+// 分给实际下游 Key。原 /pricing 上游聚合仍保持 (模型 × 上游 Key) 粒度且不变。
+func TestPricingReportDownstreamLanesKeepKeyAttribution(t *testing.T) {
+	f := newReportFixture(t)
+	seed := f.seedDefault()
+	key2 := f.exec(`INSERT INTO downstream_keys(key_hash,policy,created_at) VALUES(?,?,?)`,
+		"hash-second", `{"name":"second","prefix":"sk-second"}`, FormatTime(f.now))
+	base := time.Date(2026, 12, 14, 1, 0, 0, 0, time.UTC)
+	mk := func(req int64, seq int, keyID int64, actual string, inputTokens int64) {
+		f.insertBilling(rptBillingRow{
+			requestID: req, sequence: seq, keyID: keyID,
+			accountID: seed.accountID, siteID: seed.siteID, tokenID: seed.tokenID,
+			model: "m-keyed", day: "2026-12-14", status: domain.BillingStatusMatched,
+			queuedAt: utcMinute(base, seq), startedAt: utcMinute(base, seq), matchedAt: utcMinute(base, seq),
+			billing: domain.UpstreamBilling{
+				ActualCostUSD: rptStr(actual), InputTokens: rptI64(inputTokens),
+				RateMultiplier: rptStr("0.1"), CostSource: domain.CostSourceActual, CostCheck: domain.CostCheckOK,
+			},
+		})
+	}
+	req1 := f.newRequest(seed.keyID)
+	req2 := f.newRequest(key2)
+	mk(req1, 1, seed.keyID, "0.05", 500000)
+	mk(req1, 2, seed.keyID, "0.05000002", 500000)
+	mk(req2, 1, key2, "0.1", 1000000)
+
+	report, err := f.store.PricingReport(context.Background(), ReportFilter{Start: "2026-12-14", End: "2026-12-14"}, f.now, f.loc)
+	if err != nil {
+		t.Fatalf("PricingReport: %v", err)
+	}
+	// 上游报价台账仍按原粒度合并三个已对账行。
+	if len(report.Upstreams) != 1 || report.Upstreams[0].Rows != 3 ||
+		derefStr(report.Upstreams[0].ActualCostUSD) != "0.20000002" ||
+		report.Upstreams[0].UsageTokens != [4]int64{2000000, 0, 0, 0} {
+		t.Fatalf("upstream ledger changed: %+v", report.Upstreams)
+	}
+	// 下游倒挂输入按实际 Key 拆：Key1 2 行/0.10000002、Key2 1 行/0.1，各 1M input token。
+	if len(report.DownstreamLanes) != 2 {
+		t.Fatalf("DownstreamLanes = %d, want 2: %+v", len(report.DownstreamLanes), report.DownstreamLanes)
+	}
+	got := map[int64]domain.PricingDownstreamLane{}
+	for _, lane := range report.DownstreamLanes {
+		got[lane.KeyID] = lane
+	}
+	lane1, ok1 := got[seed.keyID]
+	lane2, ok2 := got[key2]
+	if !ok1 || !ok2 || lane1.Rows != 2 || derefStr(lane1.ActualCostUSD) != "0.10000002" ||
+		lane1.UsageTokens != [4]int64{1000000, 0, 0, 0} ||
+		lane2.Rows != 1 || derefStr(lane2.ActualCostUSD) != "0.1" ||
+		lane2.UsageTokens != [4]int64{1000000, 0, 0, 0} {
+		t.Fatalf("per-key lanes = %+v, want key1 2/0.10000002/1M and key2 1/0.1/1M", report.DownstreamLanes)
+	}
+	raw, err := json.Marshal(report)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if strings.Contains(string(raw), "downstreamLanes") {
+		t.Error("/pricing JSON must not include internal DownstreamLanes")
+	}
+}
