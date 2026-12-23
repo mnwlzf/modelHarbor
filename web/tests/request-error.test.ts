@@ -18,8 +18,10 @@ import {
   formatIdentity,
   formatIdentityParts,
   formatIdentityPath,
+  identityHasEvidence,
   isFailedAttempt,
   missingErrorDetailKind,
+  requestLastAttempt,
   shouldShowErrorPanel,
   unlistedRequestErrorCode,
   type ErrorDetailSource,
@@ -99,6 +101,49 @@ test('identity falls back to the ID-only label only when that name is missing', 
   assert.equal(formatIdentity(entityIdentity('site', undefined, 0), zh), '—');
   assert.equal(formatIdentity(entityIdentity('account', undefined, Number.NaN), zh), '—');
   assert.equal(formatIdentity(entityIdentity('account', undefined, -4), en), '—');
+});
+
+test('request log upstream column uses the last actual attempt, never a candidate', () => {
+  const first = {
+    tokenId: 1,
+    data: {
+      siteId: 1,
+      siteName: '第一站点',
+      accountId: 1,
+      accountName: '第一账号',
+      tokenName: '第一 Key',
+    },
+  };
+  const last = {
+    tokenId: 2,
+    data: {
+      siteId: 2,
+      siteName: '最后站点',
+      accountId: 2,
+      accountName: '最后账号',
+      tokenName: '最后 Key',
+    },
+  };
+  const record = {
+    data: {
+      attempts: [first, last],
+      decision: {
+        candidates: [
+          { tokenId: 3, siteName: '仅候选站点', accountName: '仅候选账号', tokenName: '仅候选 Key' },
+        ],
+      },
+    },
+  };
+  const attempt = requestLastAttempt(record);
+  assert.equal(attempt, last);
+  assert.deepEqual(formatIdentityParts(attemptIdentity(attempt), identityTemplates('zh-CN')), {
+    site: '最后站点 #2',
+    account: '最后账号 #2',
+    token: '最后 Key #2',
+  });
+  assert.equal(requestLastAttempt({ data: { attempts: [] } }), null);
+  assert.equal(identityHasEvidence(attemptIdentity(attempt)), true);
+  assert.equal(identityHasEvidence(attemptIdentity(null)), false);
 });
 
 test('candidate identity keeps each real name beside its own ID and falls back per item', () => {

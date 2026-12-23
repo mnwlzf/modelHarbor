@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档集编号 | MH-SPEC |
-| 版本 | 1.51 |
+| 版本 | 1.52 |
 | 状态 | 基线（Baseline） |
 | 适用系统 | ModelHarbor（Go 网关 + React 管理台），代码基线 `E:\zf\ModelHarbor` |
 | 编写依据 | 现有实现（代码）、`docs/` 下既有设计与实测记录、原始手写说明 `详细说明.md` |
@@ -206,3 +206,4 @@ NFR-<域>-<三位序号>     非功能需求（Non-Functional Requirement）
 | 1.49 | 2026-12-23 | 修复 FR-BILL-043 下游倒挂窗口测算把同一上游 Key 的整条 `(model, tokenId)` 流量复制给每个可用下游 Key 的问题：内部新增按实际下游 Key 归属的 `PricingReport.DownstreamLanes`（不进入 `/pricing` JSON），`trafficRows/actualCostUsd/downstreamRevenueUsd/modeledMarginUsd` 只读取该 Key 的已对账行；补真实多 Key 流量混用回归；同步 MH-SPEC-07 1.23、10 1.39、11 1.72 | 修复同步 |
 | 1.50 | 2026-12-23 | 补齐 FR-BILL-043 按实际 Key 归属后的零流量边界：仅有价格可比但本窗口 `trafficRows=0` 的已核验 pair 不贡献且不拖累 `summary`/`keys[]` 金额；有流量但收入未知仍保持原有 `null` 口径，纯零流量 Key 的实报合计保持 `"0"`；回归覆盖双 Key 混流 + 第三个 Key 零流量场景；已部署线上 `sha-1668a90`（2026-12-23 10:28 +08），当日接口 376 行与账本 376 行/实报 `$1.5047271232` 对齐，`invertedPairs=0`；同步 MH-SPEC-07 1.24、10 1.40、11 1.73 | 修复同步 |
 | 1.51 | 2026-12-23 | 回填 DEC-040 生产验证到 MH-SPEC-11 1.74：备份 98,263,040 字节 SHA-256 `70e2b425…13666c1` integrity ok；备份副本 + 新二进制 + 新内嵌前端演练 13 次修复 200、旧版本重放 409、九张表行数不变；headless Edge 1440×900 实测回填明细原始拼写、两种动作默认项、确认成功提示/快照刷新与清检查点警告；生产 01:46Z 部署 `sha-5f660e4` 并迁移列，02:14:27Z 经新 API 修复 13 条（账号1 `restart_round`，账号4 六模型×两业务日 `clear_checkpoint`），02:29:44Z 回读全表 last_error 非空 0 条、账号1 page 1→8 单调推进/7 次读取无同页重试/noProgress=0/checkpoint 保留，账号4 六条 day22 各完成一次空页基线后经额外事务置空 active_until 停空轮询（6 行），其后读取 0 次。 | 需求整理 |
+| 1.52 | 2026-12-23 | FR-UI-015 请求日志新增「上游站点 / 账号 / 上游 Key」列：取最后一次实际尝试的请求时名称+ID 快照（`attempt.data.siteName/accountName/tokenName` 与 ID），不回查当前实体表，不把候选当实际使用；补快照在 Key 改名/删除后仍保留的回归；同步 MH-SPEC-05 1.7、08 1.84、10 1.41、11 1.75 | 实现同步 |

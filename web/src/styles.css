@@ -507,6 +507,27 @@
   overflow-wrap: anywhere;
 }
 
+.mh-log-upstream {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--mh-text-secondary);
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+
+.mh-log-upstream > span {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mh-log-upstream > .mh-log-upstream-site {
+  color: var(--mh-text);
+}
+
 .mh-log-time {
   display: block;
   white-space: nowrap;
