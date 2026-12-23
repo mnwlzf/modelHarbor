@@ -22,7 +22,7 @@ func TestBackfillDetailEndpointShape(t *testing.T) {
 
 	// 让种子任务带完整游标证据（种子本身只有 page/head_id 等基础列）。
 	if _, err := f.raw.Exec(`UPDATE billing_tasks SET head_time=?, head_id=?, tail_time=?, tail_id=?, lookback=1,
-		checkpoint_time=?, checkpoint_id=?, checkpoint_hit=1, approximate=0, cursor_version=9, active_until=?
+		checkpoint_time=?, checkpoint_id=?, checkpoint_hit=1, approximate=0, cursor_version=9, active_until=?, no_progress_reads=3
 		WHERE account_id=? AND model=?`,
 		persistence.FormatTime(now.Add(-2*time.Hour)), 901,
 		persistence.FormatTime(now.Add(-3*time.Hour)), 700,
@@ -122,7 +122,7 @@ func TestBackfillDetailEndpointShape(t *testing.T) {
 	}
 	if scope["headId"] != float64(901) || scope["tailId"] != float64(700) || scope["checkpointId"] != float64(800) ||
 		scope["cursorVersion"] != float64(9) || scope["lookback"] != true || scope["checkpointHit"] != true ||
-		scope["readsInWindow"] != float64(3) {
+		scope["readsInWindow"] != float64(3) || scope["noProgressReads"] != float64(3) || scope["stalled"] != true {
 		t.Fatalf("scope cursor numbers = %v", scope)
 	}
 	if _, ok := scope["headTime"].(string); !ok {

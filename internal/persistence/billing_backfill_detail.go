@@ -56,6 +56,12 @@ func buildBillingBackfillScopes(tasks []reportBillingTaskRow, accounts map[int64
 				LastAt:      reportTimePtr(t.lastAt, loc),
 				LastError:   t.lastError,
 				Approximate: t.approximate,
+				Lookback:    t.lookback,
+				// FR-BILL-037/038 / FR-BILL-046: the detail page consumes the same
+				// no-progress/stalled projection as /billing-sync; leaving these at their
+				// zero values would hide a stalled task from the repair view.
+				NoProgressReads: t.noProgress,
+				Stalled:         t.noProgress >= domain.BillingStalledNoProgressReads,
 			},
 			HeadTime:       reportTimePtr(t.headTime, loc),
 			HeadID:         t.headID,

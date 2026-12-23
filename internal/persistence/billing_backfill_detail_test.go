@@ -47,10 +47,10 @@ func TestBillingBackfillDetailAggregates(t *testing.T) {
 	lastAt := now.Add(-time.Minute)
 	// 扫描中的作用域：带全部游标/检查点证据列。
 	exec(`INSERT INTO billing_tasks(account_id,model,day,page,page_size,total,head_time,head_id,scan_count,next_at,last_at,last_error,
-		checkpoint_time,checkpoint_id,checkpoint_hit,approximate,tail_time,tail_id,lookback,cursor_version,active_until)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		checkpoint_time,checkpoint_id,checkpoint_hit,approximate,tail_time,tail_id,lookback,cursor_version,active_until,no_progress_reads)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		f.account.ID, rawModel, day, 2, 50, 120, billingTime(headAt), 900, 1, billingTime(nextAt), billingTime(lastAt), "",
-		billingTime(checkpointAt), 800, 1, 0, billingTime(tailAt), 700, 1, 7, billingTime(activeUntil))
+		billingTime(checkpointAt), 800, 1, 0, billingTime(tailAt), 700, 1, 7, billingTime(activeUntil), 4)
 	// 从未首读的作用域：所有游标证据为空/0。
 	exec(`INSERT INTO billing_tasks(account_id,model,day,page,page_size,total,next_at,active_until,cursor_version)
 		VALUES(?,?,?,?,?,?,?,?,?)`,
@@ -137,6 +137,11 @@ func TestBillingBackfillDetailAggregates(t *testing.T) {
 		scan.LastError != "" || scan.Approximate || scan.Paused || scan.PausedReason != "" || scan.CooldownUntil != nil {
 		t.Fatalf("scope base fields = %+v", scan)
 	}
+	// FR-BILL-037/046：回填明细必须透传无进展计数与 stalled，不能把卡死任务显示成健康。
+	if scan.NoProgressReads != 4 || !scan.Stalled || !scan.Lookback || scan.TaskModel != rawModel {
+		t.Fatalf("scope diagnostic projection = noProgress:%d stalled:%v lookback:%v taskModel:%q",
+			scan.NoProgressReads, scan.Stalled, scan.Lookback, scan.TaskModel)
+	}
 	if !timePtrEqual(scan.NextAt, nextAt) || !timePtrEqual(scan.LastAt, lastAt) {
 		t.Fatalf("scope nextAt/lastAt = %v/%v", scan.NextAt, scan.LastAt)
 	}
@@ -145,7 +150,8 @@ func TestBillingBackfillDetailAggregates(t *testing.T) {
 		t.Fatalf("scope head/tail = %v/%d/%v/%d", scan.HeadTime, scan.HeadID, scan.TailTime, scan.TailID)
 	}
 	if !scan.Lookback || !timePtrEqual(scan.CheckpointTime, checkpointAt) || scan.CheckpointID != 800 ||
-		!scan.CheckpointHit || scan.CursorVersion != 7 || !timePtrEqual(scan.ActiveUntil, activeUntil) {
+		!scan.CheckpointHit || scan.CursorVersion != 7 || !timePtrEqual(scan.ActiveUntil, activeUntil) ||
+		scan.BillingScope.Lookback != true || scan.BillingScope.NoProgressReads != 4 || !scan.BillingScope.Stalled {
 		t.Fatalf("scope cursor = %+v", scan)
 	}
 	// readsInWindow 统计完整 24h（含窗口内全部 committed+failed，不含窗口外），与 200 条上限无关。
