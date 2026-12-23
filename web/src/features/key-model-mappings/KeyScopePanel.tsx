@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Empty, Input, Popconfirm, Skeleton, Table, Tag } from 'antd';
 import type { TableColumnsType } from 'antd';
 import {
@@ -152,6 +153,44 @@ export function KeyScopePanel({
   onDelete,
 }: KeyScopePanelProps) {
   const { t } = useTranslation(['keyModelMappings', 'common']);
+  // FR-UI-038 / FR-UX-019: the page root never scrolls on a desktop viewport. The model
+  // table body owns its overflow: measure the flex wrapper minus the column header and
+  // hand the remaining height to AntD's scroll.y, so the context card, panel head, legend
+  // and pager stay in view while only the rows scroll.
+  const tableScrollRef = useRef<HTMLDivElement | null>(null);
+  const [tableBodyHeight, setTableBodyHeight] = useState(0);
+  const tableMounted = rows !== undefined && activeKey !== null;
+  useEffect(() => {
+    const container = tableScrollRef.current;
+    if (!container || typeof ResizeObserver === 'undefined') return;
+    // Below 992px the columns stack and the page keeps its own scroll; scroll.y would
+    // otherwise pin the table to the last desktop measurement after a live resize.
+    const desktop = typeof window.matchMedia === 'function'
+      ? window.matchMedia('(min-width: 992px)')
+      : null;
+    const measure = () => {
+      if (desktop && !desktop.matches) {
+        setTableBodyHeight(0);
+        return;
+      }
+      const header = container.querySelector('thead');
+      const headerHeight = header instanceof HTMLElement ? header.getBoundingClientRect().height : 0;
+      const available = container.clientHeight - headerHeight - 2;
+      setTableBodyHeight(available > 0 ? Math.floor(available) : 0);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(container);
+    const header = container.querySelector('thead');
+    if (header) observer.observe(header);
+    desktop?.addEventListener('change', measure);
+    return () => {
+      observer.disconnect();
+      desktop?.removeEventListener('change', measure);
+    };
+    // Re-subscribe after the first scroll.y render: antd swaps the single table for a
+    // header table + body table, so the `thead` node that was observed above is replaced.
+  }, [tableMounted, tableBodyHeight]);
   const notFound = error instanceof ApiError && error.code === 'key_not_found';
   const errorAction = (
     <span className="mh-kmm-error-actions">
@@ -505,7 +544,7 @@ export function KeyScopePanel({
 
         {rows ? (
           <>
-            <div className="mh-kmm-table-scroll">
+            <div className="mh-kmm-table-scroll" ref={tableScrollRef}>
               <Table<KeyModelRow>
                 className="mh-dp-table mh-kmm-table"
                 rowKey="sourceModel"
@@ -515,7 +554,7 @@ export function KeyScopePanel({
                 dataSource={rows.items}
                 loading={fetching}
                 pagination={false}
-                scroll={{ x: 936 }}
+                scroll={{ x: 936, y: tableBodyHeight > 0 ? tableBodyHeight : undefined }}
                 locale={{ emptyText }}
                 rowClassName={(row) => (row.mapped ? 'mh-kmm-row is-mapped' : 'mh-kmm-row')}
               />

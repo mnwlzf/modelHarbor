@@ -722,6 +722,68 @@ test('the selected-key table shows traffic, handling and static target preflight
   assert.ok(panel.includes("enumLabel('strategy', activeKey.strategy)"), 'context strategy label via dictionary');
 });
 
+test('the workspace fills the viewport and only the key list / model table body scroll', () => {
+  const panel = stripComments(feature('KeyScopePanel.tsx'));
+  const css = feature('KeyModelMappingsPage.css');
+
+  // FR-UI-038 / FR-UX-019: the model table body is measured from its remaining flex height
+  // and handed to AntD scroll.y, exactly like the site table (DEC-037).
+  for (const token of [
+    'new ResizeObserver(measure)',
+    "const header = container.querySelector('thead');",
+    'const available = container.clientHeight - headerHeight - 2;',
+    'setTableBodyHeight(available > 0 ? Math.floor(available) : 0);',
+    'tableBodyHeight > 0 ? tableBodyHeight : undefined',
+    'className="mh-kmm-table-scroll" ref={tableScrollRef}',
+    'scroll={{ x: 936, y: tableBodyHeight > 0 ? tableBodyHeight : undefined }}',
+    "window.matchMedia('(min-width: 992px)')",
+    'observer.observe(container)',
+    'observer.disconnect()',
+    "desktop?.addEventListener('change', measure)",
+  ]) {
+    assert.ok(panel.includes(token), `KeyScopePanel missing scroll ownership: ${token}`);
+  }
+
+  // Extract one flat CSS rule from a source fragment (rules never contain nested braces).
+  const rule = (source: string, selector: string): string => {
+    const start = source.indexOf(selector);
+    assert.ok(start >= 0, `missing ${selector}`);
+    const open = source.indexOf('{', start);
+    let depth = 0;
+    for (let i = open; i < source.length; i += 1) {
+      if (source[i] === '{') depth += 1;
+      if (source[i] === '}') {
+        depth -= 1;
+        if (depth === 0) return source.slice(start, i + 1);
+      }
+    }
+    throw new Error(`unterminated rule ${selector}`);
+  };
+
+  // Desktop only: the page root no longer scrolls; the workspace takes the remaining height
+  // and each inner list is the only scroll container (with scroll chaining contained).
+  const mediaAt = css.indexOf('@media (min-width: 992px)');
+  assert.ok(mediaAt >= 0, 'missing desktop media query');
+  const desktop = css.slice(mediaAt);
+  assert.match(rule(desktop, '.mh-dp-page.mh-kmm-page'), /overflow:\s*hidden/);
+  const layout = rule(desktop, '.mh-dp-page > .mh-kmm-layout');
+  assert.match(layout, /flex:\s*1 1 0/);
+  assert.match(layout, /min-height:\s*0/);
+  assert.match(layout, /align-items:\s*stretch/);
+  assert.match(rule(desktop, '.mh-kmm-main'), /min-height:\s*0/);
+  assert.match(rule(desktop, '.mh-kmm-main > .mh-kmm-panel'), /min-height:\s*0/);
+  const railList = rule(desktop, '.mh-kmm-rail > .mh-kmm-key-list');
+  assert.match(railList, /flex:\s*1 1 auto/);
+  assert.match(railList, /overflow-y:\s*auto/);
+  assert.match(railList, /overscroll-behavior:\s*contain/);
+  assert.match(railList, /scrollbar-width:\s*thin/);
+  const tableBody = rule(css, '.mh-kmm-table-scroll .ant-table-body');
+  assert.match(tableBody, /overscroll-behavior:\s*contain/);
+  assert.match(tableBody, /scrollbar-width:\s*thin/);
+  assert.match(css, /@media \(max-width: 991px\)\s*\{[\s\S]*?\.mh-kmm-layout\s*\{[^}]*flex-direction:\s*column/,
+    'below 992px the stacked layout keeps its page-level scroll fallback');
+});
+
 test('the drawer debounces target search, keeps server paging and shows ineligible targets disabled with reasons', () => {
   const drawer = stripComments(feature('MappingDrawer.tsx'));
   assert.ok(drawer.includes('useDebouncedValue(targetQuery.trim(), TARGET_SEARCH_DEBOUNCE_MS)'));
