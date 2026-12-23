@@ -66,6 +66,7 @@ import type {
   RequestListResponse,
   RequestRecord,
   RequestSummary,
+  RetentionSettings,
   Route,
   RouteGatewayResponse,
   RouteHealth,
@@ -99,6 +100,9 @@ export const api = {
   gatewaySettings: () => get<GatewaySettings>(`${ADMIN}/settings/gateway`),
   updateGatewaySettings: (input: Partial<GatewaySettings>) =>
     put<GatewaySettings>(`${ADMIN}/settings/gateway`, input),
+  retentionSettings: () => get<RetentionSettings>(`${ADMIN}/settings/retention`),
+  updateRetentionSettings: (input: Partial<RetentionSettings>) =>
+    put<RetentionSettings>(`${ADMIN}/settings/retention`, input),
   // FR-POOL-038/039: global probe strategy. PUT accepts any subset of fields.
   probeSettings: () => get<ProbeSettings>(`${ADMIN}/settings/probe`),
   updateProbeSettings: (input: Partial<ProbeSettings>) =>

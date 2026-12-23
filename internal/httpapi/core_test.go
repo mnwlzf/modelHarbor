@@ -386,7 +386,7 @@ func TestGatewaySettingsSoftTTLAlias(t *testing.T) {
 
 // ----------------------------- 后台任务 -----------------------------
 
-// NFR-OBS-005：返回 5 个任务的静态状态；M0 不伪造运行数据，用 available=false 说明。
+// NFR-OBS-005：返回 6 个任务的静态状态；不伪造运行数据，用 available=false 说明。
 func TestSchedulerEndpoint(t *testing.T) {
 	env := newTestEnv(t)
 	rec := env.do(t, env.root(), http.MethodGet, "/api/v1/admin/scheduler", requestOptions{auth: true})
@@ -394,13 +394,13 @@ func TestSchedulerEndpoint(t *testing.T) {
 		t.Fatalf("GET /scheduler = %d（body=%s）", rec.Code, rec.Body.String())
 	}
 	payload := decode[schedulerResponse](t, rec)
-	if len(payload.Tasks) != 5 {
-		t.Fatalf("任务数 = %d，期望 5", len(payload.Tasks))
+	if len(payload.Tasks) != 6 {
+		t.Fatalf("任务数 = %d，期望 6", len(payload.Tasks))
 	}
 	if !payload.WorkersEnabled {
 		t.Error("workersEnabled 期望 true")
 	}
-	want := []string{"probe", "first", "management", "billing", "observability"}
+	want := []string{"probe", "first", "management", "billing", "observability", "retention"}
 	for i, task := range payload.Tasks {
 		if task.Name != want[i] {
 			t.Errorf("第 %d 个任务 = %q，期望 %q", i, task.Name, want[i])

@@ -1044,6 +1044,12 @@ export interface GatewaySettings {
   capabilitySoftTtl: number;
 }
 
+// NFR-REL-009: detailed request/attempt logs are auto-pruned at this age.
+// Financial tables are never part of this setting.
+export interface RetentionSettings {
+  requestLogRetentionDays: number;
+}
+
 // FR-POOL-038/039: global probe strategy (GET/PUT /admin/settings/probe).
 // PUT accepts any subset and returns the full object; invalid values are rejected
 // with 400 invalid_probe_settings.
