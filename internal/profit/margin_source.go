@@ -64,6 +64,16 @@ SELECT to_char(spend.day, 'YYYY-MM-DD'), spend.account_id::text, COALESCE(a.name
   LEFT JOIN public.accounts AS a ON a.id = spend.account_id
  ORDER BY 1, 2, 4, 6, 7`
 
+// FR-BILL-045: 下游正常删除分组是软删除，groups 行、名称与倍率仍在，且
+// usage_logs.group_id 保持不变。盈亏目录是历史统计口径而不是“当前可用分组”
+// 列表，必须保留已删除/停用分组，否则既有规则会失去名称、倍率以及再次选择入口。
+const profitDirectoryGroupsQuery = `
+SELECT id::text, COALESCE(name,''), COALESCE(status,''), COALESCE(platform,''),
+       COALESCE(subscription_type,''), COALESCE(is_exclusive,false), COALESCE(rate_multiplier::text,''),
+       created_at, (deleted_at IS NOT NULL)
+  FROM public.groups
+ ORDER BY id LIMIT $1`
+
 // LoadMarginRevenue 读取显式映射的下游承接账号在窗口内的收入聚合。
 // 连接失败、超时与数据库原文都不会越过本函数返回给调用方。
 func LoadMarginRevenue(ctx context.Context, dsn string, start, endExclusive time.Time, loc *time.Location, accountIDs []string) (RevenueResult, error) {
@@ -198,9 +208,7 @@ func LoadDirectory(ctx context.Context, dsn string, loc *time.Location) (domain.
 	}
 	out.CapturedAt = now.In(loc).Format(time.RFC3339Nano)
 	dirStage = "groups"
-	groups, err := tx.QueryContext(ctx, `SELECT id::text, COALESCE(name,''), COALESCE(status,''), COALESCE(platform,''),
-		COALESCE(subscription_type,''), COALESCE(is_exclusive,false), COALESCE(rate_multiplier::text,''), created_at
-		FROM public.groups WHERE deleted_at IS NULL AND status='active' ORDER BY id LIMIT $1`, maxDirectoryRows+1)
+	groups, err := tx.QueryContext(ctx, profitDirectoryGroupsQuery, maxDirectoryRows+1)
 	if err != nil {
 		return out, fmt.Errorf("%w at %s", errDirectoryRead, dirStage)
 	}
@@ -211,7 +219,7 @@ func LoadDirectory(ctx context.Context, dsn string, loc *time.Location) (domain.
 		}
 		var g domain.ProfitDirectoryGroup
 		var created sql.NullTime
-		if err := groups.Scan(&g.ID, &g.Name, &g.Status, &g.Platform, &g.SubscriptionType, &g.Exclusive, &g.RateMultiplier, &created); err != nil {
+		if err := groups.Scan(&g.ID, &g.Name, &g.Status, &g.Platform, &g.SubscriptionType, &g.Exclusive, &g.RateMultiplier, &created, &g.Deleted); err != nil {
 			groups.Close()
 			return out, fmt.Errorf("%w at %s", errDirectoryRead, dirStage)
 		}

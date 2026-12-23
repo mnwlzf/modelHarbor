@@ -136,6 +136,8 @@ type ProfitDirectoryGroup struct {
 	Exclusive        bool   `json:"exclusive"`
 	RateMultiplier   string `json:"rateMultiplier"`
 	CreatedAt        string `json:"createdAt"`
+	// Deleted 表示下游分组已软删除。盈亏统计历史仍引用该分组，目录不能把它移除。
+	Deleted bool `json:"deleted"`
 }
 
 type ProfitDirectoryUser struct {
