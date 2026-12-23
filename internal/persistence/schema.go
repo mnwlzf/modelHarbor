@@ -390,6 +390,16 @@ CREATE TABLE IF NOT EXISTS gateway_settings (
 	value TEXT NOT NULL
 );
 
+-- FR-BILL-048: 盈亏分析每日存档。day 为业务时区自然日（YYYY-MM-DD），每个业务日
+-- 一份不可变快照 report_json（单日 Margin Lens 报表事实）；captured_at 为 UTC。
+-- 本地请求日志与下游 usage_logs 被清理后，历史盈亏分析只读本表。
+CREATE TABLE IF NOT EXISTS profit_daily_archives (
+	day         TEXT PRIMARY KEY,
+	time_zone   TEXT NOT NULL,
+	captured_at TEXT NOT NULL,
+	report_json TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_token_models_name ON token_models(name);
 CREATE INDEX IF NOT EXISTS idx_route_channels_token ON route_channels(token_id);
 CREATE INDEX IF NOT EXISTS idx_pool_probes_due ON model_pool_probes(status, next_at);

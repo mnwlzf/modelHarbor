@@ -12,7 +12,10 @@
     "scopeDraft": "· 草稿",
     "scopeExcluded": "· 已排除",
     "refresh": "刷新盈亏分析",
-    "draftBanner": "当前按未保存的统计口径草稿实时重算；排除只影响收入，不减少已确认成本。保存后才会持久生效。"
+    "draftBanner": "当前按未保存的统计口径草稿实时重算；排除只影响收入，不减少已确认成本。保存后才会持久生效。",
+    "pickDayLabel": "指定日期",
+    "pickDay": "选择某一天的盈亏分析（历史日期读取每日存档）",
+    "pickDayTitle": "想看具体某一天：选择业务日单日查看；今天之后的日期不可选"
   },
   "state": {
     "loadError": "无法加载盈亏分析",
@@ -27,7 +30,18 @@
     "mappingRequired": "尚未配置 Key 承接关系",
     "mappingHelp": "打开「统计口径」，把本站分发 Key 显式映射到下游 Sub2API 承接账号。只有映射账号的实收才归因到对应 Key，不按名称猜测。",
     "unavailable": "暂时无法读取下游收入",
-    "unavailableHelp": "请检查数据库连接、网络与只读权限后重试。收入与毛利保持未知，不补 0；本地成本证据仍保留。"
+    "unavailableHelp": "请检查数据库连接、网络与只读权限后重试。收入与毛利保持未知，不补 0；本地成本证据仍保留。",
+    "notArchived": "该业务日没有盈亏存档",
+    "notArchivedHelp": "盈亏分析每天封存一次历史数据；只有最近 30 天内的业务日可以实时查询并由后台补档。更早的日期需要已有每日存档才能查看，缺失的日期不会用 0 代替。",
+    "backToday": "查看今日",
+    "partial": "部分业务日暂不可用",
+    "partialLive": "已存档的 {{archived}} 个业务日按存档展示；其余 {{live}} 个实时业务日读取失败（{{status}}），未计入本页金额。",
+    "partialMissing": "已存档的 {{archived}} 个业务日按存档展示；另有 {{missing}} 个业务日既没有每日存档，也超出最近 30 天的实时查询范围，未计入本页金额。",
+    "partialBoth": "已存档的 {{archived}} 个业务日按存档展示；{{missing}} 个业务日没有每日存档，{{live}} 个实时业务日读取失败（{{status}}），均未计入本页金额。"
+  },
+  "archive": {
+    "archivedBanner": "历史存档 · {{days}} 个业务日直接读取每日存档（最新存档于 {{at}}）；分组/用户排除与 Key 归属沿用归档时状态，后续口径变更不改写历史",
+    "mixedBanner": "混合取数 · {{archived}} 个业务日来自每日存档（固化归档时口径，最新存档于 {{at}}），{{live}} 个业务日按当前口径实时计算"
   },
   "summary": {
     "label": "盈亏总览",
@@ -173,6 +187,7 @@
     "excludeLabel": "排除用户 {{user}} 的归因收入",
     "restoreLabel": "恢复用户 {{user}} 的归因收入",
     "groupOutHint": "所在分组未计入；恢复单个用户不会重新计入收入，请先在统计口径中把该分组加入计入范围。",
+    "frozenHint": "历史存档中的分组/用户排除状态已固化，修改统计口径只影响未存档的实时业务日",
     "empty": "当前 Key 视角下没有已归因的真实用户。",
     "foot": "当前视角合计 {{revenue}} 计入 · {{excluded}} 排除 · 上游直接成本固定 {{cost}}",
     "export": "导出用户贡献 CSV",
@@ -193,9 +208,9 @@
     "revenueTitle": "REVENUE / 实收",
     "revenueBody": "下游 Sub2API usage_logs.actual_cost，只归集显式映射到本站分发 Key 的承接账号，按业务日、分组、用户、模型聚合；actual_cost 缺失的聚合保持未知。",
     "costTitle": "COST / 成本",
-    "costBody": "本站 billing_pending 中 status=matched 且 costSource=actual 的请求实扣，加探测事件中 cost_source=actual 的实计金额。未确认项只计数、不补 0；最终利润仍可能变化。",
+    "costBody": "今日与未存档业务日按本地 billing_pending 实扣（status=matched 且 costSource=actual）加探测实计计算；历史业务日读取每日存档，不再依赖已清理的请求日志或下游 usage_logs。迟到回写的费用仍归属原业务日，并在 30 天内自动补进该日存档。未确认项只计数、不补 0；最终利润仍可能变化。",
     "scopeTitle": "LENS / 口径",
-    "scopeBody": "排除只减少收入，不减少已确认成本。Key 台账只列各 Key 直接实扣，平台探测实计不摊派；探测金额已计入顶部合计。业务日按 {{timeZone}} 切分。"
+    "scopeBody": "排除只减少收入，不减少已确认成本。已归档业务日沿用归档时的分组/用户排除状态，后续保存口径只影响未存档的实时业务日。Key 台账只列各 Key 直接实扣，平台探测实计不摊派；探测金额已计入顶部合计。业务日按 {{timeZone}} 切分。"
   },
   "scope": {
     "subtitle": "Profit Rules · 已从系统设置迁入",

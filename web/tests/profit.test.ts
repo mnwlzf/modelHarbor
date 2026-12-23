@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import type { ProfitMarginReport, ProfitRules } from '../src/api/types.ts';
 import {
-  buildProfitConnection, PROFIT_CONNECTION_DEFAULTS, sameRules,
+  buildProfitConnection, PROFIT_CONNECTION_DEFAULTS, resolveProfitRange, sameRules,
 } from '../src/features/profit/profit-utils.ts';
 import {
   decAdd, decFixed, formatPercentOf, formatScaled, formatUsd, parseDec, percentage, scaledRound, ZERO,
 } from '../src/features/profit/profit-decimal.ts';
-import { computeMarginMetrics, paginate } from '../src/features/profit/profit-margin.ts';
+import { computeMarginMetrics, paginate, revenueRowScope } from '../src/features/profit/profit-margin.ts';
 
 test('profit decimal arithmetic is exact, never uses floats for money, and never turns unknown into zero', () => {
   const tiny = parseDec('0.30000000000000000001');
@@ -100,6 +100,7 @@ function reportFixture(): ProfitMarginReport {
       attributedRevenueUsd: '0.8', excludedUsd: '14.35', excludedByGroupUsd: '13.1', excludedByUserUsd: '1.25',
       requestConfirmedCostUsd: '0.44', probeConfirmedCostUsd: '0.05', confirmedCostUsd: '0.49', confirmedMarginUsd: '0.31',
     },
+    archive: { mode: 'live', archivedDays: [], liveDays: [day], missingDays: [] },
   };
 }
 
@@ -257,4 +258,76 @@ test('key ledger has its own default tab and all three profit views render the s
   assert.match(css, /\.mh-ml-key-scroll \{[^}]*overflow-y:\s*hidden;[^}]*\}/s);
   assert.ok(!css.includes('max-height: 318px'), 'the old fixed-height inner scroll area is gone');
   assert.match(css, /\.mh-ml-pager \{[^}]*display:\s*flex;[^}]*justify-content:\s*space-between;/s);
+});
+
+// FR-BILL-048: 指定业务日（profitDay）单日查看；非法/未来日期忽略并退回预设。
+test('profit range resolves a specific business day and falls back to presets', () => {
+  const today = '2026-12-23';
+  const q = (s: string) => new URLSearchParams(s);
+  assert.deepEqual(resolveProfitRange(q(''), today), { preset: 'today', start: today, end: today });
+  assert.deepEqual(resolveProfitRange(q('profitDay=2026-12-18'), today), { preset: 'day', start: '2026-12-18', end: '2026-12-18' });
+  assert.deepEqual(resolveProfitRange(q('profitPreset=30d&profitDay=2026-12-18'), today), { preset: 'day', start: '2026-12-18', end: '2026-12-18' });
+  assert.deepEqual(resolveProfitRange(q('profitPreset=7d'), today), { preset: '7d', start: '2026-12-17', end: '2026-12-23' });
+  assert.deepEqual(resolveProfitRange(q('profitPreset=30d'), today), { preset: '30d', start: '2026-11-24', end: '2026-12-23' });
+  assert.deepEqual(resolveProfitRange(q('profitDay=2026-12-24&profitPreset=7d'), today), { preset: '7d', start: '2026-12-17', end: '2026-12-23' }, 'future day ignored');
+  assert.deepEqual(resolveProfitRange(q('profitDay=2026-02-30'), today), { preset: 'today', start: today, end: today }, 'invalid calendar day ignored');
+  assert.deepEqual(resolveProfitRange(q('profitDay=2026-12-23'), today), { preset: 'day', start: today, end: today });
+  assert.deepEqual(resolveProfitRange(q('profitDay=2026-09-01'), today), { preset: 'day', start: '2026-09-01', end: '2026-09-01' }, 'historical archive days stay selectable');
+});
+
+// FR-BILL-048: 页面提供指定日期输入；partial 状态继续展示已存档数据并给出缺失说明；
+// not_archived 给出空态；存档/混合取数有可见来源提示；partial 仍可打开统计口径。
+test('profit page exposes a day picker and archive-aware states', () => {
+  const page = readFileSync(new URL('../src/features/profit/ProfitPage.tsx', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../src/features/profit/ProfitPage.css', import.meta.url), 'utf8');
+  assert.ok(page.includes('resolveProfitRange(params, today)'), 'range comes from profitDay/profitPreset');
+  assert.ok(page.includes('type="date"'), 'native date picker for a specific business day');
+  assert.ok(page.includes("updated.set('profitDay', picked)"), 'picked day is kept in the URL');
+  assert.ok(page.includes("t('toolbar.pickDay')"), 'picker has a localized accessible label');
+  assert.ok(page.includes("report.status === 'not_archived'"), 'missing old archive has its own empty state');
+  assert.ok(page.includes("report.status === 'partial'"), 'partial status is handled explicitly');
+  assert.ok(page.includes("t('archive.archivedBanner'") && page.includes("t('archive.mixedBanner'"), 'archive source is visible');
+  assert.ok(page.includes("(report.status === 'ok' || report.status === 'partial') && metrics"), 'partial reports still render archived metrics');
+  assert.ok(page.includes('row.frozenOnly'), 'archived-only user rows cannot be changed by the What-if draft');
+  assert.match(css, /\.mh-ml-daypick \{[^}]*display:\s*inline-flex;[^}]*\}/s);
+  assert.match(css, /\.mh-ml-archive \{[^}]*display:\s*flex;[^}]*\}/s);
+});
+
+// FR-BILL-048: 已封存行的 scopeState 固化归档当时的分组/用户排除状态；当前口径或草稿
+// 后续取消/新增排除都不改写历史行。实时行没有 scopeState，仍按当前规则判定。
+test('archived revenue rows keep their recorded exclusions regardless of later rule changes', () => {
+  const report = reportFixture();
+  for (const row of report.revenueRows) {
+    if (row.groupId === '12' && row.userId === '8') row.scopeState = 'excluded_user';
+    else if (row.groupId === '52' || row.groupId === '99') row.scopeState = 'excluded_group';
+    else row.scopeState = 'included';
+  }
+  // 当前规则/草稿改为全部计入且不排除任何用户：已封存行仍按固化状态归类。
+  const allIn: ProfitRules = {
+    ...report.scope, groupIds: ['12', '52', '99'], excludedGroupIds: [], excludedUsers: [],
+    keyAccounts: report.scope.keyAccounts,
+  };
+  const metrics = computeMarginMetrics(report, allIn);
+  assert.equal(formatUsd(metrics.revenue, 4), '$0.8000');
+  assert.equal(formatUsd(metrics.excludedByGroup, 4), '$13.1000');
+  assert.equal(formatUsd(metrics.excludedByUser, 4), '$1.2500');
+  assert.equal(formatUsd(metrics.cost, 4), '$0.4900');
+  assert.equal(formatUsd(metrics.margin, 4), '$0.3100');
+  const user8 = metrics.usersAll.find((row) => row.groupId === '12' && row.userId === '8');
+  assert.equal(user8?.state, 'user-out');
+  assert.equal(user8?.frozenOnly, true);
+  const user7 = metrics.usersAll.find((row) => row.groupId === '12' && row.userId === '7');
+  assert.equal(user7?.state, 'in');
+  assert.equal(user7?.frozenOnly, true);
+  assert.equal(formatUsd(metrics.modelsAll.find((model) => model.id === 'model-b')?.revenue ?? null, 4), '$0.5000');
+
+  // 归档时计入的用户 8，即使当前规则排除他也不受影响。
+  const restored = reportFixture();
+  restored.revenueRows.find((row) => row.groupId === '12' && row.userId === '8')!.scopeState = 'included';
+  const frozenIncluded = computeMarginMetrics(restored, restored.scope);
+  assert.equal(formatUsd(frozenIncluded.revenue, 4), '$2.0500');
+  assert.equal(revenueRowScope({ groupId: '12', userId: '8', scopeState: 'included' }, restored.scope).included, true);
+  // 实时行仍按当前规则即时判定。
+  assert.equal(revenueRowScope({ groupId: '12', userId: '8' }, restored.scope).userOut, true);
+  assert.equal(revenueRowScope({ groupId: '52', userId: '7' }, restored.scope).inGroup, false);
 });

@@ -1371,6 +1371,8 @@ export interface ProfitRevenueRow {
   model: string;
   requests: number;
   amountUsd: string | null;
+  /** FR-BILL-048: 已封存业务日固化在归档时刻的口径判定；实时行省略，按当前规则（含草稿）判定。 */
+  scopeState?: 'included' | 'excluded_group' | 'excluded_user';
 }
 
 export interface ProfitEvidence {
@@ -1396,8 +1398,19 @@ export interface ProfitMarginTotals {
   confirmedMarginUsd: string | null;
 }
 
+export interface ProfitArchiveMeta {
+  mode: 'live' | 'archived' | 'mixed';
+  archivedDays: string[];
+  liveDays: string[];
+  missingDays: string[];
+  liveStatus?: 'unconfigured' | 'scope_required' | 'mapping_required' | 'unavailable' | string;
+  capturedAt?: string;
+}
+
+export type ProfitMarginStatus = 'unconfigured' | 'scope_required' | 'mapping_required' | 'unavailable' | 'ok' | 'partial' | 'not_archived';
+
 export interface ProfitMarginReport {
-  status: 'unconfigured' | 'scope_required' | 'mapping_required' | 'unavailable' | 'ok';
+  status: ProfitMarginStatus;
   window: { start: string; end: string; days: number; timeZone: string };
   scope: ProfitRules;
   keys: ProfitLedgerKey[];
@@ -1406,6 +1419,8 @@ export interface ProfitMarginReport {
   revenueRows: ProfitRevenueRow[];
   evidence: ProfitEvidence;
   totals: ProfitMarginTotals;
+  /** FR-BILL-048: 每个业务日的取数来源（实时 / 每日存档 / 缺失）。 */
+  archive: ProfitArchiveMeta;
 }
 
 export interface ProfitDirectoryGroup {

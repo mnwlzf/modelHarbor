@@ -12,7 +12,10 @@
     "scopeDraft": "· Draft",
     "scopeExcluded": "· Excluded",
     "refresh": "Refresh profit analysis",
-    "draftBanner": "Recalculating live from an unsaved profit-rules draft. Exclusions reduce revenue only and never reduce confirmed cost. Changes persist after you save."
+    "draftBanner": "Recalculating live from an unsaved profit-rules draft. Exclusions reduce revenue only and never reduce confirmed cost. Changes persist after you save.",
+    "pickDayLabel": "Pick a day",
+    "pickDay": "Pick a single business day for profit analysis (archived days are read from the daily archive)",
+    "pickDayTitle": "Want a specific day? Pick a business day to view it alone; future dates are not selectable"
   },
   "state": {
     "loadError": "Could not load profit analysis",
@@ -27,7 +30,18 @@
     "mappingRequired": "Key-to-account attribution is not configured",
     "mappingHelp": "Open Profit rules and explicitly map each distribution key to its downstream Sub2API receiving account. Only mapped accounts are attributed; names are never guessed.",
     "unavailable": "Downstream revenue is temporarily unavailable",
-    "unavailableHelp": "Check the database connection, network and read-only permissions, then retry. Revenue and margin stay unknown instead of becoming zero; local cost evidence remains available."
+    "unavailableHelp": "Check the database connection, network and read-only permissions, then retry. Revenue and margin stay unknown instead of becoming zero; local cost evidence remains available.",
+    "notArchived": "No profit archive for this business day",
+    "notArchivedHelp": "Profit analysis freezes each finished business day once. Only business days within the last 30 days can be queried live and backfilled by the background job. Earlier dates need an existing daily archive; missing days are never replaced with zero.",
+    "backToday": "View today",
+    "partial": "Some business days are currently unavailable",
+    "partialLive": "{{archived}} archived business days are shown from the daily archive; the remaining {{live}} live business days could not be read ({{status}}) and are not included in the amounts on this page.",
+    "partialMissing": "{{archived}} archived business days are shown from the daily archive; {{missing}} business days have neither a daily archive nor fall within the 30-day live lookback, so they are not included in the amounts on this page.",
+    "partialBoth": "{{archived}} archived business days are shown from the daily archive; {{missing}} business days have no daily archive and {{live}} live business days could not be read ({{status}}). None of them are included in the amounts on this page."
+  },
+  "archive": {
+    "archivedBanner": "Historical archive · {{days}} business days are read directly from the daily archive (latest capture {{at}}); group/user exclusions and key attribution remain as recorded—later rule changes never rewrite history",
+    "mixedBanner": "Mixed sources · {{archived}} business days come from the daily archive with their recorded rules (latest capture {{at}}), {{live}} business days are calculated live with current rules"
   },
   "summary": {
     "label": "Profit overview",
@@ -173,6 +187,7 @@
     "excludeLabel": "Exclude attributed revenue of {{user}}",
     "restoreLabel": "Restore attributed revenue of {{user}}",
     "groupOutHint": "This group is not included. Restoring a single user does not add revenue back; include the group in Profit rules first.",
+    "frozenHint": "Exclusions in a historical archive are frozen at capture time; changing profit rules only affects unarchived live business days",
     "empty": "No attributed real users exist for this key view.",
     "foot": "Current view totals: {{revenue}} included · {{excluded}} excluded · direct upstream cost fixed at {{cost}}",
     "export": "Export user contribution CSV",
@@ -193,9 +208,9 @@
     "revenueTitle": "REVENUE",
     "revenueBody": "Downstream Sub2API usage_logs.actual_cost, attributed only through accounts explicitly mapped to this gateway's distribution keys, aggregated by business day, group, user and model. Aggregates with missing actual_cost stay unknown.",
     "costTitle": "COST",
-    "costBody": "Actual request charges in local billing_pending with status=matched and costSource=actual, plus probe events with cost_source=actual. Unconfirmed rows are counted but never filled with zero; final profit may still change.",
+    "costBody": "Today and unarchived business days use actual charges in local billing_pending (status=matched, costSource=actual) plus actual probe spend; historical business days are read from the daily archive and no longer depend on purged request logs or downstream usage_logs. Late-written charges stay attributed to their original business day and are folded into that day's archive automatically within 30 days. Unconfirmed rows are counted but never filled with zero; final profit may still change.",
     "scopeTitle": "LENS",
-    "scopeBody": "Exclusions reduce revenue only, never confirmed cost. The key ledger lists direct key charges; actual probe spend is pooled and not allocated, but is included in the top summary total. Business days follow {{timeZone}}."
+    "scopeBody": "Exclusions reduce revenue only, never confirmed cost. Archived business days keep the group/user exclusions recorded at capture time; saving rules later only affects unarchived live business days. The key ledger lists direct key charges; actual probe spend is pooled and not allocated, but is included in the top summary total. Business days follow {{timeZone}}."
   },
   "scope": {
     "subtitle": "Profit Rules · moved out of system settings",

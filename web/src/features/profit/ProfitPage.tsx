@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  ArrowRightOutlined, CheckCircleOutlined, DatabaseOutlined, DownloadOutlined, FilterOutlined,
+  ArrowRightOutlined, CalendarOutlined, CheckCircleOutlined, DatabaseOutlined, DownloadOutlined, FilterOutlined,
   InfoCircleOutlined, KeyOutlined, ReloadOutlined, SafetyCertificateOutlined, SearchOutlined,
   SlidersOutlined, TagsOutlined, TeamOutlined, WarningOutlined,
 } from '@ant-design/icons';
@@ -10,11 +10,11 @@ import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '@/api/endpoints';
 import type {
-  ProfitDirectory, ProfitDirectoryUser, ProfitLedgerAccount, ProfitLedgerKey, ProfitMarginReport, ProfitRules,
+  ProfitArchiveMeta, ProfitDirectory, ProfitDirectoryUser, ProfitLedgerAccount, ProfitLedgerKey, ProfitMarginReport, ProfitRules,
 } from '@/api/types';
 import { useRuntime } from '@/app/runtime';
-import { formatNumber, todayInZone } from '@/lib/format';
-import { presetRange } from '../cost/report-range';
+import { formatDateTime, formatNumber, todayInZone } from '@/lib/format';
+import { parseDateKey } from '../cost/report-range';
 import { ScopeDialog } from './ScopeDialog';
 import {
   computeMarginMetrics, paginate, type EvidenceCounts, type MarginMetrics, type ModelMetrics, type PageSlice, type UserMetrics,
@@ -23,7 +23,7 @@ import {
   decCmp, decFixed, formatPercent, formatUsd, formatUsdDiv, percentage, type Dec,
 } from './profit-decimal';
 import {
-  PROFIT_DIRECTORY_QUERY_KEY, PROFIT_MARGIN_QUERY_KEY, PROFIT_SETTINGS_PATH, sameRules,
+  PROFIT_DIRECTORY_QUERY_KEY, PROFIT_MARGIN_QUERY_KEY, PROFIT_SETTINGS_PATH, resolveProfitRange, sameRules,
 } from './profit-utils';
 import './ProfitPage.css';
 
@@ -57,6 +57,27 @@ function rateClass(rate: number | null): string {
 
 function isPositive(value: Dec | null): boolean {
   return value !== null && value.raw > 0n;
+}
+
+// FR-BILL-048: partial 状态说明——已存档日照常展示，实时失败或未存档的业务日单列、不计入。
+function liveStatusLabel(t: TFn, status: string | undefined): string {
+  switch (status) {
+    case 'unconfigured': return t('state.unconfigured');
+    case 'scope_required': return t('state.scopeRequired');
+    case 'mapping_required': return t('state.mappingRequired');
+    case 'unavailable': return t('state.unavailable');
+    default: return t('state.unavailable');
+  }
+}
+
+function partialDescription(t: TFn, archive: ProfitArchiveMeta | undefined): string {
+  const archived = archive?.archivedDays.length ?? 0;
+  const missing = archive?.missingDays.length ?? 0;
+  const live = archive?.liveDays.length ?? 0;
+  const status = liveStatusLabel(t, archive?.liveStatus);
+  if (missing > 0 && archive?.liveStatus) return t('state.partialBoth', { archived, missing, live, status });
+  if (missing > 0) return t('state.partialMissing', { archived, missing });
+  return t('state.partialLive', { archived, live, status });
 }
 
 function csvDownload(filename: string, header: string[], rows: (string | number)[][]): void {
@@ -128,14 +149,31 @@ export default function ProfitPage() {
   }, []);
 
   const today = todayInZone(timeZone, new Date(now));
-  const requested = params.get('profitPreset');
-  const preset: Preset = requested === 'today' || requested === '7d' || requested === '30d' ? requested : 'today';
-  const range = presetRange(preset, today);
+  const { preset, start: rangeStart, end: rangeEnd } = resolveProfitRange(params, today);
+  const singleDay = rangeStart === rangeEnd;
   const setPreset = (next: Preset) => {
     setParams((previous) => {
       const updated = new URLSearchParams(previous);
       if (next === 'today') updated.delete('profitPreset');
       else updated.set('profitPreset', next);
+      updated.delete('profitDay');
+      updated.delete('profitStart');
+      updated.delete('profitEnd');
+      return updated;
+    }, { replace: true });
+  };
+  // FR-BILL-048: 选择任意业务日（含已存档的历史日期）；选到今天等同「今日」预设。
+  const setDay = (value: string) => {
+    const picked = parseDateKey(value);
+    if (!picked || picked > today) return;
+    if (picked === today) {
+      setPreset('today');
+      return;
+    }
+    setParams((previous) => {
+      const updated = new URLSearchParams(previous);
+      updated.set('profitDay', picked);
+      updated.delete('profitPreset');
       updated.delete('profitStart');
       updated.delete('profitEnd');
       return updated;
@@ -143,14 +181,14 @@ export default function ProfitPage() {
   };
 
   const reportQuery = useQuery({
-    queryKey: [...PROFIT_MARGIN_QUERY_KEY, range.start, range.end, timeZone],
-    queryFn: () => api.profitMargin({ start: range.start, end: range.end }),
+    queryKey: [...PROFIT_MARGIN_QUERY_KEY, rangeStart, rangeEnd, timeZone],
+    queryFn: () => api.profitMargin({ start: rangeStart, end: rangeEnd }),
   });
   const report = reportQuery.data;
   const directoryQuery = useQuery({
     queryKey: [...PROFIT_DIRECTORY_QUERY_KEY, timeZone],
     queryFn: api.profitDirectory,
-    enabled: Boolean(report && (report.status === 'ok' || report.status === 'scope_required' || report.status === 'mapping_required')),
+    enabled: Boolean(report && (report.status === 'ok' || report.status === 'partial' || report.status === 'scope_required' || report.status === 'mapping_required')),
     staleTime: 30_000,
     retry: false,
   });
@@ -173,7 +211,7 @@ export default function ProfitPage() {
   const [modelSort, setModelSort] = useState<ModelSort>('margin');
 
   const metrics = useMemo<MarginMetrics | null>(() => {
-    if (!report || report.status !== 'ok' || !effectiveRules) return null;
+    if (!report || (report.status !== 'ok' && report.status !== 'partial') || !effectiveRules) return null;
     return computeMarginMetrics(report, effectiveRules);
   }, [report, effectiveRules]);
 
@@ -199,14 +237,14 @@ export default function ProfitPage() {
     void reportQuery.refetch();
     if (directoryQuery.data || directoryQuery.isError) void directoryQuery.refetch();
   };
-  const canOpenScope = Boolean(report && (report.status === 'ok' || report.status === 'scope_required' || report.status === 'mapping_required'));
+  const canOpenScope = Boolean(report && (report.status === 'ok' || report.status === 'partial' || report.status === 'scope_required' || report.status === 'mapping_required'));
   const openScope = () => {
     if (canOpenScope) setScopeOpen(true);
   };
 
-  const dateNote = preset === 'today'
-    ? `${t('toolbar.businessDay', { date: monthDay(range.start) })} · ${t('toolbar.businessTimeZone', { timeZone })}`
-    : `${monthDay(range.start)}–${monthDay(range.end)} · ${t('toolbar.businessTimeZone', { timeZone })}`;
+  const dateNote = singleDay
+    ? `${t('toolbar.businessDay', { date: monthDay(rangeStart) })} · ${t('toolbar.businessTimeZone', { timeZone })}`
+    : `${monthDay(rangeStart)}–${monthDay(rangeEnd)} · ${t('toolbar.businessTimeZone', { timeZone })}`;
   const scopeSuffix = dirty
     ? t('toolbar.scopeDraft')
     : isPositive(metrics?.excluded ?? null) ? t('toolbar.scopeExcluded') : t('toolbar.scopeSaved');
@@ -222,6 +260,13 @@ export default function ProfitPage() {
               </button>
             ))}
           </div>
+          {/* FR-BILL-048: 指定业务日单日查询；历史日期读取每日存档。 */}
+          <label className={`mh-ml-daypick${preset === 'day' ? ' on' : ''}`} title={t('toolbar.pickDayTitle')}>
+            <CalendarOutlined />
+            <span className="mh-ml-daypick-label">{t('toolbar.pickDayLabel')}</span>
+            <input type="date" value={singleDay ? rangeStart : ''} max={today}
+              aria-label={t('toolbar.pickDay')} onChange={(event) => setDay(event.target.value)} />
+          </label>
           <span className="mh-ml-range-note">{dateNote}</span>
         </div>
         <div className="mh-ml-toolbar-right">
@@ -234,6 +279,24 @@ export default function ProfitPage() {
           </button>
         </div>
       </div>
+
+      {report && report.status !== 'not_archived' && report.archive && (report.archive.mode === 'archived' || report.archive.mode === 'mixed') ? (
+        <div className={`mh-ml-archive ${report.archive.mode === 'archived' ? 'is-archived' : 'is-mixed'}`} role="status">
+          <CalendarOutlined />
+          {report.archive.mode === 'archived' ? (
+            <span>{t('archive.archivedBanner', {
+              days: formatNumber(report.archive.archivedDays.length, locale),
+              at: formatDateTime(report.archive.capturedAt, locale, timeZone),
+            })}</span>
+          ) : (
+            <span>{t('archive.mixedBanner', {
+              archived: formatNumber(report.archive.archivedDays.length, locale),
+              live: formatNumber(report.archive.liveDays.length, locale),
+              at: formatDateTime(report.archive.capturedAt, locale, timeZone),
+            })}</span>
+          )}
+        </div>
+      ) : null}
 
       {!report && reportQuery.isError ? (
         <Alert className="mh-ml-alert" type="error" showIcon message={t('state.loadError')} description={String((reportQuery.error as Error)?.message ?? '')}
@@ -272,12 +335,23 @@ export default function ProfitPage() {
         <Alert className="mh-ml-alert" type="warning" showIcon message={t('state.unavailable')} description={t('state.unavailableHelp')}
           action={<Button size="small" loading={reportQuery.isFetching} onClick={refresh}>{t('state.retry')}</Button>} />
       ) : null}
+      {report && report.status === 'not_archived' ? (
+        <div className="mh-ml-state mh-ml-card">
+          <span className="mh-ml-state-icon"><CalendarOutlined /></span>
+          <div><h2>{t('state.notArchived')}</h2><p>{t('state.notArchivedHelp')}</p></div>
+          <button type="button" className="mh-ml-btn is-primary" onClick={() => setPreset('today')}><CalendarOutlined />{t('state.backToday')}</button>
+        </div>
+      ) : null}
+      {report && report.status === 'partial' ? (
+        <Alert className="mh-ml-alert" type="warning" showIcon message={t('state.partial')}
+          description={partialDescription(t as unknown as TFn, report.archive)} />
+      ) : null}
       {reportQuery.isError && report ? (
         <Alert className="mh-ml-alert" type="warning" showIcon message={t('state.refreshError')} description={String((reportQuery.error as Error)?.message ?? '')}
           action={<Button size="small" onClick={refresh}>{t('state.retry')}</Button>} />
       ) : null}
 
-      {report && report.status === 'ok' && metrics ? (
+      {report && (report.status === 'ok' || report.status === 'partial') && metrics ? (
         <>
           <SummaryBand metrics={metrics} locale={locale} t={t as unknown as TFn} />
           <ContributionTabs tab={tab} onTab={setTab} metrics={metrics} selectedKey={selectedKey} selectedName={selectedMeta?.name ?? t('tabs.allKeys')}
@@ -300,7 +374,7 @@ export default function ProfitPage() {
             <UserContribution metrics={metrics} selectedKey={selectedKey} selectedName={selectedMeta?.name ?? t('tabs.allKeys')}
               directory={directory} userById={userById} locale={locale} t={t as unknown as TFn}
               onToggle={(row) => {
-                if (!effectiveRules || row.state === 'group-out') return;
+                if (!effectiveRules || row.state === 'group-out' || row.frozenOnly) return;
                 const exists = effectiveRules.excludedUsers.some((item) => item.groupId === row.groupId && item.userId === row.userId);
                 const excludedUsers = exists
                   ? effectiveRules.excludedUsers.filter((item) => item.groupId !== row.groupId || item.userId !== row.userId)
@@ -712,7 +786,9 @@ function UserContribution({ metrics, selectedKey, selectedName, directory, userB
                     <td className="r"><span className="mh-ml-u-num">{formatUsdDiv(row.amount, row.requests, 6)}</span></td>
                     <td className="r">{out ? <span className="mh-ml-state-pill is-off">{row.state === 'group-out' ? t('users.stateGroupOut') : t('users.stateUserOut')}</span> : <span className="mh-ml-state-pill">{t('users.stateIn')}</span>}</td>
                     <td className="r">
-                      {row.state === 'group-out' ? <span className="mh-ml-act is-locked" title={t('users.groupOutHint')}>—</span> : (
+                      {row.state === 'group-out' ? <span className="mh-ml-act is-locked" title={t('users.groupOutHint')}>—</span> : row.frozenOnly ? (
+                        <span className="mh-ml-act is-locked" title={t('users.frozenHint')}>—</span>
+                      ) : (
                         <button type="button" className={`mh-ml-act ${out ? 'is-restore' : 'is-exclude'}`} aria-label={out ? t('users.restoreLabel', { user: display }) : t('users.excludeLabel', { user: display })} onClick={() => onToggle(row)}>
                           {out ? t('users.actionRestore') : t('users.actionExclude')}
                         </button>

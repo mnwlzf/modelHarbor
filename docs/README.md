@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档集编号 | MH-SPEC |
-| 版本 | 1.60 |
+| 版本 | 1.61 |
 | 状态 | 基线（Baseline） |
 | 适用系统 | ModelHarbor（Go 网关 + React 管理台），代码基线 `E:\zf\ModelHarbor` |
 | 编写依据 | 现有实现（代码）、`docs/` 下既有设计与实测记录、原始手写说明 `详细说明.md` |
@@ -60,6 +60,7 @@
 ### 2.3 实施计划与决策记录
 
 - [plan-profit-margin-lens.md](plan-profit-margin-lens.md)：盈亏分析按方案3 Margin Lens V3 落地记录（FR-BILL-036/044/045、FR-UI-027/035、DEC-039）：设置分离、显式 Key 承接映射、确认毛利与探测/未知成本口径、全量目录性能边界、Go/前端/隔离真实进程 E2E 验证证据与未部署线上说明（不是需求；冲突时以分册为准）。
+- [DEC-043 盈亏分析每日存档与指定业务日查询](decisions/DEC-043-盈亏分析每日存档与指定业务日查询.md)（FR-BILL-044/048、FR-UI-035、NFR-REL-009）：每个已结束业务日在业务日次日 06:00（业务时区）截档时点后封存一份单日 Margin Lens 快照到 `profit_daily_archives`；**归档时刻的分组/用户排除口径（行级 `scopeState`）与 Key 归属固化，后续口径修改不改写已封存业务日**；迟到费用回写仍归属原业务日，归档后 30 天内由后台按本地永久账本刷新存档成本/探测证据（只改成本侧，防退化守卫）；`/profit/margin` 已封存日只读本地存档、未封存且在 30 天回看内实时、更早未存档日 `not_archived`（金额全 `null`），窗口可混合并存并新增 `archive` 元数据与 `partial` 状态；页面工具栏新增「指定日期」单日查看。
 - [plan-mainline.md](plan-mainline.md)：M0 主链路实施计划、任务拆分、验收证据与 M0 差距（不是需求；冲突时以分册为准）。
 - [plan-frontend.md](plan-frontend.md)：M1 前端基线（React 管理台）范围、页面→API 映射、文件地图、验证证据与已知缺口（不是需求；冲突时以分册为准）。
 - [plan-m2.md](plan-m2.md)：M2 Wave A（计费对账与三类报表 + 管理台 `/cost` `/pricing` `/cache`）范围、表/接口契约、任务所有权、验收与差距（不是需求；冲突时以分册为准）。
@@ -215,3 +216,4 @@ NFR-<域>-<三位序号>     非功能需求（Non-Functional Requirement）
 | 1.58 | 2026-12-23 | 修复 FR-UI-038「Key 模型映射」滚动归属（FR-UX-019）：桌面页面根不纵向滚动，顶部标题条固定；双栏工作区填满剩余高度，左栏 Key 列表独立滚动，右栏模型表体由 `ResizeObserver` 测高后交 antd `scroll.y` 仅滚动 `.ant-table-body`（上下文/标题/图例/分页常驻）；Key 列表与表体 `overscroll-behavior: contain` 防滚动链，<992px 保留页面级滚动并清空 `scroll.y`。补 `web/tests/key-model-mappings.test.ts` 滚动回归（20/20）；`npm --prefix web run check` 356/356、`npm --prefix web run build` 通过；headless Chrome 1440×900/1280×800/1024×768/768×800 实测通过；同步 MH-SPEC-08 1.90、11 1.82、15 1.50、13 1.21。 | 实现同步 |
 | 1.59 | 2026-12-23 | 分发 Key 签发/编辑抽屉的调度策略逐项说明（FR-DK-009、FR-UI-014、FR-RT-011）：下拉显示名称与行为说明并常驻当前说明，明确“跟随路由”与策略不绕过准入/倍率/预算/冷却/协议限制；`fair_share` 说明当前与分层轮询同规则、不按 Token/消费均摊；名称对齐规格（顺序优先 / 分层轮询 / 均匀分摊（按请求）/ 成本优先 / 稳定优先 / 智能均衡）。补 `web/tests/key-strategy-guide.test.ts` 双语回归；同步 MH-SPEC-03 1.8、05 1.9、08 1.91、11 1.83。 | 实现同步 |
 | 1.60 | 2026-12-23 | Responses SSE 终止兼容与请求日志费用展示收敛：FR-PROTO-020 接受 data-only `response.completed/incomplete`（原生与转换中继），FR-UI-015 请求日志/详情只保留后台账单回填的 `upstreamActualCostUsd`，移除本地预占/结算及尝试费用展示；补 `responses_stream_test.go` 与 `request-metrics.test.ts` 回归；同步 MH-SPEC-05 1.10、06 1.3、08 1.92、11 1.84。 | 实现同步 |
+| 1.61 | 2026-12-23 | 新增 [DEC-043](decisions/DEC-043-盈亏分析每日存档与指定业务日查询.md) 与 FR-BILL-048（盈亏分析每日存档与指定业务日查询）：新增 `profit_daily_archives` 表，每个已结束业务日在业务日次日 06:00（业务时区）截档时点后封存一份单日 Margin Lens 快照（首次封存 `ON CONFLICT(day) DO NOTHING` 不覆盖、不随任何日志保留清理；仅 `status=ok` 入档，非 ok 不写空档）；**归档时固化分组/用户排除口径（行级 `scopeState`）与 Key 归属，后续统计口径修改不改写已封存业务日的金额、归类与合计**；**迟到费用回写归属原业务日**（次日 06:00 截档前回写直接入首个存档；截档后 30 天内每小时按本地永久账本刷新存档成本/探测证据，防退化守卫，仅改成本侧不改口径/收入/Key；超窗冻结）。后台 `runProfitArchive` 每小时新→旧巡检最近 30 天（每轮 ≤7 天、停机补档）。`GET /profit/margin` 已封存日只读本地存档（不访问下游 `usage_logs`、不依赖本地请求日志、不按当前口径重算），未封存且在 30 天回看内实时计算，更早未存档日 `not_archived` 且金额全 `null`；响应新增 `archive` 元数据、`revenueRows[].scopeState` 与 `partial` 状态，支持混合窗口（各日各自口径）、起点不再限 30 天（跨度仍 ≤31 天）、GET 保持只读。`/profit` 工具栏新增「指定日期」`input[type=date]`（URL `profitDay`）单日查看，新增存档来源条、`partial` 警告与 `not_archived` 空态，前端按 `scopeState` 固化历史归类并禁用纯存档用户的 What-if，中英 `profit.json` 同步。同步 MH-SPEC-07 1.28、08 1.93、09 1.12、10 1.45、11 1.85；验证见 DEC-043。 | 实现同步 |

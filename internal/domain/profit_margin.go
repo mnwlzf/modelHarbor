@@ -14,6 +14,15 @@ const (
 	ProfitCostUnseeded      = "unseeded"
 )
 
+// FR-BILL-048: 已封存业务日的行级口径判定。归档时按当时的分组/用户排除状态
+// 固化为下列之一；读取与合并时一律按固化状态处理，后续统计口径变更不改写历史。
+// 空字符串表示实时行，由当前口径（含前端草稿）即时判定。
+const (
+	ProfitScopeIncluded      = "included"
+	ProfitScopeExcludedGroup = "excluded_group"
+	ProfitScopeExcludedUser  = "excluded_user"
+)
+
 type ProfitMarginReport struct {
 	Status   string             `json:"status"`
 	Window   ConsumptionWindow  `json:"window"`
@@ -24,6 +33,23 @@ type ProfitMarginReport struct {
 	Revenue  []ProfitRevenueRow `json:"revenueRows"`
 	Evidence ProfitEvidence     `json:"evidence"`
 	Totals   ProfitMarginTotals `json:"totals"`
+	// FR-BILL-048: 本窗口各业务日的取数来源（实时 / 每日存档 / 缺失）。
+	Archive ProfitArchiveMeta `json:"archive"`
+}
+
+// FR-BILL-048: 每日存档取数元数据，用于向管理员说明当前展示的数据来源。
+// mode=live 表示窗口没有使用任何存档日（全部实时计算或实时不可用）；
+// archived 表示窗口内每个业务日都来自不可变存档；mixed 表示仅部分业务日来自存档，
+// 其余实时计算或缺失。缺失日单独列在 missingDays，不得当作零流量；
+// status=partial 时 liveStatus 记录实时部分的失败原因（如 unavailable）。
+type ProfitArchiveMeta struct {
+	Mode         string   `json:"mode"`
+	ArchivedDays []string `json:"archivedDays"`
+	LiveDays     []string `json:"liveDays"`
+	MissingDays  []string `json:"missingDays"`
+	LiveStatus   string   `json:"liveStatus,omitempty"`
+	// CapturedAt 是窗口内最新一份被读取存档的抓取时间（UTC RFC3339Nano）。
+	CapturedAt string `json:"capturedAt,omitempty"`
 }
 
 type ProfitLedgerKey struct {
@@ -84,6 +110,9 @@ type ProfitRevenueRow struct {
 	Model       string  `json:"model"`
 	Requests    int64   `json:"requests"`
 	AmountUSD   *string `json:"amountUsd"`
+	// FR-BILL-048: 已封存业务日的行为 included / excluded_group / excluded_user；
+	// 实时行为空（按当前口径判定）。归档后不随分组/用户排除规则变化。
+	ScopeState string `json:"scopeState,omitempty"`
 }
 
 type ProfitEvidence struct {

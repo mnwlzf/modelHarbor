@@ -163,6 +163,8 @@ func (a *App) StartWorkers(ctx context.Context) {
 	a.First.Start(ctx)
 	go a.runProbeHistoryPruner(ctx)
 	go a.runRequestLogRetention(ctx)
+	// FR-BILL-048: 盈亏分析每日存档；日志清理前把历史盈亏事实封存到本地。
+	go a.runProfitArchive(ctx)
 	if a.Billing != nil {
 		a.Billing.Start(ctx)
 	}

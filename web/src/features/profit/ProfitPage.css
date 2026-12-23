@@ -78,6 +78,16 @@
 .mh-ml-icon-btn { width: 31px; height: 31px; display: inline-grid; place-items: center; border: 1px solid var(--ml-line); background: var(--ml-card); color: var(--ml-muted); border-radius: 9px; font-size: 13px; flex: none; }
 .mh-ml-icon-btn:hover { color: var(--ml-blue); border-color: color-mix(in srgb, var(--ml-blue) 40%, var(--ml-line)); }
 .mh-ml-alert { border-radius: 12px; }
+/* FR-BILL-048: 指定业务日单日查询 + 每日存档取数提示 */
+.mh-ml-daypick { display: inline-flex; align-items: center; gap: 6px; height: 31px; padding: 0 8px; border: 1px solid var(--ml-line); border-radius: 9px; background: var(--ml-card); color: var(--ml-muted); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.mh-ml-daypick.on { border-color: color-mix(in srgb, var(--ml-blue) 46%, var(--ml-line)); color: var(--ml-blue); background: var(--ml-soft-blue); }
+.mh-ml-daypick input { border: none; outline: none; background: transparent; color: var(--ml-ink); font: 600 11.5px var(--ml-sans); width: 112px; padding: 0; }
+.mh-ml-daypick input:focus-visible { outline: 2px solid var(--ml-blue); outline-offset: 2px; border-radius: 4px; }
+[data-theme="dark"] .mh-ml-daypick input { color-scheme: dark; }
+.mh-ml-archive { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 11px; font-size: 11.5px; line-height: 1.6; border: 1px solid color-mix(in srgb, var(--ml-teal) 32%, var(--ml-line)); background: var(--ml-teal-soft); color: var(--ml-ink2); }
+.mh-ml-archive.is-mixed { border-color: color-mix(in srgb, var(--ml-violet) 30%, var(--ml-line)); background: var(--ml-soft-violet); }
+.mh-ml-archive .anticon { color: var(--ml-teal); flex: none; }
+.mh-ml-archive.is-mixed .anticon { color: var(--ml-violet); }
 .mh-ml-loading { display: grid; gap: 12px; }
 .mh-ml-summary.is-skeleton { display: block; padding: 18px; }
 .mh-ml-state { display: flex; align-items: center; gap: 16px; padding: 22px 24px; flex-wrap: wrap; }

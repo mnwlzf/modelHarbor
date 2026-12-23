@@ -79,6 +79,27 @@ function groupIncluded(rules: ProfitRules, groupId: string): boolean {
   return rules.groupIds.includes(groupId) && !rules.excludedGroupIds.includes(groupId);
 }
 
+export interface RevenueRowScope {
+  inGroup: boolean;
+  userOut: boolean;
+  included: boolean;
+  frozen: boolean;
+}
+
+// FR-BILL-048: 已封存业务日的收入行带有归档当时固化的 scopeState，优先于当前规则与
+// 前端草稿；实时行没有 scopeState，仍按当前生效规则即时判定。
+export function revenueRowScope(
+  row: Pick<ProfitMarginReport['revenueRows'][number], 'groupId' | 'userId' | 'scopeState'>,
+  rules: ProfitRules,
+): RevenueRowScope {
+  if (row.scopeState === 'excluded_group') return { inGroup: false, userOut: false, included: false, frozen: true };
+  if (row.scopeState === 'excluded_user') return { inGroup: true, userOut: true, included: false, frozen: true };
+  if (row.scopeState === 'included') return { inGroup: true, userOut: false, included: true, frozen: true };
+  const inGroup = groupIncluded(rules, row.groupId);
+  const userOut = inGroup && hasUserRule(rules, row.groupId, row.userId);
+  return { inGroup, userOut, included: inGroup && !userOut, frozen: false };
+}
+
 export function modelKey(model: string): string {
   return model.trim().toLowerCase();
 }
@@ -122,6 +143,8 @@ export interface UserMetrics {
   amount: Dec | null;
   state: UserState;
   keyIds: string[];
+  /** FR-BILL-048: 该用户在当前窗口中只有已封存的收入行；排除状态已固化，不参与 What-if 草稿。 */
+  frozenOnly: boolean;
 }
 
 export interface SiteMetrics {
@@ -221,14 +244,28 @@ function bucketOf(map: Map<string, ModelBucket>, rawModel: string): ModelBucket 
 }
 
 function aggregateUsers(rows: ProfitMarginReport['revenueRows'], rules: ProfitRules): UserMetrics[] {
-  const map = new Map<string, { groupId: string; userId: string; groupName: string; models: Set<string>; requests: number; amount: Accumulator; keyIds: Set<string> }>();
+  const map = new Map<string, {
+    groupId: string; userId: string; groupName: string; models: Set<string>; requests: number; amount: Accumulator; keyIds: Set<string>;
+    hasLive: boolean; liveInGroup: boolean; liveUserOut: boolean; anyIncluded: boolean; anyUserOut: boolean;
+  }>();
   for (const row of rows) {
     const id = userPairKey(row.groupId, row.userId);
     let entry = map.get(id);
     if (!entry) {
-      entry = { groupId: row.groupId, userId: row.userId, groupName: row.groupName, models: new Set(), requests: 0, amount: acc(), keyIds: new Set() };
+      entry = {
+        groupId: row.groupId, userId: row.userId, groupName: row.groupName, models: new Set(), requests: 0, amount: acc(), keyIds: new Set(),
+        hasLive: false, liveInGroup: false, liveUserOut: false, anyIncluded: false, anyUserOut: false,
+      };
       map.set(id, entry);
     }
+    const scope = revenueRowScope(row, rules);
+    if (!scope.frozen) {
+      entry.hasLive = true;
+      entry.liveInGroup = scope.inGroup;
+      entry.liveUserOut = scope.userOut;
+    }
+    if (scope.included) entry.anyIncluded = true;
+    if (scope.userOut) entry.anyUserOut = true;
     entry.models.add(modelKey(row.model));
     entry.requests += Number(row.requests) || 0;
     add(entry.amount, row.amountUsd);
@@ -236,10 +273,14 @@ function aggregateUsers(rows: ProfitMarginReport['revenueRows'], rules: ProfitRu
     if (!entry.groupName && row.groupName) entry.groupName = row.groupName;
   }
   return [...map.values()].map((entry) => {
-    const state: UserState = !groupIncluded(rules, entry.groupId) ? 'group-out' : hasUserRule(rules, entry.groupId, entry.userId) ? 'user-out' : 'in';
+    // 有实时行时状态取当前口径（What-if 只影响实时行）；纯存档行沿用归档时固化状态。
+    const state: UserState = entry.hasLive
+      ? (!entry.liveInGroup ? 'group-out' : entry.liveUserOut ? 'user-out' : 'in')
+      : (entry.anyIncluded ? 'in' : entry.anyUserOut ? 'user-out' : 'group-out');
     return {
       groupId: entry.groupId, userId: entry.userId, groupName: entry.groupName, requests: entry.requests,
       models: entry.models.size, amount: known(entry.amount), state, keyIds: [...entry.keyIds],
+      frozenOnly: !entry.hasLive,
     };
   });
 }
@@ -284,8 +325,9 @@ export function computeMarginMetrics(report: ProfitMarginReport, rules: ProfitRu
   }
 
   for (const row of report.revenueRows) {
-    const inGroup = groupIncluded(rules, row.groupId);
-    const userOut = inGroup && hasUserRule(rules, row.groupId, row.userId);
+    const scope = revenueRowScope(row, rules);
+    const inGroup = scope.inGroup;
+    const userOut = scope.userOut;
     const stat = keyStats.get(row.keyId);
     if (stat) add(stat.rawRevenue, row.amountUsd);
     if (!inGroup) {
@@ -333,7 +375,7 @@ export function computeMarginMetrics(report: ProfitMarginReport, rules: ProfitRu
   // 指定 Key 视角只看该 Key 的实收与直接实扣。探测实计不摊派给任何模型。
   const allBuckets = new Map<string, ModelBucket>();
   for (const row of report.revenueRows) {
-    if (!groupIncluded(rules, row.groupId) || hasUserRule(rules, row.groupId, row.userId)) continue;
+    if (!revenueRowScope(row, rules).included) continue;
     const bucket = bucketOf(allBuckets, row.model);
     add(bucket.revenue, row.amountUsd);
     bucket.requests += Number(row.requests) || 0;
@@ -349,7 +391,7 @@ export function computeMarginMetrics(report: ProfitMarginReport, rules: ProfitRu
     const mapped = key.accounts.length > 0;
     for (const row of report.revenueRows) {
       if (row.keyId !== key.keyId) continue;
-      if (!groupIncluded(rules, row.groupId) || hasUserRule(rules, row.groupId, row.userId)) continue;
+      if (!revenueRowScope(row, rules).included) continue;
       const bucket = bucketOf(buckets, row.model);
       add(bucket.revenue, row.amountUsd);
       bucket.requests += Number(row.requests) || 0;

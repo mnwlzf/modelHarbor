@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -215,7 +216,7 @@ func TestProfitMarginConfirmedArithmeticAndEvidence(t *testing.T) {
 		Accounts: []profit.AccountLabel{{ID: "31751", Name: "ds-0.1", Platform: "deepseek", Status: "active"}, {ID: "31752", Name: "openai-0.14", Platform: "openai", Status: "active"}},
 	}
 	f := persistence.ReportFilter{Start: day, End: day}
-	got := buildProfitMarginReport("ok", f, start, loc, rules, keys, ledger, revenue)
+	got := profit.BuildMarginReport("ok", f, start, loc, rules, keys, ledger, revenue)
 	if got.Status != "ok" || got.Window.Days != 1 || got.Window.TimeZone != "CST" || len(got.Revenue) != 5 {
 		t.Fatalf("report shape: %+v", got.Window)
 	}
@@ -242,7 +243,7 @@ func TestProfitMarginConfirmedArithmeticAndEvidence(t *testing.T) {
 	// 未知成本不影响已确认部分的金额，但证据计数必须保留。
 	ledger.Rows = append(ledger.Rows, domain.ProfitCostRow{Day: day, KeyID: "1", Model: "gpt-6.2-sol", Status: domain.ProfitCostUnseeded, Count: 1})
 	ledger.Evidence.UnseededRows = 1
-	got = buildProfitMarginReport("ok", f, start, loc, rules, keys, ledger, revenue)
+	got = profit.BuildMarginReport("ok", f, start, loc, rules, keys, ledger, revenue)
 	assertMoney(t, got.Totals.ConfirmedMarginUSD, "0.33")
 	if got.Evidence.UnknownRows() != 5 {
 		t.Fatalf("unseeded unknown lost: %+v", got.Evidence)
@@ -250,7 +251,7 @@ func TestProfitMarginConfirmedArithmeticAndEvidence(t *testing.T) {
 
 	// 只有包含在口径内且有未知收入的用户会让收入/毛利保持未知；成本仍已知。
 	revenue.Rows = append(revenue.Rows, domain.ProfitRevenueRow{Day: day, AccountID: "31752", GroupID: "12", UserID: "9", Model: "gpt-6.2-sol", Requests: 2, AmountUSD: nil})
-	got = buildProfitMarginReport("ok", f, start, loc, rules, keys, ledger, revenue)
+	got = profit.BuildMarginReport("ok", f, start, loc, rules, keys, ledger, revenue)
 	if got.Totals.AttributedRevenueUSD != nil || got.Totals.ConfirmedMarginUSD != nil {
 		t.Fatalf("unknown revenue was replaced: %+v", got.Totals)
 	}
@@ -259,7 +260,7 @@ func TestProfitMarginConfirmedArithmeticAndEvidence(t *testing.T) {
 	// 被整组排除的未知收入只让排除金额未知，不影响已计入收入。
 	revenue.Rows = revenue.Rows[:len(revenue.Rows)-1]
 	revenue.Rows = append(revenue.Rows, domain.ProfitRevenueRow{Day: day, AccountID: "31751", GroupID: "52", UserID: "9", Model: "deepseek-v4.1-flash", Requests: 1, AmountUSD: nil})
-	got = buildProfitMarginReport("ok", f, start, loc, rules, keys, ledger, revenue)
+	got = profit.BuildMarginReport("ok", f, start, loc, rules, keys, ledger, revenue)
 	assertMoney(t, got.Totals.AttributedRevenueUSD, "0.8")
 	assertMoney(t, got.Totals.ConfirmedMarginUSD, "0.33")
 	if got.Totals.ExcludedByGroupUSD != nil || got.Totals.ExcludedUSD != nil {
@@ -314,5 +315,112 @@ func TestProfitMarginEndpointStatuses(t *testing.T) {
 	}
 	if got = load(); got.Status != "mapping_required" || got.Scope.GroupIDs[0] != "12" {
 		t.Fatalf("status after scope = %q %+v", got.Status, got.Scope)
+	}
+}
+
+// FR-BILL-048: /profit/margin 对已封存业务日只读本地每日存档（即使超过实时 30 天回看、
+// 没有任何下游连接与本地日志行）；未存档的旧业务日返回 200 + not_archived，不伪造零；
+// GET 不写存档。未来日期仍 400 invalid_range。
+func TestProfitMarginArchivedDayHTTP(t *testing.T) {
+	f := newAPIFixture(t)
+	vault, err := secure.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.store.SetVault(vault)
+	mux := f.mount(true)
+
+	rules := domain.ProfitRules{
+		GroupIDs: []string{"12"}, ExcludedGroupIDs: []string{}, ExcludedUsers: []domain.ProfitGroupUser{},
+		KeyAccounts: []domain.ProfitKeyAccount{{KeyID: strconv.FormatInt(f.keyID, 10), AccountID: "31752"}},
+	}
+	if err := f.store.PutProfitRules(t.Context(), rules); err != nil {
+		t.Fatal(err)
+	}
+	todayDate, _ := time.ParseInLocation(time.DateOnly, f.today, f.loc)
+	oldDay := todayDate.AddDate(0, 0, -45).Format(time.DateOnly)
+	text := func(s string) *string { return &s }
+	archived := domain.ProfitMarginReport{
+		Status: "ok",
+		Window: domain.ConsumptionWindow{Start: oldDay, End: oldDay, Days: 1, TimeZone: f.loc.String()},
+		Scope:  rules,
+		Keys: []domain.ProfitLedgerKey{{KeyID: strconv.FormatInt(f.keyID, 10), Name: "demo-key", Enabled: true, Accounts: []domain.ProfitLedgerAccount{{
+			AccountID: "31752", AccountName: "acct", Platform: "openai", Status: "active",
+		}}}},
+		Costs: []domain.ProfitCostRow{{Day: oldDay, KeyID: strconv.FormatInt(f.keyID, 10), Model: "model-a", SiteID: "1", SiteName: "site-1",
+			Status: domain.ProfitCostConfirmed, ConfirmedUSD: text("0.25"), Count: 1}},
+		Probes:   domain.ProfitProbeCosts{ConfirmedUSD: "0.1", ConfirmedCount: 1, UnpricedCount: 0, Sites: []domain.ProfitProbeSite{{SiteID: "1", SiteName: "site-1", ConfirmedUSD: "0.1", Count: 1}}},
+		Revenue:  []domain.ProfitRevenueRow{{Day: oldDay, KeyID: strconv.FormatInt(f.keyID, 10), AccountID: "31752", AccountName: "acct", GroupID: "12", GroupName: "g", UserID: "5", Model: "model-a", Requests: 2, AmountUSD: text("1.5")}},
+		Evidence: domain.ProfitEvidence{RequestRows: 1, ConfirmedRows: 1, ProbeConfirmedRows: 1},
+	}
+	oldDate, _ := time.ParseInLocation(time.DateOnly, oldDay, f.loc)
+	archived = profit.BuildMarginReport("ok", persistence.ReportFilter{Start: oldDay, End: oldDay}, oldDate, f.loc, rules, archived.Keys,
+		persistence.ProfitLedgerData{Rows: archived.Costs, Probes: archived.Probes, Evidence: archived.Evidence},
+		profit.RevenueResult{Rows: archived.Revenue, Accounts: []profit.AccountLabel{{ID: "31752", Name: "acct", Platform: "openai", Status: "active"}}})
+	archived = profit.FreezeArchivedMarginReport(archived)
+	if inserted, err := f.store.PutProfitArchiveIfAbsent(t.Context(), persistence.ProfitArchiveRecord{
+		Day: oldDay, TimeZone: f.loc.String(), CapturedAt: f.now.Add(-40 * 24 * time.Hour), Report: archived,
+	}); err != nil || !inserted {
+		t.Fatalf("put archive: %v %v", inserted, err)
+	}
+
+	load := func(day string) domain.ProfitMarginReport {
+		t.Helper()
+		rec := f.do(mux, "GET", "/api/v1/admin/profit/margin?start="+day+"&end="+day, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("margin %s: %d %s", day, rec.Code, rec.Body)
+		}
+		var out domain.ProfitMarginReport
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	got := load(oldDay)
+	if got.Status != "ok" || got.Archive.Mode != "archived" || len(got.Archive.ArchivedDays) != 1 || got.Archive.ArchivedDays[0] != oldDay {
+		t.Fatalf("archived day response: %+v", got)
+	}
+	assertMoney(t, got.Totals.AttributedRevenueUSD, "1.5")
+	assertMoney(t, got.Totals.RequestConfirmedCostUSD, "0.25")
+	assertMoney(t, got.Totals.ProbeConfirmedCostUSD, "0.1")
+	assertMoney(t, got.Totals.ConfirmedCostUSD, "0.35")
+	assertMoney(t, got.Totals.ConfirmedMarginUSD, "1.15")
+	if got.Archive.CapturedAt == "" || len(got.Revenue) != 1 || len(got.Costs) != 1 {
+		t.Fatalf("archived facts lost: %+v", got.Archive)
+	}
+	// 归档之后修改当前分组/用户排除口径，不得改写已存档日的金额与固化归类；
+	// 返回的 scope 仍是当前已保存口径（供实时日与草稿使用）。
+	keyID := strconv.FormatInt(f.keyID, 10)
+	scopeBody := `{"groupIds":["12"],"excludedUsers":[{"groupId":"12","userId":"5"}],"keyAccounts":[{"keyId":"` + keyID + `","accountId":"31752"}]}`
+	if rec := f.do(mux, "PUT", "/api/v1/admin/profit/scope", scopeBody); rec.Code != http.StatusOK {
+		t.Fatalf("update scope: %d %s", rec.Code, rec.Body)
+	}
+	after := load(oldDay)
+	assertMoney(t, after.Totals.AttributedRevenueUSD, "1.5")
+	assertMoney(t, after.Totals.ExcludedByUserUSD, "0")
+	assertMoney(t, after.Totals.ConfirmedMarginUSD, "1.15")
+	if len(after.Scope.ExcludedUsers) != 1 || len(after.Revenue) != 1 || after.Revenue[0].ScopeState != domain.ProfitScopeIncluded {
+		t.Fatalf("scope change altered archived day: scope=%+v rows=%+v", after.Scope, after.Revenue)
+	}
+
+	missingDay := todayDate.AddDate(0, 0, -46).Format(time.DateOnly)
+	missing := load(missingDay)
+	if missing.Status != "not_archived" || missing.Totals.AttributedRevenueUSD != nil || missing.Totals.ConfirmedMarginUSD != nil ||
+		len(missing.Archive.MissingDays) != 1 || missing.Archive.MissingDays[0] != missingDay {
+		t.Fatalf("missing archive day: %+v", missing)
+	}
+
+	// GET 实时日/未存档日不得顺手写存档。
+	_ = load(f.yesterday)
+	_ = load(f.today)
+	var count int
+	if err := f.raw.QueryRow(`SELECT COUNT(*) FROM profit_daily_archives`).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("archive rows after GETs = %d, err=%v", count, err)
+	}
+
+	future := todayDate.AddDate(0, 0, 1).Format(time.DateOnly)
+	rec := f.do(mux, "GET", "/api/v1/admin/profit/margin?start="+future+"&end="+future, "")
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "invalid_range") {
+		t.Fatalf("future date: %d %s", rec.Code, rec.Body)
 	}
 }
