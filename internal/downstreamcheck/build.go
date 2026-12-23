@@ -688,7 +688,40 @@ func compareToRate(eq, rd *big.Rat) string {
 	}
 }
 
-// rollupKeys 生成 keys（按 id 升序）；金额按已核验 pair（evidence=priced）加总。
+// verifiedWindowAmounts 只合计有实际已对账流量的已核验 pair。price 已核验但本窗口
+// 零流量的 pair 没有窗口样本，既不计金额，也不把其它有流量 pair 的合计拖成未知；
+// 有流量但收入未知时 revenue/margin 仍保持 nil（不把未知当 0）。
+func verifiedWindowAmounts(pairs []Pair) (actual, revenue, margin, pct *string) {
+	cost, rev := new(big.Rat), new(big.Rat)
+	active, revenueKnown := 0, true
+	for i := range pairs {
+		p := &pairs[i]
+		if p.TrafficRows == 0 {
+			continue
+		}
+		active++
+		if r, ok := parseRat(p.ActualCostUSD); ok {
+			cost.Add(cost, r)
+		}
+		r, ok := parseRat(p.DownstreamRevenueUSD)
+		if !ok {
+			revenueKnown = false
+			continue
+		}
+		rev.Add(rev, r)
+	}
+	if active == 0 {
+		return nil, nil, nil, nil
+	}
+	actual = ratPtr(cost)
+	if !revenueKnown {
+		return actual, nil, nil, nil
+	}
+	m := subRat(rev, cost)
+	return actual, ratPtr(rev), ratPtr(m), ratPtr(percentOf(m, rev))
+}
+
+// rollupKeys 生成 keys（按 id 升序）；金额只按有实际窗口流量的已核验 pair 加总。
 func (b *builder) rollupKeys(pairs []Pair) []KeyView {
 	out := make([]KeyView, 0, len(b.keys))
 	for _, km := range b.keys {
@@ -730,25 +763,10 @@ func (b *builder) rollupKeys(pairs []Pair) []KeyView {
 			kv.TrafficRows += p.TrafficRows
 		}
 		if len(verified) > 0 {
-			cost, rev := new(big.Rat), new(big.Rat)
-			revOK := true
-			for _, p := range verified {
-				if r, ok := parseRat(p.ActualCostUSD); ok {
-					cost.Add(cost, r)
-				}
-				r, ok := parseRat(p.DownstreamRevenueUSD)
-				if !ok {
-					revOK = false
-					continue
-				}
-				rev.Add(rev, r)
-			}
-			kv.ActualCostUSD = ratPtr(cost)
-			if revOK {
-				kv.DownstreamRevenueUSD = ratPtr(rev)
-				margin := subRat(rev, cost)
-				kv.ModeledMarginUSD = ratPtr(margin)
-				kv.ModeledMarginPct = ratPtr(percentOf(margin, rev))
+			kv.ActualCostUSD, kv.DownstreamRevenueUSD, kv.ModeledMarginUSD, kv.ModeledMarginPct = verifiedWindowAmounts(verified)
+			// 保持原快照口径：仅有已核验 pair、本窗口无任何已对账行时，实报合计为真实 "0"。
+			if kv.TrafficRows == 0 {
+				kv.ActualCostUSD = strPtr("0")
 			}
 		}
 		out = append(out, kv)
@@ -867,29 +885,11 @@ func (b *builder) summarize(pairs []Pair, keys []KeyView, excluded []Excluded, b
 	}
 	s.UnattributedAuditRows = s.AuditRows - s.MappedAuditRows
 
-	// 金额只在「有已核验 pair 且全部已核验 pair 收入已知」时给出；否则保持 null（不补 0）。
-	revOK := len(verifiedAll) > 0
-	for _, p := range verifiedAll {
-		if p.DownstreamRevenueUSD == nil {
-			revOK = false
-			break
-		}
-	}
-	if revOK {
-		rev, cost := new(big.Rat), new(big.Rat)
-		for _, p := range verifiedAll {
-			if r, ok := parseRat(p.DownstreamRevenueUSD); ok {
-				rev.Add(rev, r)
-			}
-			if r, ok := parseRat(p.ActualCostUSD); ok {
-				cost.Add(cost, r)
-			}
-		}
-		margin := subRat(rev, cost)
-		s.ActualCostUSD = ratPtr(cost)
-		s.DownstreamRevenueUSD = ratPtr(rev)
-		s.ModeledMarginUSD = ratPtr(margin)
-		s.ModeledMarginPct = ratPtr(percentOf(margin, rev))
+	// 有实际流量的已核验 pair 才参与窗口合计；零流量已核验 pair 不贡献也不拖成未知。
+	// 有流量但收入未知时，summary 四项金额继续保持全 null（与原未知口径一致）。
+	actual, revenue, margin, pct := verifiedWindowAmounts(verifiedAll)
+	if revenue != nil {
+		s.ActualCostUSD, s.DownstreamRevenueUSD, s.ModeledMarginUSD, s.ModeledMarginPct = actual, revenue, margin, pct
 	}
 	return s
 }

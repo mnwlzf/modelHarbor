@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档集编号 | MH-SPEC |
-| 版本 | 1.49 |
+| 版本 | 1.50 |
 | 状态 | 基线（Baseline） |
 | 适用系统 | ModelHarbor（Go 网关 + React 管理台），代码基线 `E:\zf\ModelHarbor` |
 | 编写依据 | 现有实现（代码）、`docs/` 下既有设计与实测记录、原始手写说明 `详细说明.md` |
@@ -204,3 +204,4 @@ NFR-<域>-<三位序号>     非功能需求（Non-Functional Requirement）
 | 1.47 | 2026-12-22 | FR-UI-035 适配多 Key：Key 台账改为独立默认 Tab，Key 台账/模型贡献/用户贡献统一每页 10 条分页（搜索跨全量并重置页、What-if 保持当前页），点击 Key 进入对应模型贡献；同步 MH-SPEC-08 1.82、`web/tests/profit.test.ts` 8/8（全套 326/326）与 Mock API 23 Key headless Edge E2E 20/20；无后端/API 变更 | 实现同步 |
 | 1.48 | 2026-12-23 | 新增 [DEC-040](decisions/DEC-040-账单游标自动恢复与手动修复.md)：账单游标整页重叠自动前移追赶（保留 tail/checkpoint、继续累计无进展告警）、`checkpoint_missing` 连续 3 次自动放弃旧检查点（新列 `checkpoint_missing_reads`、原因码 `checkpoint_abandoned`）；新增管理员手动修复 `POST /billing/tasks/repair` 与回填明细「修复游标」弹窗，原始拼写任务在快照/遥测/前端分开归属（FR-BILL-005/037/038/046、FR-UI-029/031/036）；同步 MH-SPEC-07 1.22、08 1.83、10 1.38、11 1.71、13 1.20、15 1.48；本地 Go/前端全量验证通过，线上备份与 7 条异常任务修复见 MH-SPEC-11 后续回填 | 需求整理 |
 | 1.49 | 2026-12-23 | 修复 FR-BILL-043 下游倒挂窗口测算把同一上游 Key 的整条 `(model, tokenId)` 流量复制给每个可用下游 Key 的问题：内部新增按实际下游 Key 归属的 `PricingReport.DownstreamLanes`（不进入 `/pricing` JSON），`trafficRows/actualCostUsd/downstreamRevenueUsd/modeledMarginUsd` 只读取该 Key 的已对账行；补真实多 Key 流量混用回归；同步 MH-SPEC-07 1.23、10 1.39、11 1.72 | 修复同步 |
+| 1.50 | 2026-12-23 | 补齐 FR-BILL-043 按实际 Key 归属后的零流量边界：仅有价格可比但本窗口 `trafficRows=0` 的已核验 pair 不贡献且不拖累 `summary`/`keys[]` 金额；有流量但收入未知仍保持原有 `null` 口径，纯零流量 Key 的实报合计保持 `"0"`；回归覆盖双 Key 混流 + 第三个 Key 零流量场景；同步 MH-SPEC-07 1.24、10 1.40、11 1.73 | 修复同步 |

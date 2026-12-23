@@ -797,17 +797,20 @@ func TestWindowAmountsStayWithActualDownstreamKey(t *testing.T) {
 	f.route("m-overlap", true, ch(1, true))
 	f.key(domain.KeyPolicy{ID: 1, Enabled: true, MaxRate: pf(0.14)})
 	f.key(domain.KeyPolicy{ID: 2, Enabled: true, MaxRate: pf(0.10)})
+	// Key #3 同为可用映射，但本窗口没有任何实际流量；它不能把其它 pair 的合计拖成未知。
+	f.key(domain.KeyPolicy{ID: 3, Enabled: true, MaxRate: pf(0.10)})
 	f.benchRow("m-overlap", 1,
 		comparableBench("input", "1", "1", "0.1", "0.1", "1", "0.1", "0.1"))
-	// 18 行实际全部属于 Key #1，其中 17 行实报合计 0.10000002；Key #2 只有 1 行，
-	// 实报 0.1、按 r_d=0.10 的标准价收入也是 0.1。把 18 行复制给 Key #2 会得到
-	// 0.2 的收入对 0.20000002 的成本，出现 -$0.00000002 的假倒挂。
+	// 17 行实际属于 Key #1，实报合计 0.10000002；Key #2 只有 1 行，实报 0.1、
+	// 按 r_d=0.10 的标准价收入也是 0.1。把 18 行复制给 Key #2 会得到 0.2 的收入
+	// 对 0.20000002 的成本，出现 -$0.00000002 的假倒挂。
 	f.laneFor(1, "m-overlap", 1, 17, "0.10000002", [4]int64{1000000, 0, 0, 0})
 	f.laneFor(2, "m-overlap", 1, 1, "0.1", [4]int64{1000000, 0, 0, 0})
 
 	r := f.run()
 	p1 := pairByID(t, r, "1|1")
 	p2 := pairByID(t, r, "1|2")
+	p3 := pairByID(t, r, "1|3")
 	if p1.TrafficRows != 17 || p1.RevenueRowsKnown != 17 || p2.TrafficRows != 1 || p2.RevenueRowsKnown != 1 {
 		t.Fatalf("pair rows = 1|1 %d/%d, 1|2 %d/%d; want 17/17 and 1/1",
 			p1.TrafficRows, p1.RevenueRowsKnown, p2.TrafficRows, p2.RevenueRowsKnown)
@@ -822,13 +825,26 @@ func TestWindowAmountsStayWithActualDownstreamKey(t *testing.T) {
 	if p1.Inverted || p1.Status != StatusClear {
 		t.Errorf("pair 1|1 = inverted %v status %s, want clear", p1.Inverted, p1.Status)
 	}
+	if p3.TrafficRows != 0 || p3.ActualCostUSD != nil || p3.DownstreamRevenueUSD != nil || p3.ModeledMarginUSD != nil {
+		t.Errorf("zero-traffic pair 1|3 = rows %d amounts %v/%v/%v, want 0 and nil amounts",
+			p3.TrafficRows, p3.ActualCostUSD, p3.DownstreamRevenueUSD, p3.ModeledMarginUSD)
+	}
 	if r.Summary.TrafficRows != 18 || r.Summary.InvertedPairs != 0 || r.Summary.InvertedClasses != 0 {
 		t.Errorf("summary rows/inverted = %d/%d/%d, want 18/0/0",
 			r.Summary.TrafficRows, r.Summary.InvertedPairs, r.Summary.InvertedClasses)
 	}
 	wantStr(t, "summary actualCostUsd", r.Summary.ActualCostUSD, "0.20000002")
-	if k1, k2 := keyByID(t, r, 1), keyByID(t, r, 2); k1.TrafficRows != 17 || k2.TrafficRows != 1 {
-		t.Errorf("key traffic rows = %d/%d, want 17/1", k1.TrafficRows, k2.TrafficRows)
+	wantStr(t, "summary downstreamRevenueUsd", r.Summary.DownstreamRevenueUSD, "0.24")
+	wantStr(t, "summary modeledMarginUsd", r.Summary.ModeledMarginUSD, "0.03999998")
+	k1, k2, k3 := keyByID(t, r, 1), keyByID(t, r, 2), keyByID(t, r, 3)
+	if k1.TrafficRows != 17 || k2.TrafficRows != 1 || k3.TrafficRows != 0 {
+		t.Errorf("key traffic rows = %d/%d/%d, want 17/1/0", k1.TrafficRows, k2.TrafficRows, k3.TrafficRows)
+	}
+	wantStr(t, "key1 actualCostUsd", k1.ActualCostUSD, "0.10000002")
+	wantStr(t, "key2 downstreamRevenueUsd", k2.DownstreamRevenueUSD, "0.1")
+	wantStr(t, "zero-traffic key3 actualCostUsd", k3.ActualCostUSD, "0")
+	if k3.DownstreamRevenueUSD != nil || k3.ModeledMarginUSD != nil {
+		t.Errorf("zero-traffic key 3 amounts = %v/%v, want revenue/margin nil", k3.DownstreamRevenueUSD, k3.ModeledMarginUSD)
 	}
 }
 
