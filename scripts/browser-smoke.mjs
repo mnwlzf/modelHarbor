@@ -1107,6 +1107,73 @@ try {
     const submit = drawer.querySelector('button[type="submit"]').getBoundingClientRect();
     return left.right < right.left && right.top < innerHeight / 2 && submit.bottom <= innerHeight;
   })()`));
+  // FR-UI-014: the strategy selector must explain every strategy without opening a tooltip.
+  const strategyGuideReady = await evaluate(`(() => {
+    const drawer = document.querySelector('.ant-drawer-open');
+    const item = [...drawer.querySelectorAll('.ant-form-item')].find((node) =>
+      node.querySelector('.ant-form-item-label')?.innerText.trim() === '调度策略');
+    const help = item?.querySelector('.ant-form-item-extra')?.innerText ?? '';
+    return Boolean(item?.querySelector('.ant-select-selector')) &&
+      help.includes('所有策略都先经过准入') &&
+      help.includes('沿用该模型路由当前的调度策略');
+  })()`);
+  if (!strategyGuideReady) throw new Error('key strategy guide is missing from the issuing form');
+  const openedStrategies = await evaluate(`(() => {
+    const drawer = document.querySelector('.ant-drawer-open');
+    const item = [...drawer.querySelectorAll('.ant-form-item')].find((node) =>
+      node.querySelector('.ant-form-item-label')?.innerText.trim() === '调度策略');
+    const selector = item?.querySelector('.ant-select-selector');
+    if (!selector) return false;
+    selector.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    selector.click();
+    return true;
+  })()`);
+  if (!openedStrategies) throw new Error('dispatch strategy dropdown did not open');
+  const strategyPopup = await poll('dispatch strategy descriptions', async () => evaluate(`(() => {
+    const popup = [...document.querySelectorAll('.ant-select-dropdown')]
+      .find((node) => node.offsetParent !== null && node.querySelector('.mh-strategy-option'));
+    if (!popup) return false;
+    const bounds = popup.getBoundingClientRect();
+    const options = [...popup.querySelectorAll('.ant-select-item-option')].map((node) => {
+      const rect = node.getBoundingClientRect();
+      return {
+        label: node.querySelector('.mh-strategy-option-title')?.innerText.trim() ?? '',
+        description: node.querySelector('.mh-strategy-option-description')?.innerText.trim() ?? '',
+        fullyVisible: rect.top >= bounds.top - 1 && rect.bottom <= bounds.bottom + 1,
+      };
+    });
+    return options.length === 7 && options.every((option) =>
+      option.label && option.description.length > 20 && option.fullyVisible) ? options : false;
+  })()`));
+  for (const label of ['跟随路由', '顺序优先', '分层轮询', '均匀分摊（按请求）', '成本优先', '稳定优先', '智能均衡']) {
+    if (!strategyPopup.some((option) => option.label === label)) {
+      throw new Error(`dispatch strategy option is missing ${label}: ${strategyPopup.map((option) => option.label).join('|')}`);
+    }
+  }
+  const fairShare = strategyPopup.find((option) => option.label === '均匀分摊（按请求）');
+  if (!fairShare?.description.includes('不按 Token 数量或消费金额均摊')) {
+    throw new Error(`fair_share description is ambiguous: ${JSON.stringify(fairShare)}`);
+  }
+  await screenshot('zh-key-strategy-dropdown.png');
+  const pickedStrategy = await evaluate(`(() => {
+    const popup = [...document.querySelectorAll('.ant-select-dropdown')]
+      .find((node) => node.offsetParent !== null);
+    const option = [...(popup?.querySelectorAll('.ant-select-item-option') ?? [])]
+      .find((node) => node.querySelector('.mh-strategy-option-title')?.innerText.trim() === '成本优先');
+    if (!option) return false;
+    option.click();
+    return true;
+  })()`);
+  if (!pickedStrategy) throw new Error('could not select the cost_first strategy option');
+  await poll('selected strategy guide updates', async () => evaluate(`(() => {
+    const drawer = document.querySelector('.ant-drawer-open');
+    const item = [...drawer.querySelectorAll('.ant-form-item')].find((node) =>
+      node.querySelector('.ant-form-item-label')?.innerText.trim() === '调度策略');
+    const help = item?.querySelector('.ant-form-item-extra')?.innerText ?? '';
+    return help.includes('平滑成功率不低于 90%') &&
+      help.includes('不会放宽来源、模型、倍率、预算、冷却或协议的限制');
+  })()`));
+  await screenshot('zh-key-strategy-guide.png');
   const filterMark = apiResponses.length;
   const searched = await evaluate(`(() => {
     const search = document.querySelector('input[aria-label="在预览中搜索模型"]');

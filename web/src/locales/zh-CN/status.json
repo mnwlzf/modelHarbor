@@ -66,12 +66,21 @@
     "gemini": "Gemini"
   },
   "strategy": {
-    "priority": "优先级",
-    "round_robin": "轮询",
-    "fair_share": "公平份额",
+    "priority": "顺序优先",
+    "round_robin": "分层轮询",
+    "fair_share": "均匀分摊（按请求）",
     "cost_first": "成本优先",
     "stable_first": "稳定优先",
-    "balanced": "均衡"
+    "balanced": "智能均衡"
+  },
+  "strategyDescription": {
+    "follow": "不覆盖路由策略，沿用该模型路由当前的调度策略。",
+    "priority": "按渠道优先级数值从小到大（越小越先）；同一优先级层内按固定顺序选择，不轮换。",
+    "round_robin": "在同一优先级层内，按站点 → 账号 → 上游 Key 逐层轮换，分摊请求次数。",
+    "fair_share": "当前与「分层轮询」的分配规则相同：按请求在站点、账号、上游 Key 间轮换；不按 Token 数量或消费金额均摊。",
+    "cost_first": "只考虑有已知有效价格且平滑成功率不低于 90% 的候选，再按本次预估费用从低到高选择。",
+    "stable_first": "按近期（最近 50 条样本）的平滑成功率从高到低选择，同分再比较样本数与综合评分；冷启动先验 19/20。",
+    "balanced": "综合成功率、预估费用、首响应耗时和空闲并发打分；站点按权重轮换，再轮换账号与上游 Key。"
   },
   "keyModelTarget": {
     "target_not_found": "目标路由已不存在，请改选其他真实路由",

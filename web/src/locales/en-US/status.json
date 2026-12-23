@@ -66,12 +66,21 @@
     "gemini": "Gemini"
   },
   "strategy": {
-    "priority": "Priority",
-    "round_robin": "Round robin",
-    "fair_share": "Fair share",
+    "priority": "Priority order",
+    "round_robin": "Layered round robin",
+    "fair_share": "Even share (per request)",
     "cost_first": "Cost first",
     "stable_first": "Stable first",
-    "balanced": "Balanced"
+    "balanced": "Smart balance"
+  },
+  "strategyDescription": {
+    "follow": "Do not override the route: use the dispatch strategy currently configured on this model's route.",
+    "priority": "Use channel priority ascending (lower numbers first); within the same priority tier, pick in a fixed order without rotating.",
+    "round_robin": "Within the same priority tier, rotate by site → account → upstream key to spread requests.",
+    "fair_share": "Currently identical to “Layered round robin”: rotate sites, accounts and upstream keys by request count; this does not equalize tokens or spend.",
+    "cost_first": "Only candidates with a known valid price and a smoothed success rate of at least 90% qualify; choose by estimated request cost, lowest first.",
+    "stable_first": "Rank by smoothed success rate over the latest 50 samples, then by sample count and composite score; cold start uses a 19/20 prior.",
+    "balanced": "Score success rate, estimated cost, time to first token and idle concurrency; rotate sites by weight, then rotate accounts and upstream keys."
   },
   "keyModelTarget": {
     "target_not_found": "The target route no longer exists. Pick another real route.",

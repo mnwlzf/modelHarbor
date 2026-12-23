@@ -168,12 +168,12 @@
   },
   "domain": {
     "strategy": {
-      "priority": "优先顺位",
+      "priority": "顺序优先",
       "stable_first": "稳定优先",
-      "round_robin": "轮询",
-      "fair_share": "公平份额",
+      "round_robin": "分层轮询",
+      "fair_share": "均匀分摊（按请求）",
       "cost_first": "成本优先",
-      "balanced": "均衡"
+      "balanced": "智能均衡"
     },
     "reason": {
       "eligible": "进入候选",

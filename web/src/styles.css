@@ -1324,6 +1324,26 @@
   line-height: 1.7;
 }
 
+/* FR-UI-014: every dispatch strategy explains its behavior in the selector itself. */
+.mh-strategy-option {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px 0;
+  line-height: 1.4;
+  white-space: normal;
+}
+
+.mh-strategy-option-title {
+  font-weight: 600;
+}
+
+.mh-strategy-option-description {
+  color: var(--mh-text-secondary);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
 /* FR-UI-028: safe request-log cleanup modal. Colours come only from theme tokens so
    both light and dark themes keep the destructive accent and neutral notes readable. */
 .mh-purge-title {

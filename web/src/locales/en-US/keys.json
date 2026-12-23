@@ -137,7 +137,8 @@
     "namePlaceholder": "For example: Claude Code work project",
     "strategy": {
       "label": "Dispatch strategy",
-      "follow": "Follow route"
+      "follow": "Follow route",
+      "hint": "Every strategy first applies admission and hard constraints. A strategy only orders eligible candidates; it never relaxes source, model, rate, budget, cooldown or protocol limits."
     },
     "expiresAt": {
       "label": "Expiry (optional)",
