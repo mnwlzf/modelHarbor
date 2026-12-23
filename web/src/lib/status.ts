@@ -9,6 +9,12 @@ export function enumLabel(group: string, value: string | null | undefined): stri
   return `${value}?`;
 }
 
+export function strategyDescription(value: string | null | undefined): string {
+  const key = `status:strategyDescription.${value || 'follow'}`;
+  if (!i18n.exists(key)) return '';
+  return i18n.t(key);
+}
+
 export function businessLabel(state: BusinessState): string {
   return i18n.t(`status:business.${state}`);
 }

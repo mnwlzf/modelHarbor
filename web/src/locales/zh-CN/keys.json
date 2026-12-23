@@ -137,7 +137,8 @@
     "namePlaceholder": "例如：Claude Code 工作项目",
     "strategy": {
       "label": "调度策略",
-      "follow": "跟随路由"
+      "follow": "跟随路由",
+      "hint": "所有策略都先经过准入与硬性限制过滤；策略只决定合格候选的尝试顺序，不会放宽来源、模型、倍率、预算、冷却或协议的限制。"
     },
     "expiresAt": {
       "label": "到期时间（可选）",

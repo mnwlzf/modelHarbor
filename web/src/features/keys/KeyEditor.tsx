@@ -27,7 +27,7 @@ import { api } from '@/api/endpoints';
 import type { KeyPolicy, KeySources, ModelCatalog, SourceRules } from '@/api/types';
 import { useRuntime } from '@/app/runtime';
 import { formatDateTime, formatRate } from '@/lib/format';
-import { enumLabel } from '@/lib/status';
+import { enumLabel, strategyDescription } from '@/lib/status';
 import { ErrorDetail } from './parts';
 import { KeyLivePreview, type PreviewState } from './KeyLivePreview';
 import {
@@ -118,6 +118,11 @@ export default function KeyEditor({
   const previewPanel = useRef<HTMLElement>(null);
   const watchedMinRate = Form.useWatch('minRate', form);
   const watchedMaxRate = Form.useWatch('maxRate', form);
+  const watchedStrategy = Form.useWatch('strategy', form);
+  const selectedStrategy = watchedStrategy ?? initial?.strategy ?? '';
+  // Keep all seven explanations visible on tall screens, while leaving room for the
+  // select itself and the sticky submit bar on shorter viewports.
+  const strategyListHeight = Math.min(600, Math.max(256, window.innerHeight - 360));
   const minRate = watchedMinRate === undefined ? initial?.minRate : watchedMinRate;
   const maxRate = watchedMaxRate === undefined ? initial?.maxRate : watchedMaxRate;
 
@@ -416,12 +421,30 @@ export default function KeyEditor({
             </Form.Item>
           </Col>
           <Col xs={24} md={14}>
-            <Form.Item label={t('editor.strategy.label')} name="strategy">
+            <Form.Item
+              label={t('editor.strategy.label')}
+              name="strategy"
+              extra={
+                <Flex vertical gap={4}>
+                  <Typography.Text>{strategyDescription(selectedStrategy)}</Typography.Text>
+                  <Typography.Text type="secondary">{t('editor.strategy.hint')}</Typography.Text>
+                </Flex>
+              }
+            >
               <Select
+                listHeight={strategyListHeight}
                 options={[
                   { value: '', label: t('editor.strategy.follow') },
                   ...STRATEGIES.map((value) => ({ value, label: enumLabel('strategy', value) })),
                 ]}
+                optionRender={(option) => (
+                  <div className="mh-strategy-option">
+                    <span className="mh-strategy-option-title">{option.label}</span>
+                    <span className="mh-strategy-option-description">
+                      {strategyDescription(String(option.value ?? ''))}
+                    </span>
+                  </div>
+                )}
               />
             </Form.Item>
           </Col>

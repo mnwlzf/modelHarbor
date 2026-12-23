@@ -170,10 +170,10 @@
     "strategy": {
       "priority": "Priority order",
       "stable_first": "Stable first",
-      "round_robin": "Round robin",
-      "fair_share": "Fair share",
+      "round_robin": "Layered round robin",
+      "fair_share": "Even share (per request)",
       "cost_first": "Cost first",
-      "balanced": "Balanced"
+      "balanced": "Smart balance"
     },
     "reason": {
       "eligible": "Entered candidates",

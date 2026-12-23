@@ -5,7 +5,7 @@
 import type { LaneSupplyState } from '../model-pool-routing.ts';
 import type { PriceField, SimulationObjective, TranslateFunction } from './tower-model.ts';
 
-/** "优先顺位 · priority" for known codes; the raw code alone for unknown ones. */
+/** "顺序优先 · priority" for known codes; the raw code alone for unknown ones. */
 export function strategyDisplay(t: TranslateFunction, strategy: string): string {
   switch (strategy) {
     case 'priority':
