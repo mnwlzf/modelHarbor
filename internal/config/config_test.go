@@ -23,6 +23,7 @@ var configEnvNames = []string{
 	"MODELHARBOR_PROBE_EVENT_RETENTION_HOURS",
 	"MODELHARBOR_PROBE_DECISION_RETENTION_HOURS",
 	"MODELHARBOR_PROBE_PRUNE_INTERVAL_MINUTES",
+	"MODELHARBOR_REQUEST_LOG_RETENTION_DAYS",
 	"MODELHARBOR_BILLING_TICK_SECONDS",
 	"MODELHARBOR_BILLING_FIRST_READ_DELAY_SECONDS",
 	"MODELHARBOR_BILLING_PAGE_INTERVAL_SECONDS",
@@ -82,6 +83,9 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.ProbePruneIntervalMinutes != 60 {
 		t.Errorf("ProbePruneIntervalMinutes = %d，期望 60", cfg.ProbePruneIntervalMinutes)
 	}
+	if cfg.RequestLogRetentionDays != 30 {
+		t.Errorf("RequestLogRetentionDays = %d，期望 30", cfg.RequestLogRetentionDays)
+	}
 }
 
 // TestLoadOverrides 确认合法覆盖值被接受。
@@ -100,6 +104,7 @@ func TestLoadOverrides(t *testing.T) {
 	t.Setenv("MODELHARBOR_PROBE_EVENT_RETENTION_HOURS", "24")
 	t.Setenv("MODELHARBOR_PROBE_DECISION_RETENTION_HOURS", "48")
 	t.Setenv("MODELHARBOR_PROBE_PRUNE_INTERVAL_MINUTES", "5")
+	t.Setenv("MODELHARBOR_REQUEST_LOG_RETENTION_DAYS", "14")
 
 	cfg, err := Load()
 	if err != nil {
@@ -123,6 +128,9 @@ func TestLoadOverrides(t *testing.T) {
 	if cfg.ProbeEventRetentionHours != 24 || cfg.ProbeDecisionRetentionHours != 48 || cfg.ProbePruneIntervalMinutes != 5 {
 		t.Error("探测保留/清理覆盖失败")
 	}
+	if cfg.RequestLogRetentionDays != 14 {
+		t.Errorf("RequestLogRetentionDays override = %d，期望 14", cfg.RequestLogRetentionDays)
+	}
 }
 
 // TestLoadRejectsInvalid 覆盖 NFR-REL-008：非法配置直接拒绝启动。
@@ -143,6 +151,9 @@ func TestLoadRejectsInvalid(t *testing.T) {
 		{"SSE 行数非正", map[string]string{"MODELHARBOR_SSE_EVENT_MAX_LINES": "0"}, "MODELHARBOR_SSE_EVENT_MAX_LINES"},
 		{"探测保留期非正", map[string]string{"MODELHARBOR_PROBE_EVENT_RETENTION_HOURS": "-1"}, "MODELHARBOR_PROBE_EVENT_RETENTION_HOURS"},
 		{"清理间隔非数字", map[string]string{"MODELHARBOR_PROBE_PRUNE_INTERVAL_MINUTES": "often"}, "MODELHARBOR_PROBE_PRUNE_INTERVAL_MINUTES"},
+		{"请求日志保留期为 0", map[string]string{"MODELHARBOR_REQUEST_LOG_RETENTION_DAYS": "0"}, "MODELHARBOR_REQUEST_LOG_RETENTION_DAYS"},
+		{"请求日志保留期未知", map[string]string{"MODELHARBOR_REQUEST_LOG_RETENTION_DAYS": "forever"}, "MODELHARBOR_REQUEST_LOG_RETENTION_DAYS"},
+		{"请求日志保留期超过上限", map[string]string{"MODELHARBOR_REQUEST_LOG_RETENTION_DAYS": "3651"}, "MODELHARBOR_REQUEST_LOG_RETENTION_DAYS"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

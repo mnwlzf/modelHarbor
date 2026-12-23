@@ -102,9 +102,21 @@
     "saveSuccess": "网关设置已保存",
     "saveFailed": "网关设置保存失败"
   },
+  "retention": {
+    "title": "请求日志保留",
+    "description": "设置请求明细与尝试明细的自动清理时长。",
+    "scopeTitle": "只清理日志，不动财务数据",
+    "scope": "超过保留天数的 proxy_requests 与 proxy_attempts 会被自动清理；账单、对账匹配、实测倍率、任务与分发 Key 额度数据不会删除。",
+    "requestLogRetentionDays": "请求日志保留天数",
+    "help": "默认 30 天，允许 1–3650 天。超期日志每小时分批清理；保存后从下一个清理周期生效。",
+    "irreversible": "缩短后可清理范围会扩大，且已删除的日志不可恢复；调大天数不会恢复已删除的日志。",
+    "save": "保存保留设置",
+    "saveSuccess": "日志保留设置已保存",
+    "saveFailed": "日志保留设置保存失败"
+  },
   "scheduler": {
     "title": "后台任务",
-    "description": "五个后台循环的说明与运行时状态，来自 GET /scheduler。",
+    "description": "六个后台循环的说明与运行时状态，来自 GET /scheduler。",
     "workers": "后台循环",
     "noRuntimeMetrics": "当前没有运行时指标",
     "noRuntimeMetricsDetail": "后端用 available=false 表示执行状态不可用；此时执行次数、最近执行、最近耗时与下次执行均为未知，显示为 “—”，0 次执行不代表故障。",

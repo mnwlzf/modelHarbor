@@ -33,6 +33,7 @@ type Config struct {
 	ProbeEventRetentionHours    int
 	ProbeDecisionRetentionHours int
 	ProbePruneIntervalMinutes   int
+	RequestLogRetentionDays     int
 
 	// M2 上游账单对账采集节拍（MH-SPEC-07 FR-BILL-003/007）。默认值即规格值；
 	// 环境变量只用于测试与运维调优，见 MH-SPEC-09 环境变量表。
@@ -83,6 +84,7 @@ func Load() (Config, error) {
 		ProbeEventRetentionHours:    168,
 		ProbeDecisionRetentionHours: 168,
 		ProbePruneIntervalMinutes:   60,
+		RequestLogRetentionDays:     domain.RequestLogRetentionDaysDefault,
 		BillingTickInterval:         10 * time.Second,
 		BillingFirstReadDelay:       time.Duration(schedule.FirstReadDelaySeconds) * time.Second,
 		BillingPageInterval:         time.Duration(schedule.PageIntervalSeconds) * time.Second,
@@ -169,6 +171,14 @@ func Load() (Config, error) {
 			return cfg, fmt.Errorf("MODELHARBOR_PROBE_PRUNE_INTERVAL_MINUTES must be a positive integer")
 		}
 		cfg.ProbePruneIntervalMinutes = v
+	}
+	if raw := os.Getenv("MODELHARBOR_REQUEST_LOG_RETENTION_DAYS"); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < domain.RequestLogRetentionDaysMin || v > domain.RequestLogRetentionDaysMax {
+			return cfg, fmt.Errorf("MODELHARBOR_REQUEST_LOG_RETENTION_DAYS must be an integer between %d and %d",
+				domain.RequestLogRetentionDaysMin, domain.RequestLogRetentionDaysMax)
+		}
+		cfg.RequestLogRetentionDays = v
 	}
 	for _, item := range []struct {
 		name string

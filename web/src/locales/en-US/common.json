@@ -145,7 +145,8 @@
   "unit": {
     "ms": "ms",
     "seconds": "seconds",
-    "minutes": "minutes"
+    "minutes": "minutes",
+    "days": "days"
   },
   "timezone": {
     "label": "Business time zone",

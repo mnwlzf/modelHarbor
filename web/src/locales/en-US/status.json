@@ -182,7 +182,8 @@
     "first": "First probe",
     "management": "Management",
     "billing": "Billing",
-    "observability": "Observability"
+    "observability": "Observability",
+    "retention": "Request log retention"
   },
   "kind": {
     "event": "Event",
