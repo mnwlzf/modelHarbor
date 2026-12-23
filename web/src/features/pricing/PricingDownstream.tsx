@@ -92,6 +92,15 @@ const CLASS_STATUS_COLORS: Record<string, string> = {
   unavailable: 'default',
 };
 
+// FR-UI-033: 当前档与加权口径是同一价类的两个独立判定，颜色必须可区分。
+// 当前档沿用绿/橙/红；加权口径使用独立色系（加权倒挂=magenta，不与当前档倒挂的 red 同色）。
+const WEIGHTED_STATUS_COLORS: Record<string, string> = {
+  below: 'cyan',
+  equal: 'gold',
+  inverted: 'magenta',
+  unavailable: 'default',
+};
+
 const CLASS_ORDER: Record<string, number> = { input: 0, output: 1, cacheRead: 2, cacheCreation: 3 };
 const KEY_PAGE_SIZE = 6;
 const MAPPING_PAGE_SIZE = 20;
@@ -960,12 +969,12 @@ export function DownstreamDrawerBody({ pair, keyInfo, data, locale }: Downstream
                             <Tag className="mh-px-tag" color={CLASS_STATUS_COLORS[item.status] ?? 'default'}>
                               {statusText(t, item.status)}
                             </Tag>
-                            {wInverted ? (
-                              <Tag className="mh-px-tag" color="red">
-                                {t('downstream.drawer.weightedInverted')}
+                            {item.weightedStatus !== 'unavailable' && item.weightedStatus !== 'below' ? (
+                              <Tag className="mh-px-tag" color={WEIGHTED_STATUS_COLORS[item.weightedStatus] ?? 'default'}>
+                                {wInverted
+                                  ? t('downstream.drawer.weightedInverted')
+                                  : t('downstream.drawer.weightedStatus', { status: statusText(t, item.weightedStatus) })}
                               </Tag>
-                            ) : item.weightedStatus !== 'unavailable' && item.weightedStatus !== 'below' ? (
-                              <span className="mh-px-sub">{t('downstream.drawer.weightedStatus', { status: statusText(t, item.weightedStatus) })}</span>
                             ) : null}
                           </div>
                         </td>

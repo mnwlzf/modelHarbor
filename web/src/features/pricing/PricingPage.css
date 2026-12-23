@@ -1019,7 +1019,8 @@
 }
 
 .mh-px-anchor-weighted.is-danger {
-  color: var(--px-danger);
+  /* FR-UI-033: 加权倒挂使用独立于当前档倒挂（--px-danger）的加权色系，避免两种口径同色混淆。 */
+  color: color-mix(in srgb, var(--px-danger) 52%, var(--px-brand));
 }
 
 .mh-px-anchor.is-inverted .mh-px-anchor-eq b {

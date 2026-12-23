@@ -205,3 +205,22 @@ test('ledger rows keep only a fixed downstream summary and open a model-scoped p
     assert.match(raw.laneDownstream.drawer.pageSummary, /\{\{start\}\}.*\{\{end\}\}.*\{\{total\}\}/);
   }
 });
+
+// FR-UI-033: 展开核对区里「当前档」与「加权口径」是两个独立判定，状态色必须可区分：
+// 当前档倒挂用 red，加权倒挂用独立色系（magenta），加权持平用 gold；台账展开锚点的
+// 加权倒挂文字也不能与当前档倒挂同为 --px-danger。
+test('expanded downstream check distinguishes current-tier and weighted status colors', () => {
+  const downstream = requireText('../src/features/pricing/PricingDownstream.tsx');
+  const css = requireText('../src/features/pricing/PricingPage.css');
+  assert.match(downstream, /const CLASS_STATUS_COLORS[\s\S]*?inverted:\s*'red'/);
+  const weighted = /const WEIGHTED_STATUS_COLORS[^{]*\{([^}]*)\}/s.exec(downstream)?.[1] ?? '';
+  assert.match(weighted, /inverted:\s*'magenta'/);
+  assert.match(weighted, /equal:\s*'gold'/);
+  assert.match(weighted, /below:\s*'cyan'/);
+  assert.doesNotMatch(weighted, /inverted:\s*'red'/, 'weighted inverted must not reuse the current-tier inverted color');
+  assert.ok(downstream.includes('color={WEIGHTED_STATUS_COLORS[item.weightedStatus]') || downstream.includes('color={WEIGHTED_STATUS_COLORS.inverted}'), 'weighted status tag must use the weighted palette');
+  assert.doesNotMatch(downstream, /color="red"[^>]*>\s*\{t\('downstream\.drawer\.weightedInverted'\)/, 'weighted inverted tag must not hard-code red');
+  const anchorWeighted = rule(css, '.mh-px-anchor-weighted.is-danger');
+  assert.match(anchorWeighted, /color\s*:\s*color-mix\(/);
+  assert.doesNotMatch(anchorWeighted, /^\s*color\s*:\s*var\(--px-danger\)\s*;?\s*$/, 'weighted inverted anchor must not be identical to the current-tier danger color');
+});
