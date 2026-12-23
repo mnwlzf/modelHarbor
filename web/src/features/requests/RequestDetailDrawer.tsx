@@ -7,7 +7,7 @@ import type { Attempt, Candidate, KeyPolicy, RequestRecord, Usage } from '@/api/
 import { useRuntime } from '@/app/runtime';
 import { errorText, requestIdOf } from '@/lib/errors';
 import { candidateRate } from '@/lib/candidate-display';
-import { DASH, formatDateTime, formatMicro, formatNumber, formatRate } from '@/lib/format';
+import { DASH, formatDateTime, formatMicro, formatNumber, formatRate, formatUsd } from '@/lib/format';
 import { protocolChain } from '@/lib/protocol-chain';
 import { businessColor, businessLabel, enumLabel, requestBusinessState, toggleBusinessState } from '@/lib/status';
 import {
@@ -524,11 +524,6 @@ function RequestDetailContent({ record }: { record: RequestRecord }) {
         span: 'filled',
       },
       {
-        key: 'costMicro',
-        label: t('requests.detail.attempt.costMicro'),
-        children: formatMicro(attempt.data.costMicro, locale),
-      },
-      {
         key: 'errorCode',
         label: t('requests.detail.attempt.errorCode'),
         children: codeLabel(attempt.data.errorCode),
@@ -654,14 +649,13 @@ function RequestDetailContent({ record }: { record: RequestRecord }) {
     },
     { key: 'errorCode', label: t('requests.detail.errorCode'), children: codeLabel(data.errorCode) },
     {
-      key: 'reserved',
-      label: t('requests.detail.reserved'),
-      children: formatMicro(record.reservedMicro, locale),
-    },
-    {
-      key: 'settled',
-      label: t('requests.detail.settled'),
-      children: formatMicro(record.settledMicro, locale),
+      key: 'actualCost',
+      label: t('requests.table.localQuota'),
+      children: (
+        <Tooltip title={record.upstreamActualCostUsd ? `${record.upstreamActualCostUsd} USD` : undefined}>
+          {formatUsd(record.upstreamActualCostUsd, locale)}
+        </Tooltip>
+      ),
     },
   ];
 
@@ -739,17 +733,10 @@ function RequestDetailContent({ record }: { record: RequestRecord }) {
           </span>
         </div>
         <div className="mh-log-detail-metric">
-          <span className="mh-log-detail-label">{t('requests.detail.settled')}</span>
+          <span className="mh-log-detail-label">{t('requests.table.localQuota')}</span>
           <span className="mh-log-detail-value mh-log-numeric">
-            {formatMicro(record.settledMicro, locale)}
+            {formatUsd(record.upstreamActualCostUsd, locale)}
           </span>
-          {record.reservedMicro !== null && record.reservedMicro !== undefined ? (
-            <span className="mh-log-detail-note">
-              {t('requests.table.reservedShort', {
-                value: formatMicro(record.reservedMicro, locale),
-              })}
-            </span>
-          ) : null}
         </div>
         <div className="mh-log-detail-metric">
           <span className="mh-log-detail-label">{t('requests.detail.decisionVersion')}</span>

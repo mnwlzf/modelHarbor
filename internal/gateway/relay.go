@@ -578,6 +578,9 @@ func (g *Gateway) relayStream(parent, attemptCtx context.Context, w http.Respons
 		}
 		raw := append([]byte(nil), eventBuf.Bytes()...)
 		eventBuf.Reset()
+		if streamTerminalEvent(meta.kind, raw) {
+			sawTerminal = true
+		}
 		if u := protocol.UsageFromSSE(meta.kind, raw); u != nil {
 			usage = mergeUsage(usage, u)
 		}
@@ -769,6 +772,9 @@ func (g *Gateway) relayConvertedStream(parent, attemptCtx context.Context, w htt
 		raw := append([]byte(nil), eventBuf.Bytes()...)
 		eventBuf.Reset()
 		eventLines = 0
+		if streamTerminalEvent(upstreamKind, raw) {
+			sawTerminal = true
+		}
 		if u := protocol.UsageFromSSE(upstreamKind, raw); u != nil {
 			usage = mergeUsage(usage, u)
 		}
@@ -1451,11 +1457,14 @@ func isDoneLine(trimmed []byte) bool {
 	return text == "data: [DONE]" || text == "data:[DONE]"
 }
 
-// streamTerminalLine 判断该行是否是协议的流终止标记（FR-PROTO-020）：
+// streamTerminalLine 判断单行是否携带可选的 SSE event 终止标记（FR-PROTO-020）：
 //   - messages:  event: message_stop
 //   - responses: event: response.completed / response.incomplete
 //   - chat:      data: [DONE]（由 isDoneLine 判定）
 //   - gemini:    无终止事件，以流结束为准
+//
+// SSE 的 event 字段是可选的；Responses 的 data-only 终止事件由 streamTerminalEvent
+// 在完整事件上按 JSON type 判定，不能只依赖本函数。
 func streamTerminalLine(kind protocol.Kind, trimmed []byte) bool {
 	text := strings.ToLower(strings.TrimSpace(string(trimmed)))
 	switch kind {
@@ -1466,6 +1475,39 @@ func streamTerminalLine(kind protocol.Kind, trimmed []byte) bool {
 	default:
 		return false
 	}
+}
+
+// streamTerminalEvent 判断完整 SSE 事件是否携带 Responses 的 data-only 终止事件。
+//
+// OpenAI Responses 的结束信号位于 data JSON 的 type 字段；event: 行在 SSE 规范中
+// 是可选的，上游可能只发 data: {"type":"response.completed"}。终止判定必须同时接受
+// 这种合法封装，避免把已经完整结束的流误判为缺失终止标记（FR-PROTO-020/FR-RT-028）。
+func streamTerminalEvent(kind protocol.Kind, event []byte) bool {
+	if kind != protocol.KindResponses {
+		return false
+	}
+	var data [][]byte
+	for _, rawLine := range bytes.Split(event, []byte("\n")) {
+		line := bytes.TrimSuffix(rawLine, []byte("\r"))
+		field, value, ok := bytes.Cut(line, []byte(":"))
+		if !ok || string(bytes.TrimSpace(field)) != "data" {
+			continue
+		}
+		if len(value) > 0 && value[0] == ' ' {
+			value = value[1:]
+		}
+		data = append(data, value)
+	}
+	if len(data) == 0 {
+		return false
+	}
+	var probe struct {
+		Type string `json:"type"`
+	}
+	if err := json.Unmarshal(bytes.TrimSpace(bytes.Join(data, []byte("\n"))), &probe); err != nil {
+		return false
+	}
+	return probe.Type == "response.completed" || probe.Type == "response.incomplete"
 }
 
 // isStreamErrorEvent 识别流内错误事件，只用于落库状态判定，不改写/不透传原文。

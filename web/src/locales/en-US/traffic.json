@@ -179,10 +179,6 @@
       "httpHint": "The logical HTTP status returned to the caller by the gateway. A streaming request may have returned 200 and then failed midway; judge by the status and attempt results.",
       "usage": "Tokens",
       "usageHint": "Input / output tokens; shows — when the upstream did not report them.",
-      "reserved": "Reserved (micro-units)",
-      "reservedHint": "Local quota reservation in integer micro-units; unknown is shown as —.",
-      "settled": "Settled (micro-units)",
-      "settledHint": "Local settled amount in integer micro-units; unknown is shown as —.",
       "attempts": "Attempts",
       "attemptsHint": "Shows — when the record did not return an attempt list; zero is never assumed.",
       "openDetail": "Open details for request {{id}}",
@@ -208,9 +204,7 @@
       "groupRateUnknown": "Limits unknown",
       "groupRateLimits": "Rate limits at request time: minimum {{min}}, maximum {{max}}",
       "localQuota": "Upstream actual cost",
-      "localQuotaHint": "Shows the upstream actual USD cost from background reconciliation; unmatched records or missing upstream amounts show —. The secondary line shows local settlement and reservation.",
-      "localQuotaShort": "Local settled {{value}} · reserved {{reserved}}",
-      "reservedShort": "Reserved {{value}}",
+      "localQuotaHint": "Shows the upstream actual USD cost backfilled from billing logs; unmatched records or missing upstream amounts show —.",
       "viewDetail": "View trace"
     },
     "notes": {
@@ -219,7 +213,7 @@
       "status": "The status column shows business state; technical status, HTTP result and attempt count are in the details.",
       "platform": "Platform is derived from the public model name (DeepSeek, Kimi, Gemini, OpenAI, and others); unrecognized models fall under Other. It is used only for log filtering and does not change routing or billing.",
       "usage": "Token usage only counts values reported by the upstream; unreported values show — and are never filled with zero.",
-      "quota": "Local quota uses integer micro-units; reserved and settled values are never converted into each other.",
+      "quota": "Cost shows only the upstream actual USD consumption backfilled from billing logs; shows — when unmatched or no upstream amount is returned, never zero.",
       "defaultWindow": "Shows today's requests in the business time zone by default. Other time presets are written to the link; choose All to see historical requests.",
       "filters": "Every filter is stored in the URL, so refreshing or sharing the link keeps the current view."
     },
@@ -260,8 +254,6 @@
       "keyId": "Distribution key ID",
       "routeId": "Route ID",
       "errorCode": "Error code",
-      "reserved": "Reserved (micro-units)",
-      "settled": "Settled (micro-units)",
       "usage": "Tokens",
       "usageSource": "Usage source",
       "costSource": "Cost source",
@@ -358,8 +350,7 @@
         "http": "HTTP",
         "errorCode": "Error code",
         "diagnosticCode": "Diagnostic code",
-        "diagnosticHint": "Gateway diagnostic code: records why conversion failed and is not part of the client error envelope; empty values are not shown.",
-        "costMicro": "Cost (micro-units)"
+        "diagnosticHint": "Gateway diagnostic code: records why conversion failed and is not part of the client error envelope; empty values are not shown."
       }
     }
   }
