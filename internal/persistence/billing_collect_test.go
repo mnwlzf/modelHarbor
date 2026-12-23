@@ -1234,7 +1234,8 @@ func TestTotalShrinkResetsRound(t *testing.T) {
 	}
 }
 
-// FR-BILL-005：tail 持久化识别 OFFSET 整页重叠，并在 worker/进程重启后继续向旧页扫描。
+// FR-BILL-005 / DEC-040：tail 持久化识别 OFFSET 整页重叠；整页重叠时推进页码继续向旧页
+// 追赶（进程重启后仍按持久化 tail 判定），不再停留在被顶走的 OFFSET 上无限重读。
 func TestWholePageOverlapPersistsTailAndContinues(t *testing.T) {
 	f := newBillingFixture(t)
 	now := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
@@ -1243,10 +1244,6 @@ func TestWholePageOverlapPersistsTailAndContinues(t *testing.T) {
 		t.Fatalf("set page size 20: %v", err)
 	}
 	f.seedProbeTask(t, "deepseek-v4-pro", base, "probe-overlap")
-	missingCheckpointAt := billingTime(base.Add(-time.Hour))
-	if _, err := f.store.db.ExecContext(f.ctx, `UPDATE billing_tasks SET checkpoint_time=?,checkpoint_id=1 WHERE account_id=? AND model=? AND day=?`, missingCheckpointAt, f.account.ID, "deepseek-v4-pro", "2026-12-15"); err != nil {
-		t.Fatal(err)
-	}
 	task, _ := f.store.GetBillingTask(f.ctx, f.account.ID, "deepseek-v4-pro", "2026-12-15")
 
 	rows := paginatedUsageRows(5001, base.Add(40*time.Minute), 40, "deepseek-v4-pro")
@@ -1271,8 +1268,8 @@ func TestWholePageOverlapPersistsTailAndContinues(t *testing.T) {
 	if !out.Task.Approximate {
 		t.Fatal("whole-page overlap must mark approximate (FR-BILL-005)")
 	}
-	if out.Task.Page != 2 || out.Task.Total != 60 {
-		t.Fatalf("overlap must retain page until tail advances: %+v", out.Task)
+	if out.Task.Page != 3 || out.Task.Total != 60 || out.Task.NoProgressReads != 1 || out.Task.Lookback {
+		t.Fatalf("overlap must advance one page while retaining tail/checkpoint: %+v", out.Task)
 	}
 	if out.Task.HeadID != 5040 {
 		t.Fatalf("head must stay frozen at %d, got %d", 5040, out.Task.HeadID)
@@ -1284,14 +1281,14 @@ func TestWholePageOverlapPersistsTailAndContinues(t *testing.T) {
 		t.Fatalf("overlap must preserve tail %d, got %d", rows[19].ID, out.Task.TailID)
 	}
 
-	// The page later moves past the durable tail once upstream inserts no longer
-	// cover the whole offset window; page advancement then resumes.
+	// 下一页读到比持久化 tail 更旧的行：继续推进 tail，并在末页完成本轮。
 	task, _ = f.store.GetBillingTask(f.ctx, f.account.ID, "deepseek-v4-pro", "2026-12-15")
 	out, err = f.store.ApplyBillingPage(f.ctx, task, rows[20:], 60, now.Add(2*time.Minute), testTiming())
 	if err != nil {
 		t.Fatalf("page2 after overlap cleared: %v", err)
 	}
-	if out.Task.Page != 3 || out.Task.TailID != rows[39].ID {
+	if out.Task.Page != 1 || out.Task.TailID != 0 || out.Task.ScanCount != 1 || out.Task.CheckpointID != 5040 ||
+		out.Task.NoProgressReads != 0 || !out.Task.Approximate || out.Task.LastError != "" {
 		t.Fatalf("page did not resume after passing tail: %+v", out.Task)
 	}
 	// 正常推进的下一页（更旧的行）不标 approximate，tail 随之向旧位置推进。
@@ -1327,7 +1324,7 @@ func TestWholePageOverlapPersistsTailAndContinues(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reloaded overlap page: %v", err)
 	}
-	if out2.Task.Page != 3 || out2.Task.TailID != rows[39].ID || !out2.Task.Approximate {
+	if out2.Task.Page != 4 || out2.Task.TailID != rows[39].ID || !out2.Task.Approximate || out2.Task.NoProgressReads != 1 {
 		t.Fatalf("reloaded task failed to recognize overlap: %+v", out2.Task)
 	}
 }

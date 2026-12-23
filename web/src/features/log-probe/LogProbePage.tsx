@@ -369,6 +369,9 @@ function ScopeDetail({ scope, model, locale, timeZone }: { scope: Row; model: No
   } else if (scope.lastError === 'checkpoint_missing') {
     noteTitle = t('drawer.noteCheckpoint');
     noteBody = t('drawer.noteCheckpointBody');
+  } else if (scope.lastError === 'checkpoint_abandoned') {
+    noteTitle = t('drawer.noteAbandoned');
+    noteBody = t('drawer.noteAbandonedBody');
   } else if (scope.lookback) {
     noteTitle = t('drawer.noteLookback');
     noteBody = t('drawer.noteLookbackBody', { rounds: formatNumber(scope.scanCount, locale), page: scope.page });

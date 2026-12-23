@@ -2103,6 +2103,8 @@ export interface BillingOverview extends BillingSync {
 // GET /api/v1/admin/billing/backfill-detail. It adds cursor state and recent page-read
 // telemetry to the overview shapes; the endpoint never contacts upstream or writes state.
 export interface BillingBackfillScope extends BillingScope {
+  /** Exact billing_tasks.model spelling (case-sensitive); use this to target manual repair. */
+  taskModel: string;
   headTime: string | null;
   headId: number;
   tailTime: string | null;
@@ -2124,6 +2126,8 @@ export interface BillingBackfillRead {
   siteId: number;
   siteName: string;
   model: string;
+  /** Exact billing_tasks.model spelling recorded by the worker (case-sensitive). */
+  taskModel: string;
   day: string;
   page: number;
   pageSize: number;
@@ -2171,6 +2175,34 @@ export interface BillingResumeResult {
 export interface BillingOptionsResult {
   accountId: number;
   pageSize: number;
+}
+
+// FR-BILL-046 / FR-UI-036: explicit administrator cursor repair for one billing task.
+export type BillingRepairAction = 'restart_round' | 'clear_checkpoint';
+
+export interface BillingTaskRepairInput {
+  accountId: number;
+  /** Exact raw spelling from the backfill scope's taskModel, never the display model. */
+  model: string;
+  day: string;
+  action: BillingRepairAction;
+  expectedCursorVersion: number;
+}
+
+export interface BillingTaskRepairResult {
+  accountId: number;
+  model: string;
+  day: string;
+  action: BillingRepairAction;
+  previousCursorVersion: number;
+  cursorVersion: number;
+  page: number;
+  total: number;
+  scanCount: number;
+  checkpointId: number;
+  approximate: boolean;
+  nextAt: string;
+  repairedAt: string;
 }
 
 // ---------------------------------------------------------------------------

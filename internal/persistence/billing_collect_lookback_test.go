@@ -396,9 +396,9 @@ func TestLookbackKeepsAdvancingWhileDataGrowsThenCompletes(t *testing.T) {
 	lookbackCheckPersisted(t, f, out)
 }
 
-// 普通（非 lookback）非末页整页重叠仍保留当前页重试、标 approximate、不推进 checkpoint；
-// 待页面越过 tail 后再继续推进页码（防 OFFSET 漂移回归）。
-func TestOrdinaryWholePageOverlapStillRetainsPage(t *testing.T) {
+// 普通（非 lookback）非末页整页重叠不再原地重试（DEC-040）：保留 tail、标 approximate、
+// 不推进 checkpoint，但页码向更旧方向推进一页；被新数据顶走的旧行重新进入窗口后恢复推进。
+func TestOrdinaryWholePageOverlapAdvancesAndRecovers(t *testing.T) {
 	f, now, base := newLookbackFixture(t)
 	oldRows := paginatedUsageRows(5001, base.Add(30*time.Minute), 25, lookbackTestModel) // 5025..5001
 	lookbackApply(t, f, now, oldRows[:20], 25)
@@ -413,14 +413,18 @@ func TestOrdinaryWholePageOverlapStillRetainsPage(t *testing.T) {
 		t.Fatalf("round2 page1 = %+v", out.Task)
 	}
 
-	// 第 2 页再次整页返回同样的 20 行（非末页，40<45），没有比 tail=6001 更旧的行，也未命中。
+	// 上游又前插一页：第 2 页返回的仍是刚才那 20 行（非末页，40<65），没有比 tail=6001
+	// 更旧的行，也未命中。旧实现会永远停在第 2 页；现在必须前移到第 3 页继续追。
 	nowOverlap := now.Add(7 * time.Minute)
-	out = lookbackApply(t, f, nowOverlap, newRows, 45)
-	if out.Task.Page != 2 || out.Task.Total != 45 {
-		t.Fatalf("ordinary overlap must retain page2: %+v", out.Task)
+	out = lookbackApply(t, f, nowOverlap, newRows, 65)
+	if out.Task.Page != 3 || out.Task.Total != 65 {
+		t.Fatalf("ordinary overlap must advance past the stuck offset: %+v", out.Task)
 	}
 	if !out.Task.Approximate {
 		t.Fatalf("ordinary whole-page overlap must mark approximate: %+v", out.Task)
+	}
+	if out.Task.NoProgressReads != 1 || out.Task.Lookback {
+		t.Fatalf("ordinary overlap must count one no-progress read and stay non-lookback: %+v", out.Task)
 	}
 	if out.Task.CheckpointID != 5025 || !out.Task.CheckpointTime.Equal(usageTime(t, oldRows[0])) {
 		t.Fatalf("ordinary overlap must not advance checkpoint: %+v", out.Task)
@@ -433,9 +437,9 @@ func TestOrdinaryWholePageOverlapStillRetainsPage(t *testing.T) {
 	}
 	lookbackCheckPersisted(t, f, out)
 
-	// 页面越过 tail 后恢复推进：第 2 页返回更旧的 1025..1006 → 命中 1025，转入 lookback 第 3 页。
-	out = lookbackApply(t, f, now.Add(8*time.Minute), oldRows[:20], 45)
-	if out.Task.Page != 3 || !out.Task.Lookback || out.Task.CheckpointID != 5025 ||
+	// 第 3 页重新读到被顶走的旧行（5025..5006）: 越过 tail 且命中 5025，恢复推进并转入 lookback 第 4 页。
+	out = lookbackApply(t, f, now.Add(8*time.Minute), oldRows[:20], 65)
+	if out.Task.Page != 4 || !out.Task.Lookback || out.Task.NoProgressReads != 0 || out.Task.CheckpointID != 5025 ||
 		out.Task.HeadID != 6020 || out.Task.TailID != 5006 || out.Task.ScanCount != 1 {
 		t.Fatalf("page must resume after passing tail: %+v", out.Task)
 	}

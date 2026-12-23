@@ -124,7 +124,8 @@
     "aria": "Cause and evidence for the selected scope",
     "lastRead": "Last read {{time}}",
     "neverRead": "Not read yet",
-    "selectScope": "Select a scope"
+    "selectScope": "Select a scope",
+    "taskModelHint": "Exact task model spelling (case-sensitive); manual repair targets the task by it."
   },
   "cause": {
     "aria": "Cause explanation",
@@ -140,6 +141,18 @@
       "title": "The previous log read failed explicitly, so this round backed off.",
       "body": "The system recorded lastError={{error}}, which pushes the next read back. This is different from spinning on a page that reads fine but never advances the cursor.",
       "conclusion": "Fix the read problem behind {{error}} before expecting backfill to make progress."
+    },
+    "checkpointMissing": {
+      "kicker": "Direct cause · old checkpoint is gone from upstream",
+      "title": "The old checkpoint was not found by the last page, so the task was delayed and restarted.",
+      "body": "lastError=checkpoint_missing: this round scanned from P1 to the last page without meeting checkpoint #{{checkpointId}}. The usual cause is that upstream deleted or cleared that business day's usage rows (upstream cleanup or retention); drift is also possible. After several consecutive misses the system abandons the old checkpoint automatically, or you can choose \"Restart the round and clear the old checkpoint\" now.",
+      "conclusion": "Waiting longer cannot bring an old checkpoint back. Once upstream data is confirmed missing, clear the checkpoint to rebuild the baseline; already reconciled bills and amounts are never rewritten."
+    },
+    "checkpointAbandoned": {
+      "kicker": "Direct cause · old checkpoint was given up",
+      "title": "The old checkpoint was missing repeatedly, so the system cleared it and is ready to rebuild the baseline.",
+      "body": "lastError=checkpoint_abandoned: upstream most likely deleted or cleared that business day's usage rows. The task is marked approximate=true and will rescan from P1 next round. Pending rows from the vanished period can no longer match; existing bills and amounts are not rewritten.",
+      "conclusion": "This is the automatic exit from idle retries, not a new read failure. If upstream data returns, the next round establishes a new checkpoint."
     },
     "replay": {
       "kicker": "Direct cause · stuck on P{{page}}",
@@ -326,6 +339,34 @@
     "latestNever": "Last read {{time}}",
     "copied": "Diagnostic summary copied to clipboard",
     "copyFailed": "Clipboard is unavailable; please copy manually"
+  },
+  "repair": {
+    "open": "Repair cursor",
+    "title": "Manually repair billing cursor",
+    "targetAria": "Billing task to repair",
+    "targetAccount": "Account",
+    "targetSite": "Site",
+    "targetModel": "Task model (exact spelling)",
+    "targetDisplayModel": "Display model (canonical)",
+    "targetDay": "Business day",
+    "targetVersion": "Current cursor version",
+    "scopeWarning": "Repairs the scan cursor of this one task only",
+    "scopeWarningDetail": "No upstream call and no read budget is consumed. Pending rows, ledger cache, matched bills, amounts, gates and collection settings are untouched. The task becomes due immediately, but gates, pause, cooldown and hourly budgets still apply.",
+    "actionsAria": "Choose a cursor repair action",
+    "action": {
+      "restart_round": "Restart the round, keep the old checkpoint",
+      "restart_roundDesc": "Clears page/head/tail/lookback and the no-progress counter and rescans from P1. The old checkpoint and scanCount are kept; once met, the round completes with normal boundary confirmation. Use for whole-page overlap, no-progress retries or a stalled in-flight task.",
+      "clear_checkpoint": "Restart the round and clear the old checkpoint",
+      "clear_checkpointDesc": "Restarts the round and also clears the checkpoint time and ID so the next round rebuilds the baseline from P1. scanCount is kept and approximate becomes true. Use for checkpoint_missing or when upstream has deleted that business day's rows."
+    },
+    "clearWarning": "Clearing the old checkpoint loses the old boundary proof",
+    "clearWarningDetail": "If upstream rows are only temporarily invisible, a rescan may treat that gap as missing; the task stays approximate=true. Matched bills and amounts are never rewritten, but missing upstream usage rows can no longer be matched.",
+    "error": "Repair was not applied",
+    "confirm": "Confirm repair",
+    "success": {
+      "restart_round": "Round restarted; old checkpoint and scanCount kept",
+      "clear_checkpoint": "Round restarted and old checkpoint cleared; next round rebuilds the baseline"
+    }
   },
   "footer": {
     "data": "Read-only data: API {{time}} · auto-refreshes every 30 seconds",

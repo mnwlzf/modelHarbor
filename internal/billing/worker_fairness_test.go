@@ -168,7 +168,8 @@ func TestRunOnceFairSelectionSchedulesOverdueIdleBeforeZombies(t *testing.T) {
 	}
 
 	// 上游：空闲模型 page=1 返回 3 条匹配 pending 的 usage；僵尸 page=2 返回整页重叠
-	// （比持久化 tail 新）的 50 条 usage，使它们保持 page=2 且 next_at 被排回 PageInterval 后。
+	// （比持久化 tail 新）的 50 条 usage，任务保留 tail 并向更旧页前移一格（DEC-040），
+	// next_at 被排回 PageInterval 后，仍是进行中的在途任务。
 	var (
 		mu   sync.Mutex
 		seen = map[string]int{}
@@ -192,7 +193,7 @@ func TestRunOnceFairSelectionSchedulesOverdueIdleBeforeZombies(t *testing.T) {
 			return
 		}
 		if page == 2 && pageSize == 50 {
-			// total=200、page=2/50：不是末页，整页重叠保持 page=2 原地重试（next_at=+PageInterval）。
+			// total=200、page=2/50：不是末页，整页重叠不再原地重读，page 前移为 3（next_at=+PageInterval）。
 			items := fairZombieItems(model, q.Get("start_date"), pageSize)
 			_, _ = io.WriteString(w, fairUsagePageJSON(items, 200, page, pageSize))
 			return
@@ -277,12 +278,14 @@ func TestRunOnceFairSelectionSchedulesOverdueIdleBeforeZombies(t *testing.T) {
 			t.Fatalf("zombie %s reads = %d, want 1 (round-robin, no repeat before all served): %v",
 				model, zombieReads[model], zombieReads)
 		}
-		// 在途任务续跑：page/head/checkpoint 保持，读取过一次（cursor_version 递增、last_at 更新）。
+		// 在途任务续跑：整页重叠后向更旧页前移一格（2→3），head/checkpoint/scanCount 保持，
+		// tail 保持原值并累计一次无进展读取；读取过一次（cursor_version 递增、last_at 更新）。
 		task, err := h.store.GetBillingTask(h.ctx, zombieAccount.ID, model, day)
 		if err != nil {
 			t.Fatalf("get zombie task %s: %v", model, err)
 		}
-		if task.Page != 2 || task.HeadID != 888 || task.CheckpointID != 777 || task.ScanCount != 1 {
+		if task.Page != 3 || !task.Approximate || task.NoProgressReads != 1 ||
+			task.HeadID != 888 || task.CheckpointID != 777 || task.ScanCount != 1 {
 			t.Fatalf("zombie task %s lost its in-progress cursor: %+v", model, task)
 		}
 		if task.CursorVersion < 2 || task.LastAt.IsZero() || !task.LastAt.After(now.Add(-4*time.Second)) {

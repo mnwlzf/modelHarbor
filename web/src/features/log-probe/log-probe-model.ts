@@ -18,10 +18,11 @@ export interface ScopeStatusClassification {
   rank: number;
 }
 
-// stalled 由后端按连续无进展重试次数（默认 ≥3 次）给出；正常 lookback 不计入。
+// stalled 由后端按连续无进展读取次数（默认 ≥3 次）给出：整页重叠时后端会向更旧页推进追赶，
+// 但只有越过旧 tail / 检查点或完成一轮才算进展；正常 lookback 不计入。
 export function classifyScope(scope: ScopeStatusInput): ScopeStatusClassification {
   if (scope.stalled) return { status: 'stalled', tone: 'red', rank: 0 };
-  if (scope.lastError === 'checkpoint_missing') return { status: 'checkpoint', tone: 'orange', rank: 1 };
+  if (scope.lastError === 'checkpoint_missing' || scope.lastError === 'checkpoint_abandoned') return { status: 'checkpoint', tone: 'orange', rank: 1 };
   if (!scope.lastAt) return { status: 'never', tone: 'blue', rank: 2 };
   if (scope.lookback) return { status: 'lookback', tone: 'geekblue', rank: 3 };
   if (scope.page > 1) return { status: 'scanning', tone: 'cyan', rank: 4 };

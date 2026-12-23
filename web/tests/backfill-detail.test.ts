@@ -10,10 +10,15 @@ import {
   isScopeEmptyPage,
   matchesScopeQuery,
   readVerdict,
+  readMatchesScope,
+  repairInputFor,
   replayPage,
   scopeCounts,
   scopeKey,
+  scopeSearchText,
   summarizeReads,
+  suggestedRepairAction,
+  taskIdentity,
 } from '../src/features/log-probe/backfill-detail.ts';
 import type {
   BillingBackfillDetail,
@@ -26,12 +31,14 @@ const NOW = '2026-12-21T14:29:26+08:00';
 const NOW_MS = Date.parse(NOW);
 
 function makeScope(over: Partial<BillingBackfillScope> = {}): BillingBackfillScope {
+  const model = over.model ?? 'model-a';
   return {
     accountId: 1,
     accountName: 'Acme',
     siteId: 1,
     siteName: 'Main',
-    model: 'model-a',
+    model,
+    taskModel: over.taskModel ?? model,
     day: '2026-12-21',
     page: 1,
     pageSize: 50,
@@ -62,13 +69,15 @@ function makeScope(over: Partial<BillingBackfillScope> = {}): BillingBackfillSco
 }
 
 function makeRead(over: Partial<BillingBackfillRead> = {}): BillingBackfillRead {
+  const model = over.model ?? 'model-a';
   return {
     readId: 'a1b2c3d4e5f60718',
     accountId: 1,
     accountName: 'Acme',
     siteId: 1,
     siteName: 'Main',
-    model: 'model-a',
+    model,
+    taskModel: over.taskModel ?? model,
     day: '2026-12-21',
     page: 2,
     pageSize: 50,
@@ -272,4 +281,95 @@ test('read summary uses the full-window count for totals while stuck/failed coun
   assert.equal(capped.sample, 200);
   assert.equal(capped.capped, true);
   assert.equal(capped.inWindow, 47);
+});
+
+// FR-BILL-046 / FR-UI-036: raw-spelling variants on the same account/day are separate
+// tasks. Their UI keys, reads, search and repair input must never collapse into one.
+test('raw-spelling task variants keep distinct keys, reads and repair targets', () => {
+  const upper = makeScope({
+    model: 'deepseek-v4.1-flash',
+    taskModel: 'DeepSeek-V4.1-Flash',
+    cursorVersion: 412,
+    page: 2,
+    total: 1899,
+    lastError: '',
+    stalled: true,
+    noProgressReads: 362,
+  });
+  const lower = makeScope({
+    model: 'deepseek-v4.1-flash',
+    taskModel: 'deepseek-v4.1-flash',
+    cursorVersion: 97,
+    page: 1,
+    total: 300,
+  });
+  assert.notEqual(scopeKey(upper), scopeKey(lower));
+  assert.equal(taskIdentity(upper), 'DeepSeek-V4.1-Flash');
+  assert.equal(taskIdentity(lower), 'deepseek-v4.1-flash');
+
+  const upperRead = makeRead({
+    readId: 'raw-upper',
+    model: 'deepseek-v4.1-flash',
+    taskModel: 'DeepSeek-V4.1-Flash',
+    page: 2,
+  });
+  const lowerRead = makeRead({
+    readId: 'raw-lower',
+    model: 'deepseek-v4.1-flash',
+    taskModel: 'deepseek-v4.1-flash',
+    page: 1,
+  });
+  assert.equal(readMatchesScope(upperRead, upper), true);
+  assert.equal(readMatchesScope(upperRead, lower), false);
+  assert.equal(readMatchesScope(lowerRead, upper), false);
+  assert.equal(readMatchesScope(lowerRead, lower), true);
+
+  const model = buildBackfillModel(makeDetail([upper, lower], [upperRead, lowerRead]));
+  assert.equal(model.views.length, 2);
+  assert.equal(new Set(model.views.map((view) => view.key)).size, 2);
+  const upperView = model.views.find((view) => view.scope.taskModel === 'DeepSeek-V4.1-Flash');
+  assert.ok(upperView);
+  assert.deepEqual(upperView?.reads.map((read) => read.readId), ['raw-upper']);
+  assert.equal(scopeSearchText(upper).includes('deepseek-v4.1-flash'), true);
+  assert.equal(matchesScopeQuery(upper, 'DEEPSEEK-V4.1-FLASH'), true);
+
+  assert.equal(suggestedRepairAction(upper), 'restart_round');
+  assert.equal(suggestedRepairAction(makeScope({ lastError: 'checkpoint_missing' })), 'clear_checkpoint');
+  assert.equal(suggestedRepairAction(makeScope({ lastError: 'upstream_unavailable' })), 'restart_round');
+  assert.deepEqual(repairInputFor(upper, 'restart_round'), {
+    accountId: 1,
+    model: 'DeepSeek-V4.1-Flash',
+    day: '2026-12-21',
+    action: 'restart_round',
+    expectedCursorVersion: 412,
+  });
+  assert.deepEqual(repairInputFor(makeScope({ lastError: 'checkpoint_missing', cursorVersion: 7 }), 'clear_checkpoint'), {
+    accountId: 1,
+    model: 'model-a',
+    day: '2026-12-21',
+    action: 'clear_checkpoint',
+    expectedCursorVersion: 7,
+  });
+});
+
+test('manual repair is explicit in the page: snapshot taskModel + cursorVersion, confirm modal, invalidation', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { dirname, join, resolve } = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+  const here = dirname(fileURLToPath(import.meta.url));
+  const source = readFileSync(join(resolve(here, '..'), 'src/features/log-probe/BackfillDetailPage.tsx'), 'utf8');
+  const stripped = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+  assert.match(stripped, /api\.repairBillingTask\(repairInputFor\(repairTarget, repairAction\)\)/);
+  assert.match(stripped, /<Modal[\s\S]*open=\{repairTarget !== null\}/);
+  assert.match(stripped, /<Radio\.Group[\s\S]*value=\{repairAction\}/);
+  assert.match(stripped, /type="primary"[\s\S]*onClick=\{\(\) => void submitRepair\(\)\}/);
+  assert.match(stripped, /invalidateQueries\(\{ queryKey: \['billing-backfill-detail'\] \}\)/);
+  assert.match(stripped, /setRepairTarget\(\{ \.\.\.scope \}\)/);
+  assert.equal(stripped.includes('api.billingBackfillDetail'), true);
+  assert.match(stripped, /queryFn:\s*api\.billingBackfillDetail/);
+  // Only the explicit repair endpoint may be called for writes; the snapshot read stays local GET.
+  const calls = [...stripped.matchAll(/api\.([A-Za-z0-9_]+)\(/g)].map((match) => match[1]);
+  assert.deepEqual([...new Set(calls)].sort(), ['repairBillingTask']);
+  assert.equal(stripped.includes('setRepairing(true)'), true);
+  assert.equal(stripped.includes('setRepairError(errorText(error))'), true);
 });

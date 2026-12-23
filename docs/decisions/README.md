@@ -83,7 +83,8 @@ docs/decisions/DEC-001-<短标题>.md
 | DEC-037 | [站点表格填满视口并按区域内滚动](DEC-037-站点表格填满视口并按区域内滚动.md) | 已采纳（修订 DEC-029 的站点分页与高度口径） |
 | DEC-038 | [模型池与路由改版为路由塔台与池谱](DEC-038-模型池与路由改版为路由塔台与池谱.md) | 已采纳 |
 | DEC-039 | [盈亏分析改版为 Margin Lens 与确认毛利口径](DEC-039-盈亏分析改版为Margin-Lens与确认毛利口径.md) | 已采纳 |
+| DEC-040 | [账单游标自动恢复与手动修复](DEC-040-账单游标自动恢复与手动修复.md) | 已采纳 |
 
-DEC-039 是当前最新决策（2026-12-22）：盈亏分析 `/profit` 按用户选定的方案3 Margin Lens V3 改版（FR-UI-035、FR-BILL-044/045），设置页只保留数据库连接，口径/排除/Key 承接映射独立存 `profit.rules`；收入只按显式 `keyAccounts` 归因；已确认毛利为确认口径的部分值，请求实扣+探测实计计入已确认成本，未知只计数不补 0；旧 `/profit` 严格口径保留兼容。此前 DEC-038 记录 `/routing` 由路由塔台 + 池谱单页双视图替代旧模型池卡片/矩阵（FR-UI-034、FR-UI-013 作废；原编号 DEC-034/037 经远程占用后重编号为 DEC-038），DEC-037 为站点表格填满视口并按区域内滚动（修订 DEC-029），远程 DEC-034~037 保持不变。
+DEC-040 是当前最新决策（2026-12-23）：账单游标整页重叠时保留 tail/checkpoint 向更旧页前移追赶并继续累计无进展告警；`checkpoint_missing` 连续 3 次自动放弃旧检查点并写 `checkpoint_abandoned`；新增管理员显式手动修复 `POST /billing/tasks/repair`（`restart_round`/`clear_checkpoint`，原始拼写任务定位 + `expectedCursorVersion` CAS，只改目标任务游标、不扣预算/不碰账目）与回填明细修复弹窗（FR-BILL-005/037/038/046、FR-UI-029/031/036）。此前 DEC-039 记录盈亏分析 Margin Lens V3（FR-BILL-044/045、FR-UI-035），DEC-038 记录 `/routing` 路由塔台 + 池谱（FR-UI-034），DEC-037 记录站点表格填满视口并区域内滚动（修订 DEC-029）。
 
 下一条从 ent 迁移、11 维能力矩阵、倍率漂移门等待决事项中产生。

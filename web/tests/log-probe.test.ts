@@ -41,6 +41,7 @@ test('only backend-proven stalled rereads receive the red cursor warning', () =>
 
 test('checkpoint, never-read and default states keep their distinct statuses', () => {
   assert.deepEqual(classifyScope({ ...healthyPage2, page: 1, lookback: false, lastError: 'checkpoint_missing' }), { status: 'checkpoint', tone: 'orange', rank: 1 });
+  assert.deepEqual(classifyScope({ ...healthyPage2, page: 1, lookback: false, lastError: 'checkpoint_abandoned' }), { status: 'checkpoint', tone: 'orange', rank: 1 });
   assert.deepEqual(classifyScope({ page: 1, lastAt: null, lastError: '', lookback: false, stalled: false }), { status: 'never', tone: 'blue', rank: 2 });
   assert.deepEqual(classifyScope({ ...healthyPage2, page: 1, lookback: false, lastAt: null }), { status: 'never', tone: 'blue', rank: 2 });
 });

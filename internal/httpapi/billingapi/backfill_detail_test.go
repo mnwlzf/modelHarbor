@@ -107,7 +107,7 @@ func TestBackfillDetailEndpointShape(t *testing.T) {
 		t.Fatalf("scope type = %T", scopes[0])
 	}
 	wantScope := []string{
-		"accountId", "accountName", "siteId", "siteName", "model", "day", "page", "pageSize", "total",
+		"accountId", "accountName", "siteId", "siteName", "model", "taskModel", "day", "page", "pageSize", "total",
 		"scanCount", "nextAt", "lastAt", "lastError", "approximate", "paused", "pausedReason", "cooldownUntil",
 		"lookback", "noProgressReads", "stalled",
 		"headTime", "headId", "tailTime", "tailId", "checkpointTime", "checkpointId",
@@ -116,6 +116,9 @@ func TestBackfillDetailEndpointShape(t *testing.T) {
 	assertKeys(t, "scope", scope, wantScope)
 	if scope["accountName"] != "Main Account" || scope["siteName"] != "Demo Site" || scope["model"] != model {
 		t.Fatalf("scope names/model = %v/%v/%v", scope["accountName"], scope["siteName"], scope["model"])
+	}
+	if scope["taskModel"] != model {
+		t.Fatalf("scope.taskModel = %v, want the exact billing_tasks.model spelling %q", scope["taskModel"], model)
 	}
 	if scope["headId"] != float64(901) || scope["tailId"] != float64(700) || scope["checkpointId"] != float64(800) ||
 		scope["cursorVersion"] != float64(9) || scope["lookback"] != true || scope["checkpointHit"] != true ||
@@ -148,7 +151,7 @@ func TestBackfillDetailEndpointShape(t *testing.T) {
 	}
 	wantReadOrder := []string{"bd-legacy", "bd-failed", "bd-committed"}
 	wantRead := []string{
-		"readId", "accountId", "accountName", "siteId", "siteName", "model", "day", "page", "pageSize",
+		"readId", "accountId", "accountName", "siteId", "siteName", "model", "taskModel", "day", "page", "pageSize",
 		"outcome", "records", "total", "elapsedMs", "errorCode", "at", "nextPage", "scanCount",
 		"checkpointHit", "approximate", "checkpointId", "checkpointTime", "nextAt",
 	}

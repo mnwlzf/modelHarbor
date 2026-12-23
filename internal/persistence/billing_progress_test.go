@@ -22,9 +22,10 @@ func billingScopeForModel(t *testing.T, f *billingFixture, now time.Time, model 
 	return domain.BillingScope{}
 }
 
-// FR-BILL-005 / FR-BILL-037 / FR-UI-029：只有真正原地重试才累计 NoProgressReads；
+// FR-BILL-005 / FR-BILL-037 / FR-UI-029 / DEC-040：整页重叠时保留 tail、标 approximate，
+// 并把页码向更旧方向推进一页（不再原地重读）；连续无进展仍累计 NoProgressReads，
 // 达到阈值后总览可据 stalled 告警，恢复推进立即清零。
-func TestNoProgressReadsTrackSamePageRetriesAndReset(t *testing.T) {
+func TestNoProgressReadsAdvancePageAndResetOnRecovery(t *testing.T) {
 	f, now, base := newLookbackFixture(t)
 	oldRows := paginatedUsageRows(5001, base.Add(30*time.Minute), 25, lookbackTestModel)
 	lookbackApply(t, f, now, oldRows[:20], 25)
@@ -41,9 +42,14 @@ func TestNoProgressReadsTrackSamePageRetriesAndReset(t *testing.T) {
 
 	for i := 1; i <= domain.BillingStalledNoProgressReads; i++ {
 		at := now.Add(7*time.Minute + time.Duration(i-1)*time.Minute)
-		out = lookbackApply(t, f, at, newRows, 45)
-		if out.Task.Page != 2 || out.Task.ScanCount != 1 || out.Task.HeadID != 6020 || out.Task.TailID != 6001 {
-			t.Fatalf("retry %d must not move the cursor: %+v", i, out.Task)
+		total := 45 + 20*i // 每读一次前插又累积一页，offset 窗口仍整页比 tail 新
+		out = lookbackApply(t, f, at, newRows, total)
+		if out.Task.Page != 2+i || out.Task.Total != total || out.Task.ScanCount != 1 ||
+			out.Task.HeadID != 6020 || out.Task.TailID != 6001 {
+			t.Fatalf("overlap %d must advance page while freezing head/tail/checkpoint: %+v", i, out.Task)
+		}
+		if !out.Task.Approximate || out.Task.LastError != "" {
+			t.Fatalf("overlap %d must be approximate but not an error: %+v", i, out.Task)
 		}
 		if out.Task.NoProgressReads != i {
 			t.Fatalf("retry %d NoProgressReads = %d, want %d", i, out.Task.NoProgressReads, i)
@@ -59,11 +65,12 @@ func TestNoProgressReadsTrackSamePageRetriesAndReset(t *testing.T) {
 		}
 	}
 
-	// 页面越过 tail 后恢复推进：计数归零，并进入正常 lookback 第 3 页。
+	// 页面终于读到比 tail 更旧且命中旧检查点的行：计数归零，并进入正常 lookback。
 	recoverAt := now.Add(11 * time.Minute)
-	out = lookbackApply(t, f, recoverAt, oldRows[:20], 45)
-	if out.Task.Page != 3 || !out.Task.Lookback || out.Task.NoProgressReads != 0 {
-		t.Fatalf("recovered lookback = %+v, want page3 lookback with zero counter", out.Task)
+	recoverTotal := 45 + 20*domain.BillingStalledNoProgressReads
+	out = lookbackApply(t, f, recoverAt, oldRows[:20], recoverTotal)
+	if out.Task.Page != 3+domain.BillingStalledNoProgressReads || !out.Task.Lookback || out.Task.NoProgressReads != 0 {
+		t.Fatalf("recovered lookback = %+v, want lookback on next page with zero counter", out.Task)
 	}
 	if got := lookbackCheckPersisted(t, f, out); got.NoProgressReads != 0 {
 		t.Fatalf("persisted recovered NoProgressReads = %d, want 0", got.NoProgressReads)
@@ -126,10 +133,10 @@ func TestNoProgressCounterClearedByPageSizeReset(t *testing.T) {
 	lookbackApply(t, f, now.Add(6*time.Minute), newRows, 45)
 	var out BillingPageOutcome
 	for i := 0; i < domain.BillingStalledNoProgressReads; i++ {
-		out = lookbackApply(t, f, now.Add(7*time.Minute+time.Duration(i)*time.Minute), newRows, 45)
+		out = lookbackApply(t, f, now.Add(7*time.Minute+time.Duration(i)*time.Minute), newRows, 65+20*i)
 	}
-	if out.Task.NoProgressReads != domain.BillingStalledNoProgressReads {
-		t.Fatalf("precondition NoProgressReads = %d", out.Task.NoProgressReads)
+	if out.Task.NoProgressReads != domain.BillingStalledNoProgressReads || out.Task.Page != 2+domain.BillingStalledNoProgressReads {
+		t.Fatalf("precondition NoProgressReads/Page = %d/%d", out.Task.NoProgressReads, out.Task.Page)
 	}
 	if err := f.store.SetBillingOptions(f.ctx, f.account.ID, 100); err != nil {
 		t.Fatalf("SetBillingOptions: %v", err)

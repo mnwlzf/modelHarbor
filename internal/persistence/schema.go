@@ -438,6 +438,7 @@ CREATE TABLE IF NOT EXISTS billing_tasks (
 	tail_id          INTEGER NOT NULL DEFAULT 0,
 	lookback         INTEGER NOT NULL DEFAULT 0,
 	no_progress_reads INTEGER NOT NULL DEFAULT 0,
+	checkpoint_missing_reads INTEGER NOT NULL DEFAULT 0,
 	cursor_version   INTEGER NOT NULL DEFAULT 1,
 	active_until     TEXT NOT NULL DEFAULT '',
 	PRIMARY KEY (account_id, model, day)

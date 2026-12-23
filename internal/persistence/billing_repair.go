@@ -43,7 +43,7 @@ func migrateBillingStuckLookbackV1(ctx context.Context, tx *sql.Tx) error {
 	// 不写 matched/金额列。next_at 置于迁移时刻，任务下一 tick 即可从页 1 重扫。
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE billing_tasks SET page=1, total=-1, head_time='', head_id=0, tail_time='', tail_id=0,
-			lookback=0, no_progress_reads=0, checkpoint_hit=0, approximate=0, next_at=?, cursor_version=cursor_version+1
+			lookback=0, no_progress_reads=0, checkpoint_missing_reads=0, checkpoint_hit=0, approximate=0, next_at=?, cursor_version=cursor_version+1
 		WHERE lookback=1 AND page>1`, now); err != nil {
 		return wrap("repair stuck billing lookback tasks", err)
 	}

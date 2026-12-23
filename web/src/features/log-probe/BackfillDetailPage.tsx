@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type Key } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
   Alert,
   App,
   Button,
   Empty,
+  Modal,
+  Radio,
   Segmented,
   Select,
   Skeleton,
@@ -22,10 +24,11 @@ import {
   DownOutlined,
   InfoCircleOutlined,
   ReloadOutlined,
+  ToolOutlined,
   WarningOutlined,
 } from '@ant-design/icons';
 import { api } from '@/api/endpoints';
-import type { BillingBackfillRead, BillingBackfillScope } from '@/api/types';
+import type { BillingBackfillRead, BillingBackfillScope, BillingRepairAction } from '@/api/types';
 import { useRuntime } from '@/app/runtime';
 import { errorText } from '@/lib/errors';
 import { DASH, formatDateTime, formatNumber, formatShortTime } from '@/lib/format';
@@ -34,9 +37,12 @@ import {
   cursorLane,
   filterScopeViews,
   readVerdict,
+  repairInputFor,
   replayPage,
   scopeCounts,
+  scopeSearchText,
   summarizeReads,
+  suggestedRepairAction,
   type BackfillCategory,
   type BackfillScopeView,
   type BackfillStatus,
@@ -45,10 +51,12 @@ import {
 } from './backfill-detail';
 import './BackfillDetailPage.css';
 
-// FR-UI-031 / DEC-034: read-only backfill detail sub page under 运行 › 日志探测.
-// The page only reads GET /api/v1/admin/billing/backfill-detail; it never contacts
-// upstream and never writes billing state. Cause copy is derived from cursor + read
-// evidence (never from guesses about parameters the API did not return).
+// FR-UI-031 / FR-UI-036 / DEC-034 / DEC-040: backfill detail sub page under 运行 › 日志探测.
+// The snapshot comes only from GET /api/v1/admin/billing/backfill-detail and never contacts
+// upstream. The sole write is the explicit, confirmed manual cursor repair
+// (POST /api/v1/admin/billing/tasks/repair, FR-BILL-046) triggered from the selected scope;
+// it does not read upstream, charge budget or touch bills. Cause copy is derived from cursor +
+// read evidence (never from guesses about parameters the API did not return).
 
 type TKey = (key: string, options?: Record<string, unknown>) => string;
 type Tone = 'danger' | 'warn' | 'info' | 'ok' | 'neutral';
@@ -273,6 +281,32 @@ function causeFor(view: BackfillScopeView, ctx: CauseContext): CauseText {
   }
 
   if (view.status === 'error') {
+    // FR-BILL-005 / FR-BILL-046: explain the two checkpoint outcome codes instead of
+    // showing only a raw code; any other lastError keeps the generic read-error copy.
+    if (s.lastError === 'checkpoint_missing') {
+      return {
+        tone: 'warn',
+        kicker: t('cause.checkpointMissing.kicker'),
+        title: t('cause.checkpointMissing.title'),
+        body: t('cause.checkpointMissing.body', { checkpointId: s.checkpointId || DASH }),
+        steps,
+        conclusion: t('cause.checkpointMissing.conclusion'),
+        history: '',
+        laneStatus: t('lane.status.error'),
+      };
+    }
+    if (s.lastError === 'checkpoint_abandoned') {
+      return {
+        tone: 'warn',
+        kicker: t('cause.checkpointAbandoned.kicker'),
+        title: t('cause.checkpointAbandoned.title'),
+        body: t('cause.checkpointAbandoned.body'),
+        steps,
+        conclusion: t('cause.checkpointAbandoned.conclusion'),
+        history: '',
+        laneStatus: t('lane.status.error'),
+      };
+    }
     return {
       tone: 'danger',
       kicker: t('cause.error.kicker'),
@@ -490,6 +524,7 @@ export default function BackfillDetailPage() {
   const locale = i18n.resolvedLanguage?.startsWith('en') ? 'en-US' : 'zh-CN';
   const { timeZone } = useRuntime();
   const { message } = App.useApp();
+  const queryClient = useQueryClient();
 
   const [category, setCategory] = useState<BackfillCategory>('all');
   const [queryText, setQueryText] = useState('');
@@ -497,6 +532,10 @@ export default function BackfillDetailPage() {
   const [expandedKeys, setExpandedKeys] = useState<readonly Key[]>([]);
   const readsRef = useRef<HTMLDivElement | null>(null);
   const [tableBodyHeight, setTableBodyHeight] = useState(0);
+  const [repairTarget, setRepairTarget] = useState<BillingBackfillScope | null>(null);
+  const [repairAction, setRepairAction] = useState<BillingRepairAction>('restart_round');
+  const [repairError, setRepairError] = useState<string | null>(null);
+  const [repairing, setRepairing] = useState(false);
 
   const query = useQuery({
     queryKey: ['billing-backfill-detail'],
@@ -568,6 +607,41 @@ export default function BackfillDetailPage() {
     const result = await query.refetch();
     if (result.isError) message.error(errorText(result.error));
     else message.success(tr('refresh.success'));
+  };
+
+  // FR-UI-036 / FR-BILL-046: snapshot the selected task before opening the modal so the
+  // confirmation always names the exact raw-spelled task and its cursorVersion.
+  const openRepair = (scope: BillingBackfillScope) => {
+    setRepairTarget({ ...scope });
+    setRepairAction(suggestedRepairAction(scope));
+    setRepairError(null);
+    setRepairing(false);
+  };
+
+  const closeRepair = () => {
+    if (repairing) return;
+    setRepairTarget(null);
+    setRepairError(null);
+  };
+
+  const submitRepair = async () => {
+    if (!repairTarget || repairing) return;
+    setRepairing(true);
+    setRepairError(null);
+    try {
+      await api.repairBillingTask(repairInputFor(repairTarget, repairAction));
+      message.success(
+        repairAction === 'clear_checkpoint'
+          ? tr('repair.success.clear_checkpoint')
+          : tr('repair.success.restart_round'),
+      );
+      setRepairing(false);
+      setRepairTarget(null);
+      await queryClient.invalidateQueries({ queryKey: ['billing-backfill-detail'] });
+    } catch (error) {
+      setRepairError(errorText(error));
+      setRepairing(false);
+    }
   };
 
   const selectScope = (key: string) => {
@@ -797,7 +871,7 @@ export default function BackfillDetailPage() {
   const selectOptions = visible.map((view) => ({
     value: view.key,
     label: scopeLabel(view.scope),
-    searchText: `${view.scope.model} ${view.scope.accountName} ${view.scope.siteName} ${view.scope.day} ${scopeLabel(view.scope)}`,
+    searchText: `${scopeSearchText(view.scope)} ${scopeLabel(view.scope)}`,
   }));
   const optionsByKey = new Map(visible.map((view) => [view.key, view]));
   // Never pass a value that is not in the current options: rc-select would render the raw
@@ -1052,6 +1126,12 @@ export default function BackfillDetailPage() {
                             {view.scope.accountName || tr('fallback.account', { id: view.scope.accountId })}
                             {' · '}
                             {view.scope.siteName || tr('fallback.site', { id: view.scope.siteId })}
+                            {view.scope.taskModel && view.scope.taskModel !== view.scope.model ? (
+                              <>
+                                {' · '}
+                                <code className="mh-bf-raw-spelling">{view.scope.taskModel}</code>
+                              </>
+                            ) : null}
                           </span>
                           <span className="mh-bf-scope-row-meta">
                             <span className="mh-bf-mono">
@@ -1095,8 +1175,21 @@ export default function BackfillDetailPage() {
                           {selected.scope.day}
                         </div>
                         <h2>{selected.scope.model}</h2>
+                        {selected.scope.taskModel && selected.scope.taskModel !== selected.scope.model ? (
+                          <div className="mh-bf-task-spelling" title={tr('detail.taskModelHint')}>
+                            <code>{selected.scope.taskModel}</code>
+                          </div>
+                        ) : null}
                       </div>
                       <div className="mh-bf-head-right">
+                        <Button
+                          size="small"
+                          className="mh-bf-repair-trigger"
+                          icon={<ToolOutlined />}
+                          onClick={() => openRepair(selected.scope)}
+                        >
+                          {tr('repair.open')}
+                        </Button>
                         <span className={`mh-bf-pill is-${STATUS_TONE[selected.status]}`}>
                           <i className="mh-bf-dot" />
                           {tr(STATUS_KEYS[selected.status], { page: selected.scope.page })}
@@ -1349,6 +1442,115 @@ export default function BackfillDetailPage() {
           </div>
         </>
       )}
+
+      {/* FR-UI-036 / FR-BILL-046: the only write from this page — explicit manual cursor repair. */}
+      <Modal
+        open={repairTarget !== null}
+        width={640}
+        centered
+        destroyOnHidden
+        maskClosable={false}
+        keyboard={!repairing}
+        closable={!repairing}
+        title={
+          <span className="mh-bf-repair-title">
+            <ToolOutlined aria-hidden="true" />
+            {tr('repair.title')}
+          </span>
+        }
+        onCancel={closeRepair}
+        footer={[
+          <Button key="cancel" onClick={closeRepair} disabled={repairing}>
+            {tr('common:action.cancel')}
+          </Button>,
+          <Button
+            key="repair"
+            type="primary"
+            danger={repairAction === 'clear_checkpoint'}
+            icon={<ToolOutlined />}
+            loading={repairing}
+            onClick={() => void submitRepair()}
+          >
+            {tr('repair.confirm')}
+          </Button>,
+        ]}
+      >
+        {repairTarget ? (
+          <div className="mh-bf-repair-body">
+            <div className="mh-bf-repair-target" aria-label={tr('repair.targetAria')}>
+              <div>
+                <span>{tr('repair.targetAccount')}</span>
+                <b>{repairTarget.accountName || tr('fallback.account', { id: repairTarget.accountId })}</b>
+              </div>
+              <div>
+                <span>{tr('repair.targetSite')}</span>
+                <b>{repairTarget.siteName || tr('fallback.site', { id: repairTarget.siteId })}</b>
+              </div>
+              <div>
+                <span>{tr('repair.targetDay')}</span>
+                <b className="mh-bf-mono">{repairTarget.day}</b>
+              </div>
+              <div>
+                <span>{tr('repair.targetVersion')}</span>
+                <b className="mh-bf-mono">#{repairTarget.cursorVersion}</b>
+              </div>
+              <div className="is-wide">
+                <span>{tr('repair.targetModel')}</span>
+                <code>{repairTarget.taskModel}</code>
+              </div>
+              {repairTarget.model !== repairTarget.taskModel ? (
+                <div className="is-wide">
+                  <span>{tr('repair.targetDisplayModel')}</span>
+                  <code>{repairTarget.model}</code>
+                </div>
+              ) : null}
+            </div>
+            <Alert
+              type="warning"
+              showIcon
+              message={tr('repair.scopeWarning')}
+              description={tr('repair.scopeWarningDetail')}
+            />
+            <Radio.Group
+              className="mh-bf-repair-actions"
+              aria-label={tr('repair.actionsAria')}
+              value={repairAction}
+              disabled={repairing}
+              onChange={(event) => setRepairAction(event.target.value as BillingRepairAction)}
+            >
+              <Radio value="restart_round">
+                <span className="mh-bf-repair-option">
+                  <b>{tr('repair.action.restart_round')}</b>
+                  <small>{tr('repair.action.restart_roundDesc')}</small>
+                </span>
+              </Radio>
+              <Radio value="clear_checkpoint">
+                <span className="mh-bf-repair-option">
+                  <b>{tr('repair.action.clear_checkpoint')}</b>
+                  <small>{tr('repair.action.clear_checkpointDesc')}</small>
+                </span>
+              </Radio>
+            </Radio.Group>
+            {repairAction === 'clear_checkpoint' ? (
+              <Alert
+                type="warning"
+                showIcon
+                message={tr('repair.clearWarning')}
+                description={tr('repair.clearWarningDetail')}
+              />
+            ) : null}
+            {repairError ? (
+              <Alert
+                className="mh-bf-repair-error"
+                type="error"
+                showIcon
+                message={tr('repair.error')}
+                description={repairError}
+              />
+            ) : null}
+          </div>
+        ) : null}
+      </Modal>
     </div>
   );
 }

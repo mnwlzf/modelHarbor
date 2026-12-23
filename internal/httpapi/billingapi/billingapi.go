@@ -8,6 +8,7 @@
 //   - GET  /billing-sync                                采集状态（FR-BILL-012/018）
 //   - GET  /billing/overview                            日志探针值班总览（FR-BILL-037）
 //   - GET  /billing/backfill-detail                     日志回填明细只读聚合（FR-BILL-038 / FR-UI-031）
+//   - POST /billing/tasks/repair                        管理员手动修复单个任务游标（FR-BILL-046 / FR-UI-036）
 //   - GET/PUT /billing/schedule                          全局采集设置（FR-BILL-003）
 //   - GET  /accounts/{id}/billing-scopes                作用域进度
 //   - POST /accounts/{id}/billing-resume                恢复（只清 paused，FR-BILL-008）
@@ -92,6 +93,7 @@ func Mount(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("GET /api/v1/admin/billing-sync", h.handleBillingSync)
 	mux.HandleFunc("GET /api/v1/admin/billing/overview", h.handleBillingOverview)
 	mux.HandleFunc("GET /api/v1/admin/billing/backfill-detail", h.handleBillingBackfillDetail)
+	mux.HandleFunc("POST /api/v1/admin/billing/tasks/repair", h.handleBillingTaskRepair)
 	mux.HandleFunc("GET /api/v1/admin/billing/schedule", h.handleGetBillingSchedule)
 	mux.HandleFunc("PUT /api/v1/admin/billing/schedule", h.handlePutBillingSchedule)
 	mux.HandleFunc("GET /api/v1/admin/accounts/{id}/billing-scopes", h.handleBillingScopes)

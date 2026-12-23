@@ -62,6 +62,10 @@ const (
 	CodeInvalidRange    = "invalid_range"
 	CodeInvalidLimit    = "invalid_limit"
 	CodeInvalidPageSize = "invalid_page_size"
+	// FR-BILL-046：账单游标手动修复的稳定错误码。
+	CodeInvalidBillingRepair  = "invalid_billing_repair"
+	CodeBillingTaskNotFound   = "billing_task_not_found"
+	CodeBillingCursorConflict = "billing_cursor_conflict"
 )
 
 // BillingPageSizes 是允许的每账号页大小（FR-BILL-011）。
@@ -78,6 +82,45 @@ const DefaultBillingPageSize = 50
 // 单次整页重叠重试可能是瞬时 OFFSET 漂移，不直接告警；正常 lookback 会翻页或
 // 完成本轮，NoProgressReads 恒为 0，不进入该判定。
 const BillingStalledNoProgressReads = 3
+
+// BillingCheckpointAbandonAfterMisses 是自动放弃旧检查点前的连续缺失轮次数（FR-BILL-005）：
+// 每完成一次“到末页仍未认证旧检查点”的扫描记 1 次；连续达到该次数说明旧检查点对应的
+// 记录在上游已不可见（例如上游清理了当日 usage），任务清除旧检查点并标 approximate 后
+// 重新建立基线，而不是每 30 分钟无限空转。手动修复（FR-BILL-046）可立即执行同一出口。
+const BillingCheckpointAbandonAfterMisses = 3
+
+// 账单任务游标相关的原因码（写入 billing_tasks.last_error）。
+const (
+	BillingErrorCheckpointMissing   = "checkpoint_missing"
+	BillingErrorCheckpointAbandoned = "checkpoint_abandoned"
+)
+
+// FR-BILL-046：管理员手动修复账单游标的两种动作。
+const (
+	// BillingRepairRestartRound 重置本轮扫描游标（page=1、清 head/tail/lookback），
+	// 保留旧检查点与 scanCount，下一轮重扫时仍按检查点认证并单调推进。
+	BillingRepairRestartRound = "restart_round"
+	// BillingRepairClearCheckpoint 在重启本轮的同时清除旧检查点，用于上游已删除
+	// 对应记录（checkpoint_missing / checkpoint_abandoned）时重新建立基线。
+	BillingRepairClearCheckpoint = "clear_checkpoint"
+)
+
+// BillingTaskRepairResult 是手动修复后返回的新任务游标事实（FR-BILL-046）。
+type BillingTaskRepairResult struct {
+	AccountID             int64     `json:"accountId"`
+	Model                 string    `json:"model"`
+	Day                   string    `json:"day"`
+	Action                string    `json:"action"`
+	PreviousCursorVersion int64     `json:"previousCursorVersion"`
+	CursorVersion         int64     `json:"cursorVersion"`
+	Page                  int       `json:"page"`
+	Total                 int       `json:"total"`
+	ScanCount             int       `json:"scanCount"`
+	CheckpointID          int64     `json:"checkpointId"`
+	Approximate           bool      `json:"approximate"`
+	NextAt                time.Time `json:"nextAt"`
+	RepairedAt            time.Time `json:"repairedAt"`
+}
 
 // UpstreamBilling 是一次上游尝试对账后的账单结果，整体以 JSON 存进
 // billing_pending.billing。金额字段为十进制字符串；nil 表示上游未提供/未知。

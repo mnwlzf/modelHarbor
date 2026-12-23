@@ -3,9 +3,11 @@
 // The backend returns raw cursor + page-read state; every cause label and status here is
 // derived from that state, never guessed from parameters the API did not return.
 import type {
+  BillingRepairAction,
   BillingBackfillDetail,
   BillingBackfillRead,
   BillingBackfillScope,
+  BillingTaskRepairInput,
 } from '../../api/types.ts';
 
 export type BackfillStatus = 'replay' | 'overdue' | 'never' | 'waiting' | 'paused' | 'error';
@@ -105,15 +107,46 @@ function idOf(value: number | string | null | undefined): number | null {
   return parsed;
 }
 
-export function scopeKey(scope: Pick<BillingBackfillScope, 'accountId' | 'model' | 'day'>): string {
-  return `${scope.accountId}|${scope.model}|${scope.day}`;
+// FR-BILL-046: billing_tasks identity keeps the exact upstream model spelling. The display
+// `model` is canonicalised, so two tasks such as DeepSeek-V4.1-Flash and deepseek-v4.1-flash
+// on the same account/day must never share a UI key or a repair target.
+export function taskIdentity(value: { model: string; taskModel?: string | null }): string {
+  return value.taskModel || value.model;
+}
+
+export function scopeKey(scope: Pick<BillingBackfillScope, 'accountId' | 'model' | 'taskModel' | 'day'>): string {
+  return `${scope.accountId}|${taskIdentity(scope)}|${scope.day}`;
 }
 
 export function readMatchesScope(
-  read: Pick<BillingBackfillRead, 'accountId' | 'model' | 'day'>,
-  scope: Pick<BillingBackfillScope, 'accountId' | 'model' | 'day'>,
+  read: Pick<BillingBackfillRead, 'accountId' | 'model' | 'taskModel' | 'day'>,
+  scope: Pick<BillingBackfillScope, 'accountId' | 'model' | 'taskModel' | 'day'>,
 ): boolean {
-  return read.accountId === scope.accountId && read.model === scope.model && read.day === scope.day;
+  return (
+    read.accountId === scope.accountId &&
+    read.day === scope.day &&
+    taskIdentity(read) === taskIdentity(scope) &&
+    read.model === scope.model
+  );
+}
+
+/** Recommended manual repair: clear a missing checkpoint, otherwise only restart the round. */
+export function suggestedRepairAction(scope: Pick<BillingBackfillScope, 'lastError'>): BillingRepairAction {
+  return scope.lastError === 'checkpoint_missing' ? 'clear_checkpoint' : 'restart_round';
+}
+
+/** Build the exact API input: the case-sensitive taskModel + the snapshot's cursorVersion. */
+export function repairInputFor(
+  scope: Pick<BillingBackfillScope, 'accountId' | 'taskModel' | 'day' | 'cursorVersion'>,
+  action: BillingRepairAction,
+): BillingTaskRepairInput {
+  return {
+    accountId: scope.accountId,
+    model: scope.taskModel,
+    day: scope.day,
+    action,
+    expectedCursorVersion: scope.cursorVersion,
+  };
 }
 
 /** A failed read carries either outcome=failed or a stable errorCode. */
@@ -201,12 +234,12 @@ export function buildBackfillModel(data: BillingBackfillDetail): BackfillModel {
   return { views, readsByScope, now };
 }
 
-export function scopeSearchText(scope: Pick<BillingBackfillScope, 'accountName' | 'siteName' | 'model' | 'day'>): string {
-  return `${scope.model} ${scope.accountName ?? ''} ${scope.siteName ?? ''} ${scope.day} ${scope.accountName ?? ''} · ${scope.model}`.toLowerCase();
+export function scopeSearchText(scope: Pick<BillingBackfillScope, 'accountName' | 'siteName' | 'model' | 'taskModel' | 'day'>): string {
+  return `${scope.model} ${scope.taskModel ?? ''} ${scope.accountName ?? ''} ${scope.siteName ?? ''} ${scope.day} ${scope.accountName ?? ''} · ${scope.model}`.toLowerCase();
 }
 
 export function matchesScopeQuery(
-  scope: Pick<BillingBackfillScope, 'accountName' | 'siteName' | 'model' | 'day'>,
+  scope: Pick<BillingBackfillScope, 'accountName' | 'siteName' | 'model' | 'taskModel' | 'day'>,
   query: string,
 ): boolean {
   const normalized = query.trim().toLowerCase();

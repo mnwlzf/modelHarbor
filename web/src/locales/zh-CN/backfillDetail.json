@@ -124,7 +124,8 @@
     "aria": "选中作用域的原因与证据",
     "lastRead": "最近读取 {{time}}",
     "neverRead": "尚未读取",
-    "selectScope": "请选择一个作用域"
+    "selectScope": "请选择一个作用域",
+    "taskModelHint": "任务模型的原始拼写（区分大小写）；手动修复按它精确定位任务。"
   },
   "cause": {
     "aria": "原因说明",
@@ -140,6 +141,18 @@
       "title": "上一轮读日志时明确报错了，本轮被暂时退避。",
       "body": "系统记录了 lastError={{error}}，会把下一次读取往后推。它和“读取成功但游标不前进”的空转不是同一种问题。",
       "conclusion": "要先解决 {{error}} 对应的读取问题，再谈回填。"
+    },
+    "checkpointMissing": {
+      "kicker": "直接原因 · 旧检查点在上游已找不到",
+      "title": "到末页仍未命中旧检查点，任务被延后重开一轮。",
+      "body": "lastError=checkpoint_missing：本轮从第 1 页扫到末页都没有再遇到 checkpoint #{{checkpointId}}。常见原因是上游已删除或清空该业务日的 usage 记录，也可能是上游漂移或保留期清理；连续多次仍缺失时系统会自动放弃旧检查点，也可以现在手动选择「重置本轮并清除旧检查点」。",
+      "conclusion": "继续等旧检查点不会让它回来；确认上游数据缺失后清除旧检查点即可重新建立基线，历史已对账金额与账单不会被改写。"
+    },
+    "checkpointAbandoned": {
+      "kicker": "直接原因 · 已放弃找回旧检查点",
+      "title": "旧检查点连续缺失，系统已自动清除它并准备重新建立基线。",
+      "body": "lastError=checkpoint_abandoned：上游很可能已删除或清空该业务日的 usage 记录。任务已标记 approximate=true，下一轮从第 1 页重新扫描；若上游记录确实消失，缺失区间的待回写将无法再匹配，但既有账单与金额不会被改写。",
+      "conclusion": "这是自动退出空转的保护出口，不是新的读取失败；上游数据恢复后下一轮会建立新检查点。"
     },
     "replay": {
       "kicker": "直接原因 · 卡在 P{{page}}",
@@ -326,6 +339,34 @@
     "latestNever": "上次读取 {{time}}",
     "copied": "诊断摘要已复制到剪贴板",
     "copyFailed": "无法访问剪贴板，请手动复制"
+  },
+  "repair": {
+    "open": "修复游标",
+    "title": "手动修复账单游标",
+    "targetAria": "待修复的账单任务",
+    "targetAccount": "账号",
+    "targetSite": "站点",
+    "targetModel": "任务模型（原始拼写）",
+    "targetDisplayModel": "展示模型（归一）",
+    "targetDay": "业务日",
+    "targetVersion": "当前游标版本",
+    "scopeWarning": "只修复这一个任务的扫描游标",
+    "scopeWarningDetail": "不会调用上游、不扣读取预算，也不改动待回写、账本、已匹配账单、金额、门或采集设置。修复后任务立即到期，但仍受采集门、暂停、冷却与小时预算约束。",
+    "actionsAria": "选择游标修复动作",
+    "action": {
+      "restart_round": "重置本轮，保留旧检查点",
+      "restart_roundDesc": "清空 page/head/tail/lookback 与无进展计数，从第 1 页重扫；旧检查点与 scanCount 保留，命中后按正常边界确认完成。适用于整页重叠、游标无进展或已停滞的进行中任务。",
+      "clear_checkpoint": "重置本轮并清除旧检查点",
+      "clear_checkpointDesc": "在重置本轮的同时清空 checkpoint 时间与 ID，下一轮从第 1 页重新建立基线；scanCount 保留，approximate 置为真。适用于 checkpoint_missing，或确认上游已经删除该业务日记录。"
+    },
+    "clearWarning": "清除旧检查点后无法再认证旧边界",
+    "clearWarningDetail": "若上游记录只是暂时不可见，重新扫描可能把这部分视为缺口，任务会保持 approximate=true；已写入的已匹配账单与金额不会被修改，但缺失的上游 usage 无法再匹配。",
+    "error": "修复未生效",
+    "confirm": "确认修复",
+    "success": {
+      "restart_round": "已重置本轮，旧检查点与 scanCount 保留",
+      "clear_checkpoint": "已重置本轮并清除旧检查点，下一轮重新建立基线"
+    }
   },
   "footer": {
     "data": "只读数据：API {{time}} · 每 30 秒自动刷新",

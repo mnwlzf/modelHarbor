@@ -253,6 +253,26 @@
 .mh-bf-page > .mh-bf-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 14px; padding-top: 1px; color: var(--bf-dim); font-size: 9.5px; line-height: 1.4; }
 .mh-bf-foot > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* FR-UI-036 / FR-BILL-046: raw task spelling and explicit manual cursor repair modal. */
+.mh-bf-raw-spelling { display: inline-block; max-width: 100%; padding: 0 4px; border-radius: 4px; background: color-mix(in srgb, var(--bf-warn) 10%, transparent); color: var(--bf-warn); font-family: var(--bf-mono); font-size: 9.5px; line-height: 1.45; overflow-wrap: anywhere; }
+.mh-bf-task-spelling { margin-top: 1px; color: var(--bf-warn); font-family: var(--bf-mono); font-size: 10.5px; line-height: 1.45; overflow-wrap: anywhere; }
+.mh-bf-task-spelling code { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; }
+.mh-bf-repair-trigger.ant-btn { height: 24px; padding: 0 8px; font-size: 11px; }
+.mh-bf-repair-title { display: inline-flex; align-items: center; gap: 6px; }
+.mh-bf-repair-body { display: flex; flex-direction: column; gap: 12px; }
+.mh-bf-repair-target { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--bf-border); border-radius: 10px; background: var(--bf-sunken); }
+.mh-bf-repair-target > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mh-bf-repair-target .is-wide { grid-column: 1 / -1; }
+.mh-bf-repair-target span { color: var(--bf-dim); font-size: 11px; }
+.mh-bf-repair-target b, .mh-bf-repair-target code { padding: 0; border: 0; background: transparent; color: var(--bf-text); font-size: 12px; line-height: 1.5; white-space: normal; overflow-wrap: anywhere; }
+.mh-bf-repair-target b.mh-bf-mono { font-family: var(--bf-mono); }
+.mh-bf-repair-actions { display: flex; flex-direction: column; gap: 10px; }
+.mh-bf-repair-actions .ant-radio-wrapper { align-items: flex-start; margin-inline-end: 0; white-space: normal; }
+.mh-bf-repair-option { display: flex; flex-direction: column; gap: 3px; }
+.mh-bf-repair-option b { color: var(--bf-text); font-weight: 650; }
+.mh-bf-repair-option small { color: var(--bf-muted); font-size: 12px; line-height: 1.6; }
+.mh-bf-repair-error .ant-alert-description { overflow-wrap: anywhere; }
+
 @media (max-width: 1180px) {
   .mh-bf-page > .mh-bf-workbench { grid-template-columns: 300px minmax(0, 1fr); }
   .mh-bf-evidence { grid-template-columns: 1fr 235px; }

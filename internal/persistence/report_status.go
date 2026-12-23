@@ -18,8 +18,11 @@ import (
 
 // reportBillingTaskRow 是 billing_tasks 的一行只读投影。
 type reportBillingTaskRow struct {
-	accountID   int64
-	model       string
+	accountID int64
+	model     string
+	// rawModel 是 billing_tasks.model 的原始拼写（区分大小写）；model 会被
+	// canonicalizeBillingTasks 改写为展示名，修复定位与遥测归属必须使用 rawModel。
+	rawModel    string
 	day         string
 	page        int
 	pageSize    int
@@ -42,13 +45,15 @@ type reportBillingTaskRow struct {
 	activeUntil    string
 	// FR-BILL-037：日志探针区分正常回看与原地无进展重试。
 	noProgress int
+	// FR-BILL-005：连续缺失旧检查点的轮次数（达到阈值自动放弃旧检查点）。
+	checkpointMissing int
 }
 
 // reportBillingTasks 读取采集任务；accountID>0 时只读该账号。
 func (s *Store) reportBillingTasks(ctx context.Context, accountID int64) ([]reportBillingTaskRow, error) {
 	query := `SELECT account_id, model, day, page, page_size, total, scan_count, next_at, last_at, last_error, approximate, head_id,
 		head_time, tail_time, tail_id, lookback, checkpoint_time, checkpoint_id, checkpoint_hit, cursor_version, active_until,
-		no_progress_reads
+		no_progress_reads, checkpoint_missing_reads
 		FROM billing_tasks`
 	args := []any{}
 	if accountID > 0 {
@@ -67,9 +72,10 @@ func (s *Store) reportBillingTasks(ctx context.Context, accountID int64) ([]repo
 		if err := rows.Scan(&t.accountID, &t.model, &t.day, &t.page, &t.pageSize, &t.total,
 			&t.scanCount, &t.nextAt, &t.lastAt, &t.lastError, &approximate, &t.headID,
 			&t.headTime, &t.tailTime, &t.tailID, &lookback, &t.checkpointTime, &t.checkpointID,
-			&checkpointHit, &t.cursorVersion, &t.activeUntil, &t.noProgress); err != nil {
+			&checkpointHit, &t.cursorVersion, &t.activeUntil, &t.noProgress, &t.checkpointMissing); err != nil {
 			return nil, wrap("scan billing task", err)
 		}
+		t.rawModel = t.model
 		t.approximate = approximate != 0
 		t.lookback = lookback != 0
 		t.checkpointHit = checkpointHit != 0

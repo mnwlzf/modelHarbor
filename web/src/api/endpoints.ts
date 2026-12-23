@@ -8,6 +8,8 @@ import type {
   BillingOverview,
   BillingResumeResult,
   BillingSync,
+  BillingTaskRepairInput,
+  BillingTaskRepairResult,
   BulkCreateKeysInput,
   BulkCreateKeysResult,
   CacheReport,
@@ -286,6 +288,9 @@ export const api = {
   billingSync: () => get<BillingSync>(`${ADMIN}/billing-sync`),
   billingOverview: () => get<BillingOverview>(`${ADMIN}/billing/overview`),
   billingBackfillDetail: () => get<BillingBackfillDetail>(`${ADMIN}/billing/backfill-detail`),
+  // FR-BILL-046: explicit cursor repair of one billing task; only local DB state is changed.
+  repairBillingTask: (input: BillingTaskRepairInput) =>
+    post<BillingTaskRepairResult>(`${ADMIN}/billing/tasks/repair`, input),
   accountBillingScopes: (id: number) =>
     get<AccountBillingScopes>(`${ADMIN}/accounts/${id}/billing-scopes`),
   resumeAccountBilling: (id: number) =>

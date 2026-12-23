@@ -19,7 +19,8 @@ import (
 const billingBackfillReadLimit = 200
 
 // billingBackfillScopeKey 是作用域与窗口读取计数的匹配键。
-// Model 使用规范模型名（与 BillingScope.Model 一致）。
+// Model 使用任务的原始拼写（与 billing_tasks.model 一致，FR-BILL-046）：同账号同日的
+// 大小写变体是两条独立任务，读取计数必须分别归属，不能按展示名合并。
 type billingBackfillScopeKey struct {
 	AccountID int64
 	Model     string
@@ -28,7 +29,7 @@ type billingBackfillScopeKey struct {
 
 // buildBillingBackfillScopes 把任务行投影为回填明细的游标作用域。
 // 排序与 buildBillingScopes 保持一致：正在扫描的（page>1 或有 head）优先，
-// 其次 day DESC、model、account 升序。reads 是该 (账号, 规范模型, 业务日)
+// 其次 day DESC、model、account 升序。reads 是该 (账号, 原始拼写模型, 业务日)
 // 在完整 24 小时窗口内的遥测条数。
 func buildBillingBackfillScopes(tasks []reportBillingTaskRow, accounts map[int64]reportAccountRow,
 	gates map[int64]*reportAccountGate, reads map[billingBackfillScopeKey]int,
@@ -42,6 +43,7 @@ func buildBillingBackfillScopes(tasks []reportBillingTaskRow, accounts map[int64
 	items := make([]item, 0, len(tasks))
 	for _, t := range tasks {
 		scope := domain.BillingBackfillScope{
+			TaskModel: t.rawModel,
 			BillingScope: domain.BillingScope{
 				AccountID:   t.accountID,
 				Model:       strings.ToLower(strings.TrimSpace(t.model)),
@@ -76,7 +78,7 @@ func buildBillingBackfillScopes(tasks []reportBillingTaskRow, accounts map[int64
 			scope.PausedReason = g.PausedReason
 			scope.CooldownUntil = g.CooldownUntil
 		}
-		scope.ReadsInWindow = reads[billingBackfillScopeKey{AccountID: t.accountID, Model: scope.Model, Day: t.day}]
+		scope.ReadsInWindow = reads[billingBackfillScopeKey{AccountID: t.accountID, Model: t.rawModel, Day: t.day}]
 		items = append(items, item{scope: scope, scanning: t.page > 1 || t.headID > 0})
 	}
 	sort.SliceStable(items, func(i, j int) bool {
@@ -151,7 +153,7 @@ func (s *Store) BillingBackfillDetail(ctx context.Context, now time.Time, loc *t
 	// 与 BillingOverview 的遥测窗口保持同一口径：滚动 24 小时（at >= now-24h）。
 	since := billingTime(now.Add(-billingOverviewWindow * time.Hour))
 
-	// readsInWindow：完整 24 小时窗口内按 (账号, 规范模型, 业务日) 计数，不受 200 条上限影响。
+	// readsInWindow：完整 24 小时窗口内按 (账号, 原始拼写模型, 业务日) 计数，不受 200 条上限影响。
 	counts := make(map[billingBackfillScopeKey]int)
 	crows, err := s.db.QueryContext(ctx, `
 		SELECT account_id, model, day, COUNT(*) FROM billing_read_telemetry
@@ -166,7 +168,6 @@ func (s *Store) BillingBackfillDetail(ctx context.Context, now time.Time, loc *t
 			crows.Close()
 			return out, wrap("scan billing backfill detail reads in window", err)
 		}
-		key.Model = resolver.Canonical(key.Model)
 		counts[key] += n
 	}
 	if err := crows.Err(); err != nil {
@@ -203,6 +204,7 @@ func (s *Store) BillingBackfillDetail(ctx context.Context, now time.Time, loc *t
 			return out, wrap("scan billing backfill detail read", err)
 		}
 		// 与 BillingScope.Model 同口径：遥测里的原始上游名按当前映射归一为展示名。
+		read.TaskModel = read.Model
 		read.Model = resolver.Canonical(read.Model)
 		if at := parseBillingTime(atRaw); !at.IsZero() {
 			read.At = at.In(loc)

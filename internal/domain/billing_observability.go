@@ -56,6 +56,11 @@ type BillingOverview struct {
 // 内嵌 BillingScope 由 encoding/json 展平，字段名与 /billing-sync 的 scope 一致。
 type BillingBackfillScope struct {
 	BillingScope
+	// TaskModel 是 billing_tasks.model 的原始拼写（区分大小写，FR-BILL-046）。
+	// Model 仍是按当前映射归一的展示名；手动修复必须用 TaskModel 精确指向任务，
+	// 否则同账号/同业务日的大小写变体（如 DeepSeek-V4.1-Flash 与 deepseek-v4.1-flash）
+	// 会被误认成同一个任务。
+	TaskModel string `json:"taskModel"`
 	// 头部（本轮冻结的最高位置）：head_time 为空 → null；headId 0 表示尚未首读。
 	HeadTime *time.Time `json:"headTime"`
 	HeadID   int64      `json:"headId"`
@@ -82,12 +87,15 @@ type BillingBackfillScope struct {
 // nextPage=null、checkpointId=0、checkpointTime=null、nextAt=null、scanCount=0、
 // checkpointHit=false、approximate=false，不伪造数据。
 type BillingBackfillRead struct {
-	ReadID         string     `json:"readId"`
-	AccountID      int64      `json:"accountId"`
-	AccountName    string     `json:"accountName"`
-	SiteID         int64      `json:"siteId"`
-	SiteName       string     `json:"siteName"`
-	Model          string     `json:"model"`
+	ReadID      string `json:"readId"`
+	AccountID   int64  `json:"accountId"`
+	AccountName string `json:"accountName"`
+	SiteID      int64  `json:"siteId"`
+	SiteName    string `json:"siteName"`
+	Model       string `json:"model"`
+	// TaskModel 是写入遥测时的任务原始拼写（区分大小写），用于把读取事件精确归到
+	// 对应大小写变体任务；Model 仍是按当前映射归一的展示名（FR-BILL-046）。
+	TaskModel      string     `json:"taskModel"`
 	Day            string     `json:"day"`
 	Page           int        `json:"page"`
 	PageSize       int        `json:"pageSize"`

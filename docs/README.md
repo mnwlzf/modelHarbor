@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档集编号 | MH-SPEC |
-| 版本 | 1.47 |
+| 版本 | 1.48 |
 | 状态 | 基线（Baseline） |
 | 适用系统 | ModelHarbor（Go 网关 + React 管理台），代码基线 `E:\zf\ModelHarbor` |
 | 编写依据 | 现有实现（代码）、`docs/` 下既有设计与实测记录、原始手写说明 `详细说明.md` |
@@ -67,7 +67,7 @@
 - [plan-m4.md](plan-m4.md)：M4 Wave C（管理快照同步 + 会话托管与续期 + 上游 Key 有限写回 + 计费核验 + 管理代次隔离 + 快照驱动的倍率/状态准入）范围、契约、任务所有权、验收与差距（不是需求；冲突时以分册为准）。
 - [plan-b.md](plan-b.md)：方案 B 价格核查落地记录（FR-BILL-043/FR-UI-033）：后端下游倒挂接口与真实数据回归、前端四页签生产页面、验证证据与已知偏差（不是需求；冲突时以分册为准）。
 - [plan-routing-cockpit.md](plan-routing-cockpit.md)：`/routing` 路由塔台 + 池谱改版落地记录（FR-UI-034、DEC-038，原 DEC-034 重编号）：只读快照端点与口径、前端文件地图、塔台/池谱功能落点、保留的 `RouteDrawer` 管理入口、合并 origin/main 后的验证证据与已知差距（不是需求；冲突时以分册为准）。
-- [decisions/README.md](decisions/README.md)：DEC-001~038 决策记录（完整索引见该文件；最新为[模型池与路由改版为路由塔台与池谱](decisions/DEC-038-模型池与路由改版为路由塔台与池谱.md)——`/routing` 由「路由塔台 + 池谱」单页双视图替代旧模型池卡片/矩阵与路由表格（FR-UI-013 作废 → FR-UI-034；本决策原编号 DEC-034，经远程 DEC-034 与 DEC-037 两次占用后重编号为 DEC-038），只读本地快照 `GET /model-pool-routing/snapshot`，写操作保留在塔台「路由管理」→ 旧 `RouteDrawer`；前一条为[站点表格填满视口并按区域内滚动](decisions/DEC-037-站点表格填满视口并按区域内滚动.md)，再前一条为[热路径查询治理与探测决策留痕去重](decisions/DEC-036-热路径查询治理与探测决策留痕去重.md)，另含[请求失败诊断原文与上游身份可读化](decisions/DEC-035-请求失败诊断原文与上游身份可读化.md)——仅管理员请求详情（`GET /requests/{id}`）返回并展示失败诊断原文与站点/账号/上游 Key 名称+ID，64 KiB/2s 窄例外，`GET /requests` 列表剔除 `errorDetail*` 三字段；[运行导航精简为模型探测与日志探测](decisions/DEC-034-运行导航精简为模型探测与日志探测.md)——删除旧模型探测、原探测运行改名模型探测；另含探测与观测拆分为独立探测子页面、回填游标终态、调度公平、任务模型拼写与存量修复、分发 Key 创建不弹明文并修复复制回退、账单回填参数对齐 Sub2API 面板限流默认值、上游站点账号拆分与同页视图切换、上游 Key 启停仅本地并退出全流程、上游 Key 账号工作台与淡紫浅色主题、金额页 Bento 驾驶舱与聚合明细）。
+- [decisions/README.md](decisions/README.md)：DEC-001~040 决策记录（完整索引见该文件；最新为[账单游标自动恢复与手动修复](decisions/DEC-040-账单游标自动恢复与手动修复.md)——整页重叠保留 tail/checkpoint 前移追赶并继续累计无进展告警，`checkpoint_missing` 连续 3 次自动放弃旧检查点；管理员显式 `POST /billing/tasks/repair` 与回填明细「修复游标」弹窗按任务原始拼写 + `expectedCursorVersion` 操作，只改目标任务游标（FR-BILL-005/037/038/046、FR-UI-036、DEC-040）；此前为[模型池与路由改版为路由塔台与池谱](decisions/DEC-038-模型池与路由改版为路由塔台与池谱.md)——`/routing` 由「路由塔台 + 池谱」单页双视图替代旧模型池卡片/矩阵与路由表格（FR-UI-013 作废 → FR-UI-034；本决策原编号 DEC-034，经远程 DEC-034 与 DEC-037 两次占用后重编号为 DEC-038），只读本地快照 `GET /model-pool-routing/snapshot`，写操作保留在塔台「路由管理」→ 旧 `RouteDrawer`；前一条为[站点表格填满视口并按区域内滚动](decisions/DEC-037-站点表格填满视口并按区域内滚动.md)，再前一条为[热路径查询治理与探测决策留痕去重](decisions/DEC-036-热路径查询治理与探测决策留痕去重.md)，另含[请求失败诊断原文与上游身份可读化](decisions/DEC-035-请求失败诊断原文与上游身份可读化.md)——仅管理员请求详情（`GET /requests/{id}`）返回并展示失败诊断原文与站点/账号/上游 Key 名称+ID，64 KiB/2s 窄例外，`GET /requests` 列表剔除 `errorDetail*` 三字段；[运行导航精简为模型探测与日志探测](decisions/DEC-034-运行导航精简为模型探测与日志探测.md)——删除旧模型探测、原探测运行改名模型探测；另含探测与观测拆分为独立探测子页面、回填游标终态、调度公平、任务模型拼写与存量修复、分发 Key 创建不弹明文并修复复制回退、账单回填参数对齐 Sub2API 面板限流默认值、上游站点账号拆分与同页视图切换、上游 Key 启停仅本地并退出全流程、上游 Key 账号工作台与淡紫浅色主题、金额页 Bento 驾驶舱与聚合明细）。
 
 ### 2.1 推荐阅读路径
 
@@ -202,3 +202,4 @@ NFR-<域>-<三位序号>     非功能需求（Non-Functional Requirement）
 | 1.45 | 2026-12-22 | 修复 FR-UI-035 模型贡献与用户贡献无法纵向滚动：`/profit` 根 `.mh-ml` 在 flush 布局中成为剩余高度滚动容器且子项不收缩，滚轮可达底部口径说明；同步 MH-SPEC-08 1.80 与 `web/tests/profit.test.ts` 回归（323/323）；无后端/API 变更 | 实现同步 |
 | 1.46 | 2026-12-22 | 按用户要求删除 `FR-UI-026` 独立 `/reports` 报表页（侧栏入口、页面/路由/分块、reports locale 与 ui-kit 登记）；旧地址重定向 `/cost`，费用/缓存/价格明细与后端只读 API 不变；补 `pages.test.ts` / browser-smoke 退役断言与双语浏览器验证；同步 MH-SPEC-08 1.81、11 1.70、15 1.47 | 实现同步 |
 | 1.47 | 2026-12-22 | FR-UI-035 适配多 Key：Key 台账改为独立默认 Tab，Key 台账/模型贡献/用户贡献统一每页 10 条分页（搜索跨全量并重置页、What-if 保持当前页），点击 Key 进入对应模型贡献；同步 MH-SPEC-08 1.82、`web/tests/profit.test.ts` 8/8（全套 326/326）与 Mock API 23 Key headless Edge E2E 20/20；无后端/API 变更 | 实现同步 |
+| 1.48 | 2026-12-23 | 新增 [DEC-040](decisions/DEC-040-账单游标自动恢复与手动修复.md)：账单游标整页重叠自动前移追赶（保留 tail/checkpoint、继续累计无进展告警）、`checkpoint_missing` 连续 3 次自动放弃旧检查点（新列 `checkpoint_missing_reads`、原因码 `checkpoint_abandoned`）；新增管理员手动修复 `POST /billing/tasks/repair` 与回填明细「修复游标」弹窗，原始拼写任务在快照/遥测/前端分开归属（FR-BILL-005/037/038/046、FR-UI-029/031/036）；同步 MH-SPEC-07 1.22、08 1.83、10 1.38、11 1.71、13 1.20、15 1.48；本地 Go/前端全量验证通过，线上备份与 7 条异常任务修复见 MH-SPEC-11 后续回填 | 需求整理 |
