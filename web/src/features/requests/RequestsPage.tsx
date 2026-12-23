@@ -34,7 +34,6 @@ import {
   addDays,
   formatDate,
   formatDateTime,
-  formatMicro,
   formatNumber,
   formatRate,
   formatShortTime,
@@ -799,17 +798,9 @@ export default function RequestsPage() {
       width: 124,
       align: 'right',
       render: (_, record) => (
-        <span className="mh-log-numeric">
-          <Tooltip title={record.upstreamActualCostUsd ? `${record.upstreamActualCostUsd} USD` : undefined}>
-            {formatUsd(record.upstreamActualCostUsd, locale)}
-          </Tooltip>
-          <span className="mh-log-secondary">
-            {t('requests.table.localQuotaShort', {
-              value: formatMicro(record.settledMicro, locale),
-              reserved: formatMicro(record.reservedMicro, locale),
-            })}
-          </span>
-        </span>
+        <Tooltip title={record.upstreamActualCostUsd ? `${record.upstreamActualCostUsd} USD` : undefined}>
+          <span className="mh-log-numeric">{formatUsd(record.upstreamActualCostUsd, locale)}</span>
+        </Tooltip>
       ),
     },
   ];

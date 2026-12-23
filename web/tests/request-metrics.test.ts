@@ -166,14 +166,25 @@ test('request log upstream identity column copy exists in both languages', () =>
   }
 });
 
-test('request log displays reconciled upstream actual cost and preserves local quota as secondary info', () => {
-  const source = readFileSync(join(srcRoot, 'features/requests/RequestsPage.tsx'), 'utf8');
-  assert.ok(source.includes('formatUsd(record.upstreamActualCostUsd, locale)'));
-  assert.ok(source.includes("t('requests.table.localQuotaShort'"));
+test('request log and detail show only reconciled upstream actual cost, without local quota placeholders', () => {
+  const page = readFileSync(join(srcRoot, 'features/requests/RequestsPage.tsx'), 'utf8');
+  const detail = readFileSync(join(srcRoot, 'features/requests/RequestDetailDrawer.tsx'), 'utf8');
+  assert.ok(page.includes('formatUsd(record.upstreamActualCostUsd, locale)'));
+  assert.equal(page.includes('localQuotaShort'), false);
+  assert.equal(page.includes('settledMicro'), false);
+  assert.equal(page.includes('reservedMicro'), false);
+  assert.ok(detail.includes('formatUsd(record.upstreamActualCostUsd, locale)'));
+  assert.equal(detail.includes('settledMicro'), false);
+  assert.equal(detail.includes('reservedMicro'), false);
+  assert.equal(detail.includes('costMicro'), false);
   for (const language of ['zh-CN', 'en-US']) {
     const requests = traffic(language).requests;
     assert.equal(typeof requests.table.localQuotaHint, 'string');
-    assert.equal(typeof requests.table.localQuotaShort, 'string');
+    assert.equal(requests.table.localQuotaShort, undefined);
+    assert.equal(requests.table.reservedShort, undefined);
+    assert.equal(requests.detail.reserved, undefined);
+    assert.equal(requests.detail.settled, undefined);
+    assert.equal(requests.detail.attempt.costMicro, undefined);
   }
 });
 

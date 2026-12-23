@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档集编号 | MH-SPEC |
-| 版本 | 1.59 |
+| 版本 | 1.60 |
 | 状态 | 基线（Baseline） |
 | 适用系统 | ModelHarbor（Go 网关 + React 管理台），代码基线 `E:\zf\ModelHarbor` |
 | 编写依据 | 现有实现（代码）、`docs/` 下既有设计与实测记录、原始手写说明 `详细说明.md` |
@@ -214,3 +214,4 @@ NFR-<域>-<三位序号>     非功能需求（Non-Functional Requirement）
 | 1.57 | 2026-12-23 | 下游删除分组不影响盈亏统计及相关功能（FR-BILL-044/045、FR-UI-035）：Sub2API 正常删除仅软删 `groups.deleted_at`，保留 `usage_logs` 与 `group_id`；`/profit/directory` 返回全部分组（含已删除/停用，带 `deleted`），前端已计入卡片/添加分组/组内用户排除继续可选并标「已删除分组」，不自动移出规则、不改变金额/分组名/平台/倍率；新增 `internal/profit/margin_source_test.go` 3 个 SQL/JSON 契约回归和 `web/tests/profit.test.ts` 已删除分组目录回归，`go test ./... -count=1` 与 `npm --prefix web run check` 355/355 通过；同步 MH-SPEC-07 1.27、08 1.89、10 1.44、11 1.81；仅绕过应用的物理 DELETE 不在保证范围。 | 实现同步 |
 | 1.58 | 2026-12-23 | 修复 FR-UI-038「Key 模型映射」滚动归属（FR-UX-019）：桌面页面根不纵向滚动，顶部标题条固定；双栏工作区填满剩余高度，左栏 Key 列表独立滚动，右栏模型表体由 `ResizeObserver` 测高后交 antd `scroll.y` 仅滚动 `.ant-table-body`（上下文/标题/图例/分页常驻）；Key 列表与表体 `overscroll-behavior: contain` 防滚动链，<992px 保留页面级滚动并清空 `scroll.y`。补 `web/tests/key-model-mappings.test.ts` 滚动回归（20/20）；`npm --prefix web run check` 356/356、`npm --prefix web run build` 通过；headless Chrome 1440×900/1280×800/1024×768/768×800 实测通过；同步 MH-SPEC-08 1.90、11 1.82、15 1.50、13 1.21。 | 实现同步 |
 | 1.59 | 2026-12-23 | 分发 Key 签发/编辑抽屉的调度策略逐项说明（FR-DK-009、FR-UI-014、FR-RT-011）：下拉显示名称与行为说明并常驻当前说明，明确“跟随路由”与策略不绕过准入/倍率/预算/冷却/协议限制；`fair_share` 说明当前与分层轮询同规则、不按 Token/消费均摊；名称对齐规格（顺序优先 / 分层轮询 / 均匀分摊（按请求）/ 成本优先 / 稳定优先 / 智能均衡）。补 `web/tests/key-strategy-guide.test.ts` 双语回归；同步 MH-SPEC-03 1.8、05 1.9、08 1.91、11 1.83。 | 实现同步 |
+| 1.60 | 2026-12-23 | Responses SSE 终止兼容与请求日志费用展示收敛：FR-PROTO-020 接受 data-only `response.completed/incomplete`（原生与转换中继），FR-UI-015 请求日志/详情只保留后台账单回填的 `upstreamActualCostUsd`，移除本地预占/结算及尝试费用展示；补 `responses_stream_test.go` 与 `request-metrics.test.ts` 回归；同步 MH-SPEC-05 1.10、06 1.3、08 1.92、11 1.84。 | 实现同步 |

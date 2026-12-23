@@ -179,10 +179,6 @@
       "httpHint": "网关返回给调用方的逻辑 HTTP 状态。流式请求可能已返回 200 后中途失败，必须结合状态与尝试结果判断。",
       "usage": "Token 用量",
       "usageHint": "输入 / 输出 Token；上游未报告时显示 —。",
-      "reserved": "预占（微单位）",
-      "reservedHint": "本地额度预占，整数微单位；未知显示 —。",
-      "settled": "结算（微单位）",
-      "settledHint": "本地结算金额，整数微单位；未知显示 —。",
       "attempts": "尝试次数",
       "attemptsHint": "记录未返回尝试列表时显示 —，不假定为 0。",
       "openDetail": "打开请求 {{id}} 的详情",
@@ -208,9 +204,7 @@
       "groupRateUnknown": "限制未知",
       "groupRateLimits": "请求时的倍率限制：下限 {{min}}，上限 {{max}}",
       "localQuota": "上游实际消耗",
-      "localQuotaHint": "显示后台对账获取的上游实际美元费用；尚未匹配或上游未提供实际金额时显示 —。次行显示本地结算与预占额度。",
-      "localQuotaShort": "本地结算 {{value}} · 预占 {{reserved}}",
-      "reservedShort": "预占 {{value}}",
+      "localQuotaHint": "显示后台账单日志回填的上游实际美元费用；尚未匹配或上游未提供实际金额时显示 —。",
       "viewDetail": "查看链路"
     },
     "notes": {
@@ -219,7 +213,7 @@
       "status": "状态列显示业务状态；技术状态、HTTP 结果与尝试次数在详情中。",
       "platform": "平台按公开模型名归类（如 DeepSeek、Kimi、Gemini、OpenAI 等），未知模型归入「其他」；仅用于日志筛选，不改变路由与账本口径。",
       "usage": "Token 用量只统计上游实报值；未报告显示 —，不按 0 补齐。",
-      "quota": "本地额度为整数微单位，预占与结算互不换算。",
+      "quota": "费用只展示后台账单日志回填的上游实际美元消费；未匹配或上游未返回金额时显示 —，不补 0。",
       "defaultWindow": "默认显示业务时区今日的请求；切换到其他时间预设会写入链接，选「全部」可查看历史请求。",
       "filters": "筛选条件全部写入 URL，刷新或分享链接会保留当前现场。"
     },
@@ -260,8 +254,6 @@
       "keyId": "分发 Key ID",
       "routeId": "路由 ID",
       "errorCode": "错误码",
-      "reserved": "预占（微单位）",
-      "settled": "结算（微单位）",
       "usage": "Token 用量",
       "usageSource": "用量来源",
       "costSource": "费用来源",
@@ -358,8 +350,7 @@
         "http": "HTTP",
         "errorCode": "错误码",
         "diagnosticCode": "诊断码",
-        "diagnosticHint": "网关诊断码：记录转换失败的具体原因，不会出现在客户端错误响应中；空值不显示。",
-        "costMicro": "费用（微单位）"
+        "diagnosticHint": "网关诊断码：记录转换失败的具体原因，不会出现在客户端错误响应中；空值不显示。"
       }
     }
   }
