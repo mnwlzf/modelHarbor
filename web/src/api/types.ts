@@ -1417,6 +1417,7 @@ export interface ProfitDirectoryGroup {
   exclusive: boolean;
   rateMultiplier: string;
   createdAt: string;
+  deleted: boolean;
 }
 
 export interface ProfitDirectoryUser {

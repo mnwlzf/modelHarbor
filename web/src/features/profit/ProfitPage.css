@@ -339,6 +339,7 @@
 .mh-ml-sel-name { font-weight: 650; color: var(--ml-ink); font-size: 11.5px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .mh-ml-sel-name em { font-style: normal; font-size: 9px; font-weight: 600; border-radius: 99px; padding: 1px 6px; background: var(--ml-teal-soft); color: var(--ml-teal); }
 .mh-ml-sel-group:not(.has-traffic) .mh-ml-sel-name em { background: var(--ml-card-soft); color: var(--ml-muted); border: 1px solid var(--ml-line); }
+.mh-ml-sel-name em.is-deleted, .mh-ml-sel-group:not(.has-traffic) .mh-ml-sel-name em.is-deleted { background: var(--ml-coral-soft); color: var(--ml-coral); border-color: color-mix(in srgb, var(--ml-coral) 28%, var(--ml-line)); }
 .mh-ml-sel-main small { font-size: 10px; color: var(--ml-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mh-ml-sel-group > button { border: none; background: transparent; color: var(--ml-faint); width: 23px; height: 23px; border-radius: 6px; display: grid; place-items: center; flex: none; font-size: 11px; }
 .mh-ml-sel-group > button:hover { background: var(--ml-coral-soft); color: var(--ml-coral); }

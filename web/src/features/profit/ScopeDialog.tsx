@@ -392,6 +392,7 @@ export function ScopeDialog({
                   <span className="mh-ml-sel-check"><CheckOutlined /></span>
                   <span className="mh-ml-sel-main">
                     <span className="mh-ml-sel-name">{group?.name ?? `#${id}`}
+                      {group?.deleted ? <em className="is-deleted">{t('scope.groupDeleted')}</em> : null}
                       <em>{hasTraffic ? t('scope.groupHasTraffic') : t('scope.groupNoTraffic')}</em></span>
                     <small>#{id} · {group?.platform || DASH} · {t('scope.groupRate', { rate: group?.rateMultiplier || DASH })}</small>
                   </span>
@@ -435,7 +436,7 @@ export function ScopeDialog({
                         onClick={() => setGroupIncluded(group.id, !included)}>
                         <span className="mh-ml-gm-check">{included ? <CheckOutlined /> : null}</span>
                         <span className="mh-ml-group-id">#{group.id}</span>
-                        <span className="mh-ml-group-main"><b>{group.name}</b><small>{group.platform || DASH} · {t('scope.groupRate', { rate: group.rateMultiplier || DASH })} {hasTraffic ? `· ${t('scope.groupHasTraffic')}` : ''}</small></span>
+                        <span className="mh-ml-group-main"><b>{group.name}</b><small>{group.platform || DASH} · {t('scope.groupRate', { rate: group.rateMultiplier || DASH })} {hasTraffic ? `· ${t('scope.groupHasTraffic')}` : ''}{group.deleted ? ` · ${t('scope.groupDeleted')}` : ''}</small></span>
                         <span className={`mh-ml-group-action ${included ? 'is-on' : ''}`}>{included ? <><CheckOutlined /> {t('scope.groupIncluded')}</> : t('scope.groupAdd')}</span>
                       </button>
                     );
@@ -464,7 +465,7 @@ export function ScopeDialog({
                 <span>{t('scope.groupLabel')} <small>{t('scope.groupLabelMeta', { count: groups.length })}</small></span>
                 <select id="mh-ml-excl-group" aria-label={t('scope.groupSelectLabel')} value={exclGroup} disabled={!directoryReady}
                   onChange={(event) => { setExclGroup(event.target.value); setChosenUserId(''); setRuleUserOpen(false); setUserQuery(''); }}>
-                  {groups.map((group) => <option key={group.id} value={group.id}>{group.name} · #{group.id} · {group.platform}</option>)}
+                  {groups.map((group) => <option key={group.id} value={group.id}>{group.name} · #{group.id} · {group.platform}{group.deleted ? ` · ${t('scope.groupDeleted')}` : ''}</option>)}
                 </select>
               </label>
               <div className="mh-ml-field mh-ml-field-user">

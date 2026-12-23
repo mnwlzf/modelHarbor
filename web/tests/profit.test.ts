@@ -182,6 +182,19 @@ test('group picker stays in a fixed dialog and toggles rows in place without ref
   assert.ok(css.includes('.mh-ml-group-modal .ant-modal-body { padding: 0; }'), 'dialog body has no extra scroll padding');
 });
 
+test('deleted downstream groups stay in the profit directory and remain selectable', () => {
+  const dialog = readFileSync(new URL('../src/features/profit/ScopeDialog.tsx', import.meta.url), 'utf8');
+  const types = readFileSync(new URL('../src/api/types.ts', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../src/features/profit/ProfitPage.css', import.meta.url), 'utf8');
+  const zh = JSON.parse(readFileSync(new URL('../src/locales/zh-CN/profit.json', import.meta.url), 'utf8')) as { scope: Record<string, string> };
+  const en = JSON.parse(readFileSync(new URL('../src/locales/en-US/profit.json', import.meta.url), 'utf8')) as { scope: Record<string, string> };
+  assert.match(types, /export interface ProfitDirectoryGroup \{[\s\S]*?deleted: boolean;[\s\S]*?\}/, 'directory groups expose the downstream deleted flag');
+  assert.ok(dialog.includes('group?.deleted ? <em className="is-deleted">{t(\'scope.groupDeleted\')}</em> : null'), 'included groups keep a deleted marker');
+  assert.ok(dialog.includes("group.deleted ? ` · ${t('scope.groupDeleted')}` : ''"), 'deleted groups stay selectable and are labelled in both pickers');
+  assert.ok(zh.scope.groupDeleted && en.scope.groupDeleted, 'deleted group label exists in both languages');
+  assert.ok(css.includes('em.is-deleted'), 'deleted marker has a visible semantic style');
+});
+
 // 回归：统计口径与排除改用居中 dialog（antd Modal），不再使用侧边抽屉；
 // 头部/底部固定，仅弹窗主体滚动，内容超高时也不溢出视口。
 test('profit scope editor is a centered dialog with fixed header and footer and a scrollable body', () => {
