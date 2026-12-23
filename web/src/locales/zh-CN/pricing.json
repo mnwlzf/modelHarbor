@@ -94,7 +94,7 @@
     },
     "col": {
       "model": "模型",
-      "upstream": "上游 · 站点 / 账号 / 上游 Key · 可用下游",
+      "upstream": "上游 · 站点 / 账号 / 上游 Key",
       "rate": "倍率",
       "priceGroup": "单价（USD / 百万 Token）· 末档牌价 / 基线 / 实付",
       "input": "输入",
@@ -111,14 +111,7 @@
     "cell": {
       "dualSource": "双源可比",
       "singleSource": "单源",
-      "downPrefix": "→ {{name}}",
-      "downRate": "×{{rate}}",
-      "downInverted": " · 倒挂",
-      "downClear": " · 未倒挂",
-      "downUnverified": " · 未核验",
       "downNone": "无可用下游 Key",
-      "downTitle": "下游 Key 倍率上限 ×{{rate}}，默认按标准价计费",
-      "downTitleUnlimited": "下游 Key 未设倍率上限，默认按标准价 × 1 计费",
       "noUsage": "本窗口无用量",
       "baseline": "基线 {{price}}",
       "levelsSuffix": " · {{count}} 档",
@@ -145,6 +138,43 @@
       "source": "逐行实报取自上游 usage，不由牌价反推；逐行明细在独立页签查看"
     }
   },
+  "laneDownstream": {
+    "summary": {
+      "total": "下游 {{total}}",
+      "inverted": "{{count}} 倒挂",
+      "unverified": "{{count}} 未核验",
+      "clear": "未倒挂",
+      "aria": "查看本模型 {{total}} 个可用下游 Key：{{inverted}} 个倒挂，{{unverified}} 个未核验，{{clear}} 个未倒挂"
+    },
+    "strip": {
+      "label": "可用下游 Key",
+      "open": "查看下游 Key",
+      "none": "当前没有下游 Key 能同时满足来源、模型范围与倍率上限，本链路不进入下游倒挂比较。",
+      "failed": "下游 Key 核对数据暂不可用，本链路不能判定。"
+    },
+    "drawer": {
+      "title": "本模型可用下游 Key",
+      "subtitle": "{{site}} / {{account}} / {{token}} · {{model}}",
+      "summary": "共 {{total}} 个可用下游 Key，结论按本行模型判定",
+      "filterLabel": "按本行模型结论筛选",
+      "searchPlaceholder": "搜索下游 Key 名称",
+      "searchAria": "搜索本模型可用下游 Key",
+      "cap": "上限 ×{{rate}}",
+      "noCap": "未设上限",
+      "billing": "计费 ×{{rate}}",
+      "evidence": "{{count}} 个价类可核验",
+      "noEvidence": "窗口内无已对账报价",
+      "headroom": "安全垫 {{value}}",
+      "viewDetail": "查看核对",
+      "viewDetailAria": "查看下游 Key {{name}} 的核对明细",
+      "pageSummary": "第 {{start}}–{{end}} 个 · 共 {{total}} 个可用下游 Key",
+      "pageAria": "本模型可用下游 Key 分页",
+      "empty": "当前筛选下没有符合条件的可用下游 Key。",
+      "emptyNone": "当前模型没有可用下游 Key。",
+      "back": "返回可用下游 Key 列表",
+      "viewMappings": "在映射页签查看该上游 Key"
+    }
+  },
   "detail": {
     "title": "{{model}} / {{site}} · {{token}} · 口径与档位明细",
     "meta": "倍率 × {{rate}} · 已对账 {{rows}} 行 · 上游实报 {{actual}} · 倍率前标牌 {{listed}}",
@@ -168,22 +198,6 @@
       "weightedMissing": "加权等效不可比",
       "unavailable": "标准价锚点不可比：{{reason}}",
       "knownStandard": " · models.dev 标准价 {{price}}"
-    },
-    "down": {
-      "label": "可用下游 Key",
-      "key": "→ {{name}}",
-      "billing": "倍率上限 ×{{rate}} · 默认按标准价 × {{rate}} 计费",
-      "billingUnlimited": "未设倍率上限 · 默认按标准价 × {{rate}} 计费",
-      "maxEquiv": "本链路最高等效 {{mult}}×",
-      "maxEquivClass": "（{{class}}）",
-      "headroom": "安全垫 {{value}}",
-      "clear": "未倒挂",
-      "inverted": "倒挂",
-      "invertedWeighted": "倒挂 · 加权口径",
-      "uncomparable": "本链路不可比",
-      "noEvidence": "本链路无已对账报价，不能判定",
-      "none": "当前没有下游 Key 能同时满足来源、模型范围与倍率上限，本链路不进入下游倒挂比较。",
-      "failed": "下游 Key 核对数据暂不可用，本链路不能判定。"
     }
   },
   "downstream": {

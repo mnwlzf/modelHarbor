@@ -21,6 +21,7 @@ import {
   formatRateString,
 } from '@/lib/format';
 import type { PricingSeriesFocus } from './PricingSeriesDrawer';
+import PricingLaneDownstreamDrawer from './PricingLaneDownstreamDrawer';
 import {
   ALERT_DIRECTIONS,
   PRICE_CLASSES,
@@ -28,8 +29,6 @@ import {
   auditRowReason,
   classEffectivePrice,
   classWeightedEffectivePrice,
-  compareDecimalStrings,
-  downstreamBillingRateOf,
   effectiveRateOf,
   filterLedgerUpstreams,
   flaggedClasses,
@@ -37,14 +36,12 @@ import {
   formatMultiplier,
   formatPriceUsd,
   hasLedgerSignal,
-  laneDownstreamVerdict,
+  laneDownstreamCounts,
   laneDownstreamNames,
   laneKeyOf,
   ledgerModelOptions,
   matchAuditRow,
   pairsForLane,
-  signedMultiplierX,
-  subtractDecimalStrings,
   type PriceClass,
 } from './pricing-utils';
 
@@ -144,6 +141,31 @@ function directionLabel(t: TFunction, code: string): string {
   return DIRECTION_KEYS[code] ? t(DIRECTION_KEYS[code]) : code;
 }
 
+interface LaneCounts {
+  all: number;
+  inverted: number;
+  clear: number;
+  unverified: number;
+}
+
+// FR-UI-033：行内汇总永远只有「总数 + 有信号的分类计数」，分类为零时省略。
+function laneSummaryText(t: TFunction, locale: string, counts: LaneCounts): string {
+  const parts = [t('laneDownstream.summary.total', { total: formatNumber(counts.all, locale) })];
+  if (counts.inverted > 0) parts.push(t('laneDownstream.summary.inverted', { count: formatNumber(counts.inverted, locale) }));
+  if (counts.unverified > 0) parts.push(t('laneDownstream.summary.unverified', { count: formatNumber(counts.unverified, locale) }));
+  if (counts.inverted === 0 && counts.unverified === 0) parts.push(t('laneDownstream.summary.clear'));
+  return parts.join(' · ');
+}
+
+function laneSummaryAria(t: TFunction, locale: string, counts: LaneCounts): string {
+  return t('laneDownstream.summary.aria', {
+    total: formatNumber(counts.all, locale),
+    inverted: formatNumber(counts.inverted, locale),
+    unverified: formatNumber(counts.unverified, locale),
+    clear: formatNumber(counts.clear, locale),
+  });
+}
+
 export interface PricingLedgerProps {
   report?: PricingReport;
   audit?: PricingBenchmarkReport;
@@ -157,6 +179,7 @@ export interface PricingLedgerProps {
   onModelChange: (model: string | undefined) => void;
   onOpenSeries: (focus: PricingSeriesFocus) => void;
   onGotoDownstream: () => void;
+  onGotoMappings: (query: string) => void;
   onRetryAudit: () => void;
   onRetryDownstream: () => void;
   locale: string;
@@ -179,6 +202,7 @@ export default function PricingLedger({
   onModelChange,
   onOpenSeries,
   onGotoDownstream,
+  onGotoMappings,
   onRetryAudit,
   onRetryDownstream,
   locale,
@@ -188,6 +212,7 @@ export default function PricingLedger({
   const [onlySignal, setOnlySignal] = useState(false);
   const [search, setSearch] = useState('');
   const [expandedLane, setExpandedLane] = useState<string | null>(null);
+  const [laneScope, setLaneScope] = useState<{ tokenId: number; model: string } | null>(null);
 
   const upstreams = report?.upstreams ?? [];
   const pairs = downstream?.pairs ?? [];
@@ -235,7 +260,11 @@ export default function PricingLedger({
 
   const activeExpanded = expandedLane && filtered.some((upstream) => laneKeyOf(upstream) === expandedLane) ? expandedLane : null;
   const toggleLane = (key: string) => setExpandedLane((previous) => (previous === key ? null : key));
-
+  // FR-UI-033：行内汇总与展开区共用同一个按「上游 Key × 本行模型」限定的抽屉。
+  const laneDrawerUpstream = laneScope
+    ? upstreams.find((upstream) => laneKeyOf(upstream) === laneKeyOf(laneScope)) ?? null
+    : null;
+  const openLaneDrawer = (upstream: PricingUpstream) => setLaneScope({ tokenId: upstream.tokenId, model: upstream.model });
   const auditFor = (upstream: PricingUpstream): PricingBenchmarkRow | null => matchAuditRow(audit?.rows ?? [], upstream);
 
   const coverageText = totals && totals.rows > 0 ? formatPercentFloor(totals.matched, totals.rows, locale, 1) : DASH;
@@ -292,35 +321,39 @@ export default function PricingLedger({
       width: 226,
       render: (_, upstream) => {
         const lanePairs = pairsForLane(pairs, upstream);
+        let downstreamLine: ReactNode;
+        if (!downstream) {
+          downstreamLine = (
+            <span className="mh-px-downlink is-muted">
+              {downstreamError ? t('ledger.cell.downUnavailable') : t('common:state.loading')}
+            </span>
+          );
+        } else if (lanePairs.length === 0) {
+          downstreamLine = <span className="mh-px-downlink is-muted">{t('ledger.cell.downNone')}</span>;
+        } else {
+          const counts = laneDownstreamCounts(lanePairs, upstream.model);
+          downstreamLine = (
+            <button
+              type="button"
+              className="mh-px-downsummary"
+              aria-label={laneSummaryAria(t, locale, counts)}
+              onClick={(event) => {
+                event.stopPropagation();
+                openLaneDrawer(upstream);
+              }}
+            >
+              <span>{laneSummaryText(t, locale, counts)}</span>
+              <RightOutlined aria-hidden="true" />
+            </button>
+          );
+        }
         return (
           <div className="mh-px-upstream">
             <strong>{upstream.siteName || DASH}</strong>
             <small>
               {upstream.accountName} · {upstream.tokenName} · Key #{upstream.tokenId}
             </small>
-            {lanePairs.length === 0 ? (
-              <span className="mh-px-downlink is-muted">{downstreamError && !downstream ? t('ledger.cell.downUnavailable') : t('ledger.cell.downNone')}</span>
-            ) : (
-              lanePairs.map((pair) => {
-                const verdict = laneDownstreamVerdict(pair, upstream.model);
-                const tone = verdict === 'inverted' ? 'is-danger' : verdict === 'clear' ? '' : 'is-unverified';
-                const suffix = verdict === 'inverted'
-                  ? t('ledger.cell.downInverted')
-                  : verdict === 'clear'
-                    ? t('ledger.cell.downClear')
-                    : t('ledger.cell.downUnverified');
-                const capText = pair.downstream.maxRate !== null && pair.downstream.maxRate !== undefined
-                  ? t('ledger.cell.downTitle', { rate: pair.downstream.maxRate })
-                  : t('ledger.cell.downTitleUnlimited');
-                return (
-                  <span key={pair.id} className={`mh-px-downlink ${tone}`} title={capText}>
-                    {t('ledger.cell.downPrefix', { name: pair.downstream.name })}{' '}
-                    <em>{t('ledger.cell.downRate', { rate: formatRateString(downstreamBillingRateOf(pair), locale) })}</em>
-                    {suffix}
-                  </span>
-                );
-              })
-            )}
+            {downstreamLine}
           </div>
         );
       },
@@ -587,6 +620,7 @@ export default function PricingLedger({
                 downstreamLoading={!downstream && !downstreamError}
                 downstreamError={Boolean(downstreamError)}
                 onOpenSeries={onOpenSeries}
+                onOpenDownstream={() => openLaneDrawer(upstream)}
                 locale={locale}
               />
             ),
@@ -627,6 +661,19 @@ export default function PricingLedger({
         </span>
         <span>{t('ledger.foot.source')}</span>
       </div>
+
+      {laneDrawerUpstream ? (
+        <PricingLaneDownstreamDrawer
+          key={laneKeyOf(laneDrawerUpstream)}
+          open
+          upstream={laneDrawerUpstream}
+          pairs={pairsForLane(pairs, laneDrawerUpstream)}
+          data={downstream}
+          onClose={() => setLaneScope(null)}
+          onOpenMappings={onGotoMappings}
+          locale={locale}
+        />
+      ) : null}
     </>
   );
 }
@@ -640,6 +687,7 @@ interface LedgerDetailProps {
   downstreamLoading: boolean;
   downstreamError: boolean;
   onOpenSeries: (focus: PricingSeriesFocus) => void;
+  onOpenDownstream: () => void;
   locale: string;
 }
 
@@ -652,113 +700,62 @@ function LedgerDetail({
   downstreamLoading,
   downstreamError,
   onOpenSeries,
+  onOpenDownstream,
   locale,
 }: LedgerDetailProps) {
   const { t } = useTranslation(['pricing', 'common']);
   const rate = effectiveRateOf(upstream);
   const rateText = rate === null ? DASH : formatRateString(rate, locale);
-  const pair = pairs[0] ?? null;
+  const laneCounts = laneDownstreamCounts(pairs, upstream.model);
 
-  // Downstream strip for this lane (model × upstream token): recompute the highest upstream
-  // equivalent from the pair's class rows for this model only, then compare with the
-  // downstream billing rate. No reconciled classes → not comparable, never "passed".
+  // FR-UI-033：展开区不重复列 Key，也不再用 pairs[0] 代表整条链路；同一份汇总可打开抽屉。
   let strip: ReactNode;
   if (downstreamLoading) {
     strip = (
       <div className="mh-px-downstrip is-muted">
         <div className="mh-px-bds-left">
-          <span className="mh-px-bds-label">{t('detail.down.label')}</span>
+          <span className="mh-px-bds-label">{t('laneDownstream.strip.label')}</span>
           <span className="mh-px-bds-billing">{t('common:state.loading')}</span>
         </div>
       </div>
     );
-  } else if (downstreamError && !pair) {
+  } else if (downstreamError && pairs.length === 0) {
     strip = (
       <div className="mh-px-downstrip is-muted">
         <div className="mh-px-bds-left">
-          <span className="mh-px-bds-label">{t('detail.down.label')}</span>
-          <span className="mh-px-bds-billing">{t('detail.down.failed')}</span>
+          <span className="mh-px-bds-label">{t('laneDownstream.strip.label')}</span>
+          <span className="mh-px-bds-billing">{t('laneDownstream.strip.failed')}</span>
         </div>
       </div>
     );
-  } else if (!pair) {
+  } else if (pairs.length === 0) {
     strip = (
       <div className="mh-px-downstrip is-muted">
         <div className="mh-px-bds-left">
-          <span className="mh-px-bds-label">{t('detail.down.label')}</span>
-          <span className="mh-px-bds-billing">{t('detail.down.none')}</span>
+          <span className="mh-px-bds-label">{t('laneDownstream.strip.label')}</span>
+          <span className="mh-px-bds-billing">{t('laneDownstream.strip.none')}</span>
         </div>
       </div>
     );
   } else {
-    const billingRate = downstreamBillingRateOf(pair);
-    const classes = pair.classes.filter((item) => item.model === upstream.model);
-    const comparable = classes.filter((item) => item.equivalentMultiplier !== null && item.equivalentMultiplier !== undefined);
-    const weightedComparable = classes.filter(
-      (item) => item.weightedEquivalentMultiplier !== null && item.weightedEquivalentMultiplier !== undefined,
-    );
-    const curMax = comparable.reduce<PricingDownstreamPair['classes'][number] | null>(
-      (best, item) =>
-        best === null || compareDecimalStrings(item.equivalentMultiplier, best.equivalentMultiplier) > 0 ? item : best,
-      null,
-    );
-    const wMax = weightedComparable.reduce<PricingDownstreamPair['classes'][number] | null>(
-      (best, item) =>
-        best === null || compareDecimalStrings(item.weightedEquivalentMultiplier, best.weightedEquivalentMultiplier) > 0
-          ? item
-          : best,
-      null,
-    );
-    let worst: string | null = null;
-    if (curMax?.equivalentMultiplier) worst = curMax.equivalentMultiplier;
-    if (wMax?.weightedEquivalentMultiplier && (worst === null || compareDecimalStrings(wMax.weightedEquivalentMultiplier, worst) > 0)) {
-      worst = wMax.weightedEquivalentMultiplier;
-    }
-    const verified = comparable.length > 0;
-    const inverted = classes.some((item) => item.status === 'inverted' || item.weightedStatus === 'inverted');
-    const weightedInverted = classes.some((item) => item.weightedStatus === 'inverted');
-    const currentInverted = classes.some((item) => item.status === 'inverted');
-    const headroom = verified && worst !== null ? subtractDecimalStrings(billingRate, worst) : null;
-    const capRate = pair.downstream.maxRate ?? billingRate;
-    const billingText =
-      pair.downstream.maxRate !== null && pair.downstream.maxRate !== undefined
-        ? t('detail.down.billing', { rate: capRate })
-        : t('detail.down.billingUnlimited', { rate: billingRate });
-    const stripTone = inverted ? 'is-danger' : '';
-
     strip = (
-      <div className={`mh-px-downstrip ${stripTone}`}>
+      <div className={`mh-px-downstrip${laneCounts.inverted > 0 ? ' is-danger' : ''}`}>
         <div className="mh-px-bds-left">
-          <span className="mh-px-bds-label">{t('detail.down.label')}</span>
-          <span className="mh-px-bds-key">{t('detail.down.key', { name: pair.downstream.name })}</span>
-          <span className="mh-px-bds-billing">{billingText}</span>
+          <span className="mh-px-bds-label">{t('laneDownstream.strip.label')}</span>
+          <span className="mh-px-bds-key">{laneSummaryText(t, locale, laneCounts)}</span>
         </div>
         <div className="mh-px-bds-right">
-          {verified && worst !== null ? (
-            <>
-              <span>
-                {t('detail.down.maxEquiv', { mult: formatMultiplier(worst, locale) })}
-                {curMax ? t('detail.down.maxEquivClass', { class: classLabel(t, curMax.class) }) : ''}
-              </span>
-              <span>
-                {t('detail.down.headroom', { value: signedMultiplierX(headroom, locale) })}
-              </span>
-              {inverted ? (
-                <Tag className="mh-px-tag" color="red">
-                  {weightedInverted && !currentInverted ? t('detail.down.invertedWeighted') : t('detail.down.inverted')}
-                </Tag>
-              ) : (
-                <Tag className="mh-px-tag" color="green">
-                  {t('detail.down.clear')}
-                </Tag>
-              )}
-            </>
-          ) : (
-            <>
-              <span>{t('detail.down.noEvidence')}</span>
-              <Tag className="mh-px-tag">{t('detail.down.uncomparable')}</Tag>
-            </>
-          )}
+          <Button
+            type="link"
+            size="small"
+            className="mh-px-bds-open"
+            onClick={(event) => {
+              event.stopPropagation();
+              onOpenDownstream();
+            }}
+          >
+            {t('laneDownstream.strip.open')}
+          </Button>
         </div>
       </div>
     );

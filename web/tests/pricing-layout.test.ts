@@ -149,3 +149,59 @@ test('pricing separates downstream key cards from the mapping tab and paginates 
     assert.match(raw.downstream.table.pageAria, /\S/);
   }
 });
+
+test('ledger rows keep only a fixed downstream summary and open a model-scoped paginated drawer', () => {
+  const ledger = requireText('../src/features/pricing/PricingLedger.tsx');
+  const drawer = requireText('../src/features/pricing/PricingLaneDownstreamDrawer.tsx');
+  const downstream = requireText('../src/features/pricing/PricingDownstream.tsx');
+  const page = requireText('../src/features/pricing/PricingPage.tsx');
+  const css = requireText('../src/features/pricing/PricingPage.css');
+
+  assert.doesNotMatch(ledger, /lanePairs\.map\(/, 'one row must not render one line per downstream key');
+  assert.doesNotMatch(ledger, /const pair = pairs\[0\]/, 'the expanded lane must not stand in one arbitrary pair for the whole lane');
+  assert.match(ledger, /laneDownstreamCounts\(lanePairs, upstream\.model\)/);
+  assert.match(ledger, /className="mh-px-downsummary"/);
+  assert.match(ledger, /<PricingLaneDownstreamDrawer/);
+  assert.match(ledger, /key=\{laneKeyOf\(laneDrawerUpstream\)\}/);
+  assert.match(ledger, /onOpenDownstream=/);
+
+  assert.match(drawer, /const PAGE_SIZE = 10;/);
+  assert.match(drawer, /laneDownstreamCounts\(pairs, model\)/);
+  assert.match(drawer, /filterLaneDownstreamPairs\(pairs, model, filter, query\)/);
+  assert.match(drawer, /laneDownstreamEvidence\(pair, model\)/);
+  assert.match(drawer, /<Pagination/);
+  assert.match(drawer, /<DownstreamDrawerBody/);
+  assert.match(drawer, /setDetailPairId\(null\)/);
+  assert.match(drawer, /laneDownstream\.drawer\.viewMappings/);
+
+  // The ledger drawer and the mapping tab reuse the same per-pair detail and verdict UI.
+  assert.match(downstream, /export function DownstreamDrawerBody/);
+  assert.match(downstream, /export function DownstreamPairVerdict/);
+  assert.match(page, /initialQuery=\{mappingSeed\}/);
+  assert.match(page, /onGotoMappings=\{openMappingsForLane\}/);
+  assert.match(drawer, /onOpenMappings\(\s*`\$\{upstream\.tokenId\} \$\{upstream\.model\}`/);
+
+  const summary = rule(css, '.mh-px-downsummary');
+  assert.match(summary, /height\s*:\s*19px/);
+  assert.match(summary, /overflow\s*:\s*hidden/);
+  const summaryText = rule(css, '.mh-px-downsummary > span');
+  assert.match(summaryText, /white-space\s*:\s*nowrap/);
+  assert.match(summaryText, /text-overflow\s*:\s*ellipsis/);
+  assert.match(css, /\.mh-px-ld-list\s*\{/);
+  assert.match(css, /\.mh-px-ld-item\.is-danger\s*\{/);
+
+  for (const language of ['zh-CN', 'en-US']) {
+    const raw = JSON.parse(requireText(`../src/locales/${language}/pricing.json`)) as {
+      ledger: { col: { upstream: string } };
+      laneDownstream: {
+        summary: { aria: string; total: string };
+        drawer: { pageSummary: string };
+      };
+    };
+    assert.equal(raw.ledger.col.upstream.includes('可用下游'), false);
+    assert.equal(raw.ledger.col.upstream.toLowerCase().includes('downstream'), false);
+    assert.match(raw.laneDownstream.summary.aria, /\{\{total\}\}.*\{\{inverted\}\}.*\{\{unverified\}\}.*\{\{clear\}\}/);
+    assert.match(raw.laneDownstream.summary.total, /\{\{total\}\}/);
+    assert.match(raw.laneDownstream.drawer.pageSummary, /\{\{start\}\}.*\{\{end\}\}.*\{\{total\}\}/);
+  }
+});
