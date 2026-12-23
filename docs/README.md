@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档集编号 | MH-SPEC |
-| 版本 | 1.50 |
+| 版本 | 1.51 |
 | 状态 | 基线（Baseline） |
 | 适用系统 | ModelHarbor（Go 网关 + React 管理台），代码基线 `E:\zf\ModelHarbor` |
 | 编写依据 | 现有实现（代码）、`docs/` 下既有设计与实测记录、原始手写说明 `详细说明.md` |
@@ -202,6 +202,7 @@ NFR-<域>-<三位序号>     非功能需求（Non-Functional Requirement）
 | 1.45 | 2026-12-22 | 修复 FR-UI-035 模型贡献与用户贡献无法纵向滚动：`/profit` 根 `.mh-ml` 在 flush 布局中成为剩余高度滚动容器且子项不收缩，滚轮可达底部口径说明；同步 MH-SPEC-08 1.80 与 `web/tests/profit.test.ts` 回归（323/323）；无后端/API 变更 | 实现同步 |
 | 1.46 | 2026-12-22 | 按用户要求删除 `FR-UI-026` 独立 `/reports` 报表页（侧栏入口、页面/路由/分块、reports locale 与 ui-kit 登记）；旧地址重定向 `/cost`，费用/缓存/价格明细与后端只读 API 不变；补 `pages.test.ts` / browser-smoke 退役断言与双语浏览器验证；同步 MH-SPEC-08 1.81、11 1.70、15 1.47 | 实现同步 |
 | 1.47 | 2026-12-22 | FR-UI-035 适配多 Key：Key 台账改为独立默认 Tab，Key 台账/模型贡献/用户贡献统一每页 10 条分页（搜索跨全量并重置页、What-if 保持当前页），点击 Key 进入对应模型贡献；同步 MH-SPEC-08 1.82、`web/tests/profit.test.ts` 8/8（全套 326/326）与 Mock API 23 Key headless Edge E2E 20/20；无后端/API 变更 | 实现同步 |
-| 1.48 | 2026-12-23 | 新增 [DEC-040](decisions/DEC-040-账单游标自动恢复与手动修复.md)：账单游标整页重叠自动前移追赶（保留 tail/checkpoint、继续累计无进展告警）、`checkpoint_missing` 连续 3 次自动放弃旧检查点（新列 `checkpoint_missing_reads`、原因码 `checkpoint_abandoned`）；新增管理员手动修复 `POST /billing/tasks/repair` 与回填明细「修复游标」弹窗，原始拼写任务在快照/遥测/前端分开归属（FR-BILL-005/037/038/046、FR-UI-029/031/036）；同步 MH-SPEC-07 1.22、08 1.83、10 1.38、11 1.71、13 1.20、15 1.48；本地 Go/前端全量验证通过，线上备份与 7 条异常任务修复见 MH-SPEC-11 后续回填 | 需求整理 |
+| 1.48 | 2026-12-23 | 新增 [DEC-040](decisions/DEC-040-账单游标自动恢复与手动修复.md)：账单游标整页重叠自动前移追赶（保留 tail/checkpoint、继续累计无进展告警）、`checkpoint_missing` 连续 3 次自动放弃旧检查点（新列 `checkpoint_missing_reads`、原因码 `checkpoint_abandoned`）；新增管理员手动修复 `POST /billing/tasks/repair` 与回填明细「修复游标」弹窗，原始拼写任务在快照/遥测/前端分开归属（FR-BILL-005/037/038/046、FR-UI-029/031/036）；同步 MH-SPEC-07 1.22、08 1.83、10 1.38、11 1.71、13 1.20、15 1.48；本地 Go/前端全量验证通过；生产一致性备份、离线演练、headless Edge 走查与线上 13 条异常任务修复回读证据见 MH-SPEC-11 1.74 | 需求整理 |
 | 1.49 | 2026-12-23 | 修复 FR-BILL-043 下游倒挂窗口测算把同一上游 Key 的整条 `(model, tokenId)` 流量复制给每个可用下游 Key 的问题：内部新增按实际下游 Key 归属的 `PricingReport.DownstreamLanes`（不进入 `/pricing` JSON），`trafficRows/actualCostUsd/downstreamRevenueUsd/modeledMarginUsd` 只读取该 Key 的已对账行；补真实多 Key 流量混用回归；同步 MH-SPEC-07 1.23、10 1.39、11 1.72 | 修复同步 |
 | 1.50 | 2026-12-23 | 补齐 FR-BILL-043 按实际 Key 归属后的零流量边界：仅有价格可比但本窗口 `trafficRows=0` 的已核验 pair 不贡献且不拖累 `summary`/`keys[]` 金额；有流量但收入未知仍保持原有 `null` 口径，纯零流量 Key 的实报合计保持 `"0"`；回归覆盖双 Key 混流 + 第三个 Key 零流量场景；已部署线上 `sha-1668a90`（2026-12-23 10:28 +08），当日接口 376 行与账本 376 行/实报 `$1.5047271232` 对齐，`invertedPairs=0`；同步 MH-SPEC-07 1.24、10 1.40、11 1.73 | 修复同步 |
+| 1.51 | 2026-12-23 | 回填 DEC-040 生产验证到 MH-SPEC-11 1.74：备份 98,263,040 字节 SHA-256 `70e2b425…13666c1` integrity ok；备份副本 + 新二进制 + 新内嵌前端演练 13 次修复 200、旧版本重放 409、九张表行数不变；headless Edge 1440×900 实测回填明细原始拼写、两种动作默认项、确认成功提示/快照刷新与清检查点警告；生产 01:46Z 部署 `sha-5f660e4` 并迁移列，02:14:27Z 经新 API 修复 13 条（账号1 `restart_round`，账号4 六模型×两业务日 `clear_checkpoint`），02:29:44Z 回读全表 last_error 非空 0 条、账号1 page 1→8 单调推进/7 次读取无同页重试/noProgress=0/checkpoint 保留，账号4 六条 day22 各完成一次空页基线后经额外事务置空 active_until 停空轮询（6 行），其后读取 0 次。 | 需求整理 |
