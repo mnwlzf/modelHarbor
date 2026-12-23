@@ -165,21 +165,36 @@ test('Margin Lens draft recomputes exclusions exactly while cost stays fixed and
   assert.equal(unknown.keys[1].revenue !== null, true, 'other mapped key revenue remains known');
 });
 
-// 回归：添加分组不再把卡片插到目录上方导致抽屉翻滚。目录在选择弹层内固定高度滚动，
+// 回归：添加分组不再把卡片插到目录上方导致弹窗翻滚。目录在选择弹层内固定高度滚动，
 // 点击只原地切换选中状态，不改变行顺序、不禁用行、不把选中卡片插入列表。
-test('group picker stays in a fixed dialog and toggles rows in place without reflowing the drawer', () => {
-  const drawer = readFileSync(new URL('../src/features/profit/ScopeDrawer.tsx', import.meta.url), 'utf8');
+test('group picker stays in a fixed dialog and toggles rows in place without reflowing the dialog', () => {
+  const dialog = readFileSync(new URL('../src/features/profit/ScopeDialog.tsx', import.meta.url), 'utf8');
   const css = readFileSync(new URL('../src/features/profit/ProfitPage.css', import.meta.url), 'utf8');
-  assert.match(drawer, /import \{[^}]*\bModal\b[^}]*\} from 'antd';/);
-  assert.ok(drawer.includes('className="mh-ml-gm-list"'), 'directory list uses the stable modal list');
-  assert.ok(drawer.includes('role="listbox" aria-multiselectable="true"'), 'directory list is a multi-select listbox');
-  assert.ok(drawer.includes('mh-ml-gm-row'), 'rows have their own stable layout class');
-  assert.ok(drawer.includes('onClick={() => setGroupIncluded(group.id, !included)}'), 'clicking a row toggles inclusion in place');
-  assert.ok(!drawer.includes('disabled={included}'), 'included rows must stay in place instead of being disabled');
-  assert.ok(!drawer.includes('className="mh-ml-group-panel"'), 'the old inline picker below selected cards must be gone');
+  assert.match(dialog, /import \{[^}]*\bModal\b[^}]*\} from 'antd';/);
+  assert.ok(dialog.includes('className="mh-ml-gm-list"'), 'directory list uses the stable modal list');
+  assert.ok(dialog.includes('role="listbox" aria-multiselectable="true"'), 'directory list is a multi-select listbox');
+  assert.ok(dialog.includes('mh-ml-gm-row'), 'rows have their own stable layout class');
+  assert.ok(dialog.includes('onClick={() => setGroupIncluded(group.id, !included)}'), 'clicking a row toggles inclusion in place');
+  assert.ok(!dialog.includes('disabled={included}'), 'included rows must stay in place instead of being disabled');
+  assert.ok(!dialog.includes('className="mh-ml-group-panel"'), 'the old inline picker below selected cards must be gone');
   assert.match(css, /\.mh-ml-gm-list \{[^}]*height:\s*min\(56vh,\s*460px\);[^}]*overflow-y:\s*auto;[^}]*overscroll-behavior:\s*contain;/s);
   assert.ok(css.includes('.mh-ml-group-modal .ant-modal-content'), 'dialog is themed with semantic tokens');
   assert.ok(css.includes('.mh-ml-group-modal .ant-modal-body { padding: 0; }'), 'dialog body has no extra scroll padding');
+});
+
+// 回归：统计口径与排除改用居中 dialog（antd Modal），不再使用侧边抽屉；
+// 头部/底部固定，仅弹窗主体滚动，内容超高时也不溢出视口。
+test('profit scope editor is a centered dialog with fixed header and footer and a scrollable body', () => {
+  const dialog = readFileSync(new URL('../src/features/profit/ScopeDialog.tsx', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../src/features/profit/ProfitPage.css', import.meta.url), 'utf8');
+  assert.ok(dialog.includes('<Modal open={open} onCancel={onClose} width={960} centered className="mh-ml-dialog"'), 'scope editor opens as a centered antd Modal');
+  assert.ok(!dialog.includes('<Drawer'), 'scope editor no longer renders a Drawer');
+  assert.ok(!/import \{[^}]*\bDrawer\b[^}]*\} from 'antd';/.test(dialog), 'Drawer is no longer imported');
+  assert.match(css, /\.mh-ml-dialog \.ant-modal-content \{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;[^}]*max-height:[^}]*\}/s);
+  assert.match(css, /\.mh-ml-dialog \.ant-modal-body \{[^}]*flex:\s*1 1 auto;[^}]*min-height:\s*0;[^}]*overflow-y:\s*auto;[^}]*overscroll-behavior:\s*contain;/s);
+  assert.match(css, /\.mh-ml-dialog \.ant-modal-header \{[^}]*flex:\s*none;/s);
+  assert.match(css, /\.mh-ml-dialog \.ant-modal-footer \{[^}]*flex:\s*none;/s);
+  assert.ok(!css.includes('.mh-ml-drawer'), 'old scope drawer styles are gone');
 });
 
 // 回归：/profit 属于 flush 全高路由，AppShell 的 Content 是 overflow:hidden。

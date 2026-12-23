@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档集编号 | MH-SPEC |
-| 版本 | 1.53 |
+| 版本 | 1.54 |
 | 状态 | 基线（Baseline） |
 | 适用系统 | ModelHarbor（Go 网关 + React 管理台），代码基线 `E:\zf\ModelHarbor` |
 | 编写依据 | 现有实现（代码）、`docs/` 下既有设计与实测记录、原始手写说明 `详细说明.md` |
@@ -208,3 +208,4 @@ NFR-<域>-<三位序号>     非功能需求（Non-Functional Requirement）
 | 1.51 | 2026-12-23 | 回填 DEC-040 生产验证到 MH-SPEC-11 1.74：备份 98,263,040 字节 SHA-256 `70e2b425…13666c1` integrity ok；备份副本 + 新二进制 + 新内嵌前端演练 13 次修复 200、旧版本重放 409、九张表行数不变；headless Edge 1440×900 实测回填明细原始拼写、两种动作默认项、确认成功提示/快照刷新与清检查点警告；生产 01:46Z 部署 `sha-5f660e4` 并迁移列，02:14:27Z 经新 API 修复 13 条（账号1 `restart_round`，账号4 六模型×两业务日 `clear_checkpoint`），02:29:44Z 回读全表 last_error 非空 0 条、账号1 page 1→8 单调推进/7 次读取无同页重试/noProgress=0/checkpoint 保留，账号4 六条 day22 各完成一次空页基线后经额外事务置空 active_until 停空轮询（6 行），其后读取 0 次。 | 需求整理 |
 | 1.52 | 2026-12-23 | FR-UI-015 请求日志新增「上游站点 / 账号 / 上游 Key」列：取最后一次实际尝试的请求时名称+ID 快照（`attempt.data.siteName/accountName/tokenName` 与 ID），不回查当前实体表，不把候选当实际使用；补快照在 Key 改名/删除后仍保留的回归；同步 MH-SPEC-05 1.7、08 1.84、10 1.41、11 1.75 | 实现同步 |
 | 1.53 | 2026-12-23 | FR-UI-033 台账多下游 Key 行内收敛：行内上游列只保留固定高度汇总，不再逐条挂下游 Key 名称；新增按「上游 Key × 本行模型」限定的「本模型可用下游 Key」抽屉（筛选/搜索/每页 10 个分页、本模型结论与安全垫、复用逐 pair 核对并支持键盘返回，映射页签带 `tokenId + model` 搜索预填）；展开区 strip 同入口并删除 `pairs[0]` 代表；前端合并主流后 `npm --prefix web run check` 332/332、`npm --prefix web run build` 通过，`go test ./... -count=1` 全绿；同步 MH-SPEC-08 1.85、MH-SPEC-11 1.76。 | 实现同步 |
+| 1.54 | 2026-12-23 | FR-UI-035 按用户要求将「统计口径与排除」由右侧抽屉改为居中 dialog（antd Modal，宽 960px，头部标题与底部重置/保存固定、仅主体纵向滚动）：`ScopeDrawer.tsx` → `ScopeDialog.tsx`，旧 `.mh-ml-drawer*` 样式移除，弹窗内目录选择/编辑/保存行为不变；补 `web/tests/profit.test.ts` dialog 静态回归；`npm --prefix web run check` 333/333、`npm --prefix web run build`、`node scripts/check-spec.mjs` 通过；同步 MH-SPEC-08 1.86、11 1.77、15 1.49（FR-UX-003 显式例外）。 | 实现同步 |

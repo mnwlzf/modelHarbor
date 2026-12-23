@@ -49,7 +49,7 @@ function settingsFields(settings: ProfitSettings): Fields {
 }
 
 // FR-BILL-036/045: 设置页这块只保留数据库连接；分组、用户排除与 Key 承接关系
-// 全部在盈亏分析页的「统计口径」抽屉维护，保存连接不会改写这些规则。
+// 全部在盈亏分析页的「统计口径」弹窗维护，保存连接不会改写这些规则。
 export function ProfitSettingsCard() {
   const { t } = useTranslation(['profit', 'common']);
   const query = useQuery({ queryKey: PROFIT_SETTINGS_QUERY_KEY, queryFn: api.profitSettings });
