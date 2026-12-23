@@ -1,11 +1,54 @@
-/* FR-POOL-040 KeyScope workspace. Every colour comes from the semantic theme tokens;
-   the page is a full-height data page (mh-dp-page) that scrolls as one document so the
-   key rail and the model list never clip each other. */
+/* FR-POOL-040 / FR-UI-038 KeyScope workspace. Every colour comes from the semantic theme
+   tokens. The page is a full-height data page (mh-dp-page) that fills the viewport on a
+   desktop: the top strip stays put, the key list scrolls inside the rail and the model
+   table body scrolls inside its panel. The page root itself never scrolls. */
 
 .mh-dp-page.mh-kmm-page {
   --kmm-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
   gap: 8px;
   overflow-x: hidden;
+}
+
+/* FR-UI-038 / FR-UX-019: desktop keeps the page footprint fixed. The workspace takes the
+   remaining height; the key rail and the right model panel each own their inner scroll
+   instead of growing the page. `overscroll-behavior: contain` keeps a wheel gesture at the
+   end of the inner list from chaining to any outer scroller. Below 992px the two columns
+   stack, so the original page-level scroll stays available. */
+@media (min-width: 992px) {
+  .mh-dp-page.mh-kmm-page {
+    overflow: hidden;
+  }
+
+  .mh-dp-page > .mh-kmm-layout {
+    flex: 1 1 0;
+    min-height: 0;
+    align-items: stretch;
+  }
+
+  .mh-kmm-main {
+    min-height: 0;
+  }
+
+  .mh-kmm-main > .mh-kmm-panel {
+    min-height: 0;
+  }
+
+  .mh-dp-card.mh-kmm-rail {
+    min-height: 0;
+  }
+
+  .mh-kmm-rail > * {
+    flex: none;
+  }
+
+  .mh-kmm-rail > .mh-kmm-key-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--mh-border) transparent;
+  }
 }
 
 /* ── compact functional top strip (page name + rule hint + refresh; no hero) ─────────── */
@@ -632,6 +675,14 @@
 
 .mh-kmm-table-scroll .ant-table-content {
   overflow-x: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--mh-border) transparent;
+}
+
+/* Height comes from scroll.y (measured from the flex wrapper); only the rows scroll. */
+.mh-kmm-table-scroll .ant-table-body {
+  overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--mh-border) transparent;
 }
