@@ -123,6 +123,12 @@ func (s *Store) migrate(ctx context.Context) error {
 	if _, err := tx.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_probe_events_billing ON model_pool_probe_events(account_id, external_id)`); err != nil {
 		return fmt.Errorf("create probe billing index: %w", err)
 	}
+	// FR-BILL-016/037: copy historical probe events into the durable cost-fact table
+	// before the probe-event retention job can delete them; live events are mirrored
+	// by the triggers created in schemaV1.
+	if err := migrateProbeCostFacts(ctx, tx); err != nil {
+		return fmt.Errorf("migrate probe cost facts: %w", err)
+	}
 	// M4（docs/plan-m4.md §2）：管理面闭环的旧库补列；全部幂等，旧行取默认值。
 	// account_sessions 由 schemaV1 的 CREATE TABLE IF NOT EXISTS 新建；唯一索引见 schema.go。
 	if err := ensureColumns(ctx, tx, "accounts", []columnDef{

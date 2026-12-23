@@ -15,6 +15,7 @@ import { ProfitSettingsCard } from './ProfitSettingsCard';
 import { MODEL_MAPPINGS_QUERY_KEY } from './model-mapping-utils';
 import { ProbeSettingsCard } from './ProbeSettingsCard';
 import { PROBE_SETTINGS_QUERY_KEY } from './ProbeSettingsCard';
+import { RetentionSettingsCard } from './RetentionSettingsCard';
 import { SchedulerCard } from './SchedulerCard';
 import { SettingsStatBar, SettingsStatus, type SettingsStat } from './SettingsCard';
 
@@ -116,6 +117,7 @@ export default function SettingsPage() {
       MODEL_MAPPINGS_QUERY_KEY,
       PROBE_SETTINGS_QUERY_KEY,
       ['settings', 'gateway'],
+      ['settings', 'retention'],
     ]) {
       void queryClient.invalidateQueries({ queryKey });
     }
@@ -151,6 +153,7 @@ export default function SettingsPage() {
             children: (
               <Flex vertical gap="small">
                 <GatewaySettingsCard />
+                <RetentionSettingsCard />
                 <SchedulerCard />
                 <ModelMappingsCard />
                 <AppearanceCard />

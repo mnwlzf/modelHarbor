@@ -24,7 +24,7 @@ function dataLocale(language: string | undefined): string {
   return language === 'en-US' ? 'en-US' : 'zh-CN';
 }
 
-// FR-UI-020 / NFR-OBS-005: the five M0 tasks are static; available=false means there are no metrics.
+// FR-UI-020 / NFR-OBS-005: the six tasks are static; available=false means there are no metrics.
 // FR-UX-019: same density and containers as the /requests data pages.
 export function SchedulerCard() {
   const { t, i18n } = useTranslation(['settings', 'common']);

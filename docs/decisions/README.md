@@ -84,7 +84,10 @@ docs/decisions/DEC-001-<短标题>.md
 | DEC-038 | [模型池与路由改版为路由塔台与池谱](DEC-038-模型池与路由改版为路由塔台与池谱.md) | 已采纳 |
 | DEC-039 | [盈亏分析改版为 Margin Lens 与确认毛利口径](DEC-039-盈亏分析改版为Margin-Lens与确认毛利口径.md) | 已采纳 |
 | DEC-040 | [账单游标自动恢复与手动修复](DEC-040-账单游标自动恢复与手动修复.md) | 已采纳 |
+| DEC-041 | [请求日志自动保留与探测成本事实解耦](DEC-041-请求日志自动保留与探测成本事实解耦.md) | 已采纳 |
 
 DEC-040 是当前最新决策（2026-12-23）：账单游标整页重叠时保留 tail/checkpoint 向更旧页前移追赶并继续累计无进展告警；`checkpoint_missing` 连续 3 次自动放弃旧检查点并写 `checkpoint_abandoned`；新增管理员显式手动修复 `POST /billing/tasks/repair`（`restart_round`/`clear_checkpoint`，原始拼写任务定位 + `expectedCursorVersion` CAS，只改目标任务游标、不扣预算/不碰账目）与回填明细修复弹窗（FR-BILL-005/037/038/046、FR-UI-029/031/036）。此前 DEC-039 记录盈亏分析 Margin Lens V3（FR-BILL-044/045、FR-UI-035），DEC-038 记录 `/routing` 路由塔台 + 池谱（FR-UI-034），DEC-037 记录站点表格填满视口并区域内滚动（修订 DEC-029）。
+
+DEC-041 是当前最新决策（2026-12-23）：请求日志（`proxy_requests`/`proxy_attempts`）默认 30 天自动保留、设置页 1–3650 可调；后台按既有安全清理条件每小时分批删除，财务表零删除、预算/最近使用同事务迁移。探测成本事实从可清理的 `model_pool_probe_events` 解耦到永久表 `model_pool_probe_cost_facts`，事件 168h 清理不再影响盈亏/消费报表的探测成本。此前 DEC-040 记录账单游标自动恢复与手动修复。
 
 下一条从 ent 迁移、11 维能力矩阵、倍率漂移门等待决事项中产生。
