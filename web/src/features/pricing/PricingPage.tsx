@@ -53,6 +53,7 @@ export default function PricingPage() {
   const queryClient = useQueryClient();
   const controller = useReportFilters('price', { includeKey: false });
   const [seriesFocus, setSeriesFocus] = useState<PricingSeriesFocus | null>(null);
+  const [mappingSeed, setMappingSeed] = useState('');
   const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
   const [jumpDraft, setJumpDraft] = useState('');
   const [tableBodyHeight, setTableBodyHeight] = useState(0);
@@ -61,7 +62,16 @@ export default function PricingPage() {
 
   const rawTab = controller.getExtra('Tab');
   const tab: PriceTab = isPriceTab(rawTab) ? rawTab : 'upstreams';
+  const previousTabRef = useRef<PriceTab>(tab);
   const setTab = (next: PriceTab) => controller.setExtra('Tab', next === 'upstreams' ? undefined : next, true);
+  const changeTab = (next: PriceTab) => {
+    if (next === 'mappings') setMappingSeed('');
+    setTab(next);
+  };
+  const openMappingsForLane = (query: string) => {
+    setMappingSeed(query);
+    setTab('mappings');
+  };
 
   // Window-only query for the three read models; entity filters never reach these requests.
   const { start, end } = controller.range;
@@ -178,6 +188,14 @@ export default function PricingPage() {
   useEffect(() => {
     setJumpDraft('');
   }, [controller.page, pageSize, tab, start, end]);
+
+  // A search seeded from a ledger row only applies to that one trip to the mappings tab.
+  // Clear it only after actually leaving the tab: the URL-backed tab update can arrive a
+  // render later than the local seed, so an unconditional effect would wipe a fresh seed.
+  useEffect(() => {
+    if (previousTabRef.current === 'mappings' && tab !== 'mappings') setMappingSeed('');
+    previousTabRef.current = tab;
+  }, [tab]);
 
   // FR-UI-033 / FR-UX-019: the panel is now the page's scroll container. A tab or window
   // switch must start from the top instead of inheriting the previous pane's scroll offset.
@@ -339,14 +357,14 @@ export default function PricingPage() {
               aria-controls={`price-panel-${key}`}
               tabIndex={active ? 0 : -1}
               className={`mh-px-tab${active ? ' is-active' : ''}`}
-              onClick={() => setTab(key)}
+              onClick={() => changeTab(key)}
               onKeyDown={(event) => {
                 if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
                 event.preventDefault();
                 const index = PRICE_TABS.indexOf(key);
                 const nextIndex = (index + (event.key === 'ArrowRight' ? 1 : PRICE_TABS.length - 1)) % PRICE_TABS.length;
                 const next = PRICE_TABS[nextIndex];
-                setTab(next);
+                changeTab(next);
                 const target = document.getElementById(`price-tab-${next}`);
                 target?.focus();
               }}
@@ -394,6 +412,7 @@ export default function PricingPage() {
             onModelChange={(model) => controller.setModel(model)}
             onOpenSeries={setSeriesFocus}
             onGotoDownstream={() => setTab('downstream')}
+            onGotoMappings={openMappingsForLane}
             onRetryAudit={() => {
               void auditQuery.refetch();
             }}
@@ -425,6 +444,7 @@ export default function PricingPage() {
             key={`downstream-mappings|${start}|${end}`}
             view="mappings"
             data={downstream}
+            initialQuery={mappingSeed}
             loading={downstreamQuery.isLoading}
             error={downstreamQuery.error}
             onRetry={() => {

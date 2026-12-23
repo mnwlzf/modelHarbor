@@ -94,7 +94,7 @@
     },
     "col": {
       "model": "Model",
-      "upstream": "Upstream · site / account / upstream key · eligible downstream",
+      "upstream": "Upstream · site / account / upstream key",
       "rate": "Rate",
       "priceGroup": "Unit price (USD / million tokens) · last tier / baseline / effective",
       "input": "Input",
@@ -111,14 +111,7 @@
     "cell": {
       "dualSource": "Two sources",
       "singleSource": "Single source",
-      "downPrefix": "→ {{name}}",
-      "downRate": "×{{rate}}",
-      "downInverted": " · inverted",
-      "downClear": " · not inverted",
-      "downUnverified": " · unverified",
       "downNone": "No eligible downstream key",
-      "downTitle": "Downstream key cap ×{{rate}}; billed at standard price by default",
-      "downTitleUnlimited": "Downstream key has no rate cap; billed at standard price × 1 by default",
       "noUsage": "No usage in window",
       "baseline": "Base {{price}}",
       "levelsSuffix": " · {{count}} tiers",
@@ -145,6 +138,43 @@
       "source": "Actual cost comes from upstream usage, never back-calculated from list prices; line-by-line records live in their own tab"
     }
   },
+  "laneDownstream": {
+    "summary": {
+      "total": "Downstream {{total}}",
+      "inverted": "{{count}} inverted",
+      "unverified": "{{count}} unverified",
+      "clear": "Not inverted",
+      "aria": "View {{total}} eligible downstream keys for this model: {{inverted}} inverted, {{unverified}} unverified, {{clear}} not inverted"
+    },
+    "strip": {
+      "label": "Eligible downstream keys",
+      "open": "View downstream keys",
+      "none": "No downstream key currently satisfies source, model scope and rate cap together; this lane is excluded from the downstream inversion comparison.",
+      "failed": "Downstream key check data is unavailable; this lane cannot be judged."
+    },
+    "drawer": {
+      "title": "Eligible downstream keys for this model",
+      "subtitle": "{{site}} / {{account}} / {{token}} · {{model}}",
+      "summary": "{{total}} eligible downstream keys, judged for this model",
+      "filterLabel": "Filter by this model's verdict",
+      "searchPlaceholder": "Search downstream key name",
+      "searchAria": "Search eligible downstream keys for this model",
+      "cap": "Cap ×{{rate}}",
+      "noCap": "No cap",
+      "billing": "Billing ×{{rate}}",
+      "evidence": "{{count}} comparable price class(es)",
+      "noEvidence": "No reconciled quotes in window",
+      "headroom": "Headroom {{value}}",
+      "viewDetail": "View check",
+      "viewDetailAria": "View the check details for downstream key {{name}}",
+      "pageSummary": "{{start}}–{{end}} of {{total}} eligible downstream keys",
+      "pageAria": "Eligible downstream keys for this model",
+      "empty": "No eligible downstream key matches the current filter.",
+      "emptyNone": "This model has no eligible downstream key.",
+      "back": "Back to eligible downstream keys",
+      "viewMappings": "View this upstream key in the mappings tab"
+    }
+  },
   "detail": {
     "title": "{{model}} / {{site}} · {{token}} · basis and tier details",
     "meta": "Rate × {{rate}} · reconciled {{rows}} rows · reported upstream {{actual}} · pre-rate listed {{listed}}",
@@ -168,22 +198,6 @@
       "weightedMissing": "Weighted equivalent not comparable",
       "unavailable": "Standard anchor not comparable: {{reason}}",
       "knownStandard": " · models.dev standard {{price}}"
-    },
-    "down": {
-      "label": "Eligible downstream key",
-      "key": "→ {{name}}",
-      "billing": "Rate cap ×{{rate}} · billed at standard × {{rate}} by default",
-      "billingUnlimited": "No rate cap · billed at standard × {{rate}} by default",
-      "maxEquiv": "Highest equivalent on this lane {{mult}}×",
-      "maxEquivClass": " ({{class}})",
-      "headroom": "Headroom {{value}}",
-      "clear": "Not inverted",
-      "inverted": "Inverted",
-      "invertedWeighted": "Inverted · weighted basis",
-      "uncomparable": "Not comparable on this lane",
-      "noEvidence": "No reconciled quote on this lane; cannot be judged",
-      "none": "No downstream key currently satisfies source, model scope and rate cap together; this lane is excluded from the downstream inversion comparison.",
-      "failed": "Downstream key check data is unavailable; this lane cannot be judged."
     }
   },
   "downstream": {

@@ -11,6 +11,7 @@ import {
   downstreamVerdict,
   effectiveRateOf,
   filterDownstreamPairs,
+  filterLaneDownstreamPairs,
   filterLedgerUpstreams,
   flaggedClasses,
   formatCostUsd,
@@ -19,6 +20,8 @@ import {
   formatPriceUsd,
   hasLedgerSignal,
   laneDownstreamVerdict,
+  laneDownstreamCounts,
+  laneDownstreamEvidence,
   laneDownstreamNames,
   laneKeyOf,
   ledgerModelOptions,
@@ -338,6 +341,58 @@ test('ledger lane status uses the lane model classes, not the pair-wide inverted
   });
   assert.equal(laneDownstreamVerdict(weightedOnly, 'gpt-6.2-sol'), 'inverted', 'weighted-only inversion still belongs to this lane');
   assert.equal(laneDownstreamVerdict(pair(), 'gpt-6.2-sol'), 'unverified', 'missing classes stay unknown');
+});
+
+test('ledger downstream summary counts, filters and evidence stay scoped to the lane model', () => {
+  const inverted = pair({
+    id: '10|3',
+    downstreamKeyId: 3,
+    downstream: { keyId: 3, name: 'invert-0.10', prefix: 'sk-inv', maxRate: '0.10', billingRate: '0.10' },
+    classes: [
+      { model: 'gpt-6.3-astra', class: 'input', equivalentMultiplier: '0.12', weightedEquivalentMultiplier: '0.12', status: 'inverted', weightedStatus: 'inverted' },
+      { model: 'gpt-6.2-sol', class: 'input', equivalentMultiplier: '0.08', weightedEquivalentMultiplier: '0.08', status: 'below', weightedStatus: 'below' },
+    ],
+  });
+  const clear = pair({
+    id: '10|2',
+    downstreamKeyId: 2,
+    downstream: { keyId: 2, name: 'open-0.14', prefix: 'sk-open', maxRate: '0.14', billingRate: '0.14' },
+    // The same pair is inverted for another model; this lane's verdict and headroom must
+    // still come from gpt-6.3-astra classes only.
+    inverted: true,
+    classes: [
+      { model: 'gpt-6.3-astra', class: 'input', equivalentMultiplier: '0.10', weightedEquivalentMultiplier: '0.12', status: 'below', weightedStatus: 'below' },
+      { model: 'gpt-6.2-sol', class: 'input', equivalentMultiplier: '0.20', weightedEquivalentMultiplier: '0.20', status: 'inverted', weightedStatus: 'inverted' },
+    ],
+  });
+  const unverified = pair({
+    id: '10|4',
+    downstreamKeyId: 4,
+    downstream: { keyId: 4, name: 'new-0.20', prefix: 'sk-new', maxRate: '0.20', billingRate: '0.20' },
+    classes: [
+      { model: 'gpt-6.2-sol', class: 'input', equivalentMultiplier: '0.05', weightedEquivalentMultiplier: '0.05', status: 'below', weightedStatus: 'below' },
+    ],
+  });
+  const lanePairs = [inverted, clear, unverified];
+
+  assert.deepEqual(laneDownstreamCounts(lanePairs, 'gpt-6.3-astra'), { all: 3, inverted: 1, clear: 1, unverified: 1 });
+  assert.deepEqual(laneDownstreamCounts(lanePairs, 'gpt-6.2-sol'), { all: 3, inverted: 1, clear: 2, unverified: 0 });
+  assert.deepEqual(laneDownstreamCounts([], 'gpt-6.3-astra'), { all: 0, inverted: 0, clear: 0, unverified: 0 });
+
+  assert.deepEqual(filterLaneDownstreamPairs(lanePairs, 'gpt-6.3-astra', 'all', '').map((item) => item.id), ['10|3', '10|2', '10|4']);
+  assert.deepEqual(filterLaneDownstreamPairs(lanePairs, 'gpt-6.3-astra', 'inverted', '').map((item) => item.id), ['10|3']);
+  assert.deepEqual(filterLaneDownstreamPairs(lanePairs, 'gpt-6.3-astra', 'clear', '').map((item) => item.id), ['10|2']);
+  assert.deepEqual(filterLaneDownstreamPairs(lanePairs, 'gpt-6.3-astra', 'unverified', '').map((item) => item.id), ['10|4']);
+  assert.deepEqual(filterLaneDownstreamPairs(lanePairs, 'gpt-6.3-astra', 'all', '  OPEN  ').map((item) => item.id), ['10|2']);
+  assert.deepEqual(filterLaneDownstreamPairs(lanePairs, 'gpt-6.3-astra', 'all', 'not-a-key').map((item) => item.id), []);
+
+  assert.deepEqual(laneDownstreamEvidence(clear, 'gpt-6.3-astra'), { comparableClasses: 1, headroom: '0.02' });
+  assert.deepEqual(laneDownstreamEvidence(inverted, 'gpt-6.3-astra'), { comparableClasses: 1, headroom: '-0.02' });
+  assert.deepEqual(
+    laneDownstreamEvidence(unverified, 'gpt-6.3-astra'),
+    { comparableClasses: 0, headroom: null },
+    'no comparable classes for this model → unknown, never pair.minHeadroom or 0',
+  );
 });
 
 test('downstream verdicts: unverified is neither pass nor inverted; zero headroom is called out', () => {
