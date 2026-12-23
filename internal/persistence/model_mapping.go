@@ -10,228 +10,18 @@ import (
 	"modelharbor/internal/domain"
 )
 
-// FR-POOL-036/037：模型名称映射存储、读取解析器与路由/渠道存量合并。
+// DEC-041 / FR-POOL-040：全局 model_name_mappings 已退役为只保留历史数据的旧表。
+// 运行时的真实路由改写由 Key 级映射（key_model_mapping.go）完成；这里只保留
+// 名称的 trim + lower 归一，以及启动时按大小写归一合并存量路由的历史逻辑。
 
-type sqlQuerier interface {
-	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
-	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
-	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
-}
-
-func loadModelMappingsQ(ctx context.Context, q sqlQuerier) ([]domain.ModelNameMapping, error) {
-	rows, err := q.QueryContext(ctx, `
-		SELECT id, alias, target, created_at, updated_at
-		FROM model_name_mappings ORDER BY alias, id`)
-	if err != nil {
-		return nil, wrap("list model mappings", err)
-	}
-	defer rows.Close()
-	out := make([]domain.ModelNameMapping, 0)
-	for rows.Next() {
-		var m domain.ModelNameMapping
-		var created, updated string
-		if err := rows.Scan(&m.ID, &m.Alias, &m.Target, &created, &updated); err != nil {
-			return nil, wrap("scan model mapping", err)
-		}
-		m.CreatedAt = parseTime(created)
-		m.UpdatedAt = parseTime(updated)
-		out = append(out, m)
-	}
-	return out, wrap("iterate model mappings", rows.Err())
-}
-
-// ListModelMappings 返回全部名称映射（按 alias 排序）。
-func (s *Store) ListModelMappings(ctx context.Context) ([]domain.ModelNameMapping, error) {
-	return loadModelMappingsQ(ctx, s.db)
-}
-
-// ModelNameResolver 读取当前映射表构造只读解析器；请求路径只读本地库，不联网。
+// ModelNameResolver 返回空的展示/路由归一解析器（只做小写裁剪），永不再读取旧全局映射表。
 func (s *Store) ModelNameResolver(ctx context.Context) (domain.ModelNameResolver, error) {
-	s.mappingMu.RLock()
-	if s.mappingReady {
-		cached := cloneModelResolver(s.mappingCache)
-		s.mappingMu.RUnlock()
-		return cached, nil
-	}
-	s.mappingMu.RUnlock()
-	list, err := s.ListModelMappings(ctx)
-	if err != nil {
-		return nil, err
-	}
-	resolver := domain.NewModelNameResolver(list)
-	s.mappingMu.Lock()
-	s.mappingCache = cloneModelResolver(resolver)
-	s.mappingReady = true
-	s.mappingMu.Unlock()
-	return resolver, nil
+	return domain.ModelNameResolver{}, nil
 }
 
-func cloneModelResolver(src domain.ModelNameResolver) domain.ModelNameResolver {
-	out := make(domain.ModelNameResolver, len(src))
-	for k, v := range src {
-		out[k] = v
-	}
-	return out
-}
-
-func (s *Store) invalidateModelResolver() {
-	s.mappingMu.Lock()
-	s.mappingReady = false
-	s.mappingCache = nil
-	s.mappingMu.Unlock()
-}
-
-// ResolveModelName 把下游输入或历史原始名解析为规范模型名。
+// ResolveModelName 把历史原始名归一为规范基础形式；不再有任何全局别名链。
 func (s *Store) ResolveModelName(ctx context.Context, name string) (string, error) {
-	resolver, err := s.ModelNameResolver(ctx)
-	if err != nil {
-		return "", err
-	}
-	return resolver.Canonical(name), nil
-}
-
-// GetModelMapping 读取单个映射；不存在返回 ErrNotFound。
-func (s *Store) GetModelMapping(ctx context.Context, id int64) (domain.ModelNameMapping, error) {
-	var m domain.ModelNameMapping
-	var created, updated string
-	err := s.db.QueryRowContext(ctx, `
-		SELECT id, alias, target, created_at, updated_at
-		FROM model_name_mappings WHERE id=?`, id).
-		Scan(&m.ID, &m.Alias, &m.Target, &created, &updated)
-	if err != nil {
-		return m, wrap("get model mapping", err)
-	}
-	m.CreatedAt = parseTime(created)
-	m.UpdatedAt = parseTime(updated)
-	return m, nil
-}
-
-// CreateModelMapping 新增 alias → target；重复别名返回 ErrDuplicate，名称/环错误返回 *domain.ValidationError。
-// 写入与存量路由合并处于同一事务，提交后递增目录版本。
-func (s *Store) CreateModelMapping(ctx context.Context, alias, target string) (domain.ModelNameMapping, error) {
-	now := nowString()
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return domain.ModelNameMapping{}, wrap("begin create model mapping", err)
-	}
-	defer tx.Rollback()
-
-	existing, err := loadModelMappingsQ(ctx, tx)
-	if err != nil {
-		return domain.ModelNameMapping{}, err
-	}
-	item := domain.ModelNameMapping{Alias: alias, Target: target}
-	next := append(append([]domain.ModelNameMapping(nil), existing...), item)
-	normalizedAlias := domain.NormalizeModelName(item.Alias)
-	for _, old := range existing {
-		if old.Alias == normalizedAlias {
-			return domain.ModelNameMapping{}, ErrDuplicate
-		}
-	}
-	if err := domain.ValidateModelMappings(next); err != nil {
-		return domain.ModelNameMapping{}, err
-	}
-	item = next[len(next)-1]
-	res, err := tx.ExecContext(ctx, `
-		INSERT INTO model_name_mappings(alias, target, created_at, updated_at) VALUES(?,?,?,?)`,
-		item.Alias, item.Target, now, now)
-	if err != nil {
-		return domain.ModelNameMapping{}, wrap("insert model mapping", err)
-	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		return domain.ModelNameMapping{}, wrap("model mapping id", err)
-	}
-	if _, err := reconcileModelNamesTx(ctx, tx); err != nil {
-		return domain.ModelNameMapping{}, err
-	}
-	if err := tx.Commit(); err != nil {
-		return domain.ModelNameMapping{}, wrap("commit create model mapping", err)
-	}
-	s.invalidateModelResolver()
-	if _, err := s.BumpCatalog(ctx); err != nil {
-		return domain.ModelNameMapping{}, err
-	}
-	return s.GetModelMapping(ctx, id)
-}
-
-// UpdateModelMapping 修改映射并同步合并路由；目标不存在返回 ErrNotFound，别名冲突返回 ErrDuplicate。
-func (s *Store) UpdateModelMapping(ctx context.Context, id int64, alias, target string) (domain.ModelNameMapping, error) {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return domain.ModelNameMapping{}, wrap("begin update model mapping", err)
-	}
-	defer tx.Rollback()
-
-	existing, err := loadModelMappingsQ(ctx, tx)
-	if err != nil {
-		return domain.ModelNameMapping{}, err
-	}
-	found := false
-	next := make([]domain.ModelNameMapping, len(existing))
-	copy(next, existing)
-	for i := range next {
-		if next[i].ID == id {
-			found = true
-			next[i].Alias, next[i].Target = alias, target
-		}
-	}
-	if !found {
-		return domain.ModelNameMapping{}, ErrNotFound
-	}
-	normalizedAlias := domain.NormalizeModelName(alias)
-	for i := range next {
-		if next[i].ID != id && next[i].Alias == normalizedAlias {
-			return domain.ModelNameMapping{}, ErrDuplicate
-		}
-	}
-	if err := domain.ValidateModelMappings(next); err != nil {
-		return domain.ModelNameMapping{}, err
-	}
-	var updated domain.ModelNameMapping
-	for i := range next {
-		if next[i].ID == id {
-			updated = next[i]
-		}
-	}
-	now := nowString()
-	if _, err := tx.ExecContext(ctx, `
-		UPDATE model_name_mappings SET alias=?, target=?, updated_at=? WHERE id=?`,
-		updated.Alias, updated.Target, now, id); err != nil {
-		return domain.ModelNameMapping{}, wrap("update model mapping", err)
-	}
-	if _, err := reconcileModelNamesTx(ctx, tx); err != nil {
-		return domain.ModelNameMapping{}, err
-	}
-	if err := tx.Commit(); err != nil {
-		return domain.ModelNameMapping{}, wrap("commit update model mapping", err)
-	}
-	s.invalidateModelResolver()
-	if _, err := s.BumpCatalog(ctx); err != nil {
-		return domain.ModelNameMapping{}, err
-	}
-	return s.GetModelMapping(ctx, id)
-}
-
-// DeleteModelMapping 删除映射并立即按剩余映射重新归组路由；不存在返回 ErrNotFound。
-func (s *Store) DeleteModelMapping(ctx context.Context, id int64) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return wrap("begin delete model mapping", err)
-	}
-	defer tx.Rollback()
-	if err := execAffected(tx.ExecContext(ctx, `DELETE FROM model_name_mappings WHERE id=?`, id)); err != nil {
-		return err
-	}
-	if _, err := reconcileModelNamesTx(ctx, tx); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return wrap("commit delete model mapping", err)
-	}
-	s.invalidateModelResolver()
-	_, err = s.BumpCatalog(ctx)
-	return err
+	return domain.NormalizeModelName(name), nil
 }
 
 // ReconcileModelNames 在启动时按当前映射/大小写归一存量路由与渠道；幂等。
@@ -269,6 +59,7 @@ type reconcileChannel struct {
 	UpstreamModel string
 }
 
+// FR-POOL-037 的历史归并逻辑保留为纯大小写/空白归一：不再读取全局映射别名。
 // reconcileModelNamesTx 以渠道 upstream_model 为事实源归并路由：
 //   - 每个规范名只保留一条路由（优先当前名称已是规范名的路由，其次最小 ID）；
 //   - 同规范名但名称不同的路由：幸存者改名，其余路由的渠道迁入；
@@ -276,11 +67,8 @@ type reconcileChannel struct {
 //   - 空路由删除；墓碑按规范名合并、保留最新删除时间；
 //   - 新建目标路由时复制来源路由的调度设置，避免映射丢失人工调参。
 func reconcileModelNamesTx(ctx context.Context, tx *sql.Tx) (bool, error) {
-	mappings, err := loadModelMappingsQ(ctx, tx)
-	if err != nil {
-		return false, err
-	}
-	resolver := domain.NewModelNameResolver(mappings)
+	// DEC-041：全局旧表已退役；归一只做 trim + lower，Key 级映射不改写目录路由。
+	resolver := domain.ModelNameResolver{}
 
 	routeRows, err := tx.QueryContext(ctx, `SELECT id, name, strategy, enabled, created_at FROM routes ORDER BY id`)
 	if err != nil {

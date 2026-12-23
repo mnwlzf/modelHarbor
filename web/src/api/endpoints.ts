@@ -26,14 +26,16 @@ import type {
   GatewaySettings,
   KeyGroupsResponse,
   KeyItem,
+  KeyModelMapping,
+  KeyModelMappingPage,
+  KeyModelTargetOptionPage,
   KeyPolicy,
   KeyPreview,
+  KeyScopeKeyPage,
   KeySources,
   ManagementSettings,
   ManagementState,
   ModelCatalog,
-  ModelNameMapping,
-  ModelNameMappingList,
   ModelPoolConfig,
   ModelPoolsResponse,
   PlatformDetect,
@@ -116,15 +118,27 @@ export const api = {
   updateProfitSettings: (input: ProfitSettingsInput) =>
     put<ProfitSettings>(`${ADMIN}/profit/settings`, input),
   scheduler: () => get<SchedulerResponse>(`${ADMIN}/scheduler`),
-  // FR-POOL-036/037: alias -> canonical model name mappings. Every write merges existing
-  // routes on the backend and increments the catalog version.
-  modelMappings: () => get<ModelNameMappingList>(`${ADMIN}/model-mappings`),
-  createModelMapping: (input: { alias: string; target: string }) =>
-    post<ModelNameMapping>(`${ADMIN}/model-mappings`, input),
-  updateModelMapping: (id: number, input: { alias: string; target: string }) =>
-    put<ModelNameMapping>(`${ADMIN}/model-mappings/${id}`, input),
-  deleteModelMapping: (id: number) =>
-    del<{ deleted: true; id: number }>(`${ADMIN}/model-mappings/${id}`),
+  // FR-POOL-040: KeyScope model mappings. Every list is server-paginated and searched by
+  // `q`; a write takes effect for the key's next requests immediately and never touches
+  // another key or creates a route.
+  keyModelMappingKeys: (query: { page?: number; pageSize?: number; q?: string } = {}) =>
+    get<KeyScopeKeyPage>(withQuery(`${ADMIN}/key-model-mappings/keys`, query)),
+  keyModelMappings: (query: { keyId: number; page?: number; pageSize?: number; q?: string }) =>
+    get<KeyModelMappingPage>(withQuery(`${ADMIN}/key-model-mappings`, query)),
+  keyModelMappingTargets: (query: {
+    keyId: number;
+    page?: number;
+    pageSize?: number;
+    q?: string;
+  }) => get<KeyModelTargetOptionPage>(withQuery(`${ADMIN}/key-model-mappings/targets`, query)),
+  createKeyModelMapping: (input: { keyId: number; sourceModel: string; targetModel: string }) =>
+    post<KeyModelMapping>(`${ADMIN}/key-model-mappings`, input),
+  updateKeyModelMapping: (
+    id: number,
+    input: { sourceModel: string; targetModel: string },
+  ) => put<KeyModelMapping>(`${ADMIN}/key-model-mappings/${id}`, input),
+  deleteKeyModelMapping: (id: number) =>
+    del<{ deleted: true; id: number }>(`${ADMIN}/key-model-mappings/${id}`),
 
   listSites: () => get<{ sites: Site[]; total: number }>(`${ADMIN}/sites`),
   createSite: (input: { name: string; platform: string; baseUrl: string; enabled?: boolean; options?: SiteOptions }) =>

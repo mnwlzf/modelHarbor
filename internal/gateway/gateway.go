@@ -157,18 +157,31 @@ func (g *Gateway) serve(w http.ResponseWriter, r *http.Request, kind protocol.Ki
 	if !ok {
 		return
 	}
-	// FR-POOL-036：下游输入的模型名先归一/映射为规范名，再查路由、授权与记账；
-	// 渠道仍按自己的原始上游模型名发请求，响应公共模型名写回规范名。
-	canonical, err := g.store.ResolveModelName(ctx, meta.model)
-	if err != nil {
-		if ctx.Err() != nil {
+	// FR-POOL-040 / DEC-041：只按已鉴权的分发 Key 做一次单跳模型映射。
+	// 先对客户端请求名做 trim + lower 归一，并检查它在该 Key 的准入范围内；命中显式规则时
+	// 直接使用其目标路由名（不再作为别名二次解析），否则直通。旧全局映射不参与。
+	requestedModel := domain.NormalizeModelName(meta.model)
+	routedModel := requestedModel
+	var appliedMapping *domain.AppliedKeyModelMapping
+	if allowed, _, _ := key.ModelsAllow(requestedModel); allowed {
+		rule, mapErr := g.store.ResolveKeyModelMapping(ctx, key.ID, requestedModel)
+		if mapErr != nil {
+			if ctx.Err() != nil {
+				return
+			}
+			g.log.Error("gateway.key_model_mapping_unavailable", "requestId", requestID, "protocol", string(kind), "error", mapErr)
+			g.writeProtocolError(w, kind, http.StatusServiceUnavailable, domain.ReasonRoutingUnavailable, messageFor(domain.ReasonRoutingUnavailable))
 			return
 		}
-		g.log.Error("gateway.model_mapping_unavailable", "requestId", requestID, "protocol", string(kind), "error", err)
-		g.writeProtocolError(w, kind, http.StatusServiceUnavailable, domain.ReasonRoutingUnavailable, messageFor(domain.ReasonRoutingUnavailable))
-		return
+		if rule != nil {
+			routedModel = rule.TargetModel
+			appliedMapping = &domain.AppliedKeyModelMapping{
+				ID: rule.ID, SourceModel: rule.SourceModel, TargetModel: rule.TargetModel, UpdatedAt: rule.UpdatedAt,
+			}
+		}
 	}
-	meta.model = canonical
+	// 后续规划、选路、响应公共模型名与计费全部使用实际路由目标；历史请求同时保留请求名快照。
+	meta.model = routedModel
 
 	// 3 分发 Key 级 RPM 与并发（FR-DK-024）；超限 429，不建请求记录（FR-RT-034）。
 	if !g.capacity.AcquireKey(key.ID, key.MaxInflight) {
@@ -226,11 +239,13 @@ func (g *Gateway) serve(w http.ResponseWriter, r *http.Request, kind protocol.Ki
 	first, _ := nextCandidate(plan.Candidates, kind, nil)
 	keySnapshot := key
 	data := domain.RequestData{
-		KeyName:     key.Name,
-		KeySnapshot: &keySnapshot,
-		Model:       meta.model,
-		Protocol:    string(kind),
-		Stream:      meta.stream,
+		KeyName:             key.Name,
+		KeySnapshot:         &keySnapshot,
+		Model:               meta.model,
+		RequestedModel:      requestedModel,
+		AppliedModelMapping: appliedMapping,
+		Protocol:            string(kind),
+		Stream:              meta.stream,
 		Decision: domain.Decision{
 			RouteID:      plan.Route.ID,
 			RouteVersion: plan.Settings.Version,

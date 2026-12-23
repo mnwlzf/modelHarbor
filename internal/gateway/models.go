@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"net/http"
+	"sort"
 
 	"modelharbor/internal/domain"
 	"modelharbor/internal/protocol"
@@ -83,6 +84,31 @@ func (g *Gateway) visibleModels(w http.ResponseWriter, r *http.Request, key doma
 		g.log.Error("gateway.models_visibility_failed", "keyId", key.ID, "error", err)
 		g.writeProtocolError(w, kind, http.StatusServiceUnavailable, domain.CodeStorageError, "模型目录暂不可用")
 		return nil, false
+	}
+	// FR-POOL-040 / DEC-041：该 Key 的显式映射源名也属于它对外暴露的模型名。
+	// 只有源名仍在准入范围、且目标路由已通过既有静态可见性判定（不含冷却/探测失败）时才列出；
+	// 这里只读本地库和内存目录快照，不访问上游。
+	mappings, err := g.store.ListKeyModelMappingsByKey(r.Context(), key.ID)
+	if err != nil {
+		g.log.Error("gateway.models_mappings_failed", "keyId", key.ID, "error", err)
+		g.writeProtocolError(w, kind, http.StatusServiceUnavailable, domain.CodeStorageError, "模型目录暂不可用")
+		return nil, false
+	}
+	if len(mappings) > 0 {
+		visible := make(map[string]bool, len(models))
+		for _, name := range models {
+			visible[name] = true
+		}
+		for _, m := range mappings {
+			if allowed, _, _ := key.ModelsAllow(m.SourceModel); allowed && visible[m.TargetModel] {
+				visible[m.SourceModel] = true
+			}
+		}
+		models = make([]string, 0, len(visible))
+		for name := range visible {
+			models = append(models, name)
+		}
+		sort.Strings(models)
 	}
 	return models, true
 }

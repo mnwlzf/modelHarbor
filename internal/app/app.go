@@ -21,6 +21,7 @@ import (
 	"modelharbor/internal/httpapi"
 	"modelharbor/internal/httpapi/billingapi"
 	"modelharbor/internal/httpapi/keyapi"
+	"modelharbor/internal/httpapi/keymappingapi"
 	"modelharbor/internal/httpapi/requestapi"
 	"modelharbor/internal/httpapi/routeapi"
 	"modelharbor/internal/httpapi/standardapi"
@@ -128,6 +129,7 @@ func Build(cfg config.Config, version string, logger *slog.Logger) (*App, error)
 	keyapi.Mount(adminMux, keyapi.Deps{
 		Store: store, Vault: vault, Clock: clock, Catalog: cat, Logger: logger,
 	})
+	keymappingapi.Mount(adminMux, keymappingapi.Deps{Store: store, Clock: clock, Logger: logger})
 	routeapi.Mount(adminMux, routeapi.Deps{
 		Store: store, Clock: clock, Planner: planner, Worker: worker, Logger: logger,
 		First: firstWorker,

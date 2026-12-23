@@ -24,6 +24,7 @@ export const ROUTE_KITS: UiKitEntry[] = [
   { route: '/upstream/accounts', file: 'features/upstream/AccountsPage', kit: 'antd', reason: 'Account workbench / ledger switch with paginated upstream keys and accounts.' },
   { route: '/routing', file: 'features/routing/RoutingPage', kit: 'antd', reason: 'Route Tower and Pool Atlas cockpit; retained route-management drawer uses antd forms.' },
   { route: '/keys', file: 'features/keys/KeysPage', kit: 'antd', reason: 'Data-dense distribution key table and policy form.' },
+  { route: '/key-model-mappings', file: 'features/key-model-mappings/KeyModelMappingsPage', kit: 'antd', reason: 'KeyScope workspace: paginated key rail, server-paginated mapping table and target-picker drawer.' },
   { route: '/requests', file: 'features/requests/RequestsPage', kit: 'antd', reason: 'Server-paginated request log with filters.' },
   { route: '/cost', file: 'features/cost/CostPage', kit: 'antd', reason: 'Billing Bento cockpit with aggregate drill-down drawers.' },
   { route: '/profit', file: 'features/profit/ProfitPage', kit: 'antd', reason: 'Profit report: date filters, conclusion cards and breakdown tables.' },

@@ -28,6 +28,7 @@ import {
   shouldShowErrorPanel,
   type IdentityTemplates,
 } from './request-error';
+import { requestModelView } from './request-model';
 
 // FR-UI-015 请求详情：根记录、Key 快照（不含密钥）、候选链、尝试表与用量/费用来源。
 // FR-RT-032 请求详情保存候选完整快照与每次尝试的站点/账号/Key、HTTP、耗时、usage、费用来源。
@@ -560,6 +561,54 @@ function RequestDetailContent({ record }: { record: RequestRecord }) {
     return items;
   };
 
+  // FR-POOL-040: KeyScope dual-name visibility. `data.model` is the routed target; when
+  // the row also carries a different normalized request name or a matched key-mapping
+  // snapshot, show 原请求名 / 实际路由目标 / 命中 Key 映射. Passthrough and legacy rows keep
+  // the original single model row, so ordinary requests look unchanged.
+  const modelView = requestModelView(data);
+  const appliedMapping = modelView.applied;
+  const modelOverviewItems: NonNullable<DescriptionsProps['items']> = modelView.showDual
+    ? [
+        {
+          key: 'requestedModel',
+          label: t('requests.detail.requestedModel'),
+          children: modelView.requested || DASH,
+        },
+        {
+          key: 'model',
+          label: t('requests.detail.routedModel'),
+          children: modelView.routed || DASH,
+        },
+        ...(appliedMapping
+          ? [
+              {
+                key: 'appliedModelMapping',
+                label: (
+                  <Tooltip title={t('requests.detail.appliedMappingHint')}>
+                    {t('requests.detail.appliedModelMapping')}
+                  </Tooltip>
+                ),
+                children: (
+                  <Flex wrap align="center" gap={6}>
+                    <Typography.Text code>
+                      {`${appliedMapping.sourceModel} → ${appliedMapping.targetModel}`}
+                    </Typography.Text>
+                    <Typography.Text type="secondary">#{appliedMapping.id}</Typography.Text>
+                    {appliedMapping.updatedAt ? (
+                      <Typography.Text type="secondary">
+                        {t('requests.detail.appliedMappingAt', {
+                          time: timeText(appliedMapping.updatedAt),
+                        })}
+                      </Typography.Text>
+                    ) : null}
+                  </Flex>
+                ),
+              },
+            ]
+          : []),
+      ]
+    : [{ key: 'model', label: t('common:field.model'), children: data.model || DASH }];
+
   const overviewItems: DescriptionsProps['items'] = [
     {
       key: 'id',
@@ -582,7 +631,7 @@ function RequestDetailContent({ record }: { record: RequestRecord }) {
       label: <Tooltip title={t('requests.table.httpHint')}>{t('requests.detail.http')}</Tooltip>,
       children: httpText(data.httpStatus),
     },
-    { key: 'model', label: t('common:field.model'), children: data.model || DASH },
+    ...modelOverviewItems,
     { key: 'protocol', label: t('common:field.protocol'), children: enumLabel('protocol', data.protocol) },
     {
       key: 'stream',

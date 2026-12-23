@@ -565,7 +565,12 @@ type Usage struct {
 type RequestData struct {
 	KeyName     string     `json:"keyName,omitempty"`
 	KeySnapshot *KeyPolicy `json:"keySnapshot,omitempty"`
-	Model       string     `json:"model,omitempty"`
+	// Model 是实际路由/计费目标（命中 Key 级映射时为目标路由名，否则为归一小写的请求名）。
+	Model string `json:"model,omitempty"`
+	// RequestedModel 是客户端原始请求名归一后的值，用于与新目标做双名留痕（FR-POOL-040）。
+	RequestedModel string `json:"requestedModel,omitempty"`
+	// AppliedModelMapping 仅当本次请求命中该 Key 的显式映射时写入，是当时的规则快照。
+	AppliedModelMapping *AppliedKeyModelMapping `json:"appliedModelMapping,omitempty"`
 	// Platform 是读取时按规范公开模型名派生的模型平台（FR-UI-015），不落库。
 	Platform   string    `json:"platform,omitempty"`
 	Protocol   string    `json:"protocol,omitempty"`

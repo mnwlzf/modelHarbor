@@ -20,8 +20,8 @@ func TestBillingBackfillDetailAggregates(t *testing.T) {
 	f := newBillingFixture(t)
 	now := time.Date(2026, 12, 20, 10, 30, 0, 0, time.UTC)
 	const (
-		rawModel       = "rollback-alias"
-		canonicalModel = "rollback-model"
+		rawModel       = "Rollback-Alias"
+		canonicalModel = "rollback-alias"
 		day            = "2026-12-20"
 	)
 	exec := func(q string, args ...any) {
@@ -30,9 +30,7 @@ func TestBillingBackfillDetailAggregates(t *testing.T) {
 			t.Fatalf("exec %q: %v", q, err)
 		}
 	}
-	// 模型别名：任务与遥测存原始模型名，作用域/读取事件展示规范模型名。
-	exec(`INSERT INTO model_name_mappings(alias,target,created_at,updated_at) VALUES(?,?,?,?)`,
-		rawModel, canonicalModel, billingTime(now), billingTime(now))
+	// DEC-041：不再有全局别名；任务与遥测存原始模型名，作用域/读取事件只做大小写规范展示。
 
 	// 一个待回写行：pendingByModel 仍按原始模型名聚合（沿用 /billing/overview）。
 	exec(`INSERT INTO billing_pending(request_id,sequence,account_id,site_id,upstream_id,model,day,queued_at,status)
@@ -118,7 +116,7 @@ func TestBillingBackfillDetailAggregates(t *testing.T) {
 		t.Fatalf("pendingByModel = %+v", got.PendingByModel)
 	}
 
-	// scopes：扫描中的在前；其余 day DESC、model ASC。别名归一为规范名。
+	// scopes：扫描中的在前；其余 day DESC、model ASC。仅大小写归一，不按全局别名改写。
 	if len(got.Scopes) != 3 {
 		t.Fatalf("scopes = %d, want 3", len(got.Scopes))
 	}

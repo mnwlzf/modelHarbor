@@ -10,9 +10,7 @@ import { AboutCard } from './AboutCard';
 import { AppearanceCard } from './AppearanceCard';
 import { DangerZoneCard } from './DangerZoneCard';
 import { GatewaySettingsCard } from './GatewaySettingsCard';
-import { ModelMappingsCard } from './ModelMappingsCard';
 import { ProfitSettingsCard } from './ProfitSettingsCard';
-import { MODEL_MAPPINGS_QUERY_KEY } from './model-mapping-utils';
 import { ProbeSettingsCard } from './ProbeSettingsCard';
 import { PROBE_SETTINGS_QUERY_KEY } from './ProbeSettingsCard';
 import { SchedulerCard } from './SchedulerCard';
@@ -53,16 +51,12 @@ export default function SettingsPage() {
 
   // The bar reuses the cache entries the cards below already own; no extra endpoint.
   const schedulerQuery = useQuery({ queryKey: ['scheduler'], queryFn: api.scheduler });
-  const mappingsQuery = useQuery({
-    queryKey: MODEL_MAPPINGS_QUERY_KEY,
-    queryFn: api.modelMappings,
-  });
   const probeQuery = useQuery({
     queryKey: PROBE_SETTINGS_QUERY_KEY,
     queryFn: api.probeSettings,
   });
 
-  const queries = [schedulerQuery, mappingsQuery, probeQuery];
+  const queries = [schedulerQuery, probeQuery];
   const settled = queries.every((query) => query.isSuccess || query.isError) && !statusLoading;
   const errorCount = queries.filter((query) => query.isError).length + (statusError ? 1 : 0);
   // Unknown is never 0: the issue count is only a number once every source has answered.
@@ -97,11 +91,6 @@ export default function SettingsPage() {
       value: probeState ? <SettingsStatus state={probeState} /> : DASH,
     },
     {
-      key: 'mappings',
-      label: t('page.stats.mappings'),
-      value: mappingsQuery.data ? formatNumber(mappingsQuery.data.total, locale) : DASH,
-    },
-    {
       key: 'issues',
       label: t('page.stats.issues'),
       value: issuesValue,
@@ -113,7 +102,6 @@ export default function SettingsPage() {
     for (const queryKey of [
       ['status'],
       ['scheduler'],
-      MODEL_MAPPINGS_QUERY_KEY,
       PROBE_SETTINGS_QUERY_KEY,
       ['settings', 'gateway'],
     ]) {
@@ -152,7 +140,6 @@ export default function SettingsPage() {
               <Flex vertical gap="small">
                 <GatewaySettingsCard />
                 <SchedulerCard />
-                <ModelMappingsCard />
                 <AppearanceCard />
                 <AboutCard />
                 <DangerZoneCard />

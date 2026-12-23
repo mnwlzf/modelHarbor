@@ -9,12 +9,10 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"sync"
 	"time"
 
 	_ "modernc.org/sqlite"
 
-	"modelharbor/internal/domain"
 	"modelharbor/internal/secure"
 )
 
@@ -33,9 +31,6 @@ type Store struct {
 	path                   string
 	vault                  *secure.Vault
 	billingFirstReadJitter time.Duration // set at startup before workers start
-	mappingMu              sync.RWMutex
-	mappingCache           domain.ModelNameResolver
-	mappingReady           bool
 }
 
 // SetBillingFirstReadJitter configures the startup fallback before work begins.
@@ -85,7 +80,8 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	// FR-POOL-037：启动时按当前映射/大小写归一合并存量路由与渠道（幂等，不重写历史账本）。
+	// FR-POOL-037 的历史归并保留：启动时只按大小写/空白归一合并存量路由与渠道；
+	// DEC-041 起不再读取全局映射，Key 级映射也不改写路由目录。
 	if err := s.ReconcileModelNames(context.Background()); err != nil {
 		db.Close()
 		return nil, err

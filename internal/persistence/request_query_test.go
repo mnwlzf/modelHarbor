@@ -111,10 +111,8 @@ func TestRequestListSQLPaginationFilteringAndSummary(t *testing.T) {
 func TestRequestModelMappingFilterUsesCanonicalAliases(t *testing.T) {
 	s := openTestStore(t)
 	ctx := context.Background()
-	if _, err := s.CreateModelMapping(ctx, "vendor-flash", "deepseek-v4.1-flash"); err != nil {
-		t.Fatal(err)
-	}
-	for i, raw := range []string{"DeepSeek-v4.1-flash", "Vendor-FLASH"} {
+	// DEC-041：历史请求筛选只做大小写/空白归一，不再按全局别名把不同模型归在一起。
+	for i, raw := range []string{"DeepSeek-v4.1-flash", "DEEPSEEK-V4.1-FLASH"} {
 		if _, err := s.CreateRequest(ctx, domain.RequestRecord{
 			StartedAt: time.Now().UTC().Add(time.Duration(i) * time.Second),
 			Status:    domain.RequestSucceeded,
@@ -125,7 +123,7 @@ func TestRequestModelMappingFilterUsesCanonicalAliases(t *testing.T) {
 	}
 	items, err := s.ListRequests(ctx, domain.RequestFilter{Model: "deepseek-v4.1-flash", Page: 1, PageSize: 20})
 	if err != nil || len(items) != 2 {
-		t.Fatalf("canonical alias filter len=%d err=%v", len(items), err)
+		t.Fatalf("normalized model filter len=%d err=%v", len(items), err)
 	}
 	summary, err := s.SummarizeRequests(ctx, domain.RequestFilter{Model: "deepseek-v4.1-flash"})
 	if err != nil || summary.Models["deepseek-v4.1-flash"] != 2 || summary.Total != 2 {

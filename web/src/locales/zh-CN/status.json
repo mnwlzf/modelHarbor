@@ -73,6 +73,13 @@
     "stable_first": "稳定优先",
     "balanced": "均衡"
   },
+  "keyModelTarget": {
+    "target_not_found": "目标路由已不存在，请改选其他真实路由",
+    "route_disabled": "目标路由已停用",
+    "target_not_allowed": "目标不在当前 Key 的准入范围内",
+    "no_active_channel": "目标路由没有启用的通道",
+    "no_rate_match": "没有通道落在当前 Key 的倍率窗口内"
+  },
   "billingMode": {
     "balance": "余额计费",
     "subscription": "订阅计费",

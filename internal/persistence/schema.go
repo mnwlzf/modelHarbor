@@ -82,6 +82,21 @@ CREATE TABLE IF NOT EXISTS model_name_mappings (
 	updated_at TEXT NOT NULL
 );
 
+-- FR-POOL-040 / DEC-041：Key 级模型映射（每把分发 Key 独立的客户端请求名 → 目标路由名）。
+-- 全局 model_name_mappings 仅作为退役旧表保留，运行时不读取、不写入。
+-- source_model/target_model 均为裁剪并转小写后的名称；目标必须是 routes.name 中已存在的规范名。
+CREATE TABLE IF NOT EXISTS downstream_key_model_mappings (
+	id           INTEGER PRIMARY KEY AUTOINCREMENT,
+	key_id       INTEGER NOT NULL REFERENCES downstream_keys(id) ON DELETE CASCADE,
+	source_model TEXT NOT NULL,
+	target_model TEXT NOT NULL,
+	created_at   TEXT NOT NULL,
+	updated_at   TEXT NOT NULL,
+	UNIQUE (key_id, source_model)
+);
+CREATE INDEX IF NOT EXISTS idx_key_model_mappings_key_updated
+	ON downstream_key_model_mappings(key_id, updated_at DESC, id DESC);
+
 CREATE TABLE IF NOT EXISTS token_gateway_settings (
 	token_id INTEGER PRIMARY KEY REFERENCES account_tokens(id) ON DELETE CASCADE,
 	settings TEXT NOT NULL DEFAULT '{}'

@@ -73,6 +73,13 @@
     "stable_first": "Stable first",
     "balanced": "Balanced"
   },
+  "keyModelTarget": {
+    "target_not_found": "The target route no longer exists. Pick another real route.",
+    "route_disabled": "The target route is disabled.",
+    "target_not_allowed": "The target is outside this key's admission scope.",
+    "no_active_channel": "The target route has no enabled channels.",
+    "no_rate_match": "No channel falls within this key's rate window."
+  },
   "billingMode": {
     "balance": "Balance",
     "subscription": "Subscription",

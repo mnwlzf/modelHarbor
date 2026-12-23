@@ -233,6 +233,11 @@
     "detail": {
       "title": "请求详情 #{{id}}",
       "loadError": "读取请求详情失败",
+      "requestedModel": "原请求名",
+      "routedModel": "实际路由目标",
+      "appliedModelMapping": "命中 Key 映射",
+      "appliedMappingHint": "本次请求命中了该 Key 当时保存的显式映射；之后的修改或删除不会改写这条历史请求。",
+      "appliedMappingAt": "规则保存于 {{time}}",
       "overview": "请求概况",
       "usageCost": "用量与费用",
       "keySnapshotTitle": "Key 快照",

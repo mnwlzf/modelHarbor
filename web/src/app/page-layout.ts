@@ -11,6 +11,7 @@ export const FLUSH_ROUTES: readonly string[] = [
   '/upstream',
   '/routing',
   '/keys',
+  '/key-model-mappings',
   '/cost',
   '/profit',
   '/pricing',

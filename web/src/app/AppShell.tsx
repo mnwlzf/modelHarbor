@@ -34,6 +34,7 @@ import {
   MenuFoldOutlined,
   MenuUnfoldOutlined,
   MoonOutlined,
+  NodeIndexOutlined,
   RiseOutlined,
   SettingOutlined,
   TagsOutlined,
@@ -65,6 +66,7 @@ const pageLabelKeys: Record<string, string> = {
   '/upstream/accounts': 'nav.accounts',
   '/routing': 'nav.routing',
   '/keys': 'nav.keys',
+  '/key-model-mappings': 'nav.keyModelMappings',
   '/requests': 'nav.requests',
   '/cost': 'nav.cost',
   '/profit': 'nav.profit',
@@ -170,6 +172,7 @@ export default function AppShell() {
         children: [
           { key: '/routing', icon: <BranchesOutlined />, label: menuLabel('/routing', t('nav.routing')) },
           { key: '/keys', icon: <KeyOutlined />, label: menuLabel('/keys', t('nav.keys')) },
+          { key: '/key-model-mappings', icon: <NodeIndexOutlined />, label: menuLabel('/key-model-mappings', t('nav.keyModelMappings')) },
         ],
       },
       {

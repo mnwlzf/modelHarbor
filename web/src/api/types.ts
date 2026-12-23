@@ -949,10 +949,24 @@ export interface Attempt {
   data: AttemptData;
 }
 
+// FR-POOL-040: snapshot of the explicit KeyScope mapping a request matched. It is recorded
+// at request time and never rewritten when the rule is later edited or deleted.
+export interface AppliedModelMapping {
+  id: number;
+  sourceModel: string;
+  targetModel: string;
+  updatedAt?: string;
+}
+
 export interface RequestData {
   keyName?: string;
   keySnapshot?: KeyPolicy;
+  /** The routed target model actually called (kept as the primary `model` for old rows). */
   model?: string;
+  /** Normalized client request name; always set on new records, absent on legacy rows. */
+  requestedModel?: string;
+  /** Present only when this request matched an explicit mapping belonging to its key. */
+  appliedModelMapping?: AppliedModelMapping;
   platform?: string;
   protocol?: string;
   stream?: boolean;
@@ -1081,19 +1095,134 @@ export interface SchedulerResponse {
   note: string;
 }
 
-// FR-POOL-036/037: admin-maintained alias -> canonical model name mappings. The backend
-// stores both sides trimmed and lowercased and returns the list sorted by alias.
-export interface ModelNameMapping {
+// FR-POOL-040: KeyScope — model mappings scoped to one distribution key (DEC-041).
+// Every rule is (keyId, source request name) → one real route target; there is no global
+// alias table anymore. List endpoints all return the same server-page envelope.
+
+export interface KeyModelScope {
+  mode: 'allow' | 'all';
+  allow: string[];
+  exclude: string[];
+}
+
+export interface KeyScopeStats {
+  requestCount: number;
+  succeeded: number;
+  failed: number;
+  outcomeUnknown: number;
+  cancelled: number;
+  running: number;
+  modelCount: number;
+  mappingCount: number;
+}
+
+/** One card in the key rail: identity, policy, scope and real request/mapping counts. */
+export interface KeyScopeKey {
   id: number;
-  alias: string;
-  target: string;
+  name: string;
+  prefix: string;
+  enabled: boolean;
+  revoked?: boolean;
+  minRate: number | null;
+  maxRate: number | null;
+  strategy: string;
+  version: number;
+  scope: KeyModelScope;
+  createdAt: string;
+  stats: KeyScopeStats;
+}
+
+/** Historical request outcome counts for one client request name under one key. */
+export interface KeyModelTraffic {
+  total: number;
+  succeeded: number;
+  failed: number;
+  outcomeUnknown: number;
+  cancelled: number;
+  running: number;
+  protocols: string[];
+}
+
+/**
+ * Static preflight for a target route. `eligible` only reflects route/channel/rate-window
+ * configuration; it is not live health and never guarantees a request will be forwarded.
+ * Known non-empty reasonCode values: target_not_found, route_disabled, target_not_allowed,
+ * no_active_channel, no_rate_match; eligible rows carry an empty reasonCode.
+ */
+export interface KeyModelTargetInfo {
+  routeId: number | null;
+  enabled: boolean;
+  activeChannels: number;
+  ratePassChannels: number;
+  rateMin: number | null;
+  rateMax: number | null;
+  upstreamNames: string[];
+  eligible: boolean;
+  reasonCode: string;
+  reasonMessage: string;
+}
+
+/** One row of the selected key's model list: observed request names ∪ explicit mappings. */
+export interface KeyModelRow {
+  sourceModel: string;
+  mapped: boolean;
+  mappingId: number | null;
+  targetModel: string;
+  createdAt: string | null;
+  updatedAt: string | null;
+  sourceAllowed: boolean;
+  traffic: KeyModelTraffic;
+  target: KeyModelTargetInfo;
+}
+
+export interface KeyModelMappingSummary {
+  observedModelCount: number;
+  explicitMappingCount: number;
+  rowCount: number;
+}
+
+/** Persisted rule; both names are normalized to trimmed lowercase by the server. */
+export interface KeyModelMapping {
+  id: number;
+  keyId: number;
+  sourceModel: string;
+  targetModel: string;
   createdAt: string;
   updatedAt: string;
 }
 
-export interface ModelNameMappingList {
-  items: ModelNameMapping[];
+/** GET /key-model-mappings/keys — server-paginated key rail. */
+export interface KeyScopeKeyPage {
+  items: KeyScopeKey[];
   total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
+
+/** GET /key-model-mappings?keyId= — selected key context, rows and summary. */
+export interface KeyModelMappingPage {
+  key: KeyScopeKey;
+  items: KeyModelRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  summary: KeyModelMappingSummary;
+}
+
+/** GET /key-model-mappings/targets — directory option; routeId is always present here. */
+export interface KeyModelTargetOption extends Omit<KeyModelTargetInfo, 'routeId'> {
+  name: string;
+  routeId: number;
+}
+
+export interface KeyModelTargetOptionPage {
+  items: KeyModelTargetOption[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
 }
 
 export interface PlatformDetect {

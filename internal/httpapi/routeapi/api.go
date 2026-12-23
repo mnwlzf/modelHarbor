@@ -30,8 +30,8 @@ type Deps struct {
 	Planner *routing.Planner
 	Worker  *modelpool.Worker
 	// First 是独立首探队列（FR-POOL-038）；未注入时 probe-reset 只重建 pending 证据行。
-	First   *modelpool.FirstWorker
-	Logger  *slog.Logger
+	First  *modelpool.FirstWorker
+	Logger *slog.Logger
 	// Decisions 读取本地探测决策（FR-POOL-022/034），由 *persistence.Store 实现。
 	// 未注入时 timeline 只返回探测事件、overview/timeline 的 decisionsAvailable=false，
 	// 不返回伪造的决策行；注入后 timeline 按 at 合并事件与决策。
@@ -91,11 +91,8 @@ func Mount(mux *http.ServeMux, d Deps) {
 	// 注意：GET /tokens/{id}/probe-targets 由 upstreamapi 注册（同一 ServeMux 上重复注册会 panic），
 	// 本包只负责 model-pool 配置与 probe-reset。
 	mux.HandleFunc("GET /api/v1/admin/model-pools", d.handleModelPools)
-	// 模型名称映射（FR-POOL-036/037）：写入同步归并存量路由并递增目录版本。
-	mux.HandleFunc("GET /api/v1/admin/model-mappings", d.handleListModelMappings)
-	mux.HandleFunc("POST /api/v1/admin/model-mappings", d.handleCreateModelMapping)
-	mux.HandleFunc("PUT /api/v1/admin/model-mappings/{id}", d.handleUpdateModelMapping)
-	mux.HandleFunc("DELETE /api/v1/admin/model-mappings/{id}", d.handleDeleteModelMapping)
+	// DEC-041：全局模型映射端点已退役；Key 级模型映射由 keymappingapi 挂载在
+	// /api/v1/admin/key-model-mappings（分页 Key、分页模型、真实路由目标预检）。
 	mux.HandleFunc("GET /api/v1/admin/tokens/{id}/model-pool", d.handleGetTokenModelPool)
 	mux.HandleFunc("PUT /api/v1/admin/tokens/{id}/model-pool", d.handlePutTokenModelPool)
 	mux.HandleFunc("POST /api/v1/admin/tokens/{id}/probe-reset", d.handleProbeReset)

@@ -17,6 +17,7 @@
     "accounts": "Accounts",
     "routing": "Model pools and routes",
     "keys": "Distribution keys",
+    "keyModelMappings": "Key model mapping",
     "requests": "Request log",
     "cost": "Cost and spending",
     "profit": "Project profit",

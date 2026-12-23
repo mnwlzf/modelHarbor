@@ -163,7 +163,8 @@ test('the settings page mounts probe and profit cards on their URL-backed tabs',
   assert.ok(page.includes('<ProfitSettingsCard />'), 'profit settings tab must mount its card');
   assert.ok(page.includes('<Tabs'), 'page must use antd Tabs');
   // The general tab keeps every existing card in order.
-  const order = ['<GatewaySettingsCard />', '<SchedulerCard />', '<ModelMappingsCard />', '<AppearanceCard />', '<AboutCard />', '<DangerZoneCard />'];
+  // The global ModelMappingsCard is retired; key-scoped mappings live on /key-model-mappings.
+  const order = ['<GatewaySettingsCard />', '<SchedulerCard />', '<AppearanceCard />', '<AboutCard />', '<DangerZoneCard />'];
   let cursor = -1;
   for (const card of order) {
     const index = page.indexOf(card);

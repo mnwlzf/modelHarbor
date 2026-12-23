@@ -17,6 +17,7 @@
     "accounts": "账号",
     "routing": "模型池与路由",
     "keys": "分发 Key",
+    "keyModelMappings": "Key 模型映射",
     "requests": "请求日志",
     "cost": "金额与消费",
     "profit": "盈亏分析",

@@ -233,6 +233,11 @@
     "detail": {
       "title": "Request details #{{id}}",
       "loadError": "Failed to load request details",
+      "requestedModel": "Requested name",
+      "routedModel": "Routed target",
+      "appliedModelMapping": "Matched key mapping",
+      "appliedMappingHint": "This request matched the explicit mapping saved for its key at the time; later edits or deletion do not rewrite this historical request.",
+      "appliedMappingAt": "Rule saved at {{time}}",
       "overview": "Overview",
       "usageCost": "Usage and cost",
       "keySnapshotTitle": "Key snapshot",
