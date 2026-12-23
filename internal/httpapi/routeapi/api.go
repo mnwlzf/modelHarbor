@@ -91,7 +91,7 @@ func Mount(mux *http.ServeMux, d Deps) {
 	// 注意：GET /tokens/{id}/probe-targets 由 upstreamapi 注册（同一 ServeMux 上重复注册会 panic），
 	// 本包只负责 model-pool 配置与 probe-reset。
 	mux.HandleFunc("GET /api/v1/admin/model-pools", d.handleModelPools)
-	// DEC-041：全局模型映射端点已退役；Key 级模型映射由 keymappingapi 挂载在
+	// DEC-042：全局模型映射端点已退役；Key 级模型映射由 keymappingapi 挂载在
 	// /api/v1/admin/key-model-mappings（分页 Key、分页模型、真实路由目标预检）。
 	mux.HandleFunc("GET /api/v1/admin/tokens/{id}/model-pool", d.handleGetTokenModelPool)
 	mux.HandleFunc("PUT /api/v1/admin/tokens/{id}/model-pool", d.handlePutTokenModelPool)

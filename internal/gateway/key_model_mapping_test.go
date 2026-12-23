@@ -11,7 +11,7 @@ import (
 	"modelharbor/internal/secure"
 )
 
-// FR-POOL-040 / DEC-041：Key 级映射端到端。
+// FR-POOL-040 / DEC-042：Key 级映射端到端。
 // 同名请求在 K1 命中显式映射走目标路由，K2 无规则仍直通；上游仍由通道原名发送；
 // 请求快照同时保留 requestedModel 与 routed model；目标停用时不回退原模型。
 func TestGatewayKeyScopedModelMappingEndToEnd(t *testing.T) {

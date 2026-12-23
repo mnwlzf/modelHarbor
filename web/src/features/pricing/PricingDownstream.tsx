@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { Link } from 'react-router-dom';
@@ -146,11 +146,76 @@ function isNegative(raw: string | null | undefined): boolean {
   return raw !== null && raw !== undefined && compareDecimalStrings(raw, '0') < 0;
 }
 
+// FR-UI-033：下游页签与上游台账抽屉共用同一份逐 pair 结论，避免两处口径漂移。
+export function DownstreamPairVerdict({
+  pair,
+  withSub,
+  locale,
+}: {
+  pair: PricingDownstreamPair;
+  withSub: boolean;
+  locale: string;
+}) {
+  const { t } = useTranslation(['pricing', 'common']);
+  const zeroTag = pair.zeroHeadroom ? (
+    <Tag className="mh-px-tag" color="orange">
+      {t('downstream.verdictTag.zeroHeadroom')}
+    </Tag>
+  ) : null;
+  if (pair.inverted) {
+    return (
+      <>
+        <span className="mh-px-verdict-line">
+          <Tag className="mh-px-tag" color="red">
+            {t('downstream.verdictTag.inverted')}
+          </Tag>
+          {zeroTag}
+        </span>
+        {withSub ? (
+          <span className="mh-px-sub">
+            {t('downstream.verdictSub.inverted', {
+              current: formatNumber(pair.invertedClasses, locale),
+              weighted: formatNumber(pair.weightedInvertedClasses, locale),
+            })}
+          </span>
+        ) : null}
+      </>
+    );
+  }
+  if (isPairVerified(pair)) {
+    return (
+      <>
+        <span className="mh-px-verdict-line">
+          <Tag className="mh-px-tag" color="green">
+            {t('downstream.verdictTag.clear')}
+          </Tag>
+          {zeroTag}
+        </span>
+        {withSub ? (
+          <span className="mh-px-sub">
+            {t('downstream.verdictSub.clear', { classes: formatNumber(pair.comparableClasses, locale) })}
+          </span>
+        ) : null}
+      </>
+    );
+  }
+  return (
+    <>
+      <span className="mh-px-verdict-line">
+        <Tag className="mh-px-tag">{t('downstream.verdictTag.unverified')}</Tag>
+        {zeroTag}
+      </span>
+      {withSub ? <span className="mh-px-sub">{t('downstream.verdictSub.unverified')}</span> : null}
+    </>
+  );
+}
+
 export type PricingDownstreamView = 'keys' | 'mappings';
 
 export interface PricingDownstreamProps {
   view?: PricingDownstreamView;
   data?: PricingDownstreamReport;
+  initialQuery?: string;
   loading: boolean;
   error: unknown;
   onRetry: () => void;
@@ -162,10 +227,10 @@ export interface PricingDownstreamProps {
 // paginated downstream key cards); `view="mappings"` is the independent upstream key →
 // eligible downstream key tab. Unverified mappings are explained (nominal headroom only)
 // and are never given fabricated quotes, margins or a pass verdict.
-export default function PricingDownstream({ view = 'keys', data, loading, error, onRetry, retrying, locale }: PricingDownstreamProps) {
+export default function PricingDownstream({ view = 'keys', data, initialQuery, loading, error, onRetry, retrying, locale }: PricingDownstreamProps) {
   const { t } = useTranslation(['pricing', 'common']);
   const [filter, setFilter] = useState<DownstreamFilter>('all');
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialQuery ?? '');
   const [openPairId, setOpenPairId] = useState<string | null>(null);
   const [mappingPage, setMappingPage] = useState(1);
   const [keyPage, setKeyPage] = useState(1);
@@ -234,60 +299,6 @@ export default function PricingDownstream({ view = 'keys', data, loading, error,
       : t('downstream.verdict.unverified', { unverifiedPairs: formatNumber(summary.unverifiedPairs, locale) });
 
   const headline = inverted ? t('downstream.headline.inverted', { count: formatNumber(summary.invertedPairs, locale) }) : summary.verifiedPairs > 0 ? t('downstream.headline.clear') : t('downstream.headline.unverified');
-
-  const renderVerdict = (pair: PricingDownstreamPair, withSub: boolean): ReactNode => {
-    const zeroTag = pair.zeroHeadroom ? (
-      <Tag className="mh-px-tag" color="orange">
-        {t('downstream.verdictTag.zeroHeadroom')}
-      </Tag>
-    ) : null;
-    if (pair.inverted) {
-      return (
-        <>
-          <span className="mh-px-verdict-line">
-            <Tag className="mh-px-tag" color="red">
-              {t('downstream.verdictTag.inverted')}
-            </Tag>
-            {zeroTag}
-          </span>
-          {withSub ? (
-            <span className="mh-px-sub">
-              {t('downstream.verdictSub.inverted', {
-                current: formatNumber(pair.invertedClasses, locale),
-                weighted: formatNumber(pair.weightedInvertedClasses, locale),
-              })}
-            </span>
-          ) : null}
-        </>
-      );
-    }
-    if (isPairVerified(pair)) {
-      return (
-        <>
-          <span className="mh-px-verdict-line">
-            <Tag className="mh-px-tag" color="green">
-              {t('downstream.verdictTag.clear')}
-            </Tag>
-            {zeroTag}
-          </span>
-          {withSub ? (
-            <span className="mh-px-sub">
-              {t('downstream.verdictSub.clear', { classes: formatNumber(pair.comparableClasses, locale) })}
-            </span>
-          ) : null}
-        </>
-      );
-    }
-    return (
-      <>
-        <span className="mh-px-verdict-line">
-          <Tag className="mh-px-tag">{t('downstream.verdictTag.unverified')}</Tag>
-          {zeroTag}
-        </span>
-        {withSub ? <span className="mh-px-sub">{t('downstream.verdictSub.unverified')}</span> : null}
-      </>
-    );
-  };
 
   const columns: TableColumnsType<PricingDownstreamPair> = [
     {
@@ -443,7 +454,11 @@ export default function PricingDownstream({ view = 'keys', data, loading, error,
       title: t('downstream.table.col.verdict'),
       key: 'verdict',
       width: 174,
-      render: (_, pair) => <div className="mh-px-d-verdict">{renderVerdict(pair, true)}</div>,
+      render: (_, pair) => (
+        <div className="mh-px-d-verdict">
+          <DownstreamPairVerdict pair={pair} withSub locale={locale} />
+        </div>
+      ),
     },
   ];
 
@@ -460,7 +475,6 @@ export default function PricingDownstream({ view = 'keys', data, loading, error,
       keyInfo={keyById.get(openPair.downstreamKeyId) ?? null}
       data={data}
       locale={locale}
-      renderVerdict={(pair) => renderVerdict(pair, true)}
     />
   ) : null;
 
@@ -765,10 +779,10 @@ interface DownstreamDrawerBodyProps {
   keyInfo: PricingDownstreamKey | null;
   data: PricingDownstreamReport;
   locale: string;
-  renderVerdict: (pair: PricingDownstreamPair) => ReactNode;
 }
 
-function DownstreamDrawerBody({ pair, keyInfo, data, locale, renderVerdict }: DownstreamDrawerBodyProps) {
+// FR-UI-033：上游台账的「本模型可用下游 Key」抽屉也复用这份逐 pair 核对明细。
+export function DownstreamDrawerBody({ pair, keyInfo, data, locale }: DownstreamDrawerBodyProps) {
   const { t } = useTranslation(['pricing', 'common']);
   const verified = isPairVerified(pair);
   const billingRate = downstreamBillingRateOf(pair);
@@ -809,7 +823,9 @@ function DownstreamDrawerBody({ pair, keyInfo, data, locale, renderVerdict }: Do
             })}
           </small>
         </div>
-        <div className="mh-px-dp-verdict">{renderVerdict(pair)}</div>
+        <div className="mh-px-dp-verdict">
+          <DownstreamPairVerdict pair={pair} withSub locale={locale} />
+        </div>
       </div>
 
       {!verified ? (

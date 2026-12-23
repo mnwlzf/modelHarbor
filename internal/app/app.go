@@ -162,6 +162,7 @@ func (a *App) StartWorkers(ctx context.Context) {
 	a.Worker.Start(ctx)
 	a.First.Start(ctx)
 	go a.runProbeHistoryPruner(ctx)
+	go a.runRequestLogRetention(ctx)
 	if a.Billing != nil {
 		a.Billing.Start(ctx)
 	}

@@ -255,7 +255,7 @@ func normalizeProfitRules(in domain.ProfitRules) (domain.ProfitRules, bool) {
 	return out, true
 }
 
-// FR-BILL-045: 盈亏统计口径独立于系统设置，供盈亏分析页的「统计口径」抽屉读写。
+// FR-BILL-045: 盈亏统计口径独立于系统设置，供盈亏分析页的「统计口径」弹窗读写。
 func (h *handlers) handleProfitScope(w http.ResponseWriter, r *http.Request) {
 	if !h.storageReady(w) {
 		return

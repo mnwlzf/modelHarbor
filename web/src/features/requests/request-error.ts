@@ -99,6 +99,27 @@ export function attemptIdentity(
   };
 }
 
+export interface RequestAttemptsSource {
+  attempts?: AttemptIdentitySource[] | null;
+  data?: { attempts?: AttemptIdentitySource[] | null } | null;
+}
+
+// FR-UI-015: the request list's upstream column describes the last actual attempt.
+// Candidates alone are not proof of use and must never be presented as the used upstream.
+export function requestLastAttempt(
+  record: RequestAttemptsSource | null | undefined,
+): AttemptIdentitySource | null {
+  const attempts = record?.attempts ?? record?.data?.attempts ?? [];
+  return attempts.length > 0 ? attempts[attempts.length - 1] : null;
+}
+
+// A missing name is not evidence of absence when an ID still identifies the entity.
+export function identityHasEvidence(identity: RequestIdentity): boolean {
+  return [identity.site, identity.account, identity.token].some(
+    (item) => item.name !== null || item.id !== null,
+  );
+}
+
 function interpolate(template: string, values: Record<string, string>): string {
   return template.replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, (match, key: string) =>
     Object.prototype.hasOwnProperty.call(values, key) ? values[key] : match,

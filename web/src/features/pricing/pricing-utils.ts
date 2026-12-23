@@ -563,6 +563,52 @@ export function laneDownstreamVerdict(
     : 'unverified';
 }
 
+// FR-UI-033：台账行内只显示固定高度的汇总，明细按「本行模型」汇总/筛选/分页。
+// 计数与筛选必须复用 laneDownstreamVerdict，不能退回整组 pair.inverted。
+export function laneDownstreamCounts<T extends Pick<DownstreamPairLike, 'classes'>>(
+  pairs: readonly T[],
+  model: string,
+): Record<DownstreamFilter, number> {
+  const counts: Record<DownstreamFilter, number> = { all: pairs.length, inverted: 0, clear: 0, unverified: 0 };
+  for (const pair of pairs) counts[laneDownstreamVerdict(pair, model)] += 1;
+  return counts;
+}
+
+export function filterLaneDownstreamPairs<T extends Pick<DownstreamPairLike, 'classes' | 'downstream'>>(
+  pairs: readonly T[],
+  model: string,
+  filter: DownstreamFilter,
+  query: string,
+): T[] {
+  const needle = query.trim().toLowerCase();
+  return pairs.filter((pair) => {
+    if (filter !== 'all' && laneDownstreamVerdict(pair, model) !== filter) return false;
+    return needle.length === 0 || pair.downstream.name.toLowerCase().includes(needle);
+  });
+}
+
+// 抽屉每一项的安全垫只算本模型价类：取当前档与加权等效的较大值，再用下游计费倍率相减。
+// 没有本模型的当前档可比价类时返回 null，不沿用整组 pair.minHeadroom 或名义值。
+export function laneDownstreamEvidence(
+  pair: Pick<DownstreamPairLike, 'classes' | 'downstream'>,
+  model: string,
+): { comparableClasses: number; headroom: string | null } {
+  const classes = (pair.classes ?? []).filter((item) => item.model === model);
+  let worst: string | null = null;
+  for (const item of classes) {
+    for (const multiplier of [item.equivalentMultiplier, item.weightedEquivalentMultiplier]) {
+      if (multiplier !== null && multiplier !== undefined && (worst === null || compareDecimalStrings(multiplier, worst) > 0)) {
+        worst = multiplier;
+      }
+    }
+  }
+  const comparableClasses = classes.filter(
+    (item) => item.equivalentMultiplier !== null && item.equivalentMultiplier !== undefined,
+  ).length;
+  if (comparableClasses === 0 || worst === null) return { comparableClasses, headroom: null };
+  return { comparableClasses, headroom: subtractDecimalStrings(downstreamBillingRateOf(pair), worst) };
+}
+
 export function downstreamFilterCounts(pairs: readonly DownstreamPairLike[]): Record<DownstreamFilter, number> {
   const counts: Record<DownstreamFilter, number> = { all: pairs.length, inverted: 0, clear: 0, unverified: 0 };
   for (const pair of pairs) counts[downstreamVerdict(pair)] += 1;

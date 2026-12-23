@@ -55,6 +55,7 @@
   "invalid_key_policy": "Invalid key policy.",
   "invalid_limit": "Invalid limit.",
   "invalid_log_purge": "Invalid cleanup cutoff or confirmation phrase. No logs were deleted.",
+  "invalid_log_retention": "Request log retention must be a whole number of days from 1 to 3650. The setting was not changed.",
   "invalid_management_credential": "The upstream rejected the management credential. Check it.",
   "invalid_model": "Invalid model parameter.",
   "invalid_model_mapping": "Invalid model name mapping: names must be non-empty, at most 200 characters, contain no control characters, and must not form a cycle.",

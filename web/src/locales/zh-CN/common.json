@@ -146,7 +146,8 @@
   "unit": {
     "ms": "毫秒",
     "seconds": "秒",
-    "minutes": "分钟"
+    "minutes": "分钟",
+    "days": "天"
   },
   "timezone": {
     "label": "业务时区",

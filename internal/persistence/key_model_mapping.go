@@ -12,7 +12,7 @@ import (
 	"modelharbor/internal/domain"
 )
 
-// FR-POOL-040 / DEC-041：按分发 Key 生效的模型映射持久化与静态预检。
+// FR-POOL-040 / DEC-042：按分发 Key 生效的模型映射持久化与静态预检。
 // 全局 model_name_mappings 已退役；本文件只读写 downstream_key_model_mappings。
 
 // ----------------------------- CRUD -----------------------------

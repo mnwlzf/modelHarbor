@@ -171,6 +171,8 @@
       "startedAt": "Started",
       "duration": "Duration (ms)",
       "keyName": "Distribution key",
+      "upstreamIdentity": "Upstream site / account / key",
+      "upstreamIdentityHint": "Shows the upstream site, account and upstream key of the last actual attempt; open request details for the full attempt chain. Shows — when no attempt was recorded.",
       "platform": "Platform",
       "statusHint": "Business state mapped from the request status; the technical status is shown in the details.",
       "http": "Logical HTTP result",

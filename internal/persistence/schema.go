@@ -82,7 +82,7 @@ CREATE TABLE IF NOT EXISTS model_name_mappings (
 	updated_at TEXT NOT NULL
 );
 
--- FR-POOL-040 / DEC-041：Key 级模型映射（每把分发 Key 独立的客户端请求名 → 目标路由名）。
+-- FR-POOL-040 / DEC-042：Key 级模型映射（每把分发 Key 独立的客户端请求名 → 目标路由名）。
 -- 全局 model_name_mappings 仅作为退役旧表保留，运行时不读取、不写入。
 -- source_model/target_model 均为裁剪并转小写后的名称；目标必须是 routes.name 中已存在的规范名。
 CREATE TABLE IF NOT EXISTS downstream_key_model_mappings (
@@ -313,6 +313,23 @@ CREATE TABLE IF NOT EXISTS model_pool_probe_events (
 );
 
 CREATE INDEX IF NOT EXISTS idx_probe_events_token ON model_pool_probe_events(token_id, at);
+
+-- FR-BILL-016/037/047: 探测成本事实独立于可清理的探测事件保存。报表只读本表，
+-- 探测事件按 168h/可配保留期分批删除后，历史探测成本与 unpriced 证据不丢失。
+CREATE TABLE IF NOT EXISTS model_pool_probe_cost_facts (
+	event_id           INTEGER PRIMARY KEY,
+	token_id           INTEGER NOT NULL,
+	account_id         INTEGER NOT NULL DEFAULT 0,
+	model              TEXT NOT NULL,
+	at                 TEXT NOT NULL,
+	cost_usd           TEXT,
+	cost_source        TEXT NOT NULL DEFAULT '',
+	input_tokens       INTEGER,
+	output_tokens      INTEGER,
+	cache_read_tokens  INTEGER,
+	cache_write_tokens INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_probe_cost_facts_at ON model_pool_probe_cost_facts(at);
 
 
 CREATE TABLE IF NOT EXISTS model_pool_probe_decisions (

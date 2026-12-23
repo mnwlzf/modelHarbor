@@ -10,7 +10,7 @@ import (
 	"modelharbor/internal/domain"
 )
 
-// DEC-041 / FR-POOL-040：全局 model_name_mappings 已退役为只保留历史数据的旧表。
+// DEC-042 / FR-POOL-040：全局 model_name_mappings 已退役为只保留历史数据的旧表。
 // 运行时的真实路由改写由 Key 级映射（key_model_mapping.go）完成；这里只保留
 // 名称的 trim + lower 归一，以及启动时按大小写归一合并存量路由的历史逻辑。
 
@@ -67,7 +67,7 @@ type reconcileChannel struct {
 //   - 空路由删除；墓碑按规范名合并、保留最新删除时间；
 //   - 新建目标路由时复制来源路由的调度设置，避免映射丢失人工调参。
 func reconcileModelNamesTx(ctx context.Context, tx *sql.Tx) (bool, error) {
-	// DEC-041：全局旧表已退役；归一只做 trim + lower，Key 级映射不改写目录路由。
+	// DEC-042：全局旧表已退役；归一只做 trim + lower，Key 级映射不改写目录路由。
 	resolver := domain.ModelNameResolver{}
 
 	routeRows, err := tx.QueryContext(ctx, `SELECT id, name, strategy, enabled, created_at FROM routes ORDER BY id`)

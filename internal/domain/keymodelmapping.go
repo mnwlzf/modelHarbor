@@ -7,7 +7,7 @@ import (
 	"unicode/utf8"
 )
 
-// FR-POOL-040：按分发 Key 生效的模型映射（DEC-041）。
+// FR-POOL-040：按分发 Key 生效的模型映射（DEC-042）。
 //
 // 规则只属于一把分发 Key：source_model 精确匹配客户端请求名（裁剪 + 小写归一），
 // 单跳解析到 target_model（已存在的规范路由名）；不再读取全局 model_name_mappings。

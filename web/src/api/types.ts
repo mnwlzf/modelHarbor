@@ -1058,6 +1058,12 @@ export interface GatewaySettings {
   capabilitySoftTtl: number;
 }
 
+// NFR-REL-009: detailed request/attempt logs are auto-pruned at this age.
+// Financial tables are never part of this setting.
+export interface RetentionSettings {
+  requestLogRetentionDays: number;
+}
+
 // FR-POOL-038/039: global probe strategy (GET/PUT /admin/settings/probe).
 // PUT accepts any subset and returns the full object; invalid values are rejected
 // with 400 invalid_probe_settings.
@@ -1095,7 +1101,7 @@ export interface SchedulerResponse {
   note: string;
 }
 
-// FR-POOL-040: KeyScope — model mappings scoped to one distribution key (DEC-041).
+// FR-POOL-040: KeyScope — model mappings scoped to one distribution key (DEC-042).
 // Every rule is (keyId, source request name) → one real route target; there is no global
 // alias table anymore. List endpoints all return the same server-page envelope.
 

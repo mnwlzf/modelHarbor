@@ -111,7 +111,7 @@ func TestRequestListSQLPaginationFilteringAndSummary(t *testing.T) {
 func TestRequestModelMappingFilterUsesCanonicalAliases(t *testing.T) {
 	s := openTestStore(t)
 	ctx := context.Background()
-	// DEC-041：历史请求筛选只做大小写/空白归一，不再按全局别名把不同模型归在一起。
+	// DEC-042：历史请求筛选只做大小写/空白归一，不再按全局别名把不同模型归在一起。
 	for i, raw := range []string{"DeepSeek-v4.1-flash", "DEEPSEEK-V4.1-FLASH"} {
 		if _, err := s.CreateRequest(ctx, domain.RequestRecord{
 			StartedAt: time.Now().UTC().Add(time.Duration(i) * time.Second),

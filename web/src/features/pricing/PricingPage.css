@@ -541,25 +541,62 @@
   text-overflow: ellipsis;
 }
 
-.mh-px-downlink em {
-  color: var(--px-muted);
-  font-family: var(--px-num);
-  font-size: 9.2px;
-  font-style: normal;
-}
-
-.mh-px-downlink.is-danger {
-  color: var(--px-danger);
-}
-
-.mh-px-downlink.is-unverified {
-  color: var(--px-warn);
-}
-
 .mh-px-downlink.is-muted {
   color: var(--px-muted);
   font-family: inherit;
   font-size: 9.8px;
+}
+
+/* FR-UI-033：台账行内只保留固定高度汇总按钮，不再输出任何下游 Key 名称。 */
+.mh-px-downsummary {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  width: 100%;
+  max-width: 100%;
+  height: 19px;
+  margin-top: 2px;
+  padding: 0 5px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--px-brand) 22%, var(--px-border-soft));
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--px-brand) 5%, var(--px-surface));
+  color: var(--px-ink-2);
+  font: inherit;
+  font-size: 9.7px;
+  line-height: 1;
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+
+.mh-px-downsummary > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.mh-px-downsummary .anticon {
+  flex: 0 0 auto;
+  color: var(--px-muted);
+  font-size: 8.5px;
+}
+
+.mh-px-downsummary:hover {
+  border-color: color-mix(in srgb, var(--px-brand) 45%, var(--px-border-soft));
+  background: var(--px-brand-soft);
+  color: var(--px-brand);
+}
+
+.mh-px-downsummary:focus-visible {
+  outline: 2px solid var(--px-brand);
+  outline-offset: 1px;
+}
+
+.mh-px-downsummary:active {
+  background: color-mix(in srgb, var(--px-brand) 12%, var(--px-surface));
 }
 
 .mh-px-rate {
@@ -1590,6 +1627,143 @@
   padding: 16px;
 }
 
+/* FR-UI-033：本模型可用下游 Key 抽屉（固定汇总 → 可搜索/筛选/分页的明细）。 */
+.mh-px-ld-body {
+  padding: 13px 18px 22px;
+}
+
+.mh-px-ld-intro {
+  margin: 0 0 8px;
+  color: var(--px-ink-2);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.mh-px-ld-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.mh-px-ld-search {
+  width: 190px;
+}
+
+.mh-px-ld-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mh-px-ld-item {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--px-border-soft);
+  border-radius: 8px;
+  background: var(--px-surface-2);
+}
+
+.mh-px-ld-item.is-danger {
+  border-color: color-mix(in srgb, var(--px-danger) 36%, var(--px-border-soft));
+  background: var(--px-danger-bg);
+}
+
+.mh-px-ld-itemhead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mh-px-ld-itemhead .mh-px-tag {
+  flex: 0 0 auto;
+}
+
+.mh-px-ld-name {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mh-px-ld-name strong {
+  overflow: hidden;
+  color: var(--px-ink);
+  font-family: var(--px-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.mh-px-ld-name span {
+  color: var(--px-muted);
+  font-family: var(--px-num);
+  font-size: 9.8px;
+  line-height: 1.45;
+}
+
+.mh-px-ld-itemfoot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  margin-top: 5px;
+  color: var(--px-muted);
+  font-size: 9.8px;
+  line-height: 1.5;
+}
+
+.mh-px-ld-headroom {
+  color: var(--px-ink-2);
+  font-family: var(--px-num);
+}
+
+.mh-px-ld-headroom.is-danger {
+  color: var(--px-danger);
+  font-weight: 600;
+}
+
+.mh-px-ld-detail-btn.ant-btn {
+  height: auto;
+  margin-left: auto;
+  padding: 0;
+  font-size: 10px;
+}
+
+.mh-px-ld-empty {
+  margin: 20px 0;
+}
+
+.mh-px-ld-pager {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--px-border-soft);
+}
+
+.mh-px-ld-foot {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--px-border-soft);
+}
+
+.mh-px-ld-mapping-link.ant-btn,
+.mh-px-ld-back.ant-btn {
+  padding-left: 0;
+  font-size: 10.5px;
+}
+
+.mh-px-ld-detailbar {
+  padding: 8px 18px 0;
+}
+
 /* ── downstream drawer ───────────────────────────────────────────────────────── */
 .mh-px-drawer .ant-drawer-header {
   padding: 13px 18px 11px;
@@ -2273,6 +2447,10 @@
   .mh-px-foot span:last-child {
     flex-basis: auto;
     text-align: left;
+  }
+
+  .mh-px-ld-search {
+    width: 100%;
   }
 }
 

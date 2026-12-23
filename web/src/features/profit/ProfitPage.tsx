@@ -15,7 +15,7 @@ import type {
 import { useRuntime } from '@/app/runtime';
 import { formatNumber, todayInZone } from '@/lib/format';
 import { presetRange } from '../cost/report-range';
-import { ScopeDrawer } from './ScopeDrawer';
+import { ScopeDialog } from './ScopeDialog';
 import {
   computeMarginMetrics, paginate, type EvidenceCounts, type MarginMetrics, type ModelMetrics, type PageSlice, type UserMetrics,
 } from './profit-margin';
@@ -315,7 +315,7 @@ export default function ProfitPage() {
       ) : null}
 
       {report && effectiveRules && draft ? (
-        <ScopeDrawer open={scopeOpen} onClose={() => setScopeOpen(false)} draft={draft} onChange={setDraft} dirty={dirty}
+        <ScopeDialog open={scopeOpen} onClose={() => setScopeOpen(false)} draft={draft} onChange={setDraft} dirty={dirty}
           saving={saveScope.isPending} onSave={() => saveScope.mutate(draft)} onReset={() => setDraft(cloneRules(report.scope))}
           report={report} directory={directory} directoryLoading={directoryQuery.isFetching && !directory}
           directoryError={directoryQuery.isError && !directory} onRetryDirectory={() => void directoryQuery.refetch()} preview={metrics} />

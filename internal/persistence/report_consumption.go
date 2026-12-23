@@ -90,16 +90,16 @@ type reportProbeTotals struct {
 	models   map[string]*reportProbeGroup
 }
 
-// reportProbeSelect 读取窗口候选事件；站点归属走
-// COALESCE(e.account_id, token→account) → accounts.site_id（探测事件无 site_id 列）。
-// 时间范围先用日期前缀粗筛，再由 Go 侧精确比较（避免 RFC3339Nano 变长小数导致
-// 字符串比较在午夜边界出错）。
+// FR-BILL-047: reportProbeSelect 读取窗口内的探测成本事实（不再读取可被保留期清理的
+// model_pool_probe_events）；站点归属走 COALESCE(e.account_id, token→account) →
+// accounts.site_id（事实表无 site_id 列）。时间范围先用日期前缀粗筛，再由 Go 侧
+// 精确比较（避免 RFC3339Nano 变长小数导致字符串比较在午夜边界出错）。
 const reportProbeSelect = `SELECT e.token_id, e.account_id, e.model, e.at,
 	COALESCE(e.cost_usd,''), COALESCE(e.cost_source,''),
 	e.input_tokens, e.output_tokens, e.cache_read_tokens, e.cache_write_tokens,
 	COALESCE(ac.id,0), COALESCE(ac.site_id,0),
 	COALESCE(s.name,''), COALESCE(ac.name,''), COALESCE(t.name,'')
-FROM model_pool_probe_events e
+FROM model_pool_probe_cost_facts e
 LEFT JOIN account_tokens t ON t.id = e.token_id
 LEFT JOIN accounts ac ON ac.id = COALESCE(NULLIF(e.account_id,0), t.account_id)
 LEFT JOIN sites s ON s.id = ac.site_id

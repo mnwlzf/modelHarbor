@@ -55,6 +55,7 @@
   "invalid_key_policy": "Key 策略非法",
   "invalid_limit": "数量上限非法",
   "invalid_log_purge": "清理参数非法或确认短语不匹配，未删除任何日志",
+  "invalid_log_retention": "请求日志保留天数必须是 1–3650 的整数，未修改设置",
   "invalid_management_credential": "管理凭证被上游拒绝，请检查凭证",
   "invalid_model": "模型参数非法",
   "invalid_model_mapping": "模型名称映射非法：名称不能为空、超过 200 个字符或包含控制字符，且映射不能成环",

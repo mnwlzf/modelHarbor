@@ -30,7 +30,7 @@ func TestBillingBackfillDetailAggregates(t *testing.T) {
 			t.Fatalf("exec %q: %v", q, err)
 		}
 	}
-	// DEC-041：不再有全局别名；任务与遥测存原始模型名，作用域/读取事件只做大小写规范展示。
+	// DEC-042：不再有全局别名；任务与遥测存原始模型名，作用域/读取事件只做大小写规范展示。
 
 	// 一个待回写行：pendingByModel 仍按原始模型名聚合（沿用 /billing/overview）。
 	exec(`INSERT INTO billing_pending(request_id,sequence,account_id,site_id,upstream_id,model,day,queued_at,status)

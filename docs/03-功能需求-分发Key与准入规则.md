@@ -208,7 +208,7 @@
 - **理由**：两处只要有一点差别，运营看到的预览就会与网关实际放行不一致。
 - **来源**：`web/src/modelmatch.ts:1-13` 文件头声明。
 
-#### FR-DK-037 模型映射不扩大 Key 准入 · P0 · ✅（DEC-041）
+#### FR-DK-037 模型映射不扩大 Key 准入 · P0 · ✅（DEC-042）
 - **规则**：Key 的模型准入（`scope`，旧 `models` 名单按 FR-DK-013 回落）仍是授权上限；Key 级模型
   映射只决定"通过准入后把哪个请求名改写到哪条真实路由"，**不新增、不放宽**任何授权。
   - 只有已鉴权的分发 Key 自己的映射生效；同一源名在别的 Key 下是否放行、映射为何，完全按该 Key 的
@@ -226,7 +226,7 @@
 - **来源**：`internal/domain/keymodelmapping.go`（`KeyModelMappingAllowedSource`）、
   `internal/gateway/{gateway,models}.go`、`internal/persistence/key_model_mapping.go`；
   回归 `internal/persistence/key_model_mapping_test.go`、`internal/gateway/key_model_mapping_test.go`；
-  决策 [DEC-041](decisions/DEC-041-模型映射改为Key级并退役全局映射.md)。
+  决策 [DEC-042](decisions/DEC-042-模型映射改为Key级并退役全局映射.md)。
 
 ### 4.3 来源范围
 
@@ -333,7 +333,7 @@
   站点/账号/Key 启用、有密钥、模型 `enabled && available`、计费 `balance` 且未过期、
   倍率区间、协议可承载。
 - **不参与**：冷却、探测失败（只作为"健康"提示）。
-- **Key 级映射源名（2026-12-23，DEC-041）**：`/v1/models`、`/v1beta/models` 额外列出该 Key 的显式
+- **Key 级映射源名（2026-12-23，DEC-042）**：`/v1/models`、`/v1beta/models` 额外列出该 Key 的显式
   映射源名，仅当源名仍被本 Key 模型范围允许且其目标已在该 Key 的静态可见集合；源名与目标都只看
   静态条件，不看冷却/探测失败（FR-DK-037、FR-POOL-040）。
 - **理由**：可见性回答"按配置能不能用"，不是"现在健不健康"；否则列表会随每次 429 抖动。
@@ -523,4 +523,4 @@
 | 1.4 | 2026-12-18 | FR-DK-033/034 明确服务端防抖预览与目录摘要的职责，签发/编辑改为双栏并保留完整草稿提交校验。 |
 | 1.5 | 2026-12-20 | FR-DK-025 补请求日志安全清理后的终身预算占用迁移与最近使用保留（FR-UI-028、DEC-025）。 |
 | 1.6 | 2026-12-21 | FR-DK-006 登记签发成功不弹结果弹窗（只关闭抽屉并轻提示），轮换仍一次性弹窗；复制密钥加 Clipboard API → 隐藏文本域 → 查看弹窗的回退（DEC-031）。 |
-| 1.7 | 2026-12-23 | 新增 FR-DK-037（模型映射不扩大 Key 准入，DEC-041）：源名与目标都必须通过该 Key 当前模型准入，映射只按已鉴权 Key 生效、不新增路由/证据、不改变准入/来源/倍率/限额；FR-DK-031 补 Key 级映射源名的静态可见性口径；同步 MH-SPEC-04 FR-POOL-040/041、MH-SPEC-05 FR-RT-048、MH-SPEC-10 §3.3、MH-SPEC-11。 |
+| 1.7 | 2026-12-23 | 新增 FR-DK-037（模型映射不扩大 Key 准入，DEC-042）：源名与目标都必须通过该 Key 当前模型准入，映射只按已鉴权 Key 生效、不新增路由/证据、不改变准入/来源/倍率/限额；FR-DK-031 补 Key 级映射源名的静态可见性口径；同步 MH-SPEC-04 FR-POOL-040/041、MH-SPEC-05 FR-RT-048、MH-SPEC-10 §3.3、MH-SPEC-11。 |

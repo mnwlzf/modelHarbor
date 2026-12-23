@@ -280,3 +280,48 @@ func TestListRequestsOmitsAttemptErrorDetail(t *testing.T) {
 		t.Errorf("detail data.attempts errorDetail missing: %+v", detail.Data.Attempts)
 	}
 }
+
+// TestListRequestsUsesStoredAttemptIdentityAfterDelete：列表显示的是请求发生时
+// 落库的站点/账号/上游 Key 名称和 ID 快照；即使上游 Key 后续改名或删除，也不会
+// 改读当前实体表或丢失历史身份（FR-RT-047 / FR-UI-015）。
+func TestListRequestsUsesStoredAttemptIdentityAfterDelete(t *testing.T) {
+	s := openTestStore(t)
+	ctx := context.Background()
+	site, account, token := seedIdentityEntities(t, s)
+	started := time.Date(2026, 12, 22, 4, 0, 0, 0, time.UTC)
+	reqID, err := s.CreateRequest(ctx, domain.RequestRecord{
+		StartedAt: started, Status: domain.RequestSucceeded,
+		Data: domain.RequestData{
+			Model: "gpt-test", Protocol: domain.ProtocolChat,
+			Attempts: []domain.Attempt{{
+				Sequence: 1, TokenID: token.ID, ChannelID: 11, Status: domain.RequestSucceeded,
+				Data: domain.AttemptData{
+					SiteID: site.ID, AccountID: account.ID,
+					SiteName: site.Name, AccountName: account.Name, TokenName: token.Name,
+				},
+			}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("create request: %v", err)
+	}
+	if err := s.UpdateTokenName(ctx, token.ID, "后续改名的 Key"); err != nil {
+		t.Fatalf("rename token: %v", err)
+	}
+	if err := s.DeleteToken(ctx, token.ID); err != nil {
+		t.Fatalf("delete token: %v", err)
+	}
+
+	list, err := s.ListRequests(ctx, domain.RequestFilter{Page: 1, PageSize: 20})
+	if err != nil || len(list) != 1 {
+		t.Fatalf("ListRequests: len=%d err=%v", len(list), err)
+	}
+	if list[0].ID != reqID || len(list[0].Data.Attempts) != 1 {
+		t.Fatalf("list row = %+v, want request %d with 1 attempt snapshot", list[0], reqID)
+	}
+	got := list[0].Data.Attempts[0].Data
+	if got.SiteName != site.Name || got.AccountName != account.Name || got.TokenName != token.Name ||
+		got.SiteID != site.ID || got.AccountID != account.ID {
+		t.Errorf("stored attempt identity changed after token rename/delete: %+v", got)
+	}
+}

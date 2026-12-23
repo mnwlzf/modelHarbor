@@ -101,9 +101,21 @@
     "saveSuccess": "Gateway settings saved",
     "saveFailed": "Saving gateway settings failed"
   },
+  "retention": {
+    "title": "Request log retention",
+    "description": "Automatic cleanup age for request and attempt details.",
+    "scopeTitle": "Only logs are cleaned; financial data is kept",
+    "scope": "proxy_requests and proxy_attempts older than the retention period are removed automatically. Billing rows, reconciliation matches, measured rates, tasks and distribution-key budgets are never deleted.",
+    "requestLogRetentionDays": "Request log retention (days)",
+    "help": "Default 30 days; allowed 1–3650. Expired logs are pruned hourly in batches; a saved change applies from the next cleanup cycle.",
+    "irreversible": "Shortening the period increases what is deleted and cannot be undone; lengthening it does not restore logs already deleted.",
+    "save": "Save retention settings",
+    "saveSuccess": "Log retention settings saved",
+    "saveFailed": "Saving log retention settings failed"
+  },
   "scheduler": {
     "title": "Background tasks",
-    "description": "Descriptions and runtime state of the five background loops from GET /scheduler.",
+    "description": "Descriptions and runtime state of the six background loops from GET /scheduler.",
     "workers": "Background loops",
     "noRuntimeMetrics": "No runtime metrics yet",
     "noRuntimeMetricsDetail": "The backend marks execution state as unavailable with available=false. Run counts, last run, last duration and next run are unknown and shown as “—”; zero runs is not a failure.",

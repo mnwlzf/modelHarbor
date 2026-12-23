@@ -6,7 +6,7 @@ import (
 )
 
 // FR-POOL-036/037：探测通过后的路由按大小写归一，渠道保留各 Key 的原始上游模型名。
-// DEC-041：别名不再全局合并；Key 级映射在网关请求时按 Key 解析。
+// DEC-042：别名不再全局合并；Key 级映射在网关请求时按 Key 解析。
 func TestOnPassedCanonicalRouteKeepsRawUpstreamChannels(t *testing.T) {
 	h := newHarness(t, "http://127.0.0.1:1", Options{})
 	ctx := context.Background()

@@ -84,8 +84,11 @@ docs/decisions/DEC-001-<短标题>.md
 | DEC-038 | [模型池与路由改版为路由塔台与池谱](DEC-038-模型池与路由改版为路由塔台与池谱.md) | 已采纳 |
 | DEC-039 | [盈亏分析改版为 Margin Lens 与确认毛利口径](DEC-039-盈亏分析改版为Margin-Lens与确认毛利口径.md) | 已采纳 |
 | DEC-040 | [账单游标自动恢复与手动修复](DEC-040-账单游标自动恢复与手动修复.md) | 已采纳 |
-| DEC-041 | [模型映射改为 Key 级并退役全局映射](DEC-041-模型映射改为Key级并退役全局映射.md) | 已采纳 |
+| DEC-041 | [请求日志自动保留与探测成本事实解耦](DEC-041-请求日志自动保留与探测成本事实解耦.md) | 已采纳 |
+| DEC-042 | [模型映射改为 Key 级并退役全局映射](DEC-042-模型映射改为Key级并退役全局映射.md) | 已采纳 |
 
-DEC-041 是当前最新决策（2026-12-23）：模型映射改为按分发 Key 归属的显式单跳规则（新表 `downstream_key_model_mappings`、索引 `idx_key_model_mappings_key_updated`），源名与目标都必须通过该 Key 当前模型准入，目标必须是静态可用的真实启用路由；命中后只解析一次、不回退原模型，请求快照记 `model`（实际路由目标）+ `requestedModel` + 命中时的 `appliedModelMapping`，历史请求/账本/报表不重算；旧全局映射退役——仅保留遗留 SQLite 表 `model_name_mappings`（无读写代码），旧 `/api/v1/admin/model-mappings`、旧全局 CRUD/域映射类型/测试与全局设置映射卡片移除，启动 `ReconcileModelNames` 只做 trim + lower 基础归一。新增 `/api/v1/admin/key-model-mappings` 系列 6 个端点与管理台「分发 › Key 模型映射」`/key-model-mappings`，并增强请求详情抽屉的双名/命中映射展示（FR-POOL-036/040/041、FR-POOL-037 已作废、FR-DK-037、FR-RT-048、FR-UI-037/038、FR-UI-020、FR-BILL-013）。此前 DEC-040 记录账单游标自动恢复与手动修复（FR-BILL-005/037/038/046、FR-UI-029/031/036），DEC-039 记录盈亏分析 Margin Lens V3（FR-BILL-044/045、FR-UI-035），DEC-038 记录 `/routing` 路由塔台 + 池谱（FR-UI-034），DEC-037 记录站点表格填满视口并区域内滚动（修订 DEC-029）。
+DEC-042 是当前最新决策（2026-12-23）：模型映射改为按分发 Key 归属的显式单跳规则（新表 `downstream_key_model_mappings`、索引 `idx_key_model_mappings_key_updated`），源名与目标都必须通过该 Key 当前模型准入，目标必须是静态可用的真实启用路由；命中后只解析一次、不回退原模型，请求快照记 `model`（实际路由目标）+ `requestedModel` + 命中时的 `appliedModelMapping`，历史请求/账本/报表不重算；旧全局映射退役——仅保留遗留 SQLite 表 `model_name_mappings`（无读写代码），旧 `/api/v1/admin/model-mappings`、旧全局 CRUD/域映射类型/测试与全局设置映射卡片移除，启动 `ReconcileModelNames` 只做 trim + lower 基础归一。新增 `/api/v1/admin/key-model-mappings` 系列 6 个端点与管理台「分发 › Key 模型映射」`/key-model-mappings`，并增强请求详情抽屉的双名/命中映射展示（FR-POOL-036/040/041、FR-POOL-037 已作废、FR-DK-037、FR-RT-048、FR-UI-038/039、FR-UI-020、FR-BILL-013）。此前 DEC-040 记录账单游标自动恢复与手动修复（FR-BILL-005/037/038/046、FR-UI-029/031/036），DEC-039 记录盈亏分析 Margin Lens V3（FR-BILL-044/045、FR-UI-035），DEC-038 记录 `/routing` 路由塔台 + 池谱（FR-UI-034），DEC-037 记录站点表格填满视口并区域内滚动（修订 DEC-029）；DEC-041 记录请求日志自动保留与探测成本事实解耦（FR-UI-037、FR-BILL-047）。
+
+DEC-041（2026-12-23）记录请求日志（`proxy_requests`/`proxy_attempts`）默认 30 天自动保留、设置页 1–3650 可调；后台按既有安全清理条件每小时分批删除，财务表零删除、预算/最近使用同事务迁移。探测成本事实从可清理的 `model_pool_probe_events` 解耦到永久表 `model_pool_probe_cost_facts`，事件 168h 清理不再影响盈亏/消费报表的探测成本。此前 DEC-040 记录账单游标自动恢复与手动修复。
 
 下一条从 ent 迁移、11 维能力矩阵、倍率漂移门等待决事项中产生。

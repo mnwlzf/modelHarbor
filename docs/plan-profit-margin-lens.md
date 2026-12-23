@@ -14,7 +14,7 @@
 | 下游只读源 | `internal/profit/margin_source.go`、`source.go` | 按映射账号聚合 `usage_logs`；全量目录只读事务；最近 120 账号与精确 ID 查询；分阶段内部错误（不外泄数据库原文） |
 | 管理 API | `internal/httpapi/billingapi/profit.go`、`profit_margin.go`、`billingapi.go` | `/profit/settings` 只写连接；`/profit/scope`；`/profit/margin`；`/profit/directory`；`/profit/accounts/{id}`；旧 `/profit` 保留兼容 |
 | 前端数据 | `web/src/features/profit/profit-decimal.ts`、`profit-margin.ts`、`profit-utils.ts`、`web/src/api/{types,endpoints}.ts` | BigInt 十进制、草稿口径实时重算、连接表单工具与类型/请求 |
-| 前端页面 | `web/src/features/profit/ProfitPage.tsx`、`ScopeDrawer.tsx`、`ProfitPage.css`、`web/src/features/settings/ProfitSettingsCard.tsx` | 方案3 V3 页面/抽屉/主题令牌样式；设置页只保留数据库字段 |
+| 前端页面 | `web/src/features/profit/ProfitPage.tsx`、`ScopeDialog.tsx`、`ProfitPage.css`、`web/src/features/settings/ProfitSettingsCard.tsx` | 方案3 V3 页面/统计口径弹窗/主题令牌样式；设置页只保留数据库字段 |
 | i18n | `web/src/locales/{zh-CN,en-US}/profit.json` | 中英文 key 对齐；错误码词典未变（无新稳定错误码） |
 | 测试 | `internal/httpapi/billingapi/profit_test.go`、`web/tests/profit.test.ts` | 后端精确算术/端点契约；前端 BigInt/草稿重算/未知/连接表单 |
 
@@ -73,7 +73,7 @@ npm run build             # exit 0，ProfitPage chunk 正常产出
 
 ## 5. 已知边界 / 后续
 
-- 尚未构建镜像、未部署线上、未在线上保存口径或映射；上线后管理员需在 `/profit` 的统计口径抽屉保存实际计入分组和 Key↔承接账号映射。当前只读观察到的自然映射（仅作部署后核对参考，不在代码中硬编码）：Key #1 `自开发-openai-0.14` → 账号 `31752`（历史 `31750`）；Key #2 `自开发-deepseek-0.1` → `31751`（历史 `31749`）；Key #3 `openai-订阅独享-0.26` → `31753`（历史 `31748`）。真实生产状态会变化，请以管理员在下游面板核对为准。
+- 尚未构建镜像、未部署线上、未在线上保存口径或映射；上线后管理员需在 `/profit` 的统计口径弹窗保存实际计入分组和 Key↔承接账号映射。当前只读观察到的自然映射（仅作部署后核对参考，不在代码中硬编码）：Key #1 `自开发-openai-0.14` → 账号 `31752`（历史 `31750`）；Key #2 `自开发-deepseek-0.1` → `31751`（历史 `31749`）；Key #3 `openai-订阅独享-0.26` → `31753`（历史 `31748`）。真实生产状态会变化，请以管理员在下游面板核对为准。
 - 目录读取依赖下游只读账号对 `usage_logs/api_keys/user_allowed_groups/groups/users/accounts` 的 SELECT 权限；现有只读账号已实测满足。目录每次打开页面读取，暂未加服务端缓存；如线上延迟更高可后续单独优化/缓存（不得改变权限边界）。
 - 映射草稿保存后重新归因是刻意限制；未映射 Key 的实收未知而非零；确认毛利不是最终利润，对账完成后可能变化。
 - 仅影响 `/profit`、`/settings?tab=profit` 与对应 API；请求转发/路由/上游采集/其他报表无改动。

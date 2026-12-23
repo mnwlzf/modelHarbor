@@ -3,7 +3,7 @@ import {
   ArrowRightOutlined, CheckOutlined, CloseOutlined, DatabaseOutlined, InfoCircleOutlined,
   ReloadOutlined, SearchOutlined, TeamOutlined,
 } from '@ant-design/icons';
-import { Alert, Button, Drawer, Modal, Skeleton } from 'antd';
+import { Alert, Button, Modal, Skeleton } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/endpoints';
 import type {
@@ -69,9 +69,9 @@ interface Candidate {
   row?: ProfitMarginReport['revenueRows'][number];
 }
 
-// FR-BILL-045 / FR-UI-035: 「统计口径」抽屉是盈亏配置的唯一入口。
+// FR-BILL-045 / FR-UI-035: 「统计口径」弹窗是盈亏配置的唯一入口。
 // 分组和用户来自 Sub2API 全量可用目录；零流量用户也能预置排除规则。
-export function ScopeDrawer({
+export function ScopeDialog({
   open, onClose, draft, onChange, dirty, saving, onSave, onReset, report,
   directory, directoryLoading, directoryError, onRetryDirectory, preview,
 }: Props) {
@@ -346,12 +346,12 @@ export function ScopeDrawer({
   const previewAny = preview;
 
   const footer = (
-    <div className="mh-ml-drawer-foot">
-      <div className="mh-ml-drawer-hint">
+    <div className="mh-ml-dialog-foot">
+      <div className="mh-ml-dialog-hint">
         <b>{dirty ? t('scope.dirtyHint') : t('scope.cleanHint')}</b>
         <span>{directoryReady ? t('scope.footerDirectory', { groups: groups.length, users: users.length, count: draft.keyAccounts.length }) : t('scope.footerNoDirectory')}</span>
       </div>
-      <div className="mh-ml-drawer-actions">
+      <div className="mh-ml-dialog-actions">
         <Button icon={<ReloadOutlined />} onClick={onReset} disabled={!dirty || saving}>{t('scope.reset')}</Button>
         <Button type="primary" icon={<CheckOutlined />} loading={saving} disabled={!dirty} onClick={onSave}>{t('scope.save')}</Button>
       </div>
@@ -359,21 +359,21 @@ export function ScopeDrawer({
   );
 
   return (
-    <Drawer open={open} onClose={onClose} width={680} className="mh-ml-drawer" title={(
-      <div className="mh-ml-drawer-title">
+    <Modal open={open} onCancel={onClose} width={960} centered className="mh-ml-dialog" title={(
+      <div className="mh-ml-dialog-title">
         <small>{t('scope.subtitle')}</small>
         <b>{t('scope.title')}</b>
       </div>
     )} footer={footer} styles={{ body: { padding: 0 } }}>
-      <div className="mh-ml-drawer-body">
-        <div className="mh-ml-drawer-note"><InfoCircleOutlined /><span>{t('scope.topNote')}</span></div>
-        {directoryLoading ? <div className="mh-ml-drawer-state"><Skeleton active paragraph={{ rows: 4 }} /></div> : null}
+      <div className="mh-ml-dialog-body">
+        <div className="mh-ml-dialog-note"><InfoCircleOutlined /><span>{t('scope.topNote')}</span></div>
+        {directoryLoading ? <div className="mh-ml-dialog-state"><Skeleton active paragraph={{ rows: 4 }} /></div> : null}
         {!directoryLoading && directoryError ? (
           <Alert type="warning" showIcon message={t('scope.directoryError')} description={t('scope.directoryErrorHelp')}
             action={<Button size="small" onClick={onRetryDirectory}>{t('state.retry')}</Button>} />
         ) : null}
         {directoryReady ? (
-          <div className="mh-ml-drawer-captured"><DatabaseOutlined /><span>{t('scope.directoryCaptured', { groups: groups.length, users: users.length, at: capturedAt })}</span></div>
+          <div className="mh-ml-dialog-captured"><DatabaseOutlined /><span>{t('scope.directoryCaptured', { groups: groups.length, users: users.length, at: capturedAt })}</span></div>
         ) : null}
 
         <section className="mh-ml-scope-sec">
@@ -589,7 +589,7 @@ export function ScopeDrawer({
           }) : t('scope.previewUnavailable')}</p>
         </section>
       </div>
-    </Drawer>
+    </Modal>
   );
 }
 

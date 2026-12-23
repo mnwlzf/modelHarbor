@@ -157,7 +157,7 @@ func (g *Gateway) serve(w http.ResponseWriter, r *http.Request, kind protocol.Ki
 	if !ok {
 		return
 	}
-	// FR-POOL-040 / DEC-041：只按已鉴权的分发 Key 做一次单跳模型映射。
+	// FR-POOL-040 / DEC-042：只按已鉴权的分发 Key 做一次单跳模型映射。
 	// 先对客户端请求名做 trim + lower 归一，并检查它在该 Key 的准入范围内；命中显式规则时
 	// 直接使用其目标路由名（不再作为别名二次解析），否则直通。旧全局映射不参与。
 	requestedModel := domain.NormalizeModelName(meta.model)

@@ -74,6 +74,8 @@ func (c *Core) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/v1/admin/settings/gateway", c.handlePutGatewaySettings)
 	mux.HandleFunc("GET /api/v1/admin/settings/probe", c.handleGetProbeSettings)
 	mux.HandleFunc("PUT /api/v1/admin/settings/probe", c.handlePutProbeSettings)
+	mux.HandleFunc("GET /api/v1/admin/settings/retention", c.handleGetRetentionSettings)
+	mux.HandleFunc("PUT /api/v1/admin/settings/retention", c.handlePutRetentionSettings)
 	mux.HandleFunc("GET /api/v1/admin/scheduler", c.handleScheduler)
 	// 未匹配的管理端点按 MH-SPEC-10 §1.1 返回 JSON not_found；已知路径的错误方法返回 405。
 	mux.HandleFunc("/api/v1/admin/", c.handleAdminFallback)
@@ -243,8 +245,8 @@ func (c *Core) handlePutGatewaySettings(w http.ResponseWriter, r *http.Request) 
 
 // ----------------------------- /api/v1/admin/scheduler -----------------------------
 
-// schedulerTaskNames 是 5 个后台循环的固定顺序（NFR-OBS-005、MH-SPEC-08 §4）。
-var schedulerTaskNames = []string{"probe", "first", "management", "billing", "observability"}
+// schedulerTaskNames 是 6 个后台循环的固定顺序（NFR-OBS-005、MH-SPEC-08 §4）。
+var schedulerTaskNames = []string{"probe", "first", "management", "billing", "observability", "retention"}
 
 type schedulerTask struct {
 	Name           string     `json:"name"`

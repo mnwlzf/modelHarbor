@@ -85,7 +85,7 @@ func (g *Gateway) visibleModels(w http.ResponseWriter, r *http.Request, key doma
 		g.writeProtocolError(w, kind, http.StatusServiceUnavailable, domain.CodeStorageError, "模型目录暂不可用")
 		return nil, false
 	}
-	// FR-POOL-040 / DEC-041：该 Key 的显式映射源名也属于它对外暴露的模型名。
+	// FR-POOL-040 / DEC-042：该 Key 的显式映射源名也属于它对外暴露的模型名。
 	// 只有源名仍在准入范围、且目标路由已通过既有静态可见性判定（不含冷却/探测失败）时才列出；
 	// 这里只读本地库和内存目录快照，不访问上游。
 	mappings, err := g.store.ListKeyModelMappingsByKey(r.Context(), key.ID)

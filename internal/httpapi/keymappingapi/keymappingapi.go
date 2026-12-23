@@ -1,4 +1,4 @@
-// Package keymappingapi 提供 Key 级模型映射的管理面端点（FR-POOL-040 / DEC-041）。
+// Package keymappingapi 提供 Key 级模型映射的管理面端点（FR-POOL-040 / DEC-042）。
 //
 // GET    /api/v1/admin/key-model-mappings/keys      分发 Key 分页卡片（真实流量/映射计数）
 // GET    /api/v1/admin/key-model-mappings           某 Key 的模型行分页（真实请求名 ∪ 显式映射）

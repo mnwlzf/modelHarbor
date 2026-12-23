@@ -189,7 +189,8 @@
     "first": "首探",
     "management": "管理",
     "billing": "计费",
-    "observability": "可观测"
+    "observability": "可观测",
+    "retention": "请求日志保留"
   },
   "kind": {
     "event": "事件",
