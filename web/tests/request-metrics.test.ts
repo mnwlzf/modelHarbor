@@ -144,10 +144,25 @@ test('request log renders toned metrics and the speed/mode column', () => {
     'formatCompactTokens(',
     "t('requests.detail.streamTrue')",
     "t('requests.detail.streamFalse')",
-    'scroll={{ x: 1260',
+    'scroll={{ x: 1456',
     "key: 'groupRate'",
+    "key: 'upstreamIdentity'",
+    'className="mh-log-upstream"',
+    'requestLastAttempt(record)',
+    'formatIdentityParts(identity, identityTemplates)',
+    "t('requests.table.upstreamIdentity')",
   ]) {
     assert.ok(source.includes(token), `request log missing ${token}`);
+  }
+});
+
+test('request log upstream identity column copy exists in both languages', () => {
+  for (const language of ['zh-CN', 'en-US'] as const) {
+    const table = traffic(language).requests.table;
+    for (const key of ['upstreamIdentity', 'upstreamIdentityHint']) {
+      assert.equal(typeof table[key], 'string', `${language}: missing table.${key}`);
+      assert.ok(table[key].trim().length > 0, `${language}: empty table.${key}`);
+    }
   }
 });
 
@@ -175,6 +190,8 @@ test('metric tone styles only use semantic status tokens', () => {
     '.mh-log-speed',
     '.mh-log-mode-tag',
     '.mh-log-mode-tag.is-stream',
+    '.mh-log-upstream',
+    '.mh-log-upstream-site',
   ]) {
     assert.ok(css.includes(selector), `styles missing ${selector}`);
   }

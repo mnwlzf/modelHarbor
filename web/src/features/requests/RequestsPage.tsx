@@ -59,6 +59,14 @@ import {
   toneClass,
   ttftTone,
 } from './metrics';
+import {
+  attemptIdentity,
+  formatIdentityParts,
+  formatIdentityPath,
+  identityHasEvidence,
+  requestLastAttempt,
+  type IdentityTemplates,
+} from './request-error';
 import RequestDetailDrawer from './RequestDetailDrawer';
 import RequestPurgeModal from './RequestPurgeModal';
 import RequestSummaryBar from './RequestSummaryBar';
@@ -504,6 +512,15 @@ export default function RequestsPage() {
     </Tooltip>
   );
 
+  // FR-RT-047 / FR-UI-015: shared name+ID formatting for the request list's upstream column.
+  const identityTemplates: IdentityTemplates = {
+    named: t('requests.detail.identity.named'),
+    site: t('requests.detail.identity.siteId'),
+    account: t('requests.detail.identity.accountId'),
+    token: t('requests.detail.identity.tokenId'),
+    missing: DASH,
+  };
+
   // FR-UX-001: the header state tag reads the same summary query as the table and the
   // conclusion cards; nothing here is computed from a second source.
   const headerState: { key: string; color: string } | null = summaryQuery.data
@@ -610,6 +627,29 @@ export default function RequestsPage() {
           </span>
         ) : (
           <span className="mh-log-secondary">{DASH}</span>
+        );
+      },
+    },
+    {
+      title: hintLabel(t('requests.table.upstreamIdentity'), t('requests.table.upstreamIdentityHint')),
+      key: 'upstreamIdentity',
+      width: 196,
+      render: (_, record) => {
+        const attempt = requestLastAttempt(record);
+        const identity = attempt ? attemptIdentity(attempt) : null;
+        if (!identity || !identityHasEvidence(identity)) {
+          return <span className="mh-log-metric is-dim">{DASH}</span>;
+        }
+        const parts = formatIdentityParts(identity, identityTemplates);
+        return (
+          <span
+            className="mh-log-upstream"
+            title={formatIdentityPath(identity, identityTemplates)}
+          >
+            <span className="mh-log-upstream-site">{parts.site}</span>
+            <span>{parts.account}</span>
+            <span>{parts.token}</span>
+          </span>
         );
       },
     },
@@ -1269,7 +1309,7 @@ export default function RequestsPage() {
             loading={listQuery.isFetching}
             columns={requestColumns.columns}
             dataSource={listQuery.data?.items ?? []}
-            scroll={{ x: 1260, y: tableBodyHeight > 0 ? tableBodyHeight : undefined }}
+            scroll={{ x: 1456, y: tableBodyHeight > 0 ? tableBodyHeight : undefined }}
             rowClassName={(record) =>
               `mh-log-row${record.id === requestId ? ' is-selected' : ''}`
             }

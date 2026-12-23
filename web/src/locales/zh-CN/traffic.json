@@ -171,6 +171,8 @@
       "startedAt": "开始时间",
       "duration": "耗时（毫秒）",
       "keyName": "分发 Key",
+      "upstreamIdentity": "上游站点 / 账号 / 上游 Key",
+      "upstreamIdentityHint": "显示最后一次实际尝试使用的上游站点、账号和上游 Key；多次尝试的完整链路见请求详情。没有尝试记录时显示 —。",
       "platform": "平台",
       "statusHint": "业务状态由请求状态映射；技术状态在详情中显示。",
       "http": "逻辑 HTTP 结果",
