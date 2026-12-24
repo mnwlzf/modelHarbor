@@ -3,6 +3,7 @@ import type {
   Account,
   AccountBillingScopes,
   AccountSession,
+  AnnouncementListResponse,
   BillingBackfillDetail,
   BillingOptionsResult,
   BillingOverview,
@@ -317,4 +318,8 @@ export const api = {
     post<BillingResumeResult>(`${ADMIN}/accounts/${id}/billing-resume`),
   updateAccountBillingOptions: (id: number, pageSize: number) =>
     put<BillingOptionsResult>(`${ADMIN}/accounts/${id}/billing-options`, { pageSize }),
+
+  // FR-UP-044 / FR-UI-040: read-only aggregate of announcements visible to managed
+  // Sub2API accounts. The backend contacts upstream per source; the browser never does.
+  announcements: () => get<AnnouncementListResponse>(`${ADMIN}/announcements`),
 };

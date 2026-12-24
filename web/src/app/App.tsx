@@ -11,6 +11,7 @@ import { queryClient } from '@/lib/query-client';
 
 const LoginPage = lazy(routeChunks['/login']);
 const OverviewPage = lazy(routeChunks['/']);
+const AnnouncementsPage = lazy(routeChunks['/announcements']);
 const UpstreamPage = lazy(routeChunks['/upstream/sites']);
 const AccountsPage = lazy(routeChunks['/upstream/accounts']);
 const RoutingPage = lazy(routeChunks['/routing']);
@@ -85,6 +86,7 @@ export default function App() {
                     <Route path="/traffic" element={<TrafficRedirect />} />
                     <Route element={<AppShell />}>
                       <Route index element={<OverviewPage />} />
+                      <Route path="/announcements" element={<AnnouncementsPage />} />
                       <Route path="/upstream" element={<UpstreamRedirect />} />
                       <Route path="/upstream/sites" element={<UpstreamPage />} />
                       <Route path="/upstream/accounts" element={<AccountsPage />} />

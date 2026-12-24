@@ -1,0 +1,77 @@
+{
+  "page": {
+    "title": "Announcements",
+    "subtitle": "Announcements currently visible to connected Sub2API accounts",
+    "updatedAt": "Last read: {{time}}",
+    "refresh": "Refresh announcements",
+    "sourceHint": "Only enabled Sub2API accounts with a management credential are read."
+  },
+  "summary": {
+    "announcements": "Announcements",
+    "unread": "Unread",
+    "sources": "Accounts read",
+    "failures": "Failed",
+    "sourcesDetail": "{{ok}} / {{total}} accounts",
+    "failedDetail": "{{count}} accounts failed; results may be incomplete"
+  },
+  "filters": {
+    "search": "Search title, body, site or account",
+    "searchAria": "Search announcements",
+    "site": "All sites",
+    "siteAria": "Filter announcements by site",
+    "all": "All",
+    "unread": "Unread",
+    "clear": "Clear filters"
+  },
+  "tags": {
+    "unread": "Unread",
+    "read": "Read",
+    "partial": "Partly unread",
+    "popup": "Popup",
+    "silent": "Silent"
+  },
+  "list": {
+    "recipients": "Visible to {{count}} accounts",
+    "unreadRecipients": "{{count}} accounts unread",
+    "publishedAt": "Published {{time}}",
+    "open": "Read announcement",
+    "pageInfo": "{{from}}–{{to}} of {{total}}"
+  },
+  "drawer": {
+    "title": "Announcement details",
+    "content": "Body",
+    "recipients": "Visible accounts",
+    "account": "Account",
+    "site": "Site",
+    "readStatus": "Read status",
+    "readAt": "Read {{time}}",
+    "unread": "Unread",
+    "validity": "Validity",
+    "published": "Published",
+    "updated": "Updated",
+    "notifyMode": "Notify mode",
+    "immediate": "Immediately",
+    "never": "No end",
+    "validityRange": "{{start}} → {{end}}",
+    "close": "Close"
+  },
+  "state": {
+    "loading": "Loading announcements…",
+    "emptyTitle": "No announcements",
+    "emptyDescription": "Connected Sub2API accounts have no visible announcements right now.",
+    "noSourceTitle": "No accounts to read",
+    "noSourceDescription": "Connect an enabled Sub2API account with a management credential under Upstream › Accounts first.",
+    "noMatchTitle": "No matching announcements",
+    "noMatchDescription": "Adjust the search or filters and try again.",
+    "errorTitle": "Could not load announcements",
+    "errorDescription": "The announcement list could not be read. Please try again.",
+    "allFailedTitle": "All account sources failed",
+    "allFailedDescription": "We cannot confirm whether announcements exist. Resolve the source errors below first.",
+    "partialTitle": "Some accounts failed; results may be incomplete",
+    "partialDescription": "These accounts could not be read this time; whether they received announcements is unknown.",
+    "gotoAccounts": "Open accounts"
+  },
+  "actions": {
+    "retry": "Retry"
+  }
+}

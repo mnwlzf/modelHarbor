@@ -137,6 +137,9 @@ func Mount(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("POST "+prefix+"/sites/{id}/sync", h.syncSite)
 	mux.HandleFunc("POST "+prefix+"/sync", h.syncAll)
 	mux.HandleFunc("GET "+prefix+"/sync-jobs", h.syncJobs)
+
+	// 用户可见公告的只读聚合（FR-UP-044 / FR-UI-040）；逐来源失败仍 200。
+	mux.HandleFunc("GET "+prefix+"/announcements", h.listAnnouncements)
 }
 
 type handler struct {

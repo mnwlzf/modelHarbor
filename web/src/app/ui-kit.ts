@@ -20,6 +20,7 @@ export const APP_SHELL: UiKitEntry = {
 export const ROUTE_KITS: UiKitEntry[] = [
   { route: '/login', file: 'features/auth/LoginPage', kit: 'antd', reason: 'Single-field authentication form.' },
   { route: '/', file: 'features/overview/OverviewPage', kit: 'heroui', reason: 'Display-led overview cards and status presentation.' },
+  { route: '/announcements', file: 'features/announcements/AnnouncementsPage', kit: 'antd', reason: 'Read-only announcement feed with search, filters, cards and a detail drawer.' },
   { route: '/upstream/sites', file: 'features/upstream/UpstreamPage', kit: 'antd', reason: 'Site-only upstream list with compact summary and pagination.' },
   { route: '/upstream/accounts', file: 'features/upstream/AccountsPage', kit: 'antd', reason: 'Account workbench / ledger switch with paginated upstream keys and accounts.' },
   { route: '/routing', file: 'features/routing/RoutingPage', kit: 'antd', reason: 'Route Tower and Pool Atlas cockpit; retained route-management drawer uses antd forms.' },

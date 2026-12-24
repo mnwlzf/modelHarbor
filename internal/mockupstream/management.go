@@ -35,6 +35,8 @@ type ManagementConfig struct {
 	GroupRates map[int64]float64
 	Keys       []ManagementKeyConfig
 	NextKeyID  int64
+	// Announcements 是 GET /api/v1/announcements（用户可见公告）的固定返回内容。
+	Announcements []ManagementAnnouncementConfig
 
 	// 用量统计（/usage/dashboard/stats）。金额为美元；0 是有效值。
 	TodayActualCost float64
@@ -85,6 +87,20 @@ type ManagementKeyConfig struct {
 	RateLimit7d *float64
 	// EffectiveRate 可覆盖 /v1/sub2api/billing 的 effective_rate_multiplier；缺省用分组。
 	EffectiveRate *float64
+}
+
+// ManagementAnnouncementConfig 是 mock 上游的一条用户可见公告。时间字段为空时
+// 省略可选时间；created_at/updated_at 给固定合法 RFC3339 时间。
+type ManagementAnnouncementConfig struct {
+	ID         int64
+	Title      string
+	Content    string
+	NotifyMode string
+	StartsAt   string
+	EndsAt     string
+	ReadAt     string
+	CreatedAt  string
+	UpdatedAt  string
 }
 
 func (c *ManagementConfig) normalize() {
@@ -177,6 +193,7 @@ func (s *Server) buildManagementMux(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/groups/rates", s.handleManagementGroupRates)
 	mux.HandleFunc("GET /api/v1/usage/dashboard/stats", s.handleManagementStats)
 	mux.HandleFunc("GET /api/v1/keys", s.handleManagementKeys)
+	mux.HandleFunc("GET /api/v1/announcements", s.handleManagementAnnouncements)
 	mux.HandleFunc("POST /api/v1/keys", s.handleManagementCreateKey)
 	mux.HandleFunc("GET /api/v1/keys/{id}", s.handleManagementKey)
 	mux.HandleFunc("PUT /api/v1/keys/{id}", s.handleManagementUpdateKey)
@@ -199,6 +216,35 @@ func (s *Server) handleManagementMe(w http.ResponseWriter, r *http.Request) {
 		"rpm_limit":      cfg.RPMLimit,
 		"allowed_groups": cfg.AllowedGroups,
 	})
+}
+
+func (s *Server) handleManagementAnnouncements(w http.ResponseWriter, r *http.Request) {
+	cfg, ok := s.managementGate(w, r)
+	if !ok {
+		return
+	}
+	items := make([]map[string]any, 0, len(cfg.Announcements))
+	for _, announcement := range cfg.Announcements {
+		item := map[string]any{
+			"id":          announcement.ID,
+			"title":       announcement.Title,
+			"content":     announcement.Content,
+			"notify_mode": defaultString(announcement.NotifyMode, "silent"),
+			"created_at":  defaultString(announcement.CreatedAt, "2026-01-01T00:00:00Z"),
+			"updated_at":  defaultString(announcement.UpdatedAt, "2026-01-01T00:00:00Z"),
+		}
+		if announcement.StartsAt != "" {
+			item["starts_at"] = announcement.StartsAt
+		}
+		if announcement.EndsAt != "" {
+			item["ends_at"] = announcement.EndsAt
+		}
+		if announcement.ReadAt != "" {
+			item["read_at"] = announcement.ReadAt
+		}
+		items = append(items, item)
+	}
+	s.writeManagementOK(w, items)
 }
 
 func (s *Server) handleManagementRefresh(w http.ResponseWriter, r *http.Request) {

@@ -21,6 +21,7 @@ import {
 } from 'antd';
 import {
   AimOutlined,
+  BellOutlined,
   BranchesOutlined,
   BulbOutlined,
   ClockCircleOutlined,
@@ -62,6 +63,7 @@ const RUNTIME_PAGE_PATHS = [
 
 const pageLabelKeys: Record<string, string> = {
   '/': 'nav.overview',
+  '/announcements': 'nav.announcements',
   '/upstream/sites': 'nav.sites',
   '/upstream/accounts': 'nav.accounts',
   '/routing': 'nav.routing',
@@ -156,6 +158,7 @@ export default function AppShell() {
         label: t('nav.group.overview'),
         children: [
           { key: '/', icon: <DashboardOutlined />, label: menuLabel('/', t('nav.overview')) },
+          { key: '/announcements', icon: <BellOutlined />, label: menuLabel('/announcements', t('nav.announcements')) },
         ],
       },
       {

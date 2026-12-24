@@ -2679,3 +2679,31 @@ export interface RoutingSnapshot {
   hourly: RoutingHourlyPoint[];
   recentProbeEvents: RoutingProbeEvent[];
 }
+
+// FR-UP-044 / FR-UI-040: announcements visible to managed Sub2API accounts.
+export interface AnnouncementItem {
+  id: number;
+  title: string;
+  content: string;
+  notifyMode: 'silent' | 'popup' | string;
+  startsAt?: string;
+  endsAt?: string;
+  readAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AnnouncementSource {
+  accountId: number;
+  accountName: string;
+  siteId: number;
+  siteName: string;
+  status: 'ok' | 'failed';
+  errorCode?: string;
+  announcements: AnnouncementItem[];
+}
+
+export interface AnnouncementListResponse {
+  generatedAt: string;
+  sources: AnnouncementSource[];
+}

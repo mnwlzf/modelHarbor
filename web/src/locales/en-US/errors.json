@@ -226,5 +226,6 @@
   "refresh_failed": "Token refresh failed.",
   "modelsdev_sync_unavailable": "The standard-price syncer is not configured; manual sync is unavailable.",
   "modelsdev_sync_in_progress": "A standard-price sync is already in progress; try again shortly.",
-  "modelsdev_sync_failed": "Standard-price sync failed; the last successful catalog was kept."
+  "modelsdev_sync_failed": "Standard-price sync failed; the last successful catalog was kept.",
+  "announcements_fetch_failed": "Could not read announcements; check this account's management credential or try again later."
 }

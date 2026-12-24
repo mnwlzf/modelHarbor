@@ -6,6 +6,7 @@
 
 const routeLoaders = {
   '/': () => import('@/features/overview/OverviewPage'),
+  '/announcements': () => import('@/features/announcements/AnnouncementsPage'),
   '/upstream/accounts': () => import('@/features/upstream/AccountsPage'),
   '/upstream/sites': () => import('@/features/upstream/UpstreamPage'),
   '/routing': () => import('@/features/routing/RoutingPage'),

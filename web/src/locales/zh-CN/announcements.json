@@ -1,0 +1,77 @@
+{
+  "page": {
+    "title": "公告",
+    "subtitle": "汇总已连接 Sub2API 账号当前可见的公告",
+    "updatedAt": "上次读取：{{time}}",
+    "refresh": "刷新公告",
+    "sourceHint": "仅读取已启用且配置了管理凭证的 Sub2API 账号"
+  },
+  "summary": {
+    "announcements": "公告",
+    "unread": "未读",
+    "sources": "已读取账号",
+    "failures": "读取失败",
+    "sourcesDetail": "{{ok}} / {{total}} 个账号",
+    "failedDetail": "{{count}} 个账号读取失败，结果可能不完整"
+  },
+  "filters": {
+    "search": "搜索标题、正文、站点或账号",
+    "searchAria": "搜索公告",
+    "site": "全部站点",
+    "siteAria": "按站点筛选公告",
+    "all": "全部",
+    "unread": "未读",
+    "clear": "清除筛选"
+  },
+  "tags": {
+    "unread": "未读",
+    "read": "已读",
+    "partial": "部分未读",
+    "popup": "弹窗提醒",
+    "silent": "静默"
+  },
+  "list": {
+    "recipients": "{{count}} 个账号可见",
+    "unreadRecipients": "{{count}} 个账号未读",
+    "publishedAt": "发布于 {{time}}",
+    "open": "查看全文",
+    "pageInfo": "{{from}}–{{to}} 条，共 {{total}} 条"
+  },
+  "drawer": {
+    "title": "公告详情",
+    "content": "公告正文",
+    "recipients": "可见账号",
+    "account": "账号",
+    "site": "站点",
+    "readStatus": "阅读状态",
+    "readAt": "已读于 {{time}}",
+    "unread": "未读",
+    "validity": "生效时间",
+    "published": "发布时间",
+    "updated": "更新时间",
+    "notifyMode": "提醒方式",
+    "immediate": "立即生效",
+    "never": "长期有效",
+    "validityRange": "{{start}} → {{end}}",
+    "close": "关闭"
+  },
+  "state": {
+    "loading": "正在读取公告…",
+    "emptyTitle": "暂无公告",
+    "emptyDescription": "已连接的 Sub2API 账号当前没有可见公告。",
+    "noSourceTitle": "还没有可读取的账号",
+    "noSourceDescription": "请先在「上游 › 账号」接入已启用且配置了管理凭证的 Sub2API 账号。",
+    "noMatchTitle": "没有符合条件的公告",
+    "noMatchDescription": "调整搜索或筛选后再试。",
+    "errorTitle": "公告加载失败",
+    "errorDescription": "无法读取公告列表，请重试。",
+    "allFailedTitle": "所有账号来源都读取失败",
+    "allFailedDescription": "无法确认当前是否有公告，请先处理以下来源的错误。",
+    "partialTitle": "部分账号读取失败，结果可能不完整",
+    "partialDescription": "以下账号本次未能读取；它们是否收到公告仍然未知。",
+    "gotoAccounts": "前往账号"
+  },
+  "actions": {
+    "retry": "重试"
+  }
+}
