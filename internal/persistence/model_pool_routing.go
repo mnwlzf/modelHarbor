@@ -22,7 +22,8 @@ import (
 //   - 错误码只输出稳定枚举（probe/attempt 的 error_code / errorClass），不输出原始错误消息。
 
 // ModelPoolRoutingSchemaVersion 是快照契约版本（meta.schema）。
-const ModelPoolRoutingSchemaVersion = 1
+// v2（DEC-044）：meta 增加 window / windowStartUtc，流量统计按 window 收取。
+const ModelPoolRoutingSchemaVersion = 2
 
 // ModelPoolRoutingRecentProbeEvents 是 recentProbeEvents 的条数（最新 N 条事件，id DESC）。
 const ModelPoolRoutingRecentProbeEvents = 24
@@ -54,8 +55,12 @@ type ModelPoolRoutingMeta struct {
 	Timezone        string    `json:"timezone"`
 	Source          string    `json:"source"`
 	Schema          int       `json:"schema"`
-	// WindowLocal 是库内全部请求的首末时刻（业务时区文本）；无请求时为 "—"。
+	// WindowLocal 是所选流量窗口内实际出现的首末请求时刻（业务时区文本）；无请求时为 "—"。
 	WindowLocal string `json:"windowLocal"`
+	// Window 是本次流量统计窗口：7d / 30d / all（FR-UI-034 / DEC-044）。
+	Window string `json:"window"`
+	// WindowStartUTC 是有界窗口的包含式起点（UTC）；window=all 时为 null。
+	WindowStartUTC *time.Time `json:"windowStartUtc"`
 }
 
 // ModelPoolRoutingOverview 是供给/候选/实流的总览计数；全部来自真实行。
@@ -478,37 +483,59 @@ type mprRecentEventRow struct {
 }
 
 type modelPoolRoutingRaw struct {
-	sites      []mprSiteRow
-	accounts   []mprAccountRow
-	tokens     []mprTokenRow
-	catalog    []mprCatalogRow
-	probes     []domain.Probe
-	routes     []mprRouteRow
-	routeCfg   map[int64]domain.RouteGatewaySettings
-	channels   []mprChannelRow
-	attempts   []mprAttemptRow
-	requests   []mprRequestRow
-	keys       []domain.KeyPolicy
-	resolver   domain.ModelNameResolver
-	eventCount int
-	eventPass  int
-	firstEvent *time.Time
-	lastEvent  *time.Time
-	recent     []mprRecentEventRow
+	sites       []mprSiteRow
+	accounts    []mprAccountRow
+	tokens      []mprTokenRow
+	catalog     []mprCatalogRow
+	probes      []domain.Probe
+	routes      []mprRouteRow
+	routeCfg    map[int64]domain.RouteGatewaySettings
+	channels    []mprChannelRow
+	attempts    []mprAttemptRow
+	requests    []mprRequestRow
+	keys        []domain.KeyPolicy
+	resolver    domain.ModelNameResolver
+	eventCount  int
+	eventPass   int
+	firstEvent  *time.Time
+	lastEvent   *time.Time
+	recent      []mprRecentEventRow
+	window      domain.RoutingWindow
+	windowStart *time.Time
 }
 
-// LoadModelPoolRoutingSnapshot 读取并聚合模型池与路由快照。
-// now 用于判定探测证据有效性/元信息时间；loc 是业务时区（nil 视为 UTC）。只读、不联网、不写库。
+// LoadModelPoolRoutingSnapshot 读取并聚合默认窗口（近 7 天）的模型池与路由快照。
+// now 用于判定探测证据有效性/元信息时间与窗口起点；loc 是业务时区（nil 视为 UTC）。
+// 只读、不联网、不写库。
 func (s *Store) LoadModelPoolRoutingSnapshot(ctx context.Context, now time.Time, loc *time.Location) (ModelPoolRoutingSnapshot, error) {
-	raw, err := s.loadModelPoolRoutingRaw(ctx)
+	return s.LoadModelPoolRoutingSnapshotWindow(ctx, now, loc, domain.DefaultRoutingWindow)
+}
+
+// LoadModelPoolRoutingSnapshotWindow 读取并聚合指定流量窗口的快照。
+// window 仅过滤 proxy_requests / proxy_attempts（按请求 started_at 的 UTC 毫秒判定，
+// 包含起点、不晚于 now）；站点/账号/Key/目录/探测证据仍是当前状态。
+func (s *Store) LoadModelPoolRoutingSnapshotWindow(ctx context.Context, now time.Time, loc *time.Location, window domain.RoutingWindow) (ModelPoolRoutingSnapshot, error) {
+	raw, err := s.loadModelPoolRoutingRaw(ctx, now, window)
 	if err != nil {
 		return ModelPoolRoutingSnapshot{}, err
 	}
 	return buildModelPoolRoutingSnapshot(raw, now, loc), nil
 }
 
-func (s *Store) loadModelPoolRoutingRaw(ctx context.Context) (modelPoolRoutingRaw, error) {
+func (s *Store) loadModelPoolRoutingRaw(ctx context.Context, now time.Time, requested domain.RoutingWindow) (modelPoolRoutingRaw, error) {
 	var raw modelPoolRoutingRaw
+	window, ok := domain.ParseRoutingWindow(string(requested))
+	if !ok {
+		window = domain.DefaultRoutingWindow
+	}
+	raw.window = window
+	var bounds *mprTrafficBounds
+	if start, bounded := window.Start(now); bounded {
+		fromMs := start.UnixMilli()
+		toMs := now.UTC().UnixMilli()
+		raw.windowStart = &start
+		bounds = &mprTrafficBounds{fromMs: fromMs, toMs: toMs}
+	}
 	if err := s.loadMPRSites(ctx, &raw); err != nil {
 		return raw, err
 	}
@@ -532,10 +559,10 @@ func (s *Store) loadModelPoolRoutingRaw(ctx context.Context) (modelPoolRoutingRa
 	if err := s.loadMPRChannels(ctx, &raw); err != nil {
 		return raw, err
 	}
-	if err := s.loadMPRAttempts(ctx, &raw); err != nil {
+	if err := s.loadMPRAttempts(ctx, &raw, bounds); err != nil {
 		return raw, err
 	}
-	if err := s.loadMPRRequests(ctx, &raw); err != nil {
+	if err := s.loadMPRRequests(ctx, &raw, bounds); err != nil {
 		return raw, err
 	}
 	if err := s.loadMPRProbeEvents(ctx, &raw); err != nil {
@@ -731,10 +758,29 @@ func (s *Store) loadMPRChannels(ctx context.Context, raw *modelPoolRoutingRaw) e
 	return wrap("load model pool routing channels", rows.Err())
 }
 
-func (s *Store) loadMPRAttempts(ctx context.Context, raw *modelPoolRoutingRaw) error {
-	rows, err := s.db.QueryContext(ctx, `
+// mprTrafficBounds 是以请求 started_at_ms 判定的包含式毫秒窗口（UTC）。
+type mprTrafficBounds struct {
+	fromMs int64
+	toMs   int64
+}
+
+func (s *Store) loadMPRAttempts(ctx context.Context, raw *modelPoolRoutingRaw, bounds *mprTrafficBounds) error {
+	query := `
 		SELECT id, request_id, channel_id, COALESCE(token_id, 0), status, data
-		FROM proxy_attempts ORDER BY id`)
+		FROM proxy_attempts ORDER BY id`
+	var args []any
+	if bounds != nil {
+		// 尝试本身没有时间列，按所属请求的 started_at_ms 收窗口；排序仍按 attempt id
+		// 升序，保证 lastAttempt[request_id] 取到最新一次尝试。
+		query = `
+			SELECT a.id, a.request_id, a.channel_id, COALESCE(a.token_id, 0), a.status, a.data
+			FROM proxy_attempts a
+			JOIN proxy_requests r ON r.id = a.request_id
+			WHERE r.started_at_ms >= ? AND r.started_at_ms <= ?
+			ORDER BY a.id`
+		args = []any{bounds.fromMs, bounds.toMs}
+	}
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return wrap("load model pool routing attempts", err)
 	}
@@ -754,10 +800,20 @@ func (s *Store) loadMPRAttempts(ctx context.Context, raw *modelPoolRoutingRaw) e
 	return wrap("load model pool routing attempts", rows.Err())
 }
 
-func (s *Store) loadMPRRequests(ctx context.Context, raw *modelPoolRoutingRaw) error {
-	rows, err := s.db.QueryContext(ctx, `
+func (s *Store) loadMPRRequests(ctx context.Context, raw *modelPoolRoutingRaw, bounds *mprTrafficBounds) error {
+	query := `
 		SELECT id, COALESCE(key_id, 0), COALESCE(route_id, 0), started_at, status, data
-		FROM proxy_requests ORDER BY id`)
+		FROM proxy_requests ORDER BY id`
+	var args []any
+	if bounds != nil {
+		// 走 idx_proxy_requests_started_ms_id 范围扫描；聚合不依赖行序，无需再按 id 排序。
+		query = `
+			SELECT id, COALESCE(key_id, 0), COALESCE(route_id, 0), started_at, status, data
+			FROM proxy_requests
+			WHERE started_at_ms >= ? AND started_at_ms <= ?`
+		args = []any{bounds.fromMs, bounds.toMs}
+	}
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return wrap("load model pool routing requests", err)
 	}

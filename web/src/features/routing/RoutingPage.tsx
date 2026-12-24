@@ -11,18 +11,24 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/endpoints';
-import type { RoutingSnapshot } from '@/api/types';
+import type { RoutingSnapshot, RoutingWindow } from '@/api/types';
 import { PageToolbar } from '@/app/page-toolbar';
 import { errorText } from '@/lib/errors';
 import { formatNumber } from '@/lib/format';
 import AtlasView from './atlas/AtlasView';
-import { defaultRouteName, type RoutingView } from './model-pool-routing';
+import { ROUTING_WINDOWS, defaultRouteName, parseRoutingWindow, type RoutingView } from './model-pool-routing';
 import { RouteDrawer } from './RouteDrawer';
 import { routingKeys } from './routing-utils';
 import TowerView from './tower/TowerView';
 import './routing-page.css';
 
 const SNAPSHOT_KEY = ['model-pool-routing', 'snapshot'] as const;
+
+const WINDOW_LABEL_KEYS: Record<RoutingWindow, string> = {
+  '7d': 'routing:page.windowOption7d',
+  '30d': 'routing:page.windowOption30d',
+  all: 'routing:page.windowOptionAll',
+};
 
 function TowerGlyph() {
   return (
@@ -65,12 +71,17 @@ export default function RoutingPage() {
     atlas: null,
   });
 
+  // FR-UI-034 / DEC-044: traffic window from the URL (?window=7d|30d|all), default 7d.
+  // Each window has its own cache entry; "all" is manual-refresh only because it scans
+  // the whole request history.
+  const rawWindow = searchParams.get('window');
+  const snapshotWindow = parseRoutingWindow(rawWindow);
   const snapshotQuery = useQuery({
-    queryKey: SNAPSHOT_KEY,
-    queryFn: api.modelPoolRoutingSnapshot,
+    queryKey: [...SNAPSHOT_KEY, snapshotWindow],
+    queryFn: () => api.modelPoolRoutingSnapshot(snapshotWindow),
     staleTime: 15_000,
-    refetchInterval: 30_000,
-    refetchOnWindowFocus: true,
+    refetchInterval: snapshotWindow === 'all' ? false : 30_000,
+    refetchOnWindowFocus: snapshotWindow !== 'all',
   });
   const snapshot = snapshotQuery.data;
 
@@ -87,6 +98,20 @@ export default function RoutingPage() {
   const legacySearch = searchParams.get('search') ?? '';
   const view: RoutingView = rawView === 'atlas' ? 'atlas' : 'tower';
   const defaultName = snapshot ? defaultRouteName(snapshot) : '';
+
+  // Drop unknown window values (e.g. legacy ?window=24h) and fall back to the default.
+  useEffect(() => {
+    if (rawWindow === null) return;
+    if (ROUTING_WINDOWS.includes(rawWindow as RoutingWindow)) return;
+    setSearchParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        next.delete('window');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [rawWindow, setSearchParams]);
 
   // Route names are the public deep-link key. Legacy numeric ?route=<id> links are
   // resolved to the current name so old bookmarks keep landing on the same model.
@@ -170,6 +195,21 @@ export default function RoutingPage() {
       );
     },
     [snapshot, setSearchParams, view],
+  );
+
+  const setSnapshotWindow = useCallback(
+    (next: RoutingWindow) => {
+      setSearchParams(
+        (previous) => {
+          const params = new URLSearchParams(previous);
+          if (next === '7d') params.delete('window');
+          else params.set('window', next);
+          return params;
+        },
+        { replace: false },
+      );
+    },
+    [setSearchParams],
   );
 
   const handleResetView = useCallback(() => {
@@ -320,6 +360,27 @@ export default function RoutingPage() {
               ) : null}
             </div>
             <div className="mh-rp-hero-actions">
+              <div
+                className="mh-rp-window"
+                role="group"
+                aria-label={t('routing:page.windowGroupAria')}
+                title={t('routing:page.windowScopeHint')}
+                data-testid="routing-window-switch"
+              >
+                {ROUTING_WINDOWS.map((item) => (
+                  <button
+                    key={item}
+                    type="button"
+                    className={`mh-rp-window-btn${snapshotWindow === item ? ' is-active' : ''}`}
+                    aria-pressed={snapshotWindow === item}
+                    title={item === 'all' ? t('routing:page.windowAllHint') : t('routing:page.windowScopeHint')}
+                    onClick={() => setSnapshotWindow(item)}
+                    data-testid={`routing-window-${item}`}
+                  >
+                    {t(WINDOW_LABEL_KEYS[item])}
+                  </button>
+                ))}
+              </div>
               {view === 'tower' ? (
                 <>
                   <Button

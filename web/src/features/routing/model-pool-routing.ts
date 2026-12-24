@@ -6,6 +6,7 @@ import type {
   RoutingSnapshot,
   RoutingSnapshotLane,
   RoutingSnapshotRoute,
+  RoutingWindow,
 } from '@/api/types';
 
 // Keep this module free of runtime `@/` imports so node --test can load it (and
@@ -13,6 +14,14 @@ import type {
 const DASH = '—';
 
 export type RoutingView = 'tower' | 'atlas';
+
+// FR-UI-034 / DEC-044: traffic window. 7d is the default so the page never scans the
+// whole request history on first paint; unknown URL values fall back to the default.
+export const ROUTING_WINDOWS: readonly RoutingWindow[] = ['7d', '30d', 'all'];
+
+export function parseRoutingWindow(raw: string | null | undefined): RoutingWindow {
+  return raw === '30d' || raw === 'all' ? raw : '7d';
+}
 
 export interface RoutingSelectOptions {
   /** Which view originated the selection; the shell keeps URL state in sync. */

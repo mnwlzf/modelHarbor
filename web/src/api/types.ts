@@ -2372,7 +2372,13 @@ export interface RoutingSnapshotMeta {
   source: string;
   schema: number;
   windowLocal: string;
+  /** FR-UI-034 / DEC-044: traffic window of this snapshot (7d default, 30d or all). */
+  window?: RoutingWindow;
+  /** Inclusive UTC cutoff of a bounded window; null when window=all. */
+  windowStartUtc?: string | null;
 }
+
+export type RoutingWindow = '7d' | '30d' | 'all';
 
 export interface RoutingSnapshotOverview {
   sites: number;

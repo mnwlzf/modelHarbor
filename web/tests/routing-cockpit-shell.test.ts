@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  ROUTING_WINDOWS,
   defaultRouteName,
   formatCompletionPct,
   formatMultiplier,
@@ -11,6 +12,7 @@ import {
   formatZoneDateTime,
   formatZoneTime,
   laneSupplyState,
+  parseRoutingWindow,
   routesWithTraffic,
   sortedRoutesByDemand,
 } from '../src/features/routing/model-pool-routing.ts';
@@ -122,6 +124,39 @@ test('shell wires one snapshot request, deep links, both views and retained mana
   assert.ok(routes.includes("'/routing': () => import('@/features/routing/RoutingPage')"));
   for (const removed of ['ModelPoolDrawer', 'PoolViews', 'ConclusionBand']) {
     assert.equal(page.includes(removed), false, `retired ${removed} must not return to the shell`);
+  }
+});
+
+// FR-UI-034 / DEC-044: traffic window defaults to 7d, accepts only 7d/30d/all and keeps
+// each window in its own query cache entry; "all" never auto-refreshes.
+test('routing snapshot window defaults to 7d, validates values and only all skips polling', () => {
+  assert.deepEqual([...ROUTING_WINDOWS], ['7d', '30d', 'all']);
+  assert.equal(parseRoutingWindow(null), '7d');
+  assert.equal(parseRoutingWindow(''), '7d');
+  assert.equal(parseRoutingWindow('7d'), '7d');
+  assert.equal(parseRoutingWindow('30d'), '30d');
+  assert.equal(parseRoutingWindow('all'), 'all');
+  assert.equal(parseRoutingWindow('24h'), '7d', 'unknown window falls back to the default');
+  assert.equal(parseRoutingWindow('ALL'), '7d', 'window values are lower-case stable codes');
+
+  const page = readFileSync(join(srcRoot, 'features/routing/RoutingPage.tsx'), 'utf8');
+  const endpoints = readFileSync(join(srcRoot, 'api/endpoints.ts'), 'utf8');
+  assert.ok(page.includes("searchParams.get('window')"));
+  assert.ok(page.includes('parseRoutingWindow(rawWindow)'));
+  assert.ok(page.includes('queryKey: [...SNAPSHOT_KEY, snapshotWindow]'));
+  assert.ok(page.includes('queryFn: () => api.modelPoolRoutingSnapshot(snapshotWindow)'));
+  assert.ok(page.includes("refetchInterval: snapshotWindow === 'all' ? false : 30_000"));
+  assert.ok(page.includes("refetchOnWindowFocus: snapshotWindow !== 'all'"));
+  assert.ok(page.includes('data-testid="routing-window-switch"'));
+  assert.ok(page.includes('aria-pressed={snapshotWindow === item}'));
+  assert.ok(endpoints.includes('modelPoolRoutingSnapshot: (window: RoutingWindow = \'7d\')'));
+  assert.ok(endpoints.includes('snapshot?window=${window}'));
+  for (const language of ['zh-CN', 'en-US']) {
+    const routing = JSON.parse(readFileSync(join(srcRoot, 'locales', language, 'routing.json'), 'utf8'));
+    for (const key of ['windowGroupAria', 'windowOption7d', 'windowOption30d', 'windowOptionAll', 'windowScopeHint', 'windowAllHint']) {
+      assert.equal(typeof routing.page[key], 'string', `${language} routing.page.${key}`);
+      assert.ok(routing.page[key].trim().length > 0);
+    }
   }
 });
 

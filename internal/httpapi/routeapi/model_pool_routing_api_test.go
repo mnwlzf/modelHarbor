@@ -316,8 +316,11 @@ func TestModelPoolRoutingSnapshotHTTPWithData(t *testing.T) {
 	if snap.Meta.Title != "模型池与路由 · 真实运行快照" {
 		t.Errorf("meta.title = %q", snap.Meta.Title)
 	}
-	if snap.Meta.Schema != 1 || snap.Meta.Timezone != "Asia/Shanghai" {
-		t.Errorf("meta schema/timezone = %d/%q, want 1/Asia/Shanghai", snap.Meta.Schema, snap.Meta.Timezone)
+	if snap.Meta.Schema != 2 || snap.Meta.Timezone != "Asia/Shanghai" {
+		t.Errorf("meta schema/timezone = %d/%q, want 2/Asia/Shanghai", snap.Meta.Schema, snap.Meta.Timezone)
+	}
+	if snap.Meta.Window != "7d" || snap.Meta.WindowStartUTC == nil || !snap.Meta.WindowStartUTC.Equal(snap.Meta.CapturedAtUTC.Add(-7*24*time.Hour)) {
+		t.Errorf("meta window/windowStartUtc = %q/%v, want 7d/%v", snap.Meta.Window, snap.Meta.WindowStartUTC, snap.Meta.CapturedAtUTC.Add(-7*24*time.Hour))
 	}
 	if !strings.HasSuffix(snap.Meta.CapturedAtLocal, "+08:00") {
 		t.Errorf("meta.capturedAtLocal = %q, want +08:00 local text", snap.Meta.CapturedAtLocal)
@@ -619,6 +622,82 @@ func TestModelPoolRoutingSnapshotHTTPWithData(t *testing.T) {
 	for _, needle := range forbidden {
 		if strings.Contains(body, needle) {
 			t.Errorf("snapshot response leaks forbidden content %q", needle)
+		}
+	}
+}
+
+// TestModelPoolRoutingSnapshotHTTPWindow 覆盖 window=7d|30d|all 的流量过滤、
+// 缺省回 7d、非法值 400 invalid_filter；静态供给/探测证据不随窗口变化。
+func TestModelPoolRoutingSnapshotHTTPWindow(t *testing.T) {
+	f := newMPRAPIFixture(t)
+	base := decodeMPRSnapshot(t, f.do(t, http.MethodGet, mprAPISnapshotPath))
+	if base.Meta.Window != "7d" {
+		t.Fatalf("default meta.window = %q, want 7d", base.Meta.Window)
+	}
+
+	// 10 天前的旧请求：7d 不可见，30d / all 可见。
+	started := f.now.Add(-10 * 24 * time.Hour)
+	id, err := f.store.CreateRequest(f.ctx, domain.RequestRecord{
+		KeyID: f.key.ID, RouteID: f.routeDeep.ID, StartedAt: started, Status: domain.RequestSucceeded,
+		Data: domain.RequestData{
+			KeyName: f.key.Name, Model: f.routeDeep.Name, Protocol: "chat", DurationMS: 100,
+			Decision: domain.Decision{CapturedAt: started, Candidates: []domain.Candidate{{ChannelID: f.ch1, Reason: domain.ReasonEligible}}},
+		},
+	})
+	mprAPIMust(t, "create old request", err)
+	mprAPIMust(t, "add old attempt", f.store.AddAttempt(f.ctx, domain.Attempt{
+		RequestID: id, Sequence: 1, TokenID: f.tokenDeep.ID, ChannelID: f.ch1, Status: domain.RequestSucceeded,
+		Data: domain.AttemptData{DurationMS: 100, TTFTMS: 20},
+	}))
+
+	for _, tc := range []struct {
+		query         string
+		window        string
+		requestsDelta int
+		startOffset   time.Duration
+	}{
+		{"", "7d", 0, -7 * 24 * time.Hour},
+		{"?window=7d", "7d", 0, -7 * 24 * time.Hour},
+		{"?window=30d", "30d", 1, -30 * 24 * time.Hour},
+		{"?window=all", "all", 1, 0},
+	} {
+		rec := f.do(t, http.MethodGet, mprAPISnapshotPath+tc.query)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s status = %d, want 200 (body %.300s)", tc.query, rec.Code, rec.Body.String())
+		}
+		snap := decodeMPRSnapshot(t, rec)
+		if snap.Meta.Window != tc.window {
+			t.Errorf("%s meta.window = %q, want %q", tc.query, snap.Meta.Window, tc.window)
+		}
+		if snap.Meta.Schema != 2 {
+			t.Errorf("%s meta.schema = %d, want 2", tc.query, snap.Meta.Schema)
+		}
+		if tc.window == "all" {
+			if snap.Meta.WindowStartUTC != nil {
+				t.Errorf("all meta.windowStartUtc = %v, want nil", snap.Meta.WindowStartUTC)
+			}
+		} else if snap.Meta.WindowStartUTC == nil || !snap.Meta.WindowStartUTC.Equal(snap.Meta.CapturedAtUTC.Add(tc.startOffset)) {
+			t.Errorf("%s meta.windowStartUtc = %v, want %v", tc.query, snap.Meta.WindowStartUTC, snap.Meta.CapturedAtUTC.Add(tc.startOffset))
+		}
+		if snap.Overview.Requests != base.Overview.Requests+tc.requestsDelta || snap.Overview.Attempts != base.Overview.Attempts+tc.requestsDelta {
+			t.Errorf("%s requests/attempts = %d/%d, want %d/%d", tc.query, snap.Overview.Requests, snap.Overview.Attempts, base.Overview.Requests+tc.requestsDelta, base.Overview.Attempts+tc.requestsDelta)
+		}
+		if snap.Overview.Probes != base.Overview.Probes || snap.Overview.Sites != base.Overview.Sites || snap.Overview.Tokens != base.Overview.Tokens {
+			t.Errorf("%s static supply/probe counts changed with window", tc.query)
+		}
+	}
+
+	for _, bad := range []string{"?window=24h", "?window=ALL", "?window=7"} {
+		rec := f.do(t, http.MethodGet, mprAPISnapshotPath+bad)
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("GET %s status = %d, want 400", bad, rec.Code)
+			continue
+		}
+		if !strings.Contains(rec.Body.String(), `"invalid_filter"`) {
+			t.Errorf("GET %s body = %.300s, want invalid_filter", bad, rec.Body.String())
+		}
+		if ct := rec.Header().Get("Cache-Control"); !strings.Contains(strings.ToLower(ct), "no-store") {
+			t.Errorf("GET %s Cache-Control = %q, want no-store", bad, ct)
 		}
 	}
 }

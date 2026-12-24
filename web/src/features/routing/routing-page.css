@@ -140,6 +140,50 @@
   gap: 6px;
 }
 
+/* FR-UI-034 / DEC-044: traffic window selector (7d default / 30d / all). */
+.mh-rp-window {
+  display: inline-flex;
+  flex: none;
+  align-items: stretch;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--rp-border-strong);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--rp-sunken) 84%, var(--rp-border));
+}
+
+.mh-rp-window-btn {
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--rp-ink-2);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.mh-rp-window-btn:hover {
+  background: color-mix(in srgb, var(--rp-surface) 66%, transparent);
+  color: var(--rp-ink);
+}
+
+.mh-rp-window-btn:focus-visible {
+  outline: 2px solid var(--rp-brand);
+  outline-offset: 1px;
+}
+
+.mh-rp-window-btn.is-active {
+  background: var(--rp-surface);
+  color: var(--rp-brand-strong);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--rp-ink) 14%, transparent);
+}
+
 .mh-rp-page .mh-rp-manage.ant-btn,
 .mh-rp-page .mh-rp-sim.ant-btn {
   height: 34px;

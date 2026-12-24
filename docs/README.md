@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档集编号 | MH-SPEC |
-| 版本 | 1.64 |
+| 版本 | 1.65 |
 | 状态 | 基线（Baseline） |
 | 适用系统 | ModelHarbor（Go 网关 + React 管理台），代码基线 `E:\zf\ModelHarbor` |
 | 编写依据 | 现有实现（代码）、`docs/` 下既有设计与实测记录、原始手写说明 `详细说明.md` |
@@ -60,6 +60,7 @@
 ### 2.3 实施计划与决策记录
 
 - [plan-profit-margin-lens.md](plan-profit-margin-lens.md)：盈亏分析按方案3 Margin Lens V3 落地记录（FR-BILL-036/044/045、FR-UI-027/035、DEC-039）：设置分离、显式 Key 承接映射、确认毛利与探测/未知成本口径、全量目录性能边界、Go/前端/隔离真实进程 E2E 验证证据与未部署线上说明（不是需求；冲突时以分册为准）。
+- [DEC-044 路由塔台快照新增流量统计窗口](decisions/DEC-044-路由塔台快照新增流量统计窗口.md)（FR-UI-034、FR-FE-006）：`GET /model-pool-routing/snapshot` 新增可选 `window=7d|30d|all`（缺省 `7d`），仅按请求 `started_at_ms` UTC 包含式区间过滤 `proxy_requests` 与所属 `proxy_attempts`；站点、账号、Key、目录与探测证据保持当前全量状态，`meta.schema=2` 新增 `window`/`windowStartUtc`；前端 `/routing` 页头新增「近 7 天 / 近 30 天 / 全部」分段与 URL `window`，不同窗口独立缓存，`all` 仅手动刷新；非法窗口 400 `invalid_filter`。
 - [DEC-043 盈亏分析每日存档与指定业务日查询](decisions/DEC-043-盈亏分析每日存档与指定业务日查询.md)（FR-BILL-044/048、FR-UI-035、NFR-REL-009）：每个已结束业务日在业务日次日 06:00（业务时区）截档时点后封存一份单日 Margin Lens 快照到 `profit_daily_archives`；**归档时刻的分组/用户排除口径（行级 `scopeState`）与 Key 归属固化，后续口径修改不改写已封存业务日**；迟到费用回写仍归属原业务日，归档后 30 天内由后台按本地永久账本刷新存档成本/探测证据（只改成本侧，防退化守卫）；`/profit/margin` 已封存日只读本地存档、未封存且在 30 天回看内实时、更早未存档日 `not_archived`（金额全 `null`），窗口可混合并存并新增 `archive` 元数据与 `partial` 状态；页面工具栏新增「指定日期」单日查看。
 - [plan-mainline.md](plan-mainline.md)：M0 主链路实施计划、任务拆分、验收证据与 M0 差距（不是需求；冲突时以分册为准）。
 - [plan-frontend.md](plan-frontend.md)：M1 前端基线（React 管理台）范围、页面→API 映射、文件地图、验证证据与已知缺口（不是需求；冲突时以分册为准）。
@@ -220,3 +221,4 @@ NFR-<域>-<三位序号>     非功能需求（Non-Functional Requirement）
 | 1.62 | 2026-12-24 | 修复 FR-UI-033 展开核对区「当前档倒挂」与「加权倒挂」状态同色：当前档状态保持绿/橙/红/默认；加权口径改用独立色系（加权倒挂 `magenta`、加权持平 `gold`、加权未倒挂 `cyan`，`WEIGHTED_STATUS_COLORS`）并渲染为标签；台账展开锚点加权倒挂文字改用 `color-mix(--px-danger, --px-brand)`。`web/tests/pricing-layout.test.ts` 增状态色回归；同步 MH-SPEC-08 1.94、11 1.86。 | 修复同步 |
 | 1.63 | 2026-12-24 | 修复 FR-UI-016 金额与消费、FR-UI-035 盈亏分析两侧过渡区与其它页面不一致（FR-UX-019）：两页根节点原各自设置 `max-width:1500px/1510px; margin:0 auto`，在应用壳共享留白 `--mh-flush-gutter` 外叠加第二层居中留白，改分辨率时两侧过渡区显著变化并与页脚/其它 flush 数据页错位。现移除两页本地宽度上限与居中外边距，左右留白只由 `.mh-content-flush` 的 `clamp(16px, 2.5vw, 40px)` 承担；`web/tests/cost-bento.test.ts` 与 `web/tests/profit.test.ts` 各增静态回归，`npm --prefix web run check` 364/364、`build` 通过，headless Edge 1280/1440/1600/1920/2560 实测两页根左右留白与 `/requests` 基线、版本页脚同边同宽（32/36/40/40/40px）；同步 MH-SPEC-08 1.95、13 1.22、15 1.51、11 1.87（含 §3.20 验收行）。 | 修复同步 |
 | 1.64 | 2026-12-24 | 修复 FR-UI-033 上游报价台账「上游 · 站点 / 账号 / 上游 Key」聚合区下游汇总倒挂与未倒挂颜色相同：行内 `.mh-px-downsummary` 原只有品牌蓝一套样式，现按本行模型计数经 `laneDownstreamTone` 分色为倒挂红 `is-danger` / 未核验橙 `is-warn` / 未倒挂绿 `is-ok`，描边、底色、文字、箭头与 hover 同步换色；展开 `.mh-px-downstrip` 复用同一优先级并补 warn/ok 与汇总文字着色。文案仍明确写倒挂/未核验/未倒挂，计数、筛选、抽屉与口径不变。`web/tests/pricing-ledger.test.ts` 增状态优先级单测、`web/tests/pricing-layout.test.ts` 增源码/CSS 契约，`npm --prefix web run check` 366/366、`build` 通过；headless Edge 装载构建后 CSS 与内置明暗主题令牌实测三种状态计算颜色在亮/暗两态均可区分；同步 MH-SPEC-08 1.96、11 1.88（含 §3.21 验收行）。 | 修复同步 |
+| 1.65 | 2026-12-24 | 路由塔台/池谱快照新增流量统计窗口（DEC-044，FR-UI-034、FR-FE-006）：`GET /model-pool-routing/snapshot?window=7d\|30d\|all`（缺省 `7d`）仅按请求 `started_at_ms` UTC 包含式区间过滤 `proxy_requests` 与所属 `proxy_attempts`，站点/账号/Key/目录/探测证据保持当前全量状态；`meta.schema=2` 新增 `window`/`windowStartUtc`（`all` 为 null），`windowLocal` 为窗口内实际首末请求。页头新增「近 7 天 / 近 30 天 / 全部」分段与 URL `window`，不同窗口独立缓存键，`all` 仅手动刷新；7d/30d 继续 30s 轮询与聚焦重取；非法窗口 400 `invalid_filter`。Go 定向 `ModelPoolRouting` 持久层/HTTP 测试通过（新增窗口过滤边界与非法参数用例）；`npm --prefix web run check` 367/367、`build` 通过；同步 MH-SPEC-08 1.97、10 1.46、11 1.89（含 §3.22 验收行）、13 1.23、DEC-044。 | 性能优化 |

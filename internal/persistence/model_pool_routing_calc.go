@@ -959,6 +959,14 @@ func buildModelPoolRoutingSnapshot(raw modelPoolRoutingRaw, now time.Time, loc *
 		Source:          modelPoolRoutingSource,
 		Schema:          ModelPoolRoutingSchemaVersion,
 		WindowLocal:     "—",
+		Window:          string(raw.window),
+	}
+	if meta.Window == "" {
+		meta.Window = string(domain.DefaultRoutingWindow)
+	}
+	if raw.windowStart != nil {
+		start := raw.windowStart.UTC()
+		meta.WindowStartUTC = &start
 	}
 	if hasReqRange {
 		firstLocal := firstReqAt.In(loc)

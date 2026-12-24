@@ -354,8 +354,12 @@ func TestModelPoolRoutingSnapshotRich(t *testing.T) {
 	}
 	mprAssert(t, "meta.capturedAtLocal", snap.Meta.CapturedAtLocal, "2026-12-21 22:46:34 +08:00")
 	mprAssert(t, "meta.timezone", snap.Meta.Timezone, "Asia/Shanghai")
-	mprAssert(t, "meta.schema", snap.Meta.Schema, 1)
+	mprAssert(t, "meta.schema", snap.Meta.Schema, 2)
 	mprAssert(t, "meta.windowLocal", snap.Meta.WindowLocal, "2026-12-21 19:46:34 — 22:44:34")
+	mprAssert(t, "meta.window", snap.Meta.Window, "7d")
+	if snap.Meta.WindowStartUTC == nil || !snap.Meta.WindowStartUTC.Equal(f.now.Add(-7*24*time.Hour)) {
+		t.Errorf("meta.windowStartUtc = %v, want %v", snap.Meta.WindowStartUTC, f.now.Add(-7*24*time.Hour))
+	}
 	if snap.Meta.Source == "" || strings.Contains(snap.Meta.Source, "quick_check") {
 		t.Errorf("meta.source = %q, want honest local read-only description", snap.Meta.Source)
 	}
@@ -755,7 +759,11 @@ func TestModelPoolRoutingSnapshotEmpty(t *testing.T) {
 		// 其余计数都是真实 0；比率/分位数不在这里（在下方单独断言为 null）。
 	})
 	mprAssert(t, "empty meta.windowLocal", snap.Meta.WindowLocal, "—")
-	mprAssert(t, "empty meta.schema", snap.Meta.Schema, 1)
+	mprAssert(t, "empty meta.schema", snap.Meta.Schema, 2)
+	mprAssert(t, "empty meta.window", snap.Meta.Window, "7d")
+	if snap.Meta.WindowStartUTC == nil || !snap.Meta.WindowStartUTC.Equal(now.Add(-7*24*time.Hour)) {
+		t.Errorf("empty meta.windowStartUtc = %v, want %v", snap.Meta.WindowStartUTC, now.Add(-7*24*time.Hour))
+	}
 	mprAssert(t, "empty meta.timezone", snap.Meta.Timezone, "Asia/Shanghai")
 	mprAssert(t, "empty meta.title", snap.Meta.Title, "模型池与路由 · 真实运行快照")
 	if snap.Overview.Top3SharePct != nil {
@@ -782,7 +790,7 @@ func TestModelPoolRoutingSnapshotEmpty(t *testing.T) {
 		}
 	}
 	meta := generic["meta"].(map[string]any)
-	for _, key := range []string{"title", "capturedAtUtc", "capturedAtLocal", "timezone", "source", "schema", "windowLocal"} {
+	for _, key := range []string{"title", "capturedAtUtc", "capturedAtLocal", "timezone", "source", "schema", "windowLocal", "window", "windowStartUtc"} {
 		if _, ok := meta[key]; !ok {
 			t.Errorf("empty meta missing %q", key)
 		}
@@ -817,7 +825,7 @@ func TestModelPoolRoutingSnapshotJSONShape(t *testing.T) {
 	})
 	// meta / overview：与 data.json 完全同键。注意 overview 的字段集合已由整结构断言覆盖，此处核 key 名。
 	mprAssert(t, "meta keys", mprKeySet(generic["meta"].(map[string]any)), []string{
-		"capturedAtLocal", "capturedAtUtc", "schema", "source", "timezone", "title", "windowLocal",
+		"capturedAtLocal", "capturedAtUtc", "schema", "source", "timezone", "title", "window", "windowLocal", "windowStartUtc",
 	})
 	wantOverviewKeys := []string{
 		"accounts", "accountsEnabled", "anomalies", "attempts", "attemptsSucceeded", "cancelled", "catalogNames", "catalogRows",
@@ -904,6 +912,76 @@ func TestModelPoolRoutingSnapshotJSONShape(t *testing.T) {
 		if strings.Contains(text, needle) {
 			t.Errorf("snapshot JSON leaks forbidden content %q", needle)
 		}
+	}
+}
+
+// TestModelPoolRoutingSnapshotWindowFiltersTraffic 验证 FR-UI-034 / DEC-044 的流量窗口：
+// 只按请求 started_at_ms 过滤 requests 与 attempts（包含起点，1ms 之外不计），静态供给与探测证据不截断；
+// 默认近 7 天，30d 覆盖更早流量，all 保留全量历史。
+func TestModelPoolRoutingSnapshotWindowFiltersTraffic(t *testing.T) {
+	f := seedModelPoolRouting(t)
+	load := func(window domain.RoutingWindow) ModelPoolRoutingSnapshot {
+		t.Helper()
+		snap, err := f.store.LoadModelPoolRoutingSnapshotWindow(f.ctx, f.now, f.loc, window)
+		mprMust(t, "load windowed snapshot", err)
+		return snap
+	}
+	base := load(domain.RoutingWindow7d)
+	if base.Meta.Window != "7d" || base.Meta.Schema != 2 || base.Meta.WindowStartUTC == nil {
+		t.Fatalf("base meta window/schema/start = %q/%d/%v", base.Meta.Window, base.Meta.Schema, base.Meta.WindowStartUTC)
+	}
+
+	createOld := func(started time.Time) {
+		t.Helper()
+		id, err := f.store.CreateRequest(f.ctx, domain.RequestRecord{
+			KeyID: f.key1.ID, RouteID: f.route1.ID, StartedAt: started, Status: domain.RequestSucceeded,
+			Data: domain.RequestData{
+				KeyName: "old-key", Model: "model-a", Protocol: "chat", DurationMS: 100,
+				Decision: domain.Decision{CapturedAt: started, Candidates: []domain.Candidate{{ChannelID: f.chA, Reason: domain.ReasonEligible}}},
+			},
+		})
+		mprMust(t, "create old request", err)
+		mprMust(t, "add old attempt", f.store.AddAttempt(f.ctx, domain.Attempt{
+			RequestID: id, Sequence: 1, TokenID: f.token1.ID, ChannelID: f.chA, Status: domain.RequestSucceeded,
+			Data: domain.AttemptData{DurationMS: 100, TTFTMS: 20},
+		}))
+	}
+	cutoff7 := f.now.Add(-7 * 24 * time.Hour)
+	createOld(f.now.Add(-10 * 24 * time.Hour)) // 30d 内、7d 外
+	createOld(f.now.Add(-40 * 24 * time.Hour)) // 仅 all 可见
+	createOld(cutoff7)                         // 恰在 7d 包含式起点
+	createOld(cutoff7.Add(-time.Millisecond))  // 起点前 1ms，7d 不计
+
+	s7 := load(domain.RoutingWindow7d)
+	s30 := load(domain.RoutingWindow30d)
+	sAll := load(domain.RoutingWindowAll)
+
+	if s7.Overview.Requests != base.Overview.Requests+1 || s7.Overview.Attempts != base.Overview.Attempts+1 || s7.Overview.Succeeded != base.Overview.Succeeded+1 {
+		t.Errorf("7d traffic = requests %d attempts %d succeeded %d, want base+1 (%d/%d/%d)", s7.Overview.Requests, s7.Overview.Attempts, s7.Overview.Succeeded, base.Overview.Requests+1, base.Overview.Attempts+1, base.Overview.Succeeded+1)
+	}
+	if s30.Overview.Requests != base.Overview.Requests+3 || s30.Overview.Attempts != base.Overview.Attempts+3 {
+		t.Errorf("30d traffic = requests %d attempts %d, want base+3 (%d/%d)", s30.Overview.Requests, s30.Overview.Attempts, base.Overview.Requests+3, base.Overview.Attempts+3)
+	}
+	if sAll.Overview.Requests != base.Overview.Requests+4 || sAll.Overview.Attempts != base.Overview.Attempts+4 {
+		t.Errorf("all traffic = requests %d attempts %d, want base+4 (%d/%d)", sAll.Overview.Requests, sAll.Overview.Attempts, base.Overview.Requests+4, base.Overview.Attempts+4)
+	}
+
+	// 静态供给与探测证据不随流量窗口变化。
+	if s7.Overview.Sites != sAll.Overview.Sites || s7.Overview.Tokens != sAll.Overview.Tokens || s7.Overview.Probes != sAll.Overview.Probes || s7.Overview.ProbeEvents != sAll.Overview.ProbeEvents {
+		t.Errorf("supply/probe overview changed with window: 7d=%+v all=%+v", s7.Overview, sAll.Overview)
+	}
+	if len(s7.Routes) != len(sAll.Routes) || len(s7.Keys) != len(sAll.Keys) {
+		t.Errorf("static route/key lists changed with window")
+	}
+
+	if s30.Meta.Window != "30d" || s30.Meta.WindowStartUTC == nil || !s30.Meta.WindowStartUTC.Equal(f.now.Add(-30*24*time.Hour)) {
+		t.Errorf("30d meta window/start = %q/%v", s30.Meta.Window, s30.Meta.WindowStartUTC)
+	}
+	if sAll.Meta.Window != "all" || sAll.Meta.WindowStartUTC != nil {
+		t.Errorf("all meta window/start = %q/%v, want all/nil", sAll.Meta.Window, sAll.Meta.WindowStartUTC)
+	}
+	if s7.Meta.WindowStartUTC == nil || !s7.Meta.WindowStartUTC.Equal(f.now.Add(-7*24*time.Hour)) {
+		t.Errorf("7d meta windowStartUtc = %v, want %v", s7.Meta.WindowStartUTC, f.now.Add(-7*24*time.Hour))
 	}
 }
 

@@ -74,6 +74,7 @@ import type {
   RouteHealth,
   RoutePreview,
   RoutingSnapshot,
+  RoutingWindow,
   SchedulerResponse,
   SessionVerifyResult,
   Site,
@@ -222,8 +223,9 @@ export const api = {
 
   listRoutes: () => get<{ routes: Route[]; total: number }>(`${ADMIN}/routes`),
   // FR-UI-034: one local read-only snapshot for the model-pool & routing page.
-  modelPoolRoutingSnapshot: () =>
-    request<RoutingSnapshot>(`${ADMIN}/model-pool-routing/snapshot`, {
+  // DEC-044: window=7d|30d|all bounds only traffic aggregation; default 7d.
+  modelPoolRoutingSnapshot: (window: RoutingWindow = '7d') =>
+    request<RoutingSnapshot>(`${ADMIN}/model-pool-routing/snapshot?window=${window}`, {
       method: 'GET',
       cache: 'no-store',
     }),
