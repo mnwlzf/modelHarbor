@@ -35,6 +35,42 @@ func TestCapacityKeyInflight(t *testing.T) {
 	}
 }
 
+// TestCapacityKeyInflightCountsSnapshot 覆盖 FR-DK-024 / FR-UI-014：
+// 管理面快照只返回正数在途条目、按实际计数拷贝，不与限流内部 map 共享存储。
+func TestCapacityKeyInflightCountsSnapshot(t *testing.T) {
+	capacity := NewCapacity()
+	if snapshot := capacity.KeyInflightCounts(); len(snapshot) != 0 {
+		t.Fatalf("初始快照应为空: %+v", snapshot)
+	}
+	if !capacity.AcquireKey(1, 0) || !capacity.AcquireKey(1, 0) || !capacity.AcquireKey(2, 3) {
+		t.Fatal("前三个请求应被允许")
+	}
+	snapshot := capacity.KeyInflightCounts()
+	if len(snapshot) != 2 || snapshot[1] != 2 || snapshot[2] != 1 {
+		t.Fatalf("快照 = %+v, want map[1:2 2:1]", snapshot)
+	}
+	// 修改快照不影响真实计数。
+	snapshot[1] = 99
+	delete(snapshot, 2)
+	if capacity.KeyInflight(1) != 2 || capacity.KeyInflight(2) != 1 {
+		t.Fatalf("快照必须独立拷贝: key1=%d key2=%d", capacity.KeyInflight(1), capacity.KeyInflight(2))
+	}
+	// 释放到 0 后从快照消失（空闲 Key 不在 map 中，读侧按 0 解释）。
+	capacity.ReleaseKey(2)
+	if after := capacity.KeyInflightCounts(); len(after) != 1 || after[1] != 2 {
+		t.Fatalf("释放后快照 = %+v, want map[1:2]", after)
+	}
+	// 并发放行仍计入快照（不限并发的 Key 也计数）。
+	for i := 0; i < 5; i++ {
+		if !capacity.AcquireKey(3, 0) {
+			t.Fatal("maxInflight=0 应无限制")
+		}
+	}
+	if snapshot := capacity.KeyInflightCounts(); snapshot[3] != 5 {
+		t.Fatalf("不限并发 Key 的实际在途 = %d, want 5", snapshot[3])
+	}
+}
+
 // TestCapacityTokenAndBusyTokens 覆盖 FR-DK-024/FR-RT-029：上游 Key 并发与
 // BusyTokens 传给规划器以 upstream_concurrency_full 排除。
 func TestCapacityTokenAndBusyTokens(t *testing.T) {

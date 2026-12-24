@@ -5,9 +5,11 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   allowedModelRules,
+  buildInflightCounts,
   buildSourceNameIndex,
   clampPage,
   hasKeyLimits,
+  inflightCountFor,
   isSourceLimited,
   keySearchText,
   pageRange,
@@ -105,12 +107,37 @@ test('paging helpers clamp pages and report the visible range', () => {
   assert.deepEqual(pageRange(45, 3, 20), { start: 41, end: 45 });
 });
 
+test('actual concurrency keeps unavailable unknown and treats absence in a valid snapshot as real zero', () => {
+  const unknown = buildInflightCounts(null);
+  assert.equal(unknown, null);
+  assert.equal(inflightCountFor(unknown, 1), null);
+  assert.equal(buildInflightCounts(undefined), null);
+
+  const idle = buildInflightCounts([]);
+  assert.ok(idle);
+  assert.equal(inflightCountFor(idle, 1), 0);
+
+  const live = buildInflightCounts([
+    { keyId: 1, inflight: 3 },
+    { keyId: 2, inflight: 0 },
+    { keyId: 3, inflight: -1 },
+    { keyId: 4.5, inflight: 2 },
+  ]);
+  assert.ok(live);
+  assert.equal(inflightCountFor(live, 1), 3);
+  assert.equal(inflightCountFor(live, 2), 0);
+  assert.equal(inflightCountFor(live, 9), 0);
+  assert.equal(inflightCountFor(live, 3), 0);
+  assert.equal(inflightCountFor(live, 4), 0);
+});
+
 test('key table renders the reference columns, per-row switch and data-page shell', () => {
   const source = readFileSync(join(srcRoot, 'features/keys/KeysPage.tsx'), 'utf8');
   for (const token of [
     "key: 'name'",
     "key: 'secret'",
     "key: 'concurrency'",
+    "key: 'inflight'",
     "key: 'quota'",
     "key: 'createdAt'",
     "key: 'enabled'",
@@ -139,10 +166,11 @@ test('key table renders the reference columns, per-row switch and data-page shel
     '<InputNumber',
     'dataSource={pagedKeys}',
     'pagination={false}',
-    'scroll={{ x: 1142',
+    'scroll={{ x: 1226',
     "t('table.nameScope')",
     "t('table.secret')",
     "t('table.concurrency')",
+    "t('table.inflight')",
     "t('table.quota')",
     "t('table.createdAt')",
     "t('table.expires'",
@@ -153,6 +181,12 @@ test('key table renders the reference columns, per-row switch and data-page shel
     "t('footer.rules')",
     "t('footer.pageIndicator'",
     "t('filter.resultCount'",
+    'refetchInterval: 3000',
+    'refetchIntervalInBackground: false',
+    "buildInflightCounts(inflightQuery.data?.items)",
+    "inflightQuery.isError ? null",
+    "inflightCountFor(inflightCounts, key.id)",
+    'void inflightQuery.refetch()',
   ]) {
     assert.ok(source.includes(token), `key table missing ${token}`);
   }
@@ -163,6 +197,7 @@ test('key table renders the reference columns, per-row switch and data-page shel
     'stats.',
     "t('table.scope')",
     'scroll={{ x: 1124 }}',
+    'scroll={{ x: 1142',
     'MetricCard',
     // The old page header, toolbar and panel are replaced by the shared data-page shell.
     'mh-keys-page',
@@ -174,6 +209,26 @@ test('key table renders the reference columns, per-row switch and data-page shel
   ]) {
     assert.equal(source.includes(removed), false, `key table still has old layout marker ${removed}`);
   }
+});
+
+test('actual concurrency uses the dedicated read-only snapshot endpoint and never replaces the full list query', () => {
+  const endpoints = readFileSync(join(srcRoot, 'api/endpoints.ts'), 'utf8');
+  const types = readFileSync(join(srcRoot, 'api/types.ts'), 'utf8');
+  const page = readFileSync(join(srcRoot, 'features/keys/KeysPage.tsx'), 'utf8');
+  assert.ok(
+    endpoints.includes(
+      "keyInflight: () => get<KeyInflightSnapshot>(`${ADMIN}/downstream-keys/inflight`)",
+    ),
+  );
+  assert.ok(types.includes('items: KeyInflightItem[] | null;'));
+  assert.ok(page.includes("queryKey: ['keys', 'inflight']"));
+  assert.ok(page.includes('queryFn: api.keyInflight'));
+  assert.ok(page.includes("queryKey: ['keys', 'list'], queryFn: api.listKeys"));
+  assert.equal(
+    page.includes("queryKey: ['keys', 'list'], queryFn: api.listKeys, refetchInterval"),
+    false,
+    'the full list must not be polled for the live concurrency column',
+  );
 });
 
 test('key rows open details while switches, menus and icon buttons keep their own click', () => {
@@ -218,6 +273,7 @@ test('reference key table labels exist in both languages and superseded keys are
       'nameScope',
       'secret',
       'concurrency',
+      'inflight',
       'quota',
       'createdAt',
       'enabled',
@@ -247,9 +303,15 @@ test('reference key table labels exist in both languages and superseded keys are
     assert.equal(typeof dictionary.actions.copySecret, 'string', `${language}: actions.copySecret`);
     assert.equal(typeof dictionary.list.budget.used, 'string', `${language}: list.budget.used`);
     assert.equal(typeof dictionary.list.budget.unlimited, 'string', `${language}: list.budget.unlimited`);
+    assert.equal(typeof dictionary.list.inflightHint, 'string', `${language}: list.inflightHint`);
+    assert.ok(dictionary.list.inflightHint.includes('—'), `${language}: unknown marker must be explained`);
   }
   assert.equal(locale('zh-CN').table.nameScope, '名称与范围');
   assert.equal(locale('en-US').table.nameScope, 'Name and scope');
+  assert.equal(locale('zh-CN').table.concurrency, '并发上限');
+  assert.equal(locale('zh-CN').table.inflight, '并发');
+  assert.equal(locale('en-US').table.inflight, 'In-flight');
+  assert.ok(locale('zh-CN').list.inflightHint.includes('3 秒'));
 });
 
 test('issuing a key closes the editor with a toast and never reopens a secret dialog', () => {

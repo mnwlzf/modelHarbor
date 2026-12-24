@@ -37,6 +37,34 @@ export interface SourceNameIndex {
   token: Map<number, string>;
 }
 
+export interface KeyInflightItemLike {
+  keyId: number;
+  inflight: number;
+}
+
+/**
+ * FR-UI-014: build keyId → actual in-flight concurrency from the live snapshot.
+ * null/undefined means the runtime counter is unavailable (unknown, never zero).
+ */
+export function buildInflightCounts(
+  items: readonly KeyInflightItemLike[] | null | undefined,
+): Map<number, number> | null {
+  if (items === null || items === undefined) return null;
+  const counts = new Map<number, number>();
+  for (const item of items) {
+    if (Number.isInteger(item.keyId) && Number.isInteger(item.inflight) && item.inflight >= 0) {
+      counts.set(item.keyId, item.inflight);
+    }
+  }
+  return counts;
+}
+
+/** Actual in-flight requests for one key: null = unknown (show —); missing in a valid snapshot = real 0. */
+export function inflightCountFor(counts: Map<number, number> | null, keyId: number): number | null {
+  if (counts === null) return null;
+  return counts.get(keyId) ?? 0;
+}
+
 export function buildSourceNameIndex(sources: SourceNameTree | undefined): SourceNameIndex {
   const index: SourceNameIndex = { site: new Map(), account: new Map(), token: new Map() };
   for (const site of sources?.sites ?? []) {

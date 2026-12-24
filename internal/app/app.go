@@ -128,6 +128,7 @@ func Build(cfg config.Config, version string, logger *slog.Logger) (*App, error)
 	})
 	keyapi.Mount(adminMux, keyapi.Deps{
 		Store: store, Vault: vault, Clock: clock, Catalog: cat, Logger: logger,
+		KeyInflight: gw.Capacity().KeyInflightCounts,
 	})
 	keymappingapi.Mount(adminMux, keymappingapi.Deps{Store: store, Clock: clock, Logger: logger})
 	routeapi.Mount(adminMux, routeapi.Deps{

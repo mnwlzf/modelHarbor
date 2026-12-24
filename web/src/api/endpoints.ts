@@ -26,6 +26,7 @@ import type {
   GatewayPreview,
   GatewaySettings,
   KeyGroupsResponse,
+  KeyInflightSnapshot,
   KeyItem,
   KeyModelMapping,
   KeyModelMappingPage,
@@ -250,6 +251,8 @@ export const api = {
     post<{ reset: boolean; scope: string }>(`${ADMIN}/routes/${id}/cooldown-reset`, input),
 
   listKeys: () => get<KeyItem[]>(`${ADMIN}/downstream-keys`),
+  // FR-UI-014：只读进程内并发快照，不查库、不重算目录；页面独立轮询，不触发完整列表重取。
+  keyInflight: () => get<KeyInflightSnapshot>(`${ADMIN}/downstream-keys/inflight`),
   getKey: (id: number) => get<{ key: KeyPolicy }>(`${ADMIN}/downstream-keys/${id}`),
   createKey: (input: KeyPolicy) =>
     post<{ key: KeyPolicy; secret: string }>(`${ADMIN}/downstream-keys`, input),

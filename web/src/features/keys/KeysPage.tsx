@@ -63,9 +63,11 @@ import {
   type KeyStatusDetail,
 } from './helpers';
 import {
+  buildInflightCounts,
   buildSourceNameIndex,
   clampPage,
   hasKeyLimits,
+  inflightCountFor,
   isSourceLimited,
   keySearchText,
   pageRange,
@@ -128,6 +130,17 @@ export default function KeysPage() {
   const [confirmError, setConfirmError] = useState<unknown>(null);
   const [jumpDraft, setJumpDraft] = useState('');
   const keysQuery = useQuery({ queryKey: ['keys', 'list'], queryFn: api.listKeys });
+  // FR-UI-014：实际并发独立轻量轮询（仅前台可见时 3 秒一次），不重取完整列表，不触发目录重算。
+  const inflightQuery = useQuery({
+    queryKey: ['keys', 'inflight'],
+    queryFn: api.keyInflight,
+    refetchInterval: 3000,
+    refetchIntervalInBackground: false,
+  });
+  const inflightCounts = useMemo(
+    () => (inflightQuery.isError ? null : buildInflightCounts(inflightQuery.data?.items)),
+    [inflightQuery.data, inflightQuery.isError],
+  );
   const showTable = keysQuery.data !== undefined || !keysQuery.isError;
 
   // FR-UX-019: the table body is the only scroll container of this page. Its height is
@@ -688,6 +701,22 @@ export default function KeysPage() {
       ),
     },
     {
+      title: t('table.inflight'),
+      key: 'inflight',
+      align: 'center',
+      width: 84,
+      render: (_, key) => {
+        const inflight = inflightCountFor(inflightCounts, key.id);
+        return (
+          <Tooltip title={t('list.inflightHint')}>
+            <span className="mh-dp-numeric">
+              {inflight === null ? DASH : formatNumber(inflight, locale)}
+            </span>
+          </Tooltip>
+        );
+      },
+    },
+    {
       title: (
         <Tooltip title={t('list.budget.columnHint')}>
           <span>{t('table.quota')}</span>
@@ -952,7 +981,10 @@ export default function KeysPage() {
             />
             <Tooltip title={t('common:action.refresh')}>
               <Button type="text" aria-label={t('common:action.refresh')} icon={<ReloadOutlined />}
-                loading={keysQuery.isFetching} onClick={() => void keysQuery.refetch()} />
+                loading={keysQuery.isFetching} onClick={() => {
+                  void keysQuery.refetch();
+                  void inflightQuery.refetch();
+                }} />
             </Tooltip>
           </div>
         </div>
@@ -1033,7 +1065,7 @@ export default function KeysPage() {
               columns={keyColumns.columns}
               dataSource={pagedKeys}
               loading={keysQuery.isFetching && keysQuery.data !== undefined}
-              scroll={{ x: 1142, y: tableBodyHeight > 0 ? tableBodyHeight : undefined }}
+              scroll={{ x: 1226, y: tableBodyHeight > 0 ? tableBodyHeight : undefined }}
               locale={{ emptyText }}
               rowClassName={(key) => `mh-dp-row${detailId === key.id ? ' is-detail' : ''}`}
               onRow={(key) => ({

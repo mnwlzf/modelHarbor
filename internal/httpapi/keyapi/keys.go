@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -57,6 +58,40 @@ func (a *api) list(w http.ResponseWriter, r *http.Request) {
 		items = append(items, a.keyItem(key, facts, now))
 	}
 	write(w, http.StatusOK, items)
+}
+
+// keyInflightItem 是一个分发 Key 当前实际占用的并发名额数（FR-DK-024 / FR-UI-014）。
+type keyInflightItem struct {
+	KeyID    int64 `json:"keyId"`
+	Inflight int   `json:"inflight"`
+}
+
+// keyInflightSnapshot 是仅读进程内计数的实时快照（不查库、不重算目录、不落库）：
+// items 按 keyId 升序、只含当前 inflight>0 的条目（成功快照中缺失即真实 0）；
+// items=null 表示没有运行时计数源（未知），前端显示 —，不可当 0。
+type keyInflightSnapshot struct {
+	Items []keyInflightItem `json:"items"`
+}
+
+// inflight 返回各分发 Key 当前实际并发数（FR-DK-024 / FR-UI-014）：网关并发限流
+// 使用的同一个进程内计数，覆盖规划、转发与流式响应期间，响应/断开释放后即时下降。
+func (a *api) inflight(w http.ResponseWriter, r *http.Request) {
+	var items []keyInflightItem
+	if a.deps.KeyInflight != nil {
+		counts := a.deps.KeyInflight()
+		ids := make([]int64, 0, len(counts))
+		for keyID, inflight := range counts {
+			if keyID > 0 && inflight > 0 {
+				ids = append(ids, keyID)
+			}
+		}
+		sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+		items = make([]keyInflightItem, 0, len(ids))
+		for _, keyID := range ids {
+			items = append(items, keyInflightItem{KeyID: keyID, Inflight: counts[keyID]})
+		}
+	}
+	write(w, http.StatusOK, keyInflightSnapshot{Items: items})
 }
 
 // get 返回单条策略。这里刻意只回 policy 本身（不含列表摘要），因为 MH-SPEC-10 §7

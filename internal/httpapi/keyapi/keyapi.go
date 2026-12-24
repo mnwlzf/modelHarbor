@@ -4,6 +4,7 @@
 // 端点（全部挂在 /api/v1/admin 前缀，管理员鉴权由外层负责，NFR-SEC-002）：
 //
 //	GET/POST        /downstream-keys           列表 / 签发（secret 只返回一次，FR-DK-001）
+//	GET             /downstream-keys/inflight  各分发 Key 当前实际并发数只读快照（FR-DK-024，不落库）
 //	GET             /downstream-keys/{id}      单条策略
 //	PUT/PATCH/DELETE /downstream-keys/{id}     更新（版本）/ 启停吊销 / 删除
 //	GET             /downstream-keys/{id}/secret   明文（FR-DK-006）
@@ -52,12 +53,16 @@ type Deps struct {
 	Clock   *bizclock.Clock
 	Catalog *catalog.Catalog
 	Logger  *slog.Logger
+	// KeyInflight 返回各分发 Key 当前在途并发数的只读快照；由网关进程内 Capacity 注入。
+	// nil 表示没有运行时计数源：快照 items 输出 null（未知），绝不伪造全 0。
+	KeyInflight func() map[int64]int
 }
 
 // Mount 在 mux 上注册分发 Key 与目录端点（Go 1.22 方法+路径模式）。
 func Mount(mux *http.ServeMux, d Deps) {
 	a := &api{deps: d}
 	mux.HandleFunc("GET /api/v1/admin/downstream-keys", a.list)
+	mux.HandleFunc("GET /api/v1/admin/downstream-keys/inflight", a.inflight)
 	mux.HandleFunc("POST /api/v1/admin/downstream-keys", a.create)
 	mux.HandleFunc("POST /api/v1/admin/downstream-keys/preview", a.preview)
 	mux.HandleFunc("GET /api/v1/admin/downstream-keys/{id}", a.get)

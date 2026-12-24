@@ -27,6 +27,7 @@
     "nameScope": "Name and scope",
     "secret": "Key",
     "concurrency": "Concurrency limit",
+    "inflight": "In-flight",
     "quota": "Usage limit",
     "createdAt": "Created",
     "activity": "Last used / Expiry",
@@ -79,7 +80,8 @@
     },
     "times": {
       "lastUsed": "Last used"
-    }
+    },
+    "inflightHint": "Requests currently being processed: they hold this downstream key's concurrency slots while planning, forwarding or streaming. Refreshes about every 3 seconds; — means temporarily unavailable."
   },
   "actions": {
     "revealSecret": "View secret",

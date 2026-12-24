@@ -25,11 +25,12 @@ import (
 // ----------------------------- 夹具 -----------------------------
 
 type fixture struct {
-	store *persistence.Store
-	vault *secure.Vault
-	clock *bizclock.Clock
-	cat   *catalog.Catalog
-	mux   *http.ServeMux
+	store    *persistence.Store
+	vault    *secure.Vault
+	clock    *bizclock.Clock
+	cat      *catalog.Catalog
+	mux      *http.ServeMux
+	inflight map[int64]int
 }
 
 type seededSources struct {
@@ -53,9 +54,14 @@ func newFixture(t *testing.T) *fixture {
 	}
 	clock := bizclock.New(time.UTC)
 	cat := catalog.New(store, clock)
+	f := &fixture{store: store, vault: vault, clock: clock, cat: cat}
 	mux := http.NewServeMux()
-	Mount(mux, Deps{Store: store, Vault: vault, Clock: clock, Catalog: cat})
-	return &fixture{store: store, vault: vault, clock: clock, cat: cat, mux: mux}
+	Mount(mux, Deps{
+		Store: store, Vault: vault, Clock: clock, Catalog: cat,
+		KeyInflight: func() map[int64]int { return f.inflight },
+	})
+	f.mux = mux
+	return f
 }
 
 func must[T any](value T, err error) T {
@@ -309,6 +315,67 @@ func TestKeyLifecycle(t *testing.T) {
 	requireErrorCode(t, missing, http.StatusNotFound, domain.CodeKeyNotFound)
 	again := f.do(t, http.MethodDelete, "/api/v1/admin/downstream-keys/1", nil)
 	requireErrorCode(t, again, http.StatusNotFound, domain.CodeKeyNotFound)
+}
+
+// TestKeyInflightSnapshot 覆盖 FR-DK-024 / FR-UI-014：轻量只读端点只返回当前正数
+// 实际并发数，按 keyId 升序、强制 no-store、不泄露密钥；没有运行时计数源时输出
+// items:null（未知）而不是伪造全 0。
+func TestKeyInflightSnapshot(t *testing.T) {
+	f := newFixture(t)
+	f.seed(t)
+	first := f.createKey(t, map[string]any{"name": "first", "enabled": true, "maxInflight": 4})
+	second := f.createKey(t, map[string]any{"name": "second", "enabled": true, "maxInflight": 0})
+
+	f.inflight = map[int64]int{
+		second.Key.ID: 2,
+		first.Key.ID:  3,
+		0:             9, // 非法 ID 忽略
+		-1:            9,
+		888:           0, // 0 不是在途条目
+	}
+	rec := f.do(t, http.MethodGet, "/api/v1/admin/downstream-keys/inflight", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("inflight status = %d (body: %s)", rec.Code, rec.Body.String())
+	}
+	if cc := rec.Header().Get("Cache-Control"); !strings.Contains(cc, "no-store") {
+		t.Fatalf("Cache-Control = %q, want no-store", cc)
+	}
+	if body := rec.Body.String(); strings.Contains(body, first.Secret) || strings.Contains(body, second.Secret) {
+		t.Fatalf("inflight snapshot leaks a secret: %s", body)
+	}
+	snapshot := decodeJSON[keyInflightSnapshot](t, rec)
+	if len(snapshot.Items) != 2 {
+		t.Fatalf("items = %+v, want 2 positive entries", snapshot.Items)
+	}
+	if snapshot.Items[0].KeyID != first.Key.ID || snapshot.Items[0].Inflight != 3 {
+		t.Fatalf("first item = %+v, want key %d inflight 3", snapshot.Items[0], first.Key.ID)
+	}
+	if snapshot.Items[1].KeyID != second.Key.ID || snapshot.Items[1].Inflight != 2 {
+		t.Fatalf("second item = %+v, want key %d inflight 2", snapshot.Items[1], second.Key.ID)
+	}
+	// 空闲后条目消失：成功快照中缺失的 Key 即真实 0。
+	f.inflight = nil
+	rec = f.do(t, http.MethodGet, "/api/v1/admin/downstream-keys/inflight", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("empty inflight status = %d", rec.Code)
+	}
+	if body := strings.TrimSpace(rec.Body.String()); body != `{"items":[]}` {
+		t.Fatalf("empty snapshot body = %s, want {\"items\":[]}", body)
+	}
+
+	t.Run("no runtime counter yields unknown null", func(t *testing.T) {
+		mux := http.NewServeMux()
+		Mount(mux, Deps{})
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/downstream-keys/inflight", nil)
+		unwired := httptest.NewRecorder()
+		mux.ServeHTTP(unwired, req)
+		if unwired.Code != http.StatusOK {
+			t.Fatalf("unwired status = %d", unwired.Code)
+		}
+		if body := strings.TrimSpace(unwired.Body.String()); body != `{"items":null}` {
+			t.Fatalf("unwired snapshot body = %s, want {\"items\":null}", body)
+		}
+	})
 }
 
 // TestSecretUnavailable 覆盖 FR-DK-006 的"签发时未保存副本"分支。

@@ -418,6 +418,16 @@ export interface KeyItem extends KeyPolicy {
   sourcesSummary: SourcesSummary;
 }
 
+export interface KeyInflightItem {
+  keyId: number;
+  inflight: number;
+}
+
+// FR-UI-014：items=null 表示运行时计数源不可用（未知显示 —）；数组内缺失的 Key 即真实 0。
+export interface KeyInflightSnapshot {
+  items: KeyInflightItem[] | null;
+}
+
 export interface KeyPreviewHidden {
   model: string;
   reason: string;

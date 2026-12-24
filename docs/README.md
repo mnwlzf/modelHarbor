@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档集编号 | MH-SPEC |
-| 版本 | 1.67 |
+| 版本 | 1.68 |
 | 状态 | 基线（Baseline） |
 | 适用系统 | ModelHarbor（Go 网关 + React 管理台），代码基线 `E:\zf\ModelHarbor` |
 | 编写依据 | 现有实现（代码）、`docs/` 下既有设计与实测记录、原始手写说明 `详细说明.md` |
@@ -225,3 +225,4 @@ NFR-<域>-<三位序号>     非功能需求（Non-Functional Requirement）
 | 1.65 | 2026-12-24 | 路由塔台/池谱快照新增流量统计窗口（DEC-044，FR-UI-034、FR-FE-006）：`GET /model-pool-routing/snapshot?window=7d\|30d\|all`（缺省 `7d`）仅按请求 `started_at_ms` UTC 包含式区间过滤 `proxy_requests` 与所属 `proxy_attempts`，站点/账号/Key/目录/探测证据保持当前全量状态；`meta.schema=2` 新增 `window`/`windowStartUtc`（`all` 为 null），`windowLocal` 为窗口内实际首末请求。页头新增「近 7 天 / 近 30 天 / 全部」分段与 URL `window`，不同窗口独立缓存键，`all` 仅手动刷新；7d/30d 继续 30s 轮询与聚焦重取；非法窗口 400 `invalid_filter`。Go 定向 `ModelPoolRouting` 持久层/HTTP 测试通过（新增窗口过滤边界与非法参数用例）；`npm --prefix web run check` 367/367、`build` 通过；同步 MH-SPEC-08 1.97、10 1.46、11 1.89（含 §3.22 验收行）、13 1.23、DEC-044。 | 性能优化 |
 | 1.66 | 2026-12-24 | 新增 [DEC-045](decisions/DEC-045-稳定优先改为稳定性加权与保底轮转.md)（FR-RT-011、FR-UI-014）：`stable_first` 从确定性稳定排序改为“稳定性加权 + 保底轮转”——同优先级层合格候选权重 `w=max(50, round(1000×SuccessRate^20))`（冷启动先验 19/20，权重刻度上限 1000、下限 50），每次真实 `Plan` 按 `(routeID, stable_first, native|conversion, priority)` 隔离的进程内信用做平滑加权轮转；信用同分按成功率→样本数→综合分→基线稳定序，任何合格候选保留保底权重 50，预演只读不推进，候选缺席一轮信用清零；硬过滤、优先级分层、原生优先、预算、冷却、并发与失败切换边界不变。同步 MH-SPEC-05 1.11、08 1.98、11 1.90；验证 `go test ./... -count=1`、`npm --prefix web run check` 367/367、`npm --prefix web run build`、`node scripts/check-spec.mjs --strict` 通过。 |
 | 1.67 | 2026-12-24 | 新增公告菜单页（FR-UP-044、FR-UI-040）：只读参考 Sub2API 用户可见 `GET /api/v1/announcements` 契约，新增 `GET /api/v1/admin/announcements` 聚合启用中 sub2api 账号的公告（逐来源 `ok|failed` + 稳定错误码，单来源失败不冒充空、不标记已读、不写本地表）；新增「总览 › 公告」`/announcements` 页面：`(siteId,id)` 合并、逐账号已读态、搜索/站点/未读 URL 筛选、每页 6 条、antd Drawer/卡片摘要安全渲染 Markdown/HTML 正文（`marked` + `DOMPurify` 白名单，DEC-046）与五态；新增 `web/src/features/announcements/*`、`announcements` 双语命名空间与 `web/tests/announcements.test.ts` 11/11；Go 公告定向测试、前端 typecheck/i18n/ui/theme/lint、node:test 378/378 与 `vite build` 通过。同步 MH-SPEC-02 1.12、08 1.99、10 1.47、11 1.91、13 1.24、16 1.4、DEC-046。 | 需求整理 |
+| 1.68 | 2026-12-24 | 分发 Key 页面新增「并发」列展示当前实际在途并发数（FR-UI-014、FR-DK-024）：新增只读 `GET /api/v1/admin/downstream-keys/inflight`，只读网关进程内 `Capacity.keyInflight` 快照（不查库/不重算目录/不落库，按 keyId 升序仅含正数条目，成功快照缺失为真实 0，无运行时计数源 `items:null` 为未知）；前端独立 3 秒轮询（仅前台，不重取完整列表），空闲显示 0、不可用显示 `—`，表头中文「并发」/英文 In-flight，列宽 84、`scroll.x=1226`；同步 MH-SPEC-03 1.9、08 2.00、10 1.48、11 1.92。验证：Go 定向测试、`go build ./...`、`go vet`、`gofmt` 通过；`npm --prefix web run check` 369/369、`web build`、`node scripts/check-spec.mjs --strict --code internal` 通过。 |

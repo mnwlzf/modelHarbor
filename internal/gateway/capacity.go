@@ -72,6 +72,20 @@ func (c *Capacity) KeyInflight(keyID int64) int {
 	return c.keyInflight[keyID]
 }
 
+// KeyInflightCounts 返回当前全部分发 Key 的实际在途并发数快照（FR-DK-024 / FR-UI-014）：
+// 只读内存计数，拷贝成独立 map 供管理面展示，不阻塞网关限流；空闲 Key 不在快照中（读侧按 0 解释）。
+func (c *Capacity) KeyInflightCounts() map[int64]int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := make(map[int64]int, len(c.keyInflight))
+	for keyID, inflight := range c.keyInflight {
+		if inflight > 0 {
+			out[keyID] = inflight
+		}
+	}
+	return out
+}
+
 // AllowRPM 判断并记录一次分发 Key 的请求（1 分钟滑动窗口）。
 // maxRPM<=0 表示不限制；返回 false 表示超限，调用方应返回 429。
 func (c *Capacity) AllowRPM(keyID int64, maxRPM int) bool {
