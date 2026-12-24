@@ -34,8 +34,8 @@ func (p *Planner) arrange(route domain.Route, candidates []domain.Candidate, str
 	}
 
 	out := make([]domain.Candidate, 0, len(candidates))
-	out = append(out, p.orderTier(route, strategy, nativeTier, siteWeights, advance)...)
-	out = append(out, p.orderTier(route, strategy, conversionTier, siteWeights, advance)...)
+	out = append(out, p.orderTier(route, strategy, "native", nativeTier, siteWeights, advance)...)
+	out = append(out, p.orderTier(route, strategy, "conversion", conversionTier, siteWeights, advance)...)
 	// blocked 稳定排在最后（priority 升序、channelId 升序）：SortCandidatesStable 已保证。
 	out = append(out, blocked...)
 
@@ -67,7 +67,7 @@ func (p *Planner) arrange(route domain.Route, candidates []domain.Candidate, str
 }
 
 // orderTier 对一个原生/转换层按 priority 升序分层并逐层应用策略（FR-RT-012）。
-func (p *Planner) orderTier(route domain.Route, strategy string, tier []domain.Candidate, siteWeights map[int64]int, advance bool) []domain.Candidate {
+func (p *Planner) orderTier(route domain.Route, strategy, tierName string, tier []domain.Candidate, siteWeights map[int64]int, advance bool) []domain.Candidate {
 	if len(tier) == 0 {
 		return nil
 	}
@@ -77,14 +77,14 @@ func (p *Planner) orderTier(route domain.Route, strategy string, tier []domain.C
 		for end < len(tier) && tier[end].Priority == tier[start].Priority {
 			end++
 		}
-		out = append(out, p.orderLayer(route, strategy, tier[start].Priority, tier[start:end], siteWeights, advance)...)
+		out = append(out, p.orderLayer(route, strategy, tierName, tier[start].Priority, tier[start:end], siteWeights, advance)...)
 		start = end
 	}
 	return out
 }
 
 // orderLayer 在同一个 priority 层内应用策略（FR-RT-011）；层内输入已按稳定序排列。
-func (p *Planner) orderLayer(route domain.Route, strategy string, priority int, layer []domain.Candidate, siteWeights map[int64]int, advance bool) []domain.Candidate {
+func (p *Planner) orderLayer(route domain.Route, strategy, tierName string, priority int, layer []domain.Candidate, siteWeights map[int64]int, advance bool) []domain.Candidate {
 	ordered := append([]domain.Candidate(nil), layer...)
 	switch strategy {
 	case domain.StrategyRoundRobin, domain.StrategyFairShare:
@@ -105,18 +105,8 @@ func (p *Planner) orderLayer(route domain.Route, strategy string, priority int, 
 		})
 		return ordered
 	case domain.StrategyStable:
-		// FR-RT-011：SuccessRate 降序 → Samples 降序 → Score 降序（冷启动先验 19/20）。
-		sort.SliceStable(ordered, func(i, j int) bool {
-			left, right := ordered[i], ordered[j]
-			if left.SuccessRate != right.SuccessRate {
-				return left.SuccessRate > right.SuccessRate
-			}
-			if left.Samples != right.Samples {
-				return left.Samples > right.Samples
-			}
-			return left.Score > right.Score
-		})
-		return ordered
+		// FR-RT-011 / DEC-045：稳定性加权 + 保底轮转（不再按稳定序固定首选）。
+		return p.stableLayer(route.ID, tierName, priority, ordered, advance)
 	case domain.StrategyBalanced:
 		// FR-RT-011：站点级平滑加权轮转 → 账号轮转 → 站点内按 Score 降序（同分稳定顺序）。
 		return p.balancedLayer(route, priority, ordered, siteWeights, advance)
@@ -124,6 +114,37 @@ func (p *Planner) orderLayer(route domain.Route, strategy string, priority int, 
 		// priority：稳定顺序（priority 升序、channelId 升序、tokenId 升序）。
 		return ordered
 	}
+}
+
+// stableBefore 是稳定优先的稳定序（FR-RT-011）：SuccessRate 降序 → Samples 降序 → Score 降序。
+// 三者都相等时保持调用方传入的基线顺序（priority、channelID、tokenID 升序）。
+func stableBefore(left, right domain.Candidate) bool {
+	if left.SuccessRate != right.SuccessRate {
+		return left.SuccessRate > right.SuccessRate
+	}
+	if left.Samples != right.Samples {
+		return left.Samples > right.Samples
+	}
+	return left.Score > right.Score
+}
+
+// stableLayer 对一个优先级层的合格候选执行稳定性加权 + 保底轮转（FR-RT-011，DEC-045）：
+// 胜者排在第一位；其余候选按稳定序排列，供首位明确未执行失败时依次切换。
+// 权重 w=max(50, round(1000×SuccessRate^20))：越稳定权重越高，任何合格候选都有正权重，
+// 不会因固定排序长期零流量；实际请求份额≈w/当前层合格候选权重和。
+func (p *Planner) stableLayer(routeID int64, tierName string, priority int, layer []domain.Candidate, advance bool) []domain.Candidate {
+	scope := strconv.FormatInt(routeID, 10) + "/" + domain.StrategyStable + "/" + tierName + "/p" + strconv.Itoa(priority)
+	winner := p.RR.pickStableCandidate(scope, layer, advance)
+	if len(layer) <= 1 {
+		return layer
+	}
+	out := make([]domain.Candidate, 0, len(layer))
+	out = append(out, layer[winner])
+	rest := make([]domain.Candidate, 0, len(layer)-1)
+	rest = append(rest, layer[:winner]...)
+	rest = append(rest, layer[winner+1:]...)
+	sort.SliceStable(rest, func(i, j int) bool { return stableBefore(rest[i], rest[j]) })
+	return append(out, rest...)
 }
 
 // rotateLayer 执行站点 → 账号 → 上游 Key 的分层轮转（FR-RT-011）。

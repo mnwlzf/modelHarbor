@@ -16,6 +16,12 @@ const (
 	// successPriorSuccess / successPriorTotal 是冷启动先验 19/20（FR-RT-011）。
 	successPriorSuccess = 19
 	successPriorTotal   = 20
+	// 稳定优先的平滑加权轮转权重参数（FR-RT-011，DEC-045）：
+	// w = max(stableWeightFloor, round(stableWeightScale × SuccessRate^stableWeightExponent))。
+	// 权重刻度上限 1000、下限 50（单候选刻度 5%）；实际份额 = w / 当前层合格候选权重和。
+	stableWeightExponent = 20.0
+	stableWeightScale    = 1000.0
+	stableWeightFloor    = int64(50)
 )
 
 // 尝试状态词（与 proxy_attempts.status 一致；只用于统计口径判定）。
@@ -147,6 +153,22 @@ func countedErrorClass(class string) bool {
 	default:
 		return false
 	}
+}
+
+// stableWeight 返回稳定优先候选的整数轮转权重（FR-RT-011，DEC-045）：
+// 平滑成功率越高权重越高；任何合格候选至少拿到 stableWeightFloor（50）的保底权重。
+func stableWeight(successRate float64) int64 {
+	if successRate <= 0 {
+		return stableWeightFloor
+	}
+	if successRate > 1 {
+		successRate = 1
+	}
+	weight := int64(math.Round(math.Pow(successRate, stableWeightExponent) * stableWeightScale))
+	if weight < stableWeightFloor {
+		return stableWeightFloor
+	}
+	return weight
 }
 
 // balancedScore 是 FR-RT-011 的综合分公式：

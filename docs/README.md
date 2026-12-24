@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档集编号 | MH-SPEC |
-| 版本 | 1.65 |
+| 版本 | 1.66 |
 | 状态 | 基线（Baseline） |
 | 适用系统 | ModelHarbor（Go 网关 + React 管理台），代码基线 `E:\zf\ModelHarbor` |
 | 编写依据 | 现有实现（代码）、`docs/` 下既有设计与实测记录、原始手写说明 `详细说明.md` |
@@ -222,3 +222,4 @@ NFR-<域>-<三位序号>     非功能需求（Non-Functional Requirement）
 | 1.63 | 2026-12-24 | 修复 FR-UI-016 金额与消费、FR-UI-035 盈亏分析两侧过渡区与其它页面不一致（FR-UX-019）：两页根节点原各自设置 `max-width:1500px/1510px; margin:0 auto`，在应用壳共享留白 `--mh-flush-gutter` 外叠加第二层居中留白，改分辨率时两侧过渡区显著变化并与页脚/其它 flush 数据页错位。现移除两页本地宽度上限与居中外边距，左右留白只由 `.mh-content-flush` 的 `clamp(16px, 2.5vw, 40px)` 承担；`web/tests/cost-bento.test.ts` 与 `web/tests/profit.test.ts` 各增静态回归，`npm --prefix web run check` 364/364、`build` 通过，headless Edge 1280/1440/1600/1920/2560 实测两页根左右留白与 `/requests` 基线、版本页脚同边同宽（32/36/40/40/40px）；同步 MH-SPEC-08 1.95、13 1.22、15 1.51、11 1.87（含 §3.20 验收行）。 | 修复同步 |
 | 1.64 | 2026-12-24 | 修复 FR-UI-033 上游报价台账「上游 · 站点 / 账号 / 上游 Key」聚合区下游汇总倒挂与未倒挂颜色相同：行内 `.mh-px-downsummary` 原只有品牌蓝一套样式，现按本行模型计数经 `laneDownstreamTone` 分色为倒挂红 `is-danger` / 未核验橙 `is-warn` / 未倒挂绿 `is-ok`，描边、底色、文字、箭头与 hover 同步换色；展开 `.mh-px-downstrip` 复用同一优先级并补 warn/ok 与汇总文字着色。文案仍明确写倒挂/未核验/未倒挂，计数、筛选、抽屉与口径不变。`web/tests/pricing-ledger.test.ts` 增状态优先级单测、`web/tests/pricing-layout.test.ts` 增源码/CSS 契约，`npm --prefix web run check` 366/366、`build` 通过；headless Edge 装载构建后 CSS 与内置明暗主题令牌实测三种状态计算颜色在亮/暗两态均可区分；同步 MH-SPEC-08 1.96、11 1.88（含 §3.21 验收行）。 | 修复同步 |
 | 1.65 | 2026-12-24 | 路由塔台/池谱快照新增流量统计窗口（DEC-044，FR-UI-034、FR-FE-006）：`GET /model-pool-routing/snapshot?window=7d\|30d\|all`（缺省 `7d`）仅按请求 `started_at_ms` UTC 包含式区间过滤 `proxy_requests` 与所属 `proxy_attempts`，站点/账号/Key/目录/探测证据保持当前全量状态；`meta.schema=2` 新增 `window`/`windowStartUtc`（`all` 为 null），`windowLocal` 为窗口内实际首末请求。页头新增「近 7 天 / 近 30 天 / 全部」分段与 URL `window`，不同窗口独立缓存键，`all` 仅手动刷新；7d/30d 继续 30s 轮询与聚焦重取；非法窗口 400 `invalid_filter`。Go 定向 `ModelPoolRouting` 持久层/HTTP 测试通过（新增窗口过滤边界与非法参数用例）；`npm --prefix web run check` 367/367、`build` 通过；同步 MH-SPEC-08 1.97、10 1.46、11 1.89（含 §3.22 验收行）、13 1.23、DEC-044。 | 性能优化 |
+| 1.66 | 2026-12-24 | 新增 [DEC-045](decisions/DEC-045-稳定优先改为稳定性加权与保底轮转.md)（FR-RT-011、FR-UI-014）：`stable_first` 从确定性稳定排序改为“稳定性加权 + 保底轮转”——同优先级层合格候选权重 `w=max(50, round(1000×SuccessRate^20))`（冷启动先验 19/20，权重刻度上限 1000、下限 50），每次真实 `Plan` 按 `(routeID, stable_first, native|conversion, priority)` 隔离的进程内信用做平滑加权轮转；信用同分按成功率→样本数→综合分→基线稳定序，任何合格候选保留保底权重 50，预演只读不推进，候选缺席一轮信用清零；硬过滤、优先级分层、原生优先、预算、冷却、并发与失败切换边界不变。同步 MH-SPEC-05 1.11、08 1.98、11 1.90；验证 `go test ./... -count=1`、`npm --prefix web run check` 367/367、`npm --prefix web run build`、`node scripts/check-spec.mjs --strict` 通过。 |

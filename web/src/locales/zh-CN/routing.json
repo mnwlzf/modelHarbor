@@ -122,7 +122,7 @@
     "save": "保存网关设置",
     "saved": "网关设置已保存",
     "strategy": "调度策略",
-    "strategyHint": "六种策略均已完整实现：round_robin 与 fair_share 按站点、账号、上游 Key 分层轮转（fair_share 不按 Token 或消费均摊）；cost_first 要求已知价格且平滑成功率不低于 90%，再按估计费用升序；stable_first 按平滑成功率、样本数与综合评分排序；balanced 按成功率、费用、首响应时间与空闲负载计算综合分，并按站点加权轮转。",
+    "strategyHint": "六种策略均已完整实现：round_robin 与 fair_share 按站点、账号、上游 Key 分层轮转（fair_share 不按 Token 或消费均摊）；cost_first 要求已知价格且平滑成功率不低于 90%，再按估计费用升序；stable_first 按平滑成功率加权（20 次方、最低保底 50/1000）并平滑加权轮转，同权再比较样本数与综合评分，冷启动先验 19/20；balanced 按成功率、费用、首响应时间与空闲负载计算综合分，并按站点加权轮转。",
     "timeoutRule": "全程超时必须是 10–1800 的整数",
     "timeoutSeconds": "全程超时（秒）",
     "version": "配置版本 {{version}}",

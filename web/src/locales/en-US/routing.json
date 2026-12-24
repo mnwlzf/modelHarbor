@@ -122,7 +122,7 @@
     "save": "Save gateway settings",
     "saved": "Gateway settings saved",
     "strategy": "Routing strategy",
-    "strategyHint": "All six strategies are fully implemented: round_robin and fair_share rotate by site, account and upstream key (fair_share does not equalize tokens or spend); cost_first requires a known price and a smoothed success rate of at least 90%, then sorts by estimated cost ascending; stable_first sorts by smoothed success rate, samples and score; balanced combines success rate, cost, time to first token and idle load, then rotates sites by weight.",
+    "strategyHint": "All six strategies are fully implemented: round_robin and fair_share rotate by site, account and upstream key (fair_share does not equalize tokens or spend); cost_first requires a known price and a smoothed success rate of at least 90%, then sorts by estimated cost ascending; stable_first weights by smoothed success rate (20th power, floor 50 out of 1000) and rotates by smooth weighted round robin, with sample count and composite score breaking ties and a 19/20 cold-start prior; balanced combines success rate, cost, time to first token and idle load, then rotates sites by weight.",
     "timeoutRule": "Timeout must be an integer between 10 and 1800",
     "timeoutSeconds": "End-to-end timeout (seconds)",
     "version": "Config version {{version}}",

@@ -175,6 +175,175 @@ func TestPlanStableFirstOrdering(t *testing.T) {
 	})
 }
 
+// TestStableWeight 覆盖 FR-RT-011 / DEC-045 的稳定优先权重口径：
+// w = max(50, round(1000 × SuccessRate^20))，成功率夹在 [0,1]。
+func TestStableWeight(t *testing.T) {
+	cases := []struct {
+		name string
+		rate float64
+		want int64
+	}{
+		{"cold start 19/20", 19.0 / 20.0, 358},
+		{"one success 20/21", 20.0 / 21.0, 377},
+		{"stable leader 69/70", 69.0 / 70.0, 750},
+		{"one counted failure 19/21", 19.0 / 21.0, 135},
+		{"low rate hits floor", 19.0 / 25.0, 50},
+		{"perfect rate", 1, 1000},
+		{"over one clamps", 1.2, 1000},
+		{"non-positive hits floor", 0, 50},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := stableWeight(tc.rate); got != tc.want {
+				t.Fatalf("stableWeight(%v) = %d, want %d", tc.rate, got, tc.want)
+			}
+		})
+	}
+}
+
+// TestStableCandidateWeightedRotation 直接验证平滑加权轮转（FR-RT-011 / DEC-045）：
+// 一个权重和周期内，每个候选拿到的轮次数恰好等于其权重；触底候选也保留保底席位。
+func TestStableCandidateWeightedRotation(t *testing.T) {
+	rr := NewRoundRobin()
+	candidates := []domain.Candidate{
+		{ChannelID: 1, UpstreamProtocol: domain.ProtocolChat, SuccessRate: 69.0 / 70.0, Samples: 50},
+		{ChannelID: 2, UpstreamProtocol: domain.ProtocolChat, SuccessRate: 0.95},
+		{ChannelID: 3, UpstreamProtocol: domain.ProtocolChat, SuccessRate: 19.0 / 25.0, Samples: 5},
+	}
+	counts := map[int64]int{}
+	total := 0
+	for _, candidate := range candidates {
+		total += int(stableWeight(candidate.SuccessRate))
+	}
+	for i := 0; i < total; i++ {
+		winner := candidates[rr.pickStableCandidate("route-1/stable_first/p0", candidates, true)]
+		counts[winner.ChannelID]++
+	}
+	for _, candidate := range candidates {
+		want := int(stableWeight(candidate.SuccessRate))
+		if counts[candidate.ChannelID] != want {
+			t.Fatalf("candidate %d picked %d times in %d plans, want weight %d (counts %v)",
+				candidate.ChannelID, counts[candidate.ChannelID], total, want, counts)
+		}
+	}
+	if counts[3] != int(stableWeightFloor) || counts[1] <= counts[3] {
+		t.Fatalf("floor candidate must keep its floor share and the stable leader must lead: %v", counts)
+	}
+}
+
+// TestStableCandidateCreditsResetOnAbsence 验证不在场的候选信用被清零，
+// 恢复后从零重新参与，不携带缺席期间积压的旧信用（DEC-045）。
+func TestStableCandidateCreditsResetOnAbsence(t *testing.T) {
+	rr := NewRoundRobin()
+	scope := "route-1/stable_first/p0"
+	leader := domain.Candidate{ChannelID: 1, UpstreamProtocol: domain.ProtocolChat, SuccessRate: 69.0 / 70.0, Samples: 50}
+	cold := domain.Candidate{ChannelID: 2, UpstreamProtocol: domain.ProtocolChat, SuccessRate: 0.95}
+	full := []domain.Candidate{leader, cold}
+
+	if got := rr.pickStableCandidate(scope, full, true); got != 0 {
+		t.Fatalf("first pick = %d, want leader index 0", got)
+	}
+	// 冷启动候选因冷却/并发满本轮缺席：只剩 leader，推进后旧信用清零。
+	if got := rr.pickStableCandidate(scope, full[:1], true); got != 0 {
+		t.Fatalf("sole candidate pick = %d, want 0", got)
+	}
+	// 恢复后从零开始：leader 权重 750 > cold 358，先选 leader；若旧信用未清理会错选 cold。
+	if got := rr.pickStableCandidate(scope, full, true); got != 0 {
+		t.Fatalf("after absence the resumed cold candidate should not inherit stale credit, got index %d", got)
+	}
+}
+
+// TestPlanStableFirstRotationServesEveryEligibleCandidate 覆盖 DEC-045：
+// 三个冷启动（等权）合格候选按平滑加权轮转依次获得流量，不再由固定首选长期独占。
+func TestPlanStableFirstRotationServesEveryEligibleCandidate(t *testing.T) {
+	f := newFixtureWithChannels(t, 3)
+	f.setStrategy(t, domain.StrategyStable, false)
+	channels := f.route.Channels
+	counts := map[int64]int{}
+	got := make([]int64, 0, 9)
+	for i := 0; i < 9; i++ {
+		plan := f.plan(t, f.input())
+		first, ok := plan.First()
+		if !ok {
+			t.Fatalf("plan %d has no eligible candidate: %v", i, candidateReasons(plan.Candidates))
+		}
+		if first.Reason != domain.ReasonEligible {
+			t.Fatalf("plan %d first candidate reason = %q", i, first.Reason)
+		}
+		got = append(got, first.ChannelID)
+		counts[first.ChannelID]++
+	}
+	for _, channel := range channels {
+		if counts[channel.ID] != 3 {
+			t.Fatalf("stable_first picks = %v, want each of the 3 cold channels picked 3 times in 9 plans", got)
+		}
+	}
+	want := []int64{channels[0].ID, channels[1].ID, channels[2].ID, channels[0].ID, channels[1].ID, channels[2].ID}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("cold equal-weight rotation = %v, want %v", got, want)
+		}
+	}
+}
+
+// TestPlanStableFirstServesColdBesideLeader 验证老账号成功后不再锁死：
+// 50 连胜的稳定账号权重最高但只拿较大份额，冷启动账号仍持续获得真实流量。
+func TestPlanStableFirstServesColdBesideLeader(t *testing.T) {
+	f := newFixtureWithChannels(t, 2)
+	f.setStrategy(t, domain.StrategyStable, false)
+	channels := f.route.Channels
+	for i := 0; i < 50; i++ {
+		f.seedAttempt(t, channels[0], i, domain.ProtocolChat, f.model, attemptStatusSucceeded, "", 200, 100)
+	}
+	counts := map[int64]int{}
+	for i := 0; i < 40; i++ {
+		first, ok := f.plan(t, f.input()).First()
+		if !ok {
+			t.Fatalf("plan %d has no eligible candidate", i)
+		}
+		counts[first.ChannelID]++
+	}
+	if counts[channels[0].ID] == 0 || counts[channels[1].ID] == 0 {
+		t.Fatalf("stable leader and cold start must both receive traffic: %v", counts)
+	}
+	if counts[channels[0].ID] <= counts[channels[1].ID] {
+		t.Fatalf("stable leader should receive a larger share than cold start: %v", counts)
+	}
+	if counts[channels[1].ID] < 8 {
+		t.Fatalf("cold start share too small over 40 plans: %v (weights leader=750, cold=358)", counts)
+	}
+}
+
+// TestPlanStableFirstFailingCandidateKeepsFloor 验证成功率触底的合格候选仍保留保底份额，
+// 不会被稳定首选饿死，仍有样本可以证明自己已恢复（DEC-045）。
+func TestPlanStableFirstFailingCandidateKeepsFloor(t *testing.T) {
+	f := newFixtureWithChannels(t, 2)
+	f.setStrategy(t, domain.StrategyStable, false)
+	channels := f.route.Channels
+	// ch1：5 次计入失败 → 19/25 = 0.76，权重触底 50；ch0 冷启动 0.95 → 权重 358。
+	for i := 0; i < 5; i++ {
+		f.seedAttempt(t, channels[1], i, domain.ProtocolChat, f.model, attemptStatusFailed, "network", 502, 0)
+	}
+	counts := map[int64]int{}
+	for i := 0; i < 25; i++ {
+		plan := f.plan(t, f.input())
+		first, ok := plan.First()
+		if !ok {
+			t.Fatalf("plan %d has no eligible candidate", i)
+		}
+		if first.ChannelID == channels[1].ID && first.SuccessRate != 0.76 {
+			t.Fatalf("failing candidate stats drifted: %+v", first)
+		}
+		counts[first.ChannelID]++
+	}
+	if counts[channels[1].ID] == 0 {
+		t.Fatalf("failing eligible candidate must keep floor traffic, got %v", counts)
+	}
+	if counts[channels[0].ID] <= counts[channels[1].ID] {
+		t.Fatalf("cold candidate (weight 358) should lead failing candidate (floor 50): %v", counts)
+	}
+}
+
 // ----------------------------- cost_first 门槛与排序（FR-RT-014） -----------------------------
 
 func TestPlanCostFirstGate(t *testing.T) {
@@ -837,6 +1006,45 @@ func TestPlanPreviewDoesNotAdvanceRotation(t *testing.T) {
 		if first.ChannelID != f.channel.ID || second.ChannelID != channel2.ID {
 			t.Fatalf("account rotation after previews = %d,%d; want %d,%d",
 				first.ChannelID, second.ChannelID, f.channel.ID, channel2.ID)
+		}
+	})
+
+	t.Run("stable_first weighted credit", func(t *testing.T) {
+		f := newFixtureWithChannels(t, 3)
+		f.setStrategy(t, domain.StrategyStable, false)
+		channels := f.route.Channels
+		previewIn := f.input()
+		previewIn.Preview = true
+
+		// 连续预演始终预测当前信用下的下一位（channels[0]），且不推进信用。
+		for i := 0; i < 4; i++ {
+			candidate, ok := f.plan(t, previewIn).First()
+			if !ok {
+				t.Fatalf("stable preview %d has no eligible candidate", i)
+			}
+			if candidate.ChannelID != channels[0].ID {
+				t.Fatalf("stable preview %d picked channel %d, want %d (credit must not move)",
+					i, candidate.ChannelID, channels[0].ID)
+			}
+		}
+		got := make([]int64, 0, 3)
+		for i := 0; i < 3; i++ {
+			candidate, ok := f.plan(t, f.input()).First()
+			if !ok {
+				t.Fatalf("real stable plan %d has no eligible candidate", i)
+			}
+			got = append(got, candidate.ChannelID)
+		}
+		want := []int64{channels[0].ID, channels[1].ID, channels[2].ID}
+		for i := range want {
+			if got[i] != want[i] {
+				t.Fatalf("stable rotation after previews = %v, want %v", got, want)
+			}
+		}
+		// 三次真实请求后一个周期结束、信用回到起点：预演再次预测 channels[0]。
+		candidate, ok := f.plan(t, previewIn).First()
+		if !ok || candidate.ChannelID != channels[0].ID {
+			t.Fatalf("stable preview after one full cycle = %+v, want channel %d", candidate, channels[0].ID)
 		}
 	})
 }

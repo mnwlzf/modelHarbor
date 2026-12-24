@@ -16,20 +16,24 @@ import (
 	"modelharbor/internal/protocol"
 )
 
-// RoundRobin 是分层轮转与站点加权的进程内游标（FR-RT-011）。
+// RoundRobin 是分层轮转、站点加权与稳定优先加权的进程内调度状态（FR-RT-011 / DEC-045）。
 //
 // 键按 (routeID, strategy, priority 层, 作用域/父级) 隔离，作用域包括
 // site / account:<siteID> / token:<accountID>；balanced 的站点信用另存
-// <routeID>/balanced/p<priority>/credit:<siteID>。真实请求每次 Plan 每个用到的游标
-// 前进一次；预演（Input.Preview=true，FR-RT-010）只读当前游标（PeekKey / cursor(_, false)），
-// 不推进游标也不写回站点信用。
+// <routeID>/balanced/p<priority>/credit:<siteID>；stable_first 的候选信用另存
+// <routeID>/stable_first/<native|conversion>/p<priority>/credit:<channelID>/<upstreamProtocol>。
+// 真实请求每次 Plan 每个用到的游标前进一次；预演（Input.Preview=true，FR-RT-010）只读
+// 当前游标（PeekKey / cursor(_, false)），不推进游标，也不写回站点信用或稳定优先信用。
 type RoundRobin struct {
-	counters sync.Map // key string -> *atomic.Uint64
-	mu       sync.Mutex
-	credits  map[string]int64
+	counters      sync.Map // key string -> *atomic.Uint64
+	mu            sync.Mutex
+	credits       map[string]int64
+	stableCredits map[string]map[string]int64 // 稳定优先：scope -> 候选键 -> 平滑加权轮转信用
 }
 
-func NewRoundRobin() *RoundRobin { return &RoundRobin{credits: map[string]int64{}} }
+func NewRoundRobin() *RoundRobin {
+	return &RoundRobin{credits: map[string]int64{}, stableCredits: map[string]map[string]int64{}}
+}
 
 // Next 返回该路由第 n 次调用的序号（从 0 开始）；保留与既有调用方/测试兼容。
 func (r *RoundRobin) Next(routeID int64) uint64 {
@@ -108,6 +112,67 @@ func (r *RoundRobin) pickWeightedSite(routeID int64, priority int, sites []int64
 		r.credits[prefix+strconv.FormatInt(bestSite, 10)] -= total
 	}
 	return bestSite
+}
+
+// pickStableCandidate 返回本轮应排在第一位的候选下标（FR-RT-011，DEC-045）：
+// 稳定优先在同一优先级层的全部合格候选间做平滑加权轮转，权重见 stableWeight。
+// 每个真实请求先给所有在场候选加自己的权重，选信用最高者，再从胜者扣掉总权重；
+// 信用相同时按稳定序（SuccessRate → Samples → Score）比较，仍相同保留基线顺序。
+// 某候选本轮不在场（冷却/并发满/停用等）时其信用在推进轮次时清零，恢复后不积压旧信用。
+// advance=false 为预演（FR-RT-010）：只按当前信用预测下一位，不写信用。
+func (r *RoundRobin) pickStableCandidate(scope string, candidates []domain.Candidate, advance bool) int {
+	if len(candidates) == 0 {
+		return 0
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.stableCredits == nil {
+		r.stableCredits = map[string]map[string]int64{}
+	}
+	credits := r.stableCredits[scope]
+	if credits == nil {
+		credits = map[string]int64{}
+		r.stableCredits[scope] = credits
+	}
+	if len(candidates) == 1 {
+		if advance {
+			// 只有一位候选在场：它必是胜者，信用归零；缺席者的旧信用一并清掉。
+			for key := range credits {
+				delete(credits, key)
+			}
+		}
+		return 0
+	}
+	weights := make([]int64, len(candidates))
+	keys := make([]string, len(candidates))
+	present := make(map[string]bool, len(candidates))
+	var total int64
+	best := 0
+	var bestCredit int64
+	for i, candidate := range candidates {
+		key := domain.CandidateKey(candidate.ChannelID, candidate.UpstreamProtocol)
+		keys[i] = key
+		present[key] = true
+		weights[i] = stableWeight(candidate.SuccessRate)
+		total += weights[i]
+		credit := credits[key] + weights[i]
+		if i == 0 || credit > bestCredit || (credit == bestCredit && stableBefore(candidate, candidates[best])) {
+			best = i
+			bestCredit = credit
+		}
+	}
+	if advance {
+		for key := range credits {
+			if !present[key] {
+				delete(credits, key)
+			}
+		}
+		for i, key := range keys {
+			credits[key] += weights[i]
+		}
+		credits[keys[best]] -= total
+	}
+	return best
 }
 
 // Planner 实现 routing.Engine：一次请求的全部候选与原因码（MH-SPEC-05 §4.3 / plan-m3 §4）。

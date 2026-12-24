@@ -53,6 +53,10 @@ test('dispatch strategies have matching labels and an explanation for every opti
   assert.match(zh.strategyDescription.cost_first, /90%/);
   assert.match(zh.strategyDescription.cost_first, /预估费用/);
   assert.match(zh.strategyDescription.stable_first, /19\/20/);
+  assert.match(zh.strategyDescription.stable_first, /20 次方/);
+  assert.match(zh.strategyDescription.stable_first, /最低保底 50/);
+  assert.match(zh.strategyDescription.stable_first, /平滑加权轮转/);
+  assert.match(zh.strategyDescription.stable_first, /任何合格候选都有保底流量/);
   assert.match(zh.strategyDescription.balanced, /站点按权重轮换/);
 });
 
