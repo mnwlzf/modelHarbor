@@ -75,7 +75,10 @@ test('inversion protection copy exists in both languages with the required repor
   }
   assert.equal(dictionary('zh-CN', 'pricing').downstream.blockedTag, '已禁用该上游 Key');
   assert.match(dictionary('zh-CN', 'keys').guard.hint, /30 分钟/);
-  assert.match(dictionary('zh-CN', 'keys').guard.hint, /续禁/);
+  assert.match(dictionary('zh-CN', 'keys').guard.hint, /到期无条件恢复放行/);
+  assert.match(dictionary('zh-CN', 'keys').guard.hint, /新流量产生的已对账报价/);
+  assert.match(dictionary('zh-CN', 'keys').guard.hint, /暂无新证据时继续放行/);
+  assert.match(dictionary('zh-CN', 'keys').guard.manual.note, /放行期间的新对账证据/);
   assert.match(dictionary('zh-CN', 'keys').guard.hint, /其他模型、上游 Key 与下游 Key 不受影响/);
 });
 

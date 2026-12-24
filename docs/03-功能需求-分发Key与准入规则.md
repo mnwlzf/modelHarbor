@@ -78,7 +78,7 @@
 | `budgetMicro` | int64? | 终身预算（微单位） | 非负 |
 | `maxRequestMicro` | int64? | 单请求费用上限（微单位） | 非负 |
 | `strategy` | string | 该 Key 的调度策略覆盖 | 空=跟随路由；非空须为合法策略 |
-| `inversionBlocks` | object[] | 倒挂保护运行时记录（服务端维护） | 每项 `{tokenId, model, state, source, until, updatedAt}`；见 FR-DK-038，签发/编辑不得回传或改写 |
+| `inversionBlocks` | object[] | 倒挂保护运行时记录（服务端维护） | 每项 `{tokenId, model, state, source, until, observeAfter, updatedAt}`；`state` 为 `blocked / released / observing`；见 FR-DK-038，签发/编辑不得回传或改写 |
 | `followModelPool` / `routeIds` | bool / int64[] | **已弃用** | 入口强制清空，不参与授权 |
 | `version` | int | 乐观锁版本 | PUT 需回传；不传=last-write-wins |
 
@@ -234,19 +234,24 @@
 - **目的**：用倒挂页同一口径自动止损。全部启用的分发 Key 自动参与，无需预选规则；只暂停
   「该下游 Key 使用该上游 Key 的该模型」，其他模型、其他上游 Key 与其他下游 Key 不受影响。
 - **记录**：`KeyPolicy.inversionBlocks[]` 存储在 `downstream_keys.policy` JSON 中，每项
-  `{tokenId, model, state, source, until, updatedAt}`；`model` 是实际路由/计费目标名（trim+lower）。
-  `state=blocked` 且 `until > now` 才生效；`state=released` 是操作员手动解除后的放行窗口，不放行阻断。
-  过期记录不再生效，等待巡检或下次写入清理。记录由服务端维护：签发、`PUT` 整对象替换、
+  `{tokenId, model, state, source, until, observeAfter, updatedAt}`；`model` 是实际路由/计费目标名（trim+lower）。
+  `state=blocked` 且 `until > now` 才生效；`state=released` 是操作员手动解除后的放行窗口，不阻断；
+  `state=observing` 表示禁期/放行窗口已结束、已恢复放行并等待 `observeAfter` 之后的新流量对账证据，不阻断。
+  过期 blocked/released 不由存储层静默丢弃，由巡检转换成 observing（保留恢复时间水位）。记录由服务端维护：签发、`PUT` 整对象替换、
   草稿预览回传都**不得**清空或伪造；写记录不递增 `version`，避免后台巡检制造编辑冲突。
 - **自动判定与 TTL（FR-BILL-049）**：后台每分钟按倒挂页行级口径检测（该 pair 的该模型任一价类
   `status` 或 `weightedStatus` 为 `inverted` 即倒挂；未核验/报价缺失/读取失败不算倒挂）。
-  命中即写 `blocked` 30 分钟；到期前剩余不足 5 分钟仍倒挂则续 30 分钟；不再倒挂或结论未知则
-  到期恢复放行。服务停机时记录自然过期；重启后首轮若仍倒挂重新禁用 30 分钟。
+  命中即写 `blocked` 30 分钟；**禁用期内不提前续期，到期无条件恢复放行**并转 observing。之后
+  **只认恢复放行后新流量产生的已对账报价证据**：对同一「下游 Key × 上游 Key × 模型」读取
+  请求开始时间晚于恢复时刻（released 为放行起点）的已对账行，重算价类；新证据仍倒挂才重新
+  禁用 30 分钟，已恢复、暂无新证据或结论未知都继续放行。不会用近 7 天窗口里的旧报价重新禁用。
+  服务停机期间到期记录自然失效；重启后到期记录仍按上述新证据规则处理，不能凭旧报告续禁。
 - **即时生效与边界（FR-RT-049）**：规划硬过滤与 `/v1/models`、草稿预览同口径排除；已规划未发包
   的候选在每次尝试前按完整策略重读，命中即未执行换候选；已发出的在途请求不追回。手动禁用
   （`POST /downstream-keys/{id}/inversion-blocks/disable`）写 `blocked` 30 分钟；手动解除
-  （`POST .../inversion-blocks/release`）写 `released` 放行窗口 30 分钟，窗口内自动巡检
-  不重新禁用，窗口结束后若仍倒挂再次自动禁用。接口见 MH-SPEC-10 §3.3。
+  （`POST .../inversion-blocks/release`）写 `released` 放行窗口 30 分钟并记 `observeAfter=解除时刻`，
+  窗口内自动巡检不重新禁用；窗口结束后只按放行期间（`observeAfter` 之后）的新对账证据判断，
+  仍倒挂才重新禁用 30 分钟，无新证据或已恢复则进入 observing 继续放行。接口见 MH-SPEC-10 §3.3。
 - **页面**：分发 Key 编辑页与详情页均提供「倒挂自动禁用」区：展示有效期内记录（状态、来源、
   有效期至上游 Key 名与模型），可选择上游 Key/现有路由模型手动禁用 30 分钟或解除。倒挂页保留
   被禁用的 pair 与统计，只标记「已禁用该上游 Key」（FR-BILL-043、FR-UI-041）。
@@ -432,7 +437,7 @@
 | R8 | 可见性不含冷却/探测失败 |
 | R9 | 每次写操作 bump 目录快照；TTL 30s 兜底 |
 | R10 | 前端预览与服务端判定必须同构，最终以服务端 preview 为准 |
-| R11 | 倒挂保护按（下游 Key、上游 Key、模型）临时禁用；自动续禁只在仍倒挂时发生，未知/不读取时到期恢复；客户端整份策略保存不得清空记录 |
+| R11 | 倒挂保护按（下游 Key、上游 Key、模型）临时禁用 30 分钟；到期无条件恢复放行，只凭恢复后新流量的已对账报价证据判断是否重新禁用；旧窗口结论、无新证据、未知都不续禁；客户端整份策略保存不得清空记录 |
 
 ---
 
@@ -558,3 +563,4 @@
 | 1.8 | 2026-12-23 | FR-DK-009 补签发/编辑抽屉的策略说明：空值“跟随路由”与六种覆盖策略在下拉逐项显示名称和行为说明，选中项下方常驻当前说明，并注明策略只影响尝试顺序；调整策略名称与 MH-SPEC-05 FR-RT-011 对齐，含 `fair_share` 当前与分层轮询同规则、不按 Token/消费均摊。 |
 | 1.9 | 2026-12-24 | FR-DK-024 补当前实际并发的只读快照（`GET /downstream-keys/inflight`，复用进程内 `Capacity.keyInflight`，只含正数条目、`items:null` 为未知）；§6 分发 Key 列表由 7 列改为 8 列并新增「并发」列（与「并发上限」并列，按 3 秒独立轮询，未知显示 `—`）。同步 MH-SPEC-08 2.00、10 1.48、11 1.92、docs/README 1.68。 |
 | 1.10 | 2026-12-24 | 新增 FR-DK-038 倒挂自动禁用：策略内 `inversionBlocks` 记录按（下游 Key、上游 Key、模型）阻断，自动巡检 30 分钟 TTL、仍倒挂续禁、未知/不读取恢复；编辑/详情页展示并可手动禁用或解除；`PUT` 不得覆盖服务端记录。同步 MH-SPEC-05 FR-RT-049、07 FR-BILL-049、08 FR-UI-041、10、11、DEC-047。 |
+| 1.11 | 2026-12-24 | 修正 FR-DK-038 倒挂保护语义为半开恢复（DEC-047 同日修订）：禁用 30 分钟到期无条件恢复放行并转 `observing`；仅在恢复后新流量产生的已对账报价证据仍倒挂时重新禁用 30 分钟，已恢复/暂无新证据/未知继续放行；不再凭 7 天旧窗口提前续禁；手动解除 `released` 窗口结束也按放行期间新证据判断；记录新增 `observeAfter` 水位、过期记录交给巡检转换而非存储丢弃。同步 MH-SPEC-07 1.30、05、08 2.02、10 1.50、11 1.94。 |

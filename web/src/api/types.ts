@@ -388,6 +388,8 @@ export interface InversionBlock {
   state?: 'blocked' | 'released' | string;
   source?: 'auto' | 'manual' | string;
   until: string;
+  // 恢复放行后的新证据水位（observing/released 内部状态，前端不展示）。
+  observeAfter?: string;
   updatedAt?: string;
 }
 

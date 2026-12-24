@@ -160,6 +160,44 @@ func TestPricingRaiseWithStraggler(t *testing.T) {
 	}
 }
 
+// FR-BILL-049：恢复放行后的新证据只统计请求开始时间晚于水位（恢复/放行时刻）的已对账行，
+// 旧窗口里的行不得混入，否则模型定价已恢复也会继续被判倒挂。
+func TestFreshPricingEvidenceOnlyCountsRequestsAfterWatermark(t *testing.T) {
+	f := newReportFixture(t)
+	seed := f.seedDefault()
+	req := f.newRequest(seed.keyID)
+	base := time.Date(2026, 12, 14, 1, 0, 0, 0, time.UTC)
+	day := "2026-12-14"
+	// 水位之前 5 行旧高价：不得计入新证据。
+	for i := 0; i < 5; i++ {
+		f.priceRow(seed, req, i+1, "m-fresh", day, utcMinute(base, i-10), 100, "0.000030", "1", false)
+	}
+	watermark := base
+	// 水位之后 2 行：一行便宜、一行贵，均须计入；最新请求开始时间应返回第 2 行。
+	f.priceRow(seed, req, 6, "m-fresh", day, utcMinute(base, 1), 100, "0.000010", "1", false)
+	f.priceRow(seed, req, 7, "m-fresh", day, utcMinute(base, 2), 100, "0.000040", "1", false)
+	report, latest, err := f.store.FreshPricingEvidence(context.Background(), seed.keyID, seed.tokenID, "m-fresh", watermark, f.now, f.loc)
+	if err != nil {
+		t.Fatalf("FreshPricingEvidence: %v", err)
+	}
+	if report.Totals.Rows != 2 || report.Totals.Matched != 2 {
+		t.Fatalf("fresh totals rows/matched = %d/%d, want 2/2 (old rows must be excluded)", report.Totals.Rows, report.Totals.Matched)
+	}
+	if !latest.Equal(base.Add(2 * time.Minute)) {
+		t.Fatalf("latest fresh request = %v, want %v", latest, base.Add(2*time.Minute))
+	}
+	if len(report.Upstreams) != 1 || report.Upstreams[0].Input.Rows != 2 {
+		t.Fatalf("unexpected fresh upstream rows: %+v", report.Upstreams)
+	}
+	none, zeroLatest, err := f.store.FreshPricingEvidence(context.Background(), seed.keyID, seed.tokenID, "m-fresh", base.Add(10*time.Minute), f.now, f.loc)
+	if err != nil {
+		t.Fatalf("FreshPricingEvidence no rows: %v", err)
+	}
+	if none.Totals.Rows != 0 || !zeroLatest.IsZero() {
+		t.Fatalf("after newest request should have no fresh evidence: rows=%d latest=%v", none.Totals.Rows, zeroLatest)
+	}
+}
+
 func TestPricingDown(t *testing.T) {
 	f := newReportFixture(t)
 	seed := f.seedDefault()

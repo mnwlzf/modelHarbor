@@ -17,9 +17,11 @@ import (
 // 重读拿到策略即带出记录，不需要额外查询。该字段由服务端（自动巡检、手动禁用/解除）
 // 维护，不参与 PUT 整对象替换，也不递增策略 version，避免后台刷新让编辑页冲突。
 
-// canonicalInversionBlocks 清理过期条目并按 (tokenId, model) 去重、排序。
-// 同一三元组若出现重复，以最后一条为准（调用方按 upsert 语义写）。
-func canonicalInversionBlocks(blocks []domain.InversionBlock, now time.Time) []domain.InversionBlock {
+// normalizeInversionBlocks 按 (tokenId, model) 去重、归一模型名并排序。
+// 注意：这里不按时间清理条目——过期 blocked/released 需要由巡检转换成 observing
+// 观察态（记录恢复时间/放行起点），否则会用旧报价错误地重新禁用；observing 本身
+// 没有 Until，也必须保留其 ObserveAfter 水位。
+func normalizeInversionBlocks(blocks []domain.InversionBlock) []domain.InversionBlock {
 	if len(blocks) == 0 {
 		return nil
 	}
@@ -31,7 +33,7 @@ func canonicalInversionBlocks(blocks []domain.InversionBlock, now time.Time) []d
 	order := make([]blockKey, 0, len(blocks))
 	for _, block := range blocks {
 		block.Model = domain.NormalizeModelName(block.Model)
-		if block.TokenID <= 0 || block.Model == "" || !block.Until.After(now) {
+		if block.TokenID <= 0 || block.Model == "" {
 			continue
 		}
 		key := blockKey{tokenID: block.TokenID, model: block.Model}
@@ -57,7 +59,8 @@ func canonicalInversionBlocks(blocks []domain.InversionBlock, now time.Time) []d
 }
 
 // MutateKeyInversionBlocks 在事务内读改写一把下游 Key 的倒挂保护记录。
-// 返回更新后的策略与是否发生变化。函数返回的新记录会被清理过期项并排序。
+// 返回更新后的策略与是否发生变化；过期 blocked/released 与 observing 都会交给
+// 调用方状态机处理，不在读改写前被静默丢弃。
 func (s *Store) MutateKeyInversionBlocks(
 	ctx context.Context,
 	keyID int64,
@@ -83,14 +86,14 @@ func (s *Store) MutateKeyInversionBlocks(
 		return domain.KeyPolicy{}, false, wrap("decode key inversion blocks", err)
 	}
 	rawBefore := append([]domain.InversionBlock(nil), current.InversionBlocks...)
-	before := canonicalInversionBlocks(rawBefore, now)
+	before := normalizeInversionBlocks(rawBefore)
 	var next []domain.InversionBlock
 	if mutate != nil {
 		next = mutate(append([]domain.InversionBlock(nil), before...), now)
 	} else {
 		next = before
 	}
-	next = canonicalInversionBlocks(next, now)
+	next = normalizeInversionBlocks(next)
 	current.ID = keyID
 	current.CreatedAt = parseTime(created)
 	if reflect.DeepEqual(rawBefore, next) {
@@ -131,7 +134,8 @@ func (s *Store) DisableKeyInversionBlock(ctx context.Context, keyID, tokenID int
 }
 
 // ReleaseKeyInversionBlock 手动解除并进入 30 分钟放行窗口（FR-DK-038）：
-// 窗口内自动巡检不会重新禁用；窗口结束后若仍倒挂，下次巡检会再次自动禁用。
+// 窗口内自动巡检不会重新禁用；ObserveAfter 记下放行起点，窗口结束后只有放行
+// 期间新流量产生的对账证据仍倒挂时才会自动重新禁用。
 func (s *Store) ReleaseKeyInversionBlock(ctx context.Context, keyID, tokenID int64, model string, now time.Time) (domain.KeyPolicy, error) {
 	model = domain.NormalizeModelName(model)
 	if keyID <= 0 || tokenID <= 0 || model == "" || len([]rune(model)) > domain.MaxModelMappingNameRunes {
@@ -141,7 +145,7 @@ func (s *Store) ReleaseKeyInversionBlock(ctx context.Context, keyID, tokenID int
 		entry := domain.InversionBlock{
 			TokenID: tokenID, Model: model,
 			State: domain.InversionBlockStateReleased, Source: domain.InversionBlockSourceManual,
-			Until: now.Add(domain.InversionBlockDuration), UpdatedAt: now,
+			Until: now.Add(domain.InversionBlockDuration), ObserveAfter: now, UpdatedAt: now,
 		}
 		for i := range blocks {
 			if blocks[i].TokenID == tokenID && blocks[i].Model == model {

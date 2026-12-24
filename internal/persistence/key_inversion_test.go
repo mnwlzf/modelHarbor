@@ -77,33 +77,52 @@ func TestKeyInversionBlockLifecycleAndPolicyEditPreservation(t *testing.T) {
 		t.Fatalf("release block: %v", err)
 	}
 	if len(released.InversionBlocks) != 1 || released.InversionBlocks[0].State != domain.InversionBlockStateReleased ||
-		!released.InversionBlocks[0].Until.Equal(now.Add(31*time.Minute)) {
+		!released.InversionBlocks[0].Until.Equal(now.Add(31*time.Minute)) ||
+		!released.InversionBlocks[0].ObserveAfter.Equal(now.Add(time.Minute)) {
 		t.Fatalf("unexpected released block: %+v", released.InversionBlocks)
 	}
 	if released.ActiveInversionBlock(7, "gpt-x", now.Add(2*time.Minute)) {
 		t.Fatal("released snooze must allow traffic")
 	}
 
-	// 自动巡检续禁/重新写入：放行窗口过期后，同一三元组可以再次 blocked。
+	// 到期/窗口结束的记录不能在被读改写前静默丢弃：状态机需要把它们转成观察态并保留水位。
 	nextNow := now.Add(32 * time.Minute)
-	reblocked, changed, err := s.MutateKeyInversionBlocks(ctx, key.ID, nextNow, func(blocks []domain.InversionBlock, now time.Time) []domain.InversionBlock {
-		return append(blocks, domain.InversionBlock{
-			TokenID: 7, Model: "gpt-x", State: domain.InversionBlockStateBlocked,
-			Source: domain.InversionBlockSourceAuto, Until: now.Add(domain.InversionBlockDuration), UpdatedAt: now,
-		})
+	sawExpiredReleased := false
+	observing, changed, err := s.MutateKeyInversionBlocks(ctx, key.ID, nextNow, func(blocks []domain.InversionBlock, now time.Time) []domain.InversionBlock {
+		if len(blocks) == 1 && blocks[0].State == domain.InversionBlockStateReleased {
+			sawExpiredReleased = true
+		}
+		return []domain.InversionBlock{{
+			TokenID: 7, Model: " GPT-X ", State: domain.InversionBlockStateObserving,
+			Source: domain.InversionBlockSourceAuto, ObserveAfter: now, UpdatedAt: now,
+		}}
 	})
 	if err != nil || !changed {
-		t.Fatalf("mutate reblock: changed=%v err=%v", changed, err)
+		t.Fatalf("mutate to observing: changed=%v err=%v", changed, err)
 	}
-	if len(reblocked.InversionBlocks) != 1 || reblocked.InversionBlocks[0].Source != domain.InversionBlockSourceAuto ||
-		!reblocked.ActiveInversionBlock(7, "gpt-x", nextNow) {
-		t.Fatalf("unexpected reblocked state: %+v", reblocked.InversionBlocks)
+	if !sawExpiredReleased {
+		t.Fatal("expired released entry was dropped before callback; state machine lost its release watermark")
 	}
-	// 过期条目在下次读改写时清理（不写库即不再影响调度）。
-	pruned, changed, err := s.MutateKeyInversionBlocks(ctx, key.ID, nextNow.Add(2*time.Hour), func(blocks []domain.InversionBlock, _ time.Time) []domain.InversionBlock {
+	if len(observing.InversionBlocks) != 1 || observing.InversionBlocks[0].Model != "gpt-x" ||
+		observing.InversionBlocks[0].State != domain.InversionBlockStateObserving ||
+		!observing.InversionBlocks[0].Until.IsZero() || !observing.InversionBlocks[0].ObserveAfter.Equal(nextNow) {
+		t.Fatalf("unexpected observing state: %+v", observing.InversionBlocks)
+	}
+	if observing.ActiveInversionBlock(7, "gpt-x", nextNow) {
+		t.Fatal("observing must allow traffic")
+	}
+	// observing 记录（Until 为零）必须持久化保留，供后续只认新流量水位。
+	persisted, err := s.GetKeyByHash(ctx, "inv-hash")
+	if err != nil || len(persisted.InversionBlocks) != 1 ||
+		persisted.InversionBlocks[0].State != domain.InversionBlockStateObserving ||
+		!persisted.InversionBlocks[0].ObserveAfter.Equal(nextNow) {
+		t.Fatalf("observing entry lost on read: %+v err=%v", persisted.InversionBlocks, err)
+	}
+	// 没有状态机转换时，读改写不再自行按时间清理；过期 blocked/released 与 observing 都交给巡检处理。
+	kept, same, err := s.MutateKeyInversionBlocks(ctx, key.ID, nextNow.Add(2*time.Hour), func(blocks []domain.InversionBlock, _ time.Time) []domain.InversionBlock {
 		return blocks
 	})
-	if err != nil || !changed || len(pruned.InversionBlocks) != 0 {
-		t.Fatalf("prune expired: changed=%v err=%v blocks=%+v", changed, err, pruned.InversionBlocks)
+	if err != nil || same || len(kept.InversionBlocks) != 1 || kept.InversionBlocks[0].State != domain.InversionBlockStateObserving {
+		t.Fatalf("observing should be retained: changed=%v err=%v blocks=%+v", same, err, kept.InversionBlocks)
 	}
 }

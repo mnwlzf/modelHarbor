@@ -35,68 +35,143 @@ func TestInvertedTriplesMatchesPerModelPageVerdict(t *testing.T) {
 	}
 }
 
-func TestApplyScanBlockRenewReleaseAndRestore(t *testing.T) {
+func KeyPolicyActive(blocks []domain.InversionBlock, tokenID int64, model string, now time.Time) bool {
+	return domain.KeyPolicy{InversionBlocks: blocks}.ActiveInversionBlock(tokenID, model, now)
+}
+
+func freshMap(inverted, evaluated bool, latest time.Time) map[blockRef]freshResult {
+	return map[blockRef]freshResult{
+		{tokenID: 2, model: "gpt-x"}: {evaluated: evaluated, inverted: inverted, latest: latest},
+	}
+}
+
+// 半开生命周期：30 分钟禁用期内不提前续禁；到期无条件恢复放行进入 observing；
+// 旧窗口结论（inverted 仍为 true）不得重新禁用；只认恢复后新对账证据。
+func TestApplyScanHalfOpenLifecycle(t *testing.T) {
 	now := time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC)
 	inverted := map[int64]map[string]bool{2: {"gpt-x": true}}
-	duration, renewBefore := 30*time.Minute, 5*time.Minute
+	duration := domain.InversionBlockDuration
 
-	blocks, added, renewed := applyScan(nil, inverted, now, duration, renewBefore)
-	if added != 1 || renewed != 0 || len(blocks) != 1 {
-		t.Fatalf("initial scan added=%d renewed=%d blocks=%+v", added, renewed, blocks)
+	blocks, added, reblocked := applyScan(nil, inverted, nil, now, duration)
+	if added != 1 || reblocked != 0 || len(blocks) != 1 {
+		t.Fatalf("initial scan added=%d reblocked=%d blocks=%+v", added, reblocked, blocks)
 	}
 	if blocks[0].State != domain.InversionBlockStateBlocked || blocks[0].Source != domain.InversionBlockSourceAuto ||
 		!blocks[0].Until.Equal(now.Add(duration)) {
 		t.Fatalf("initial block = %+v", blocks[0])
 	}
-	// 仍倒挂但剩余充足：不重复写库、不无限后推。
-	kept, added, renewed := applyScan(blocks, inverted, now.Add(10*time.Minute), duration, renewBefore)
-	if added != 0 || renewed != 0 || !kept[0].Until.Equal(blocks[0].Until) {
-		t.Fatalf("no renewal expected while remaining >= renewBefore: %+v", kept)
+	// 禁用期内即使全局窗口仍倒挂，也不得提前续期或后推 Until。
+	for _, at := range []time.Time{now.Add(10 * time.Minute), now.Add(25 * time.Minute), now.Add(29 * time.Minute)} {
+		kept, a, r := applyScan(blocks, inverted, nil, at, duration)
+		if a != 0 || r != 0 || len(kept) != 1 || kept[0].State != domain.InversionBlockStateBlocked ||
+			!kept[0].Until.Equal(blocks[0].Until) {
+			t.Fatalf("active block changed at %v (old-data renewal must not happen): %+v added=%d reblocked=%d", at, kept, a, r)
+		}
 	}
-	// 剩余不足续禁阈值且仍倒挂：续到 now+30m。
-	at := now.Add(26 * time.Minute)
-	next, added, renewed := applyScan(blocks, inverted, at, duration, renewBefore)
-	if added != 0 || renewed != 1 || !next[0].Until.Equal(at.Add(duration)) || next[0].Source != domain.InversionBlockSourceAuto {
-		t.Fatalf("renewal = %+v added=%d renewed=%d", next, added, renewed)
-	}
-	// 不再倒挂（或未知）：不续期，原到期时刻后自然失效。
-	cleared, added, renewed := applyScan(next, nil, at.Add(2*time.Minute), duration, renewBefore)
-	if added != 0 || renewed != 0 || !cleared[0].Until.Equal(next[0].Until) {
-		t.Fatalf("cleared scan must not renew: %+v", cleared)
-	}
-	last := cleared[0].Until
-	if !KeyPolicyActive(cleared, 2, "gpt-x", last.Add(-time.Second)) {
-		t.Fatal("block must stay active until its last detection term ends")
-	}
-	if KeyPolicyActive(cleared, 2, "gpt-x", last) {
-		t.Fatal("block must expire at until")
+	if !KeyPolicyActive(blocks, 2, "gpt-x", now.Add(duration-time.Nanosecond)) {
+		t.Fatal("block must be active before Until")
 	}
 
-	// 手动解除后的放行窗口：即使仍倒挂也不自动重新禁用。
-	released := []domain.InversionBlock{{
-		TokenID: 2, Model: "gpt-x", State: domain.InversionBlockStateReleased,
-		Source: domain.InversionBlockSourceManual, Until: now.Add(duration),
-	}}
-	snoozed, added, renewed := applyScan(released, inverted, now.Add(time.Minute), duration, renewBefore)
-	if added != 0 || renewed != 0 || snoozed[0].State != domain.InversionBlockStateReleased {
-		t.Fatalf("released snooze was overridden: %+v", snoozed)
+	// 到期时刻：旧窗口仍为 inverted，但没有任何恢复后的新证据 → 无条件恢复放行（observing）。
+	restored, a, r := applyScan(blocks, inverted, nil, now.Add(duration), duration)
+	if a != 0 || r != 0 || len(restored) != 1 {
+		t.Fatalf("restore at expiry: added=%d reblocked=%d blocks=%+v", a, r, restored)
 	}
-	// 放行窗口到期且仍倒挂：重新自动禁用 30 分钟。
-	afterSnooze := now.Add(duration)
-	reblocked, added, renewed := applyScan(snoozed, inverted, afterSnooze, duration, renewBefore)
-	if added != 1 || renewed != 0 || reblocked[0].State != domain.InversionBlockStateBlocked ||
-		!reblocked[0].Until.Equal(afterSnooze.Add(duration)) {
-		t.Fatalf("reblock after snooze = %+v added=%d renewed=%d", reblocked, added, renewed)
+	if restored[0].State != domain.InversionBlockStateObserving || !restored[0].Until.IsZero() ||
+		!restored[0].ObserveAfter.Equal(now.Add(duration)) {
+		t.Fatalf("restored state = %+v, want observing with watermark at original Until", restored[0])
+	}
+	if KeyPolicyActive(restored, 2, "gpt-x", now.Add(duration)) {
+		t.Fatal("restored observing state must allow traffic")
+	}
+
+	// 观察态没有新证据（即使旧全局窗口仍倒挂）：继续保持放行，不重新禁用。
+	held, a, r := applyScan(restored, inverted, nil, now.Add(40*time.Minute), duration)
+	if a != 0 || r != 0 || len(held) != 1 || held[0].State != domain.InversionBlockStateObserving ||
+		!held[0].ObserveAfter.Equal(now.Add(duration)) {
+		t.Fatalf("observing without fresh evidence changed: %+v added=%d reblocked=%d", held, a, r)
+	}
+
+	// 恢复后新流量已对账，且新证据显示已恢复：保持放行，水位推进到最新证据时间。
+	firstTraffic := now.Add(42 * time.Minute)
+	recovered, a, r := applyScan(held, inverted, freshMap(false, true, firstTraffic), now.Add(43*time.Minute), duration)
+	if a != 0 || r != 0 || len(recovered) != 1 || recovered[0].State != domain.InversionBlockStateObserving ||
+		!recovered[0].ObserveAfter.Equal(firstTraffic) {
+		t.Fatalf("fresh recovered evidence = %+v added=%d reblocked=%d", recovered, a, r)
+	}
+	if KeyPolicyActive(recovered, 2, "gpt-x", now.Add(43*time.Minute)) {
+		t.Fatal("recovered evidence must keep traffic allowed")
+	}
+
+	// 之后的新对账证据仍倒挂：重新禁用 30 分钟。
+	reblockAt := now.Add(50 * time.Minute)
+	secondTraffic := now.Add(49 * time.Minute)
+	reblockedBlocks, a, r := applyScan(recovered, inverted, freshMap(true, true, secondTraffic), reblockAt, duration)
+	if a != 0 || r != 1 || len(reblockedBlocks) != 1 || reblockedBlocks[0].State != domain.InversionBlockStateBlocked ||
+		reblockedBlocks[0].Source != domain.InversionBlockSourceAuto || !reblockedBlocks[0].Until.Equal(reblockAt.Add(duration)) {
+		t.Fatalf("fresh inverted evidence must reblock 30m: %+v added=%d reblocked=%d", reblockedBlocks, a, r)
+	}
+	// 新禁用必须完整走完 30 分钟；到期再次恢复观察。
+	keptSecond := reblockedBlocks[0].Until.Add(-time.Second)
+	if got, _, _ := applyScan(reblockedBlocks, inverted, nil, keptSecond, duration); got[0].State != domain.InversionBlockStateBlocked {
+		t.Fatalf("second block ended early: %+v", got[0])
+	}
+	restoredAgain, _, _ := applyScan(reblockedBlocks, inverted, nil, reblockedBlocks[0].Until, duration)
+	if restoredAgain[0].State != domain.InversionBlockStateObserving ||
+		!restoredAgain[0].ObserveAfter.Equal(reblockedBlocks[0].Until) {
+		t.Fatalf("second restore = %+v", restoredAgain[0])
 	}
 }
 
-func KeyPolicyActive(blocks []domain.InversionBlock, tokenID int64, model string, now time.Time) bool {
-	return domain.KeyPolicy{InversionBlocks: blocks}.ActiveInversionBlock(tokenID, model, now)
+func TestApplyScanReleasedWindowAndFreshEvidence(t *testing.T) {
+	now := time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC)
+	inverted := map[int64]map[string]bool{2: {"gpt-x": true}}
+	duration := domain.InversionBlockDuration
+
+	// 手动解除：released 30 分钟放行窗口，ObserveAfter 为放行起点。
+	released := []domain.InversionBlock{{
+		TokenID: 2, Model: "gpt-x", State: domain.InversionBlockStateReleased,
+		Source: domain.InversionBlockSourceManual, Until: now.Add(duration), ObserveAfter: now,
+	}}
+	// 窗口内即使仍倒挂（fresh 仍为倒挂）也不重新禁用。
+	windowFresh := freshMap(true, true, now.Add(5*time.Minute))
+	inWindow, a, r := applyScan(released, inverted, windowFresh, now.Add(10*time.Minute), duration)
+	if a != 0 || r != 0 || len(inWindow) != 1 || inWindow[0].State != domain.InversionBlockStateReleased ||
+		!inWindow[0].Until.Equal(now.Add(duration)) {
+		t.Fatalf("released window was overridden: %+v added=%d reblocked=%d", inWindow, a, r)
+	}
+	// 放行窗口到期、期间新流量仍倒挂 → 重新禁用 30 分钟。
+	reblockAt := now.Add(duration)
+	reblocked, a, r := applyScan(released, inverted, freshMap(true, true, now.Add(20*time.Minute)), reblockAt, duration)
+	if a != 0 || r != 1 || reblocked[0].State != domain.InversionBlockStateBlocked ||
+		!reblocked[0].Until.Equal(reblockAt.Add(duration)) {
+		t.Fatalf("released expiry with fresh inverted = %+v added=%d reblocked=%d", reblocked, a, r)
+	}
+	// 放行窗口到期、没有新证据（即使旧全局窗口仍倒挂）→ 观察放行，水位仍是放行起点。
+	observed, a, r := applyScan(released, inverted, nil, reblockAt, duration)
+	if a != 0 || r != 0 || observed[0].State != domain.InversionBlockStateObserving ||
+		!observed[0].ObserveAfter.Equal(now) || !observed[0].Until.IsZero() {
+		t.Fatalf("released expiry without fresh evidence = %+v added=%d reblocked=%d", observed, a, r)
+	}
+	// 放行窗口到期、期间新证据显示已恢复 → 观察放行，水位推进到最新证据时间。
+	latest := now.Add(25 * time.Minute)
+	recovered, a, r := applyScan(released, inverted, freshMap(false, true, latest), reblockAt, duration)
+	if a != 0 || r != 0 || recovered[0].State != domain.InversionBlockStateObserving ||
+		!recovered[0].ObserveAfter.Equal(latest) {
+		t.Fatalf("released expiry recovered = %+v added=%d reblocked=%d", recovered, a, r)
+	}
+	// 仅有 observing 记录时，全局旧窗口的 inverted 不能绕过水位再次首次发现。
+	observedOnly := []domain.InversionBlock{{
+		TokenID: 2, Model: "gpt-x", State: domain.InversionBlockStateObserving, ObserveAfter: now,
+	}}
+	held, a, r := applyScan(observedOnly, inverted, nil, now.Add(time.Hour), duration)
+	if a != 0 || r != 0 || len(held) != 1 || held[0].State != domain.InversionBlockStateObserving {
+		t.Fatalf("old global inverted bypassed observing watermark: %+v added=%d reblocked=%d", held, a, r)
+	}
 }
 
 // TestScanUnverifiedReportDoesNotBlock 用真实持久层 + 目录快照跑一轮巡检：
-// 没有已对账报价时报告为 unverified，按“未知恢复放行”不产生任何自动禁用；已有手动记录
-// 在不倒挂/未知时也不被续期或清除（保留到 until 自然过期）。
+// 没有已对账报价时报告为 unverified，不产生自动禁用；已有手动记录在未到期前不被改动。
 func TestScanUnverifiedReportDoesNotBlock(t *testing.T) {
 	dir := t.TempDir()
 	store, err := persistence.Open(filepath.Join(dir, "guard.db"))
@@ -142,14 +217,14 @@ func TestScanUnverifiedReportDoesNotBlock(t *testing.T) {
 	if err != nil {
 		t.Fatalf("scan: %v", err)
 	}
-	if res.Added != 0 || res.Renewed != 0 {
+	if res.Added != 0 || res.Reblocked != 0 {
 		t.Fatalf("unverified report created blocks: %+v", res)
 	}
 	got, err := store.GetKey(ctx, key.ID)
 	if err != nil || len(got.InversionBlocks) != 0 {
 		t.Fatalf("unexpected auto blocks: %+v err=%v", got.InversionBlocks, err)
 	}
-	// 手动记录在未知结论下不续期、到期自动失效。
+	// 未到期的手动记录在未知结论下保持原 Until，不提前续期也不提前解除。
 	now := clock.Now()
 	blocked, err := store.DisableKeyInversionBlock(ctx, key.ID, token.ID, "gpt-test", now)
 	if err != nil || len(blocked.InversionBlocks) != 1 {

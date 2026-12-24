@@ -5,13 +5,17 @@ import "time"
 // 倒挂自动禁用（FR-BILL-049 / FR-DK-038 / FR-RT-049）。
 //
 // 倒挂保护按（下游 Key、上游 Key、模型）三元组生效：命中倒挂后禁用 30 分钟；
-// 到期前仍倒挂则续禁 30 分钟；不再倒挂或结论未知时到期自动恢复。条目存在
-// downstream_keys.policy 的 JSON 中，属于服务端管理的运行时状态，不参与 PUT 保存。
+// 到期无条件恢复放行，之后只认恢复后新流量产生的已对账报价证据：仍倒挂才
+// 重新禁用 30 分钟，已恢复/未知继续放行。条目存在 downstream_keys.policy 的
+// JSON 中，属于服务端管理的运行时状态，不参与 PUT 保存。
 const (
 	InversionBlockDuration = 30 * time.Minute
 
 	InversionBlockStateBlocked  = "blocked"
 	InversionBlockStateReleased = "released"
+	// InversionBlockStateObserving 表示禁用/放行窗口已结束、已恢复放行，等待
+	// ObserveAfter 之后的新流量对账证据再决定是否重新禁用；不参与请求阻断。
+	InversionBlockStateObserving = "observing"
 
 	InversionBlockSourceAuto   = "auto"
 	InversionBlockSourceManual = "manual"
@@ -19,14 +23,16 @@ const (
 
 // InversionBlock 是一条倒挂保护记录。
 //   - state=blocked：Until 前禁止该下游 Key 通过该上游 Key 调用该模型；
-//   - state=released：操作员手动解除后的放行窗口，Until 前自动巡检不再重新禁用。
+//   - state=released：操作员手动解除后的放行窗口，Until 前自动巡检不再重新禁用；
+//   - state=observing：已恢复放行，Until 为零；等待 ObserveAfter 之后的新流量证据。
 type InversionBlock struct {
-	TokenID   int64     `json:"tokenId"`
-	Model     string    `json:"model"`
-	State     string    `json:"state,omitempty"`
-	Source    string    `json:"source,omitempty"`
-	Until     time.Time `json:"until"`
-	UpdatedAt time.Time `json:"updatedAt,omitempty"`
+	TokenID      int64     `json:"tokenId"`
+	Model        string    `json:"model"`
+	State        string    `json:"state,omitempty"`
+	Source       string    `json:"source,omitempty"`
+	Until        time.Time `json:"until,omitempty"`
+	ObserveAfter time.Time `json:"observeAfter,omitempty"`
+	UpdatedAt    time.Time `json:"updatedAt,omitempty"`
 }
 
 // ActiveInversionBlock 判定该（上游 Key、模型）此刻是否被倒挂保护禁用。
@@ -43,7 +49,7 @@ func (p KeyPolicy) ActiveInversionBlock(tokenID int64, model string, now time.Ti
 		if !block.Until.After(now) {
 			continue
 		}
-		if block.State == InversionBlockStateReleased {
+		if block.State == InversionBlockStateReleased || block.State == InversionBlockStateObserving {
 			continue
 		}
 		return true
@@ -56,7 +62,7 @@ func (p KeyPolicy) ActiveInversionBlock(tokenID int64, model string, now time.Ti
 func (p KeyPolicy) CurrentInversionBlocks(now time.Time) []InversionBlock {
 	out := make([]InversionBlock, 0, len(p.InversionBlocks))
 	for _, block := range p.InversionBlocks {
-		if block.Until.After(now) {
+		if block.State != InversionBlockStateObserving && block.Until.After(now) {
 			out = append(out, block)
 		}
 	}

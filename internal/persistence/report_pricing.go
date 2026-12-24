@@ -734,21 +734,54 @@ func pricingChangeView(g *pricingGroup, class int, res priceClassResult, loc *ti
 
 // PricingReport 聚合窗口内已对账行的单价、档位与变动（FR-BILL-021~028）。
 func (s *Store) PricingReport(ctx context.Context, f ReportFilter, now time.Time, loc *time.Location) (domain.PricingReport, error) {
+	report, _, err := s.pricingReport(ctx, f, now, loc, time.Time{})
+	return report, err
+}
+
+// FreshPricingEvidence 只统计「请求开始时间晚于 after」的已对账行，供倒挂保护
+// 在恢复放行后确认新流量是否仍倒挂（FR-BILL-049）。窗口与报告口径保持近 7 个业务日，
+// 但旧行（请求开始时间不晚于水位）全部剔除；返回报告与最新一条计入的已对账请求开始时间，
+// 没有任何新对账行时最新时间为零值。
+func (s *Store) FreshPricingEvidence(ctx context.Context, keyID, tokenID int64, model string, after, now time.Time, loc *time.Location) (domain.PricingReport, time.Time, error) {
+	if after.IsZero() {
+		return domain.PricingReport{}, time.Time{}, fmt.Errorf("fresh pricing evidence requires non-zero watermark")
+	}
+	loc = reportLocation(loc)
+	model = domain.NormalizeModelName(model)
+	end := now.In(loc).Format("2006-01-02")
+	start := now.In(loc).AddDate(0, 0, -6).Format("2006-01-02")
+	f := ReportFilter{Start: start, End: end, KeyID: keyID, TokenID: tokenID, Model: model}
+	return s.pricingReport(ctx, f, now, loc, after)
+}
+
+func (s *Store) pricingReport(ctx context.Context, f ReportFilter, now time.Time, loc *time.Location, requestAfter time.Time) (domain.PricingReport, time.Time, error) {
 	loc = reportLocation(loc)
 	f, err := f.Normalize(now, loc)
 	if err != nil {
-		return domain.PricingReport{}, err
+		return domain.PricingReport{}, time.Time{}, err
 	}
 	if err := s.canonicalReportFilter(ctx, &f); err != nil {
-		return domain.PricingReport{}, err
+		return domain.PricingReport{}, time.Time{}, err
 	}
 	configured, err := s.reportConfiguredPrices(ctx)
 	if err != nil {
-		return domain.PricingReport{}, err
+		return domain.PricingReport{}, time.Time{}, err
 	}
 	rows, err := s.reportLoadRows(ctx, f)
 	if err != nil {
-		return domain.PricingReport{}, err
+		return domain.PricingReport{}, time.Time{}, err
+	}
+	var latest time.Time
+	if !requestAfter.IsZero() {
+		fresh := make([]*reportRow, 0, len(rows))
+		for _, row := range rows {
+			started := reportParseTime(row.StartedAtRaw)
+			if started.IsZero() || !started.After(requestAfter) {
+				continue
+			}
+			fresh = append(fresh, row)
+		}
+		rows = fresh
 	}
 
 	report := domain.PricingReport{
@@ -767,6 +800,11 @@ func (s *Store) PricingReport(ctx context.Context, f ReportFilter, now time.Time
 		switch row.Status {
 		case domain.BillingStatusMatched:
 			totals.Matched++
+			if !requestAfter.IsZero() {
+				if started := reportParseTime(row.StartedAtRaw); started.After(latest) {
+					latest = started
+				}
+			}
 		case domain.BillingStatusPending:
 			totals.Pending++
 			continue
@@ -1006,7 +1044,7 @@ func (s *Store) PricingReport(ctx context.Context, f ReportFilter, now time.Time
 
 	totals.Models, totals.Upstreams = len(byModel), len(items)
 	report.Totals = totals
-	return report, nil
+	return report, latest, nil
 }
 
 // pricingRecordView 把一条已对账行映射为逐行单价明细（docs/plan-m2.md §4.3）。

@@ -271,7 +271,7 @@
   },
   "guard": {
     "title": "Inversion auto-disable",
-    "hint": "A background scan uses the same verdict as the inversion page. When inversion is detected, this upstream key is disabled for this model under this downstream key for 30 minutes. If inversion persists, the block is renewed for another 30 minutes; otherwise traffic resumes at expiry. Other models, upstream keys and downstream keys are unaffected.",
+    "hint": "A background scan uses the same verdict as the inversion page. When inversion is detected, this upstream key is disabled for this model under this downstream key for 30 minutes. At expiry traffic is always allowed again; it is disabled for another 30 minutes only when new reconciled quote evidence produced by traffic after the restore still shows inversion. If recovered, unknown, or no fresh evidence exists yet, traffic keeps flowing. Other models, upstream keys and downstream keys are unaffected.",
     "createHint": "Inversion auto-disable applies automatically once a downstream key is issued; no rules need to be preselected. After issuance you can review active blocks here or manually disable/release one.",
     "empty": "No items are currently disabled by inversion protection",
     "col": {
@@ -299,7 +299,7 @@
       "model": "Model",
       "modelPlaceholder": "Select a model",
       "submit": "Disable for 30 minutes",
-      "note": "Manual disable lasts 30 minutes by default and is renewed by the automatic scan if inversion persists. After a manual release, the automatic scan will not disable this item again for 30 minutes; if it is still inverted after that, it will be disabled again."
+      "note": "Manual disable lasts 30 minutes by default and traffic resumes at expiry; it is disabled again only if fresh reconciled traffic after restore still shows inversion. After a manual release, the automatic scan will not disable this item during the 30-minute allow window; once the window ends it re-disables only when fresh reconciled evidence from traffic during the window still shows inversion. Without fresh evidence or when recovered, traffic keeps flowing."
     },
     "messages": {
       "disabled": "Disabled this upstream key for this model for 30 minutes",

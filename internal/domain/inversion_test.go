@@ -26,6 +26,15 @@ func TestActiveInversionBlockScopeAndExpiry(t *testing.T) {
 	if policy.ActiveInversionBlock(7, "gpt-x", now.Add(InversionBlockDuration)) {
 		t.Fatal("block must expire exactly at until")
 	}
+	observing := KeyPolicy{InversionBlocks: []InversionBlock{{
+		TokenID: 7, Model: "gpt-x", State: InversionBlockStateObserving, ObserveAfter: now,
+	}}}
+	if observing.ActiveInversionBlock(7, "gpt-x", now) {
+		t.Fatal("observing state must allow traffic")
+	}
+	if got := len(observing.CurrentInversionBlocks(now)); got != 0 {
+		t.Fatalf("observing should not be shown as active/visible block, got %d", got)
+	}
 	if got := len(policy.CurrentInversionBlocks(now)); got != 2 {
 		t.Fatalf("current blocks = %d, want 2 (released snooze is visible)", got)
 	}
