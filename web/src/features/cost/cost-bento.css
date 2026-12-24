@@ -1,11 +1,12 @@
 /* FR-UI-016 / DEC-025: cost Bento cockpit. Every colour comes from a semantic
    --mh-* token (directly or through color-mix); no source-palette values. */
 
+/* FR-UX-019: /cost 是 flush 数据页，左右留白统一由 `.mh-content-flush` 的
+   `--mh-flush-gutter` 承担。页面根不再自设 max-width 或居中外边距，否则宽屏下
+   会叠加出第二层留白，改分辨率时两侧过渡区与其它页面、页脚错位。 */
 .mh-cost-page.mhb-cost {
   gap: 6px;
   width: 100%;
-  max-width: 1500px;
-  margin: 0 auto;
   padding-block: 12px 6px;
   color: var(--mh-text);
   font-size: 12px;

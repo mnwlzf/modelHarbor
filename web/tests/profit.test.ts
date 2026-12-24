@@ -224,6 +224,20 @@ test('profit page root owns vertical scrolling inside the hidden flush app-shell
   assert.match(css, /\.mh-ml > \* \{[^}]*flex:\s*none;[^}]*min-width:\s*0;[^}]*\}/s);
 });
 
+// 回归：/profit 与其它 flush 数据页共用应用壳 `.mh-content-flush` 的左右留白。
+// 页面根自设 max-width + margin:0 auto 会在宽屏叠加第二层留白，改分辨率时两侧过渡区
+// 与其它页面、页脚错位（金额与消费页同样约束）。
+test('profit page root shares the flush shell gutters instead of capping its own width', () => {
+  const css = readFileSync(new URL('../src/features/profit/ProfitPage.css', import.meta.url), 'utf8');
+  const root = /\.mh-ml \{([^}]*)\}/s.exec(css)?.[1];
+  assert.ok(root, '.mh-ml root rule exists');
+  assert.doesNotMatch(root, /(?:^|[;\s])max-width\s*:/, 'page root must not cap width locally');
+  assert.doesNotMatch(root, /(?:^|[;\s])margin(?:-[a-z]+)?\s*:/, 'page root must not add centering margins');
+  assert.doesNotMatch(root, /(?:^|[;\s])padding-(?:left|right|inline)/, 'horizontal gutter belongs to the shell');
+  const shell = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  assert.match(shell, /\.mh-content-flush \{[^}]*--mh-flush-gutter:\s*clamp\(16px,\s*2\.5vw,\s*40px\);/s);
+});
+
 test('profit pagination clamps out-of-range pages and never drops or duplicates rows', () => {
   const rows = Array.from({ length: 23 }, (_, index) => index + 1);
   assert.deepEqual(paginate(rows, 1, 10), { items: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], page: 1, pages: 3, pageSize: 10, total: 23, from: 1, to: 10 });

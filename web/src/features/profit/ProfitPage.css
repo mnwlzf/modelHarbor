@@ -47,8 +47,10 @@
 }
 
 /* FR-UX-019 / FR-UI-035: /profit 是 flush 全高数据页，AppShell 的 Content 为 overflow:hidden。
-   页面根必须是剩余高度的唯一纵向滚动容器，否则模型贡献与用户贡献会被裁在视口外无法滚动。 */
-.mh-ml { display: flex; flex-direction: column; gap: 12px; flex: 1 1 auto; min-height: 0; min-width: 0; max-width: 1510px; width: 100%; margin: 0 auto; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: thin; font-size: 13px; line-height: 1.5; color: var(--ml-ink); }
+   页面根必须是剩余高度的唯一纵向滚动容器，否则模型贡献与用户贡献会被裁在视口外无法滚动。
+   左右留白只由 `.mh-content-flush` 的 `--mh-flush-gutter` 承担：页面根不自设 max-width /
+   居中外边距，避免宽屏下叠加第二层留白，使两侧过渡区随分辨率与其它页面错位。 */
+.mh-ml { display: flex; flex-direction: column; gap: 12px; flex: 1 1 auto; min-height: 0; min-width: 0; width: 100%; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: thin; font-size: 13px; line-height: 1.5; color: var(--ml-ink); }
 .mh-ml > * { flex: none; min-width: 0; }
 .mh-ml *, .mh-ml *::before, .mh-ml *::after, .mh-ml-dialog *, .mh-ml-group-modal * { box-sizing: border-box; }
 .mh-ml button, .mh-ml-dialog button, .mh-ml-group-modal button { font-family: inherit; cursor: pointer; }
