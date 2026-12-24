@@ -170,7 +170,8 @@
     "upstream_key_expired": "上游 Key 已到期",
     "upstream_quota_exhausted": "上游 Key 配额已用尽",
     "upstream_group_unavailable": "上游分组不可用",
-    "upstream_key_missing": "上游快照中找不到该 Key"
+    "upstream_key_missing": "上游快照中找不到该 Key",
+    "inversion_blocked": "倒挂保护：已暂时禁用该上游 Key 的该模型"
   },
   "tier": {
     "manual": "人工触发",
@@ -239,6 +240,7 @@
     "timeout": "超时",
     "credential": "凭证问题",
     "capacity": "容量已满",
+    "policy": "倒挂保护",
     "invalid_response": "上游响应无效",
     "cancelled": "已取消",
     "storage": "存储错误"
@@ -259,6 +261,7 @@
     "model_unavailable": "模型不可用",
     "billing_invalid": "计费未确认或已过期",
     "rate_out_of_range": "倍率不在允许范围",
-    "protocol_unsupported": "没有可用的协议证据"
+    "protocol_unsupported": "没有可用的协议证据",
+    "inversion_blocked": "该上游 Key 的该模型被倒挂保护暂时禁用"
   }
 }

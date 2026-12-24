@@ -211,41 +211,45 @@ type PairClass struct {
 
 // Pair 是一组「上游 Key × 下游 Key」的可用映射与倒挂结论。
 type Pair struct {
-	ID                         string        `json:"id"`
-	UpstreamTokenID            int64         `json:"upstreamTokenId"`
-	DownstreamKeyID            int64         `json:"downstreamKeyId"`
-	Upstream                   UpstreamRef   `json:"upstream"`
-	Downstream                 DownstreamRef `json:"downstream"`
-	EligibleModels             []string      `json:"eligibleModels"`
-	PricedModels               []string      `json:"pricedModels"`
-	UnpricedModels             []string      `json:"unpricedModels"`
-	Evidence                   string        `json:"evidence"`
-	Status                     string        `json:"status"`
-	Inverted                   bool          `json:"inverted"`
-	WeightedInverted           bool          `json:"weightedInverted"`
-	ComparableClasses          int           `json:"comparableClasses"`
-	WeightedComparableClasses  int           `json:"weightedComparableClasses"`
-	InvertedClasses            int           `json:"invertedClasses"`
-	WeightedInvertedClasses    int           `json:"weightedInvertedClasses"`
-	UnavailableClasses         int           `json:"unavailableClasses"`
-	MaxEquivalent              *string       `json:"maxEquivalent"`
-	MaxEquivalentModel         *string       `json:"maxEquivalentModel"`
-	MaxEquivalentClass         *string       `json:"maxEquivalentClass"`
-	MaxWeightedEquivalent      *string       `json:"maxWeightedEquivalent"`
-	MaxWeightedEquivalentModel *string       `json:"maxWeightedEquivalentModel"`
-	MaxWeightedEquivalentClass *string       `json:"maxWeightedEquivalentClass"`
-	WorstEquivalent            *string       `json:"worstEquivalent"`
-	MinHeadroom                *string       `json:"minHeadroom"`
-	NominalHeadroom            *string       `json:"nominalHeadroom"`
-	ZeroHeadroom               bool          `json:"zeroHeadroom"`
-	TrafficRows                int           `json:"trafficRows"`
-	ActualCostUSD              *string       `json:"actualCostUsd"`
-	DownstreamRevenueUSD       *string       `json:"downstreamRevenueUsd"`
-	ModeledMarginUSD           *string       `json:"modeledMarginUsd"`
-	ModeledMarginPct           *string       `json:"modeledMarginPct"`
-	RevenueRowsKnown           int           `json:"revenueRowsKnown"`
-	RevenueRowsUnknown         int           `json:"revenueRowsUnknown"`
-	Classes                    []PairClass   `json:"classes"`
+	ID              string        `json:"id"`
+	UpstreamTokenID int64         `json:"upstreamTokenId"`
+	DownstreamKeyID int64         `json:"downstreamKeyId"`
+	Upstream        UpstreamRef   `json:"upstream"`
+	Downstream      DownstreamRef `json:"downstream"`
+	EligibleModels  []string      `json:"eligibleModels"`
+	// FR-BILL-043/FR-BILL-049：该 pair 的可用模型中当前被倒挂保护禁用的模型。
+	// pair 仍保留在映射与倒挂统计里，只附加标记；未禁用时为 []。
+	BlockedModels              []string    `json:"blockedModels,omitempty"`
+	Blocked                    bool        `json:"blocked,omitempty"`
+	PricedModels               []string    `json:"pricedModels"`
+	UnpricedModels             []string    `json:"unpricedModels"`
+	Evidence                   string      `json:"evidence"`
+	Status                     string      `json:"status"`
+	Inverted                   bool        `json:"inverted"`
+	WeightedInverted           bool        `json:"weightedInverted"`
+	ComparableClasses          int         `json:"comparableClasses"`
+	WeightedComparableClasses  int         `json:"weightedComparableClasses"`
+	InvertedClasses            int         `json:"invertedClasses"`
+	WeightedInvertedClasses    int         `json:"weightedInvertedClasses"`
+	UnavailableClasses         int         `json:"unavailableClasses"`
+	MaxEquivalent              *string     `json:"maxEquivalent"`
+	MaxEquivalentModel         *string     `json:"maxEquivalentModel"`
+	MaxEquivalentClass         *string     `json:"maxEquivalentClass"`
+	MaxWeightedEquivalent      *string     `json:"maxWeightedEquivalent"`
+	MaxWeightedEquivalentModel *string     `json:"maxWeightedEquivalentModel"`
+	MaxWeightedEquivalentClass *string     `json:"maxWeightedEquivalentClass"`
+	WorstEquivalent            *string     `json:"worstEquivalent"`
+	MinHeadroom                *string     `json:"minHeadroom"`
+	NominalHeadroom            *string     `json:"nominalHeadroom"`
+	ZeroHeadroom               bool        `json:"zeroHeadroom"`
+	TrafficRows                int         `json:"trafficRows"`
+	ActualCostUSD              *string     `json:"actualCostUsd"`
+	DownstreamRevenueUSD       *string     `json:"downstreamRevenueUsd"`
+	ModeledMarginUSD           *string     `json:"modeledMarginUsd"`
+	ModeledMarginPct           *string     `json:"modeledMarginPct"`
+	RevenueRowsKnown           int         `json:"revenueRowsKnown"`
+	RevenueRowsUnknown         int         `json:"revenueRowsUnknown"`
+	Classes                    []PairClass `json:"classes"`
 }
 
 // Excluded 是一个未进入任何可用映射的上游 Key 及其主因。

@@ -78,6 +78,7 @@
 | `budgetMicro` | int64? | 终身预算（微单位） | 非负 |
 | `maxRequestMicro` | int64? | 单请求费用上限（微单位） | 非负 |
 | `strategy` | string | 该 Key 的调度策略覆盖 | 空=跟随路由；非空须为合法策略 |
+| `inversionBlocks` | object[] | 倒挂保护运行时记录（服务端维护） | 每项 `{tokenId, model, state, source, until, updatedAt}`；见 FR-DK-038，签发/编辑不得回传或改写 |
 | `followModelPool` / `routeIds` | bool / int64[] | **已弃用** | 入口强制清空，不参与授权 |
 | `version` | int | 乐观锁版本 | PUT 需回传；不传=last-write-wins |
 
@@ -228,6 +229,31 @@
   `internal/gateway/{gateway,models}.go`、`internal/persistence/key_model_mapping.go`；
   回归 `internal/persistence/key_model_mapping_test.go`、`internal/gateway/key_model_mapping_test.go`；
   决策 [DEC-042](decisions/DEC-042-模型映射改为Key级并退役全局映射.md)。
+
+#### FR-DK-038 倒挂自动禁用（按下游 Key × 上游 Key × 模型临时禁用） · P0 · ✅
+- **目的**：用倒挂页同一口径自动止损。全部启用的分发 Key 自动参与，无需预选规则；只暂停
+  「该下游 Key 使用该上游 Key 的该模型」，其他模型、其他上游 Key 与其他下游 Key 不受影响。
+- **记录**：`KeyPolicy.inversionBlocks[]` 存储在 `downstream_keys.policy` JSON 中，每项
+  `{tokenId, model, state, source, until, updatedAt}`；`model` 是实际路由/计费目标名（trim+lower）。
+  `state=blocked` 且 `until > now` 才生效；`state=released` 是操作员手动解除后的放行窗口，不放行阻断。
+  过期记录不再生效，等待巡检或下次写入清理。记录由服务端维护：签发、`PUT` 整对象替换、
+  草稿预览回传都**不得**清空或伪造；写记录不递增 `version`，避免后台巡检制造编辑冲突。
+- **自动判定与 TTL（FR-BILL-049）**：后台每分钟按倒挂页行级口径检测（该 pair 的该模型任一价类
+  `status` 或 `weightedStatus` 为 `inverted` 即倒挂；未核验/报价缺失/读取失败不算倒挂）。
+  命中即写 `blocked` 30 分钟；到期前剩余不足 5 分钟仍倒挂则续 30 分钟；不再倒挂或结论未知则
+  到期恢复放行。服务停机时记录自然过期；重启后首轮若仍倒挂重新禁用 30 分钟。
+- **即时生效与边界（FR-RT-049）**：规划硬过滤与 `/v1/models`、草稿预览同口径排除；已规划未发包
+  的候选在每次尝试前按完整策略重读，命中即未执行换候选；已发出的在途请求不追回。手动禁用
+  （`POST /downstream-keys/{id}/inversion-blocks/disable`）写 `blocked` 30 分钟；手动解除
+  （`POST .../inversion-blocks/release`）写 `released` 放行窗口 30 分钟，窗口内自动巡检
+  不重新禁用，窗口结束后若仍倒挂再次自动禁用。接口见 MH-SPEC-10 §3.3。
+- **页面**：分发 Key 编辑页与详情页均提供「倒挂自动禁用」区：展示有效期内记录（状态、来源、
+  有效期至上游 Key 名与模型），可选择上游 Key/现有路由模型手动禁用 30 分钟或解除。倒挂页保留
+  被禁用的 pair 与统计，只标记「已禁用该上游 Key」（FR-BILL-043、FR-UI-041）。
+- **来源**：`internal/domain/inversion.go`、`internal/inversionguard/service.go`、
+  `internal/persistence/key_inversion.go`、`internal/routing/planner.go`、`internal/catalog/visibility.go`、
+  `internal/gateway/gateway.go`、`internal/httpapi/keyapi/inversion.go`、
+  `web/src/features/keys/KeyInversionGuard.tsx`；决策 [DEC-047](decisions/DEC-047-倒挂自动禁用保护.md)。
 
 ### 4.3 来源范围
 
@@ -406,6 +432,7 @@
 | R8 | 可见性不含冷却/探测失败 |
 | R9 | 每次写操作 bump 目录快照；TTL 30s 兜底 |
 | R10 | 前端预览与服务端判定必须同构，最终以服务端 preview 为准 |
+| R11 | 倒挂保护按（下游 Key、上游 Key、模型）临时禁用；自动续禁只在仍倒挂时发生，未知/不读取时到期恢复；客户端整份策略保存不得清空记录 |
 
 ---
 
@@ -429,6 +456,8 @@
    - **试算**输入框：输入模型名即显示是否可见、命中哪条允许/排除规则；
    - 每条规则显示语法类型（精确名/通配/正则）、命中对象与命中数、错误原因，可逐条删除；
    - 输入按逗号/顿号/分号/换行分隔，**不按空格切**（名字里可能有空格）。
+4. **倒挂自动禁用（FR-DK-038、FR-UI-041）**：无需预选；编辑与详情抽屉展示服务端维护的有效
+   禁用/放行记录（上游 Key、模型、状态与来源、有效期至），支持手动禁用与解除 30 分钟窗口。
 
 页面级要求：
 - 列表展示来源范围、模型范围、最近使用、创建时间、到期状态、可见模型数；不展示完整密钥。
@@ -528,3 +557,4 @@
 | 1.7 | 2026-12-23 | 新增 FR-DK-037（模型映射不扩大 Key 准入，DEC-042）：源名与目标都必须通过该 Key 当前模型准入，映射只按已鉴权 Key 生效、不新增路由/证据、不改变准入/来源/倍率/限额；FR-DK-031 补 Key 级映射源名的静态可见性口径；同步 MH-SPEC-04 FR-POOL-040/041、MH-SPEC-05 FR-RT-048、MH-SPEC-10 §3.3、MH-SPEC-11。 |
 | 1.8 | 2026-12-23 | FR-DK-009 补签发/编辑抽屉的策略说明：空值“跟随路由”与六种覆盖策略在下拉逐项显示名称和行为说明，选中项下方常驻当前说明，并注明策略只影响尝试顺序；调整策略名称与 MH-SPEC-05 FR-RT-011 对齐，含 `fair_share` 当前与分层轮询同规则、不按 Token/消费均摊。 |
 | 1.9 | 2026-12-24 | FR-DK-024 补当前实际并发的只读快照（`GET /downstream-keys/inflight`，复用进程内 `Capacity.keyInflight`，只含正数条目、`items:null` 为未知）；§6 分发 Key 列表由 7 列改为 8 列并新增「并发」列（与「并发上限」并列，按 3 秒独立轮询，未知显示 `—`）。同步 MH-SPEC-08 2.00、10 1.48、11 1.92、docs/README 1.68。 |
+| 1.10 | 2026-12-24 | 新增 FR-DK-038 倒挂自动禁用：策略内 `inversionBlocks` 记录按（下游 Key、上游 Key、模型）阻断，自动巡检 30 分钟 TTL、仍倒挂续禁、未知/不读取恢复；编辑/详情页展示并可手动禁用或解除；`PUT` 不得覆盖服务端记录。同步 MH-SPEC-05 FR-RT-049、07 FR-BILL-049、08 FR-UI-041、10、11、DEC-047。 |

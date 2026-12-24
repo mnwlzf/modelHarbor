@@ -309,7 +309,7 @@ type protocolPath struct {
 }
 
 // evaluate 对一个渠道按 plan-m3 §4.2 / plan-m4 §8 的顺序判定：
-//   - 渠道级硬过滤（Key 状态、路由授权/启停、渠道停用、三级启停、模型手动禁用、来源、
+//   - 渠道级硬过滤（Key 状态、路由授权/启停、渠道停用、倒挂保护禁用、三级启停、模型手动禁用、来源、
 //     上游状态时效、订阅/计费、倍率窗口、目录可用性、价格/预算、并发、冷却）任一失败
 //     → 只产出一条被排除候选；
 //   - 协议路径（原生 + 转换）按证据与请求体可转换性生成；有 ≥1 条可用路径时每条路径一条候选，
@@ -351,6 +351,12 @@ func (p *Planner) evaluate(ctx context.Context, ec *evalContext, channel domain.
 	// 3. 渠道人工停用（FR-RT-002）。
 	if !channel.Enabled {
 		return single(domain.ReasonChannelDisabled)
+	}
+	// 3.5 倒挂保护临时禁用（FR-RT-049 / FR-DK-038）：只按（本下游 Key、上游 Key、模型）
+	// 排除候选；不影响其他下游 Key、其他上游 Key、其他模型。该原因不属于全冷却兜底的
+	// cooldown_active，因此不会被降级放行。
+	if ec.in.Key.ActiveInversionBlock(channel.TokenID, ec.in.Model, ec.now) {
+		return single(domain.ReasonInversionBlocked)
 	}
 
 	facts, err := ec.facts.get(ctx, channel.TokenID)

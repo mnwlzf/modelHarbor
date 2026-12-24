@@ -202,6 +202,8 @@
   },
   "downstream": {
     "eyebrow": "Downstream key inversion · {{start}} ~ {{end}} · {{days}} days",
+    "blockedTag": "Upstream key disabled",
+    "blockedModelsNote": "Models with this upstream key disabled: {{models}}",
     "headline": {
       "inverted": "{{count}} downstream pair(s) inverted",
       "clear": "Verified mappings show no inversion",

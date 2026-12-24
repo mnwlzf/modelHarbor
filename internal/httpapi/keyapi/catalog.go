@@ -1,12 +1,14 @@
 package keyapi
 
 import (
+	"errors"
 	"net/http"
 	"sort"
 
 	"modelharbor/internal/catalog"
 	"modelharbor/internal/domain"
 	"modelharbor/internal/httpapi/httpx"
+	"modelharbor/internal/persistence"
 )
 
 // ----------------------------- 预览（FR-DK-033） -----------------------------
@@ -63,6 +65,16 @@ func (a *api) preview(w http.ResponseWriter, r *http.Request) {
 		MaxRPM:      draft.MaxRPM,
 		MaxInflight: draft.MaxInflight,
 		Strategy:    draft.Strategy,
+	}
+	// FR-DK-038 / FR-DK-033：已有 Key 的草稿预览复用服务端维护的倒挂保护记录，
+	// 让编辑页看到“实际当前可见”而非忽略临时禁用后的乐观集合。新签发的草稿没有 ID。
+	if draft.ID > 0 {
+		if current, getErr := a.deps.Store.GetKey(r.Context(), draft.ID); getErr == nil {
+			evaluated.InversionBlocks = current.InversionBlocks
+		} else if !errors.Is(getErr, persistence.ErrNotFound) {
+			a.fail(w, "preview_key", getErr)
+			return
+		}
 	}
 	facts, err := a.snapshot(r.Context())
 	if err != nil {

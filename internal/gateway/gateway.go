@@ -308,10 +308,20 @@ func (g *Gateway) serve(w http.ResponseWriter, r *http.Request, kind protocol.Ki
 		attempted[candidateAttemptKey(cand, kind)] = true
 
 		// 再次检查 Key 状态：请求期间被停用/吊销 → key_disabled_during_request。
-		if fresh, err := g.store.GetKeyState(ctx, key.ID); err != nil || !keyUsable(fresh, g.clock.Now()) {
+		fresh, freshErr := g.store.GetKeyState(ctx, key.ID)
+		if freshErr != nil || !keyUsable(fresh, g.clock.Now()) {
 			final = &attemptResult{final: true, status: domain.RequestFailed, settled: microPtr(0),
 				errorCode: domain.ReasonKeyDisabledDuringRequest, httpStatus: http.StatusForbidden}
 			break
+		}
+		// FR-RT-049 / FR-DK-038：规划后、发包前重读倒挂保护记录。若本下游 Key 在此期间
+		// 新增了对该上游 Key × 模型的禁用，本候选未执行、不出站、不占上游并发，换下一候选。
+		if fresh.ActiveInversionBlock(cand.TokenID, meta.model, g.clock.Now()) {
+			g.recordAttempt(ctx, requestDBID, seq, meta, cand, seq > 1, attemptFailed, domain.AttemptData{
+				ErrorCode:  domain.ReasonInversionBlocked,
+				ErrorClass: classPolicy,
+			})
+			continue
 		}
 
 		// 上游 Key 并发已满 → 记 upstream_concurrency_full 并换候选（FR-DK-024）。

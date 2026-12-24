@@ -15,6 +15,8 @@ func (s *Store) CreateKey(ctx context.Context, policy domain.KeyPolicy, keyHash,
 	policy.Revoked = false
 	policy.ID = 0
 	policy.CreatedAt = time.Now()
+	// 倒挂保护记录是服务端运行时状态，签发/客户端回传一律不采用（FR-DK-038）。
+	policy.InversionBlocks = nil
 	res, err := s.db.ExecContext(ctx, `
 		INSERT INTO downstream_keys(key_hash, policy, secret, created_at) VALUES(?,?,?,?)`,
 		keyHash, jsonString(policy), secretCipher, FormatTime(policy.CreatedAt))
@@ -210,6 +212,8 @@ func (s *Store) UpdateKeyPolicy(ctx context.Context, id int64, incoming domain.K
 	next.Revoked = current.Revoked
 	next.CreatedAt = parseTime(created)
 	next.Version = current.Version + 1
+	// FR-DK-038：倒挂保护记录只由服务端维护，PUT 整对象替换不得清空或改写。
+	next.InversionBlocks = append([]domain.InversionBlock(nil), current.InversionBlocks...)
 	if _, err := tx.ExecContext(ctx, `UPDATE downstream_keys SET policy=? WHERE id=?`, jsonString(next), id); err != nil {
 		return incoming, wrap("update key", err)
 	}

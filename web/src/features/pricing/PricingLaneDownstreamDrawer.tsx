@@ -237,6 +237,9 @@ export default function PricingLaneDownstreamDrawer({
                       <Tag className="mh-px-tag" color={VERDICT_COLORS[verdict]}>
                         {t(VERDICT_KEYS[verdict])}
                       </Tag>
+                      {(pair.blockedModels ?? []).includes(model) ? (
+                        <Tag className="mh-px-tag" color="warning">{t('downstream.blockedTag')}</Tag>
+                      ) : null}
                     </div>
                     <div className="mh-px-ld-itemfoot">
                       <span className="mh-px-ld-evidence">

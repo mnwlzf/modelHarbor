@@ -451,6 +451,7 @@ func (b *builder) buildPair(ts *tokenState, km *keyModel, eligible []string) Pai
 			MaxRate: cloneStr(km.maxRateText), BillingRate: strPtr(km.rdText), BillingLabel: km.billingLabel,
 		},
 		EligibleModels:       append(make([]string, 0, len(eligible)), eligible...),
+		BlockedModels:        []string{},
 		PricedModels:         []string{},
 		UnpricedModels:       []string{},
 		Classes:              []PairClass{},
@@ -461,6 +462,14 @@ func (b *builder) buildPair(ts *tokenState, km *keyModel, eligible []string) Pai
 		ModeledMarginUSD:     nil,
 		ModeledMarginPct:     nil,
 	}
+	// FR-BILL-043/FR-BILL-049：倒挂保护生效时 pair 不删除，保留原有静态映射与金额口径，
+	// 只把当前处于禁用状态的模型写进 blockedModels 供页面标记。
+	for _, model := range eligible {
+		if km.policy.ActiveInversionBlock(ts.id, model, b.now) {
+			p.BlockedModels = append(p.BlockedModels, model)
+		}
+	}
+	p.Blocked = len(p.BlockedModels) > 0
 	revenue := new(big.Rat)
 	actualCost := new(big.Rat)
 	trafficRows, revenueKnownRows, revenueUnknownRows := 0, 0, 0

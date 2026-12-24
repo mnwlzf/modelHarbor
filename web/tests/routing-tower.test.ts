@@ -1302,7 +1302,7 @@ test('locale files have identical key sets, matching placeholders, and every tow
   const routingKeys = [...flatten(routingDict.domain)].map((key) => `routing:domain.${key}`);
   const domainUsed = routingKeys.filter((key) => used.has(key));
   assert.equal(domainUsed.length, routingKeys.length);
-  assert.equal(domainUsed.length, 20);
+  assert.equal(domainUsed.length, 21);
 });
 
 test('tower TypeScript has no hardcoded CJK, no native dialogs and no route-id/model-name special cases', () => {

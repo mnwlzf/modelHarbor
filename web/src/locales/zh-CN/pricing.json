@@ -202,6 +202,8 @@
   },
   "downstream": {
     "eyebrow": "下游 Key 倒挂 · {{start}} ~ {{end}} · {{days}} 天",
+    "blockedTag": "已禁用该上游 Key",
+    "blockedModelsNote": "已禁用该上游 Key 的模型：{{models}}",
     "headline": {
       "inverted": "发现 {{count}} 组下游倒挂",
       "clear": "已核验映射未发现倒挂",

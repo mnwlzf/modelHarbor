@@ -381,6 +381,16 @@ export interface SourceRules {
   token?: string[];
 }
 
+// FR-DK-038 / FR-BILL-049：倒挂保护记录，随 Key 策略返回，由服务端自动巡检测维护。
+export interface InversionBlock {
+  tokenId: number;
+  model: string;
+  state?: 'blocked' | 'released' | string;
+  source?: 'auto' | 'manual' | string;
+  until: string;
+  updatedAt?: string;
+}
+
 export interface KeyPolicy {
   id?: number;
   name: string;
@@ -402,6 +412,7 @@ export interface KeyPolicy {
   maxRequestMicro: number | null;
   strategy?: string;
   version?: number;
+  inversionBlocks?: InversionBlock[];
   createdAt?: string;
   lastUsedAt?: string;
 }
@@ -2063,6 +2074,9 @@ export interface PricingDownstreamPair {
   upstream: PricingDownstreamUpstreamRef;
   downstream: PricingDownstreamRef;
   eligibleModels: string[];
+  // 倒挂保护当前禁用的模型（pair 仍保留，只做标记）。
+  blockedModels?: string[];
+  blocked?: boolean;
   pricedModels: string[];
   unpricedModels: string[];
   evidence: string;

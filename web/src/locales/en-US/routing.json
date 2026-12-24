@@ -187,6 +187,7 @@
       "evidence_failed": "Probe evidence failed",
       "upstream_status_expired": "Upstream status snapshot expired",
       "protocol_conversion_unsupported": "Protocol conversion unsupported",
+      "inversion_blocked": "Temporarily disabled by inversion protection",
       "unknown": "Other reason"
     },
     "probeStatus": {

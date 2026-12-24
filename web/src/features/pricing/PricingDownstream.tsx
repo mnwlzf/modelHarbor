@@ -254,6 +254,7 @@ export default function PricingDownstream({ view = 'keys', data, initialQuery, l
         if (pair.evidence !== 'priced') words.push(t('downstream.verdictTag.unverified'), 'unverified');
         else if (!pair.inverted) words.push(t('downstream.verdictTag.clear'), 'clear');
         if (pair.zeroHeadroom) words.push(t('downstream.verdictTag.zeroHeadroom'), 'zero');
+        if (pair.blocked) words.push(t('downstream.blockedTag'), 'blocked', ...(pair.blockedModels ?? []));
         return words;
       }),
     [pairs, filter, query, t],
@@ -466,6 +467,9 @@ export default function PricingDownstream({ view = 'keys', data, initialQuery, l
       render: (_, pair) => (
         <div className="mh-px-d-verdict">
           <DownstreamPairVerdict pair={pair} withSub locale={locale} />
+          {pair.blocked ? (
+            <Tag className="mh-px-tag" color="warning">{t('downstream.blockedTag')}</Tag>
+          ) : null}
         </div>
       ),
     },
@@ -834,6 +838,12 @@ export function DownstreamDrawerBody({ pair, keyInfo, data, locale }: Downstream
         </div>
         <div className="mh-px-dp-verdict">
           <DownstreamPairVerdict pair={pair} withSub locale={locale} />
+          {pair.blocked ? (
+            <>
+              <Tag className="mh-px-tag" color="warning">{t('downstream.blockedTag')}</Tag>
+              <small>{t('downstream.blockedModelsNote', { models: (pair.blockedModels ?? []).join('、') })}</small>
+            </>
+          ) : null}
         </div>
       </div>
 
@@ -907,6 +917,9 @@ export function DownstreamDrawerBody({ pair, keyInfo, data, locale }: Downstream
                           <div className="mh-px-dp-model">
                             <strong>{item.model}</strong>
                             <Tag className="mh-px-tag">{classLabel(t, item.class)}</Tag>
+                            {(pair.blockedModels ?? []).includes(item.model) ? (
+                              <Tag className="mh-px-tag" color="warning">{t('downstream.blockedTag')}</Tag>
+                            ) : null}
                           </div>
                         </td>
                         <td>

@@ -148,6 +148,9 @@ const (
 	ReasonUpstreamQuotaExhausted        = "upstream_quota_exhausted"
 	ReasonUpstreamGroupUnavailable      = "upstream_group_unavailable"
 	ReasonUpstreamKeyMissing            = "upstream_key_missing"
+
+	// 倒挂保护：该下游 Key 在 Until 前不能通过该上游 Key 调用该模型（FR-RT-049）。
+	ReasonInversionBlocked = "inversion_blocked"
 )
 
 // ----------------------------- 接入三层 -----------------------------
@@ -354,6 +357,10 @@ type KeyPolicy struct {
 
 	Strategy string `json:"strategy,omitempty"`
 	Version  int    `json:"version,omitempty"`
+
+	// InversionBlocks 是倒挂自动禁用/手动临时禁用的运行时记录（FR-DK-038）。
+	// 由服务端写入并随 Key 策略返回；PUT/签发忽略客户端回传，避免旧表单清空。
+	InversionBlocks []InversionBlock `json:"inversionBlocks,omitempty"`
 
 	CreatedAt  time.Time  `json:"createdAt,omitempty"`
 	LastUsedAt *time.Time `json:"lastUsedAt,omitempty"`
@@ -788,6 +795,7 @@ const (
 	CodeInvalidSelection           = "invalid_selection"
 	CodeInvalidBilling             = "invalid_billing"
 	CodeInvalidAccountManagement   = "invalid_account_management"
+	CodeInvalidInversionBlock      = "invalid_inversion_block"
 )
 
 // SortCandidatesStable 让输出顺序稳定（测试与页面都依赖）。

@@ -37,6 +37,8 @@ export function reasonLabel(t: TranslateFunction, code: string): string {
       return t('routing:domain.reason.upstream_status_expired');
     case 'protocol_conversion_unsupported':
       return t('routing:domain.reason.protocol_conversion_unsupported');
+    case 'inversion_blocked':
+      return t('routing:domain.reason.inversion_blocked');
     case 'unknown':
       return t('routing:domain.reason.unknown');
     default:

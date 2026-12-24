@@ -187,6 +187,7 @@
       "evidence_failed": "探测证据失败",
       "upstream_status_expired": "上游状态快照过期",
       "protocol_conversion_unsupported": "协议转换不支持",
+      "inversion_blocked": "倒挂保护暂时禁用",
       "unknown": "其他原因"
     },
     "probeStatus": {

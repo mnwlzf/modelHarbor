@@ -263,6 +263,11 @@ export const api = {
   deleteKey: (id: number) => del<DeleteResult>(`${ADMIN}/downstream-keys/${id}`),
   revealKeySecret: (id: number) => get<{ secret: string }>(`${ADMIN}/downstream-keys/${id}/secret`),
   rotateKey: (id: number) => post<{ secret: string }>(`${ADMIN}/downstream-keys/${id}/rotate`),
+  // FR-DK-038：手动临时禁用/解除倒挂保护（30 分钟；其他模型/上游 Key 不受影响）。
+  disableKeyInversionBlock: (id: number, input: { tokenId: number; model: string }) =>
+    post<{ key: KeyPolicy }>(`${ADMIN}/downstream-keys/${id}/inversion-blocks/disable`, input),
+  releaseKeyInversionBlock: (id: number, input: { tokenId: number; model: string }) =>
+    post<{ key: KeyPolicy }>(`${ADMIN}/downstream-keys/${id}/inversion-blocks/release`, input),
   previewKey: (input: Partial<KeyPolicy>, signal?: AbortSignal) =>
     request<KeyPreview>(`${ADMIN}/downstream-keys/preview`, {
       method: 'POST',

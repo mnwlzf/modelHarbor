@@ -26,6 +26,7 @@ import (
 	"modelharbor/internal/httpapi/routeapi"
 	"modelharbor/internal/httpapi/standardapi"
 	"modelharbor/internal/httpapi/upstreamapi"
+	"modelharbor/internal/inversionguard"
 	"modelharbor/internal/managementauth"
 	"modelharbor/internal/modelpool"
 	"modelharbor/internal/modelsdev"
@@ -60,6 +61,8 @@ type App struct {
 	Management *upstreamsync.ManagementService
 	Gateway    *gateway.Gateway
 	Handler    http.Handler
+	// InversionGuard 是倒挂自动禁用巡检（FR-BILL-049）；无状态、复用本地倒挂判定。
+	InversionGuard *inversionguard.Service
 }
 
 // Build 打开主密钥/存储并装配所有依赖。logger 为空时使用配置的 JSON 日志。
@@ -146,12 +149,13 @@ func Build(cfg config.Config, version string, logger *slog.Logger) (*App, error)
 		ScheduleFallback: &billingSchedule,
 	})
 	standardapi.Mount(adminMux, standardapi.Deps{Store: store, Clock: clock, Logger: logger, Worker: standardsWorker, Catalog: cat})
+	inversionGuard := &inversionguard.Service{Store: store, Catalog: cat, Clock: clock, Logger: logger}
 
 	return &App{
 		Config: cfg, Version: version, Vault: vault, Store: store, Clock: clock,
 		Logger: logger, AdminToken: adminToken, Catalog: cat, Worker: worker, First: firstWorker,
 		Billing: billingWorker, Sync: syncService, Standards: standardsWorker, Auth: authManager, Management: managementService,
-		Gateway: gw, Handler: httpapi.WithMiddleware(root, logger),
+		Gateway: gw, Handler: httpapi.WithMiddleware(root, logger), InversionGuard: inversionGuard,
 	}, nil
 }
 
@@ -166,6 +170,8 @@ func (a *App) StartWorkers(ctx context.Context) {
 	go a.runRequestLogRetention(ctx)
 	// FR-BILL-048: 盈亏分析每日存档；日志清理前把历史盈亏事实封存到本地。
 	go a.runProfitArchive(ctx)
+	// FR-BILL-049：倒挂自动禁用巡检（每 30 分钟 TTL 的续禁/恢复由该循环推进）。
+	go a.runInversionGuard(ctx)
 	if a.Billing != nil {
 		a.Billing.Start(ctx)
 	}

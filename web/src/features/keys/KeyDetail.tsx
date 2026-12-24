@@ -3,7 +3,7 @@ import { Alert, Button, Descriptions, Flex, Skeleton, Tag, Tabs, Typography } fr
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/endpoints';
-import type { KeyItem, KeySources } from '@/api/types';
+import type { KeyItem, KeySources, ModelCatalog } from '@/api/types';
 import { useRuntime } from '@/app/runtime';
 import { DASH, formatDateTime } from '@/lib/format';
 import { enumLabel } from '@/lib/status';
@@ -19,10 +19,12 @@ import {
   SourceScopeSummary,
 } from './parts';
 import { buildSourceIndex, formatLocale, previewDraft } from './helpers';
+import KeyInversionGuard from './KeyInversionGuard';
 
 interface KeyDetailProps {
   row: KeyItem;
   sources: KeySources | undefined;
+  catalog: ModelCatalog | undefined;
   sourcesLoading: boolean;
   sourcesError: unknown;
   onSourcesRetry: () => void;
@@ -31,6 +33,7 @@ interface KeyDetailProps {
 export default function KeyDetail({
   row,
   sources,
+  catalog,
   sourcesLoading,
   sourcesError,
   onSourcesRetry,
@@ -263,6 +266,11 @@ export default function KeyDetail({
           </Flex>
         </Flex>
       ),
+    },
+    {
+      key: 'guard',
+      label: t('detail.tabs.guard'),
+      children: <KeyInversionGuard policy={row} sources={sources} catalog={catalog} />,
     },
   ];
 

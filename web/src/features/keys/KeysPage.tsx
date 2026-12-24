@@ -1185,6 +1185,7 @@ export default function KeysPage() {
           <KeyDetail
             row={detailRow}
             sources={sourcesQuery.data}
+            catalog={catalogQuery.data}
             sourcesLoading={sourcesQuery.isPending}
             sourcesError={sourcesQuery.error}
             onSourcesRetry={() => {

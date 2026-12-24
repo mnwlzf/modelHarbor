@@ -153,7 +153,8 @@
       "models": "2 · 模型范围",
       "sources": "3 · 来源范围",
       "rates": "4 · 倍率窗口",
-      "limits": "5 · 用量与请求限制"
+      "limits": "5 · 用量与请求限制",
+      "inversionGuard": "6 · 倒挂自动禁用"
     },
     "scope": {
       "mode": "模型范围模式",
@@ -256,7 +257,8 @@
     "tabs": {
       "overview": "概览",
       "models": "模型",
-      "sources": "来源"
+      "sources": "来源",
+      "guard": "倒挂自动禁用"
     },
     "preview": {
       "title": "服务端策略预览",
@@ -265,6 +267,44 @@
     "sources": {
       "ids": "显式授权的 ID",
       "rules": "名称规则"
+    }
+  },
+  "guard": {
+    "title": "倒挂自动禁用",
+    "hint": "后台按倒挂页同一口径定时检测。命中倒挂后，自动禁用该上游 Key 为当前下游 Key 提供该模型 30 分钟；到期前仍倒挂自动续禁 30 分钟，否则恢复放行。其他模型、上游 Key 与下游 Key 不受影响。",
+    "createHint": "倒挂自动禁用对签发后的分发 Key 自动生效，无需预选规则；签发后可在此查看当前禁用项，或手动禁用/解除。",
+    "empty": "当前没有被倒挂保护禁用的项",
+    "col": {
+      "model": "模型",
+      "upstream": "上游 Key",
+      "state": "状态 / 来源",
+      "until": "有效期至",
+      "action": "操作"
+    },
+    "state": {
+      "blocked": "已禁用",
+      "released": "已手动解除（放行中）"
+    },
+    "source": {
+      "auto": "自动判定倒挂",
+      "manual": "手动操作"
+    },
+    "action": {
+      "disable": "手动禁用",
+      "release": "解除"
+    },
+    "manual": {
+      "token": "上游 Key",
+      "tokenPlaceholder": "选择上游 Key",
+      "model": "模型",
+      "modelPlaceholder": "选择模型",
+      "submit": "手动禁用 30 分钟",
+      "note": "手动禁用默认 30 分钟，到期后若仍倒挂由自动巡检续禁。手动解除后 30 分钟内不会自动重新禁用，到期后如仍倒挂将再次自动禁用。"
+    },
+    "messages": {
+      "disabled": "已禁用该上游 Key 对该模型的服务 30 分钟",
+      "released": "已解除，30 分钟内放行该上游 Key 的该模型",
+      "failed": "操作失败，请稍后重试"
     }
   },
   "secret": {

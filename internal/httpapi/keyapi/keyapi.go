@@ -71,6 +71,8 @@ func Mount(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("DELETE /api/v1/admin/downstream-keys/{id}", a.remove)
 	mux.HandleFunc("GET /api/v1/admin/downstream-keys/{id}/secret", a.revealSecret)
 	mux.HandleFunc("POST /api/v1/admin/downstream-keys/{id}/rotate", a.rotate)
+	mux.HandleFunc("POST /api/v1/admin/downstream-keys/{id}/inversion-blocks/disable", a.disableInversionBlock)
+	mux.HandleFunc("POST /api/v1/admin/downstream-keys/{id}/inversion-blocks/release", a.releaseInversionBlock)
 	mux.HandleFunc("GET /api/v1/admin/model-catalog", a.modelCatalog)
 	mux.HandleFunc("GET /api/v1/admin/key-sources", a.keySources)
 }
@@ -222,6 +224,8 @@ func (a *api) parseOperatorTime(raw string) (time.Time, error) {
 // 写路径（签发/更新）共用，避免两个入口的规则漂移。
 func (a *api) preparePolicy(ctx context.Context, p *domain.KeyPolicy, now time.Time) error {
 	p.Name = strings.TrimSpace(p.Name)
+	// FR-DK-038：倒挂保护记录由服务端维护，客户端提交的整份策略不采用该字段。
+	p.InversionBlocks = nil
 	if p.ExpiresAt != nil && !p.ExpiresAt.After(now) {
 		return domain.Invalid(domain.CodeInvalidExpiry, "到期时间必须晚于当前时刻")
 	}

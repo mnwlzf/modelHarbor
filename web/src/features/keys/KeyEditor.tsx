@@ -30,6 +30,7 @@ import { formatDateTime, formatRate } from '@/lib/format';
 import { enumLabel, strategyDescription } from '@/lib/status';
 import { ErrorDetail } from './parts';
 import { KeyLivePreview, type PreviewState } from './KeyLivePreview';
+import KeyInversionGuard from './KeyInversionGuard';
 import {
   STRATEGIES,
   buildSourceIndex,
@@ -251,7 +252,12 @@ export default function KeyEditor({
   }), [scope, source]);
 
   // FR-DK-033: background preview sends only static authorization fields.
-  const previewInput = JSON.stringify({ ...authorization, minRate: minRate ?? undefined, maxRate: maxRate ?? undefined });
+  const previewInput = JSON.stringify({
+    ...(initial?.id !== undefined ? { id: initial.id } : {}),
+    ...authorization,
+    minRate: minRate ?? undefined,
+    maxRate: maxRate ?? undefined,
+  });
   const previewKey = JSON.stringify([previewInput, catalog?.version]);
   useEffect(() => setSubmitPreview(null), [previewKey]);
 
@@ -323,6 +329,7 @@ export default function KeyEditor({
     if (values.minRate !== null && values.minRate !== undefined) draft.minRate = values.minRate;
     if (values.maxRate !== null && values.maxRate !== undefined) draft.maxRate = values.maxRate;
     if (initial) {
+      if (initial.id !== undefined) draft.id = initial.id;
       if (initial.version !== null && initial.version !== undefined) draft.version = initial.version;
       if (initial.revoked) draft.revoked = true;
     }
@@ -836,6 +843,9 @@ export default function KeyEditor({
             </Form.Item>
           </Col>
         </Row>
+
+        <Divider orientation="left">{t('editor.sections.inversionGuard')}</Divider>
+        <KeyInversionGuard policy={initial} sources={sources} catalog={catalog} />
 
       </Flex>
   );

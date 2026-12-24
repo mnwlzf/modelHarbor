@@ -290,6 +290,9 @@ export function previewDraft(policy: KeyPolicy): KeyPolicy {
   if (policy.minRate !== null && policy.minRate !== undefined) draft.minRate = policy.minRate;
   if (policy.maxRate !== null && policy.maxRate !== undefined) draft.maxRate = policy.maxRate;
   if (policy.version !== null && policy.version !== undefined) draft.version = policy.version;
+  // FR-DK-038/FR-DK-033：带上已有 Key 的 ID，让服务端预览合并其倒挂保护记录；
+  // inversionBlocks 本身由服务端维护，不回传、不参与 PUT。
+  if (policy.id !== null && policy.id !== undefined) draft.id = policy.id;
   if (policy.revoked) draft.revoked = true;
   return draft;
 }

@@ -170,7 +170,8 @@
     "upstream_key_expired": "Upstream key expired",
     "upstream_quota_exhausted": "Upstream key quota exhausted",
     "upstream_group_unavailable": "Upstream group unavailable",
-    "upstream_key_missing": "Key not found in the upstream snapshot"
+    "upstream_key_missing": "Key not found in the upstream snapshot",
+    "inversion_blocked": "Inversion protection: this upstream key is temporarily disabled for this model"
   },
   "tier": {
     "manual": "Manual",
@@ -239,6 +240,7 @@
     "timeout": "Timeout",
     "credential": "Credential",
     "capacity": "Capacity",
+    "policy": "Inversion protection",
     "invalid_response": "Invalid response",
     "cancelled": "Cancelled",
     "storage": "Storage"
@@ -259,6 +261,7 @@
     "model_unavailable": "Model unavailable",
     "billing_invalid": "Billing unverified or expired",
     "rate_out_of_range": "Rate outside the allowed window",
-    "protocol_unsupported": "No supported protocol evidence"
+    "protocol_unsupported": "No supported protocol evidence",
+    "inversion_blocked": "This upstream key is temporarily disabled for this model by inversion protection"
   }
 }

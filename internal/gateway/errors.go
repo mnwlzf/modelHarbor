@@ -38,6 +38,7 @@ const (
 	classInvalidResponse  = "invalid_response"
 	classCancelled        = "cancelled"
 	classStorage          = "storage"
+	classPolicy           = "policy"
 )
 
 // 尝试状态词表与请求状态一致（MH-SPEC-05 §6 / FR-PROTO-027）。
@@ -184,6 +185,8 @@ func messageFor(code string) string {
 		return "请求已取消"
 	case domain.ReasonKeyDisabledDuringRequest:
 		return "分发 Key 在请求期间被停用"
+	case domain.ReasonInversionBlocked:
+		return "倒挂保护已暂时禁用该上游链路"
 	case domain.ReasonUpstreamStreamIncomplete:
 		return "上游流式响应不完整"
 	case domain.ReasonUpstreamNotSSE:

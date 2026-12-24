@@ -42,6 +42,7 @@ type channelVerdict struct {
 
 const (
 	stageSourceAuthorization = iota + 1
+	stageInversionBlocked
 	stageSourceChain
 	stageModelEnabled
 	stageModelAvailable
@@ -105,7 +106,7 @@ func (e *Evaluator) Explain(model string) (bool, string) {
 	}
 	best := channelVerdict{}
 	for _, channel := range route.Channels {
-		verdict := e.channelVerdict(channel)
+		verdict := e.channelVerdict(channel, route.Name)
 		if verdict.stage > best.stage {
 			best = verdict
 		}
@@ -121,7 +122,7 @@ func (e *Evaluator) Explain(model string) (bool, string) {
 }
 
 // channelVerdict 按 FR-DK-031 的静态条件顺序检查一条渠道，返回第一处不满足。
-func (e *Evaluator) channelVerdict(channel domain.RouteChannel) channelVerdict {
+func (e *Evaluator) channelVerdict(channel domain.RouteChannel, routeModel string) channelVerdict {
 	source := domain.Source{
 		SiteID:      channel.SiteID,
 		AccountID:   channel.AccountID,
@@ -133,6 +134,11 @@ func (e *Evaluator) channelVerdict(channel domain.RouteChannel) channelVerdict {
 	// FR-DK-017/018/021：来源授权只回答"是否在授权范围内"，不回答健康。
 	if !e.sources.Allows(source) {
 		return channelVerdict{stage: stageSourceAuthorization, reason: domain.ReasonSourceNotAllowed}
+	}
+	// FR-DK-038/FR-DK-031：倒挂保护对该下游 Key 的该模型临时禁用该上游 Key，
+	// 属于静态配置期内可见的阻塞（Until 到期自动恢复），不是健康/冷却判定。
+	if e.key.ActiveInversionBlock(channel.TokenID, routeModel, e.now) {
+		return channelVerdict{stage: stageInversionBlocked, reason: domain.ReasonInversionBlocked}
 	}
 	token, ok := e.facts.Tokens[channel.TokenID]
 	if !ok {
@@ -258,6 +264,8 @@ func PreviewReason(reason string) string {
 		return "model_disallowed"
 	case domain.ReasonModelManuallyDisabled:
 		return "model_disabled"
+	case domain.ReasonInversionBlocked:
+		return "inversion_blocked"
 	case domain.ReasonModelNotAvailable:
 		return "model_unavailable"
 	case domain.ReasonBillingUnverified, domain.ReasonBillingExpired:
