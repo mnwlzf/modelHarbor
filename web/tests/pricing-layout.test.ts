@@ -160,7 +160,7 @@ test('ledger rows keep only a fixed downstream summary and open a model-scoped p
   assert.doesNotMatch(ledger, /lanePairs\.map\(/, 'one row must not render one line per downstream key');
   assert.doesNotMatch(ledger, /const pair = pairs\[0\]/, 'the expanded lane must not stand in one arbitrary pair for the whole lane');
   assert.match(ledger, /laneDownstreamCounts\(lanePairs, upstream\.model\)/);
-  assert.match(ledger, /className="mh-px-downsummary"/);
+  assert.match(ledger, /className=\{`mh-px-downsummary is-\$\{laneDownstreamTone\(counts\)\}`\}/);
   assert.match(ledger, /<PricingLaneDownstreamDrawer/);
   assert.match(ledger, /key=\{laneKeyOf\(laneDrawerUpstream\)\}/);
   assert.match(ledger, /onOpenDownstream=/);
@@ -223,4 +223,44 @@ test('expanded downstream check distinguishes current-tier and weighted status c
   const anchorWeighted = rule(css, '.mh-px-anchor-weighted.is-danger');
   assert.match(anchorWeighted, /color\s*:\s*color-mix\(/);
   assert.doesNotMatch(anchorWeighted, /^\s*color\s*:\s*var\(--px-danger\)\s*;?\s*$/, 'weighted inverted anchor must not be identical to the current-tier danger color');
+});
+
+// FR-UI-033: 台账「上游 · 站点 / 账号 / 上游 Key」聚合区里的下游汇总必须按本行模型结论
+// 分色：倒挂（红）/ 未核验（橙）/ 未倒挂（绿），不能再让倒挂与未倒挂同为品牌蓝。
+test('ledger upstream aggregation summary colors distinguish inverted, unverified and clear', () => {
+  const ledger = requireText('../src/features/pricing/PricingLedger.tsx');
+  const css = requireText('../src/features/pricing/PricingPage.css');
+
+  assert.match(
+    ledger,
+    /className=\{`mh-px-downsummary is-\$\{laneDownstreamTone\(counts\)\}`\}/,
+    'inline aggregation summary derives its tone from the lane-model counts',
+  );
+  assert.match(
+    ledger,
+    /className=\{`mh-px-downstrip is-\$\{laneDownstreamTone\(laneCounts\)\}`\}/,
+    'expanded strip uses the same tone priority as the inline summary',
+  );
+
+  const danger = rule(css, '.mh-px-downsummary.is-danger');
+  assert.match(danger, /border-color\s*:\s*var\(--px-danger-line\)/);
+  assert.match(danger, /background\s*:\s*var\(--px-danger-bg\)/);
+  assert.match(danger, /color\s*:\s*var\(--px-danger\)/);
+
+  const warn = rule(css, '.mh-px-downsummary.is-warn');
+  assert.match(warn, /border-color\s*:\s*var\(--px-warn-line\)/);
+  assert.match(warn, /background\s*:\s*var\(--px-warn-bg\)/);
+  assert.match(warn, /color\s*:\s*var\(--px-warn\)/);
+
+  const ok = rule(css, '.mh-px-downsummary.is-ok');
+  assert.match(ok, /border-color\s*:\s*var\(--px-ok-line\)/);
+  assert.match(ok, /background\s*:\s*var\(--px-ok-bg\)/);
+  assert.match(ok, /color\s*:\s*var\(--px-ok\)/);
+
+  assert.notEqual(danger, ok, 'inverted and not-inverted rows must not share the same style');
+  assert.doesNotMatch(ok, /--px-danger/, 'not-inverted rows must not reuse the inverted danger color');
+  assert.match(rule(css, '.mh-px-downsummary.is-danger .anticon'), /color\s*:\s*var\(--px-danger\)/);
+  assert.match(rule(css, '.mh-px-downsummary.is-ok .anticon'), /color\s*:\s*var\(--px-ok\)/);
+  assert.match(rule(css, '.mh-px-downstrip.is-danger .mh-px-bds-key'), /color\s*:\s*var\(--px-danger\)/);
+  assert.match(rule(css, '.mh-px-downstrip.is-ok .mh-px-bds-key'), /color\s*:\s*var\(--px-ok\)/);
 });

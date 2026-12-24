@@ -23,6 +23,7 @@ import {
   laneDownstreamCounts,
   laneDownstreamEvidence,
   laneDownstreamNames,
+  laneDownstreamTone,
   laneKeyOf,
   ledgerModelOptions,
   matchAuditRow,
@@ -393,6 +394,13 @@ test('ledger downstream summary counts, filters and evidence stay scoped to the 
     { comparableClasses: 0, headroom: null },
     'no comparable classes for this model → unknown, never pair.minHeadroom or 0',
   );
+});
+
+test('ledger downstream summary tone prioritizes inverted over unverified over clear', () => {
+  assert.equal(laneDownstreamTone({ inverted: 2, unverified: 3 }), 'danger', 'any inverted pair wins');
+  assert.equal(laneDownstreamTone({ inverted: 1, unverified: 0 }), 'danger');
+  assert.equal(laneDownstreamTone({ inverted: 0, unverified: 2 }), 'warn', 'unverified is not a pass');
+  assert.equal(laneDownstreamTone({ inverted: 0, unverified: 0 }), 'ok', 'fully verified and below caps');
 });
 
 test('downstream verdicts: unverified is neither pass nor inverted; zero headroom is called out', () => {

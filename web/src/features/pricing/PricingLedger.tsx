@@ -38,6 +38,7 @@ import {
   hasLedgerSignal,
   laneDownstreamCounts,
   laneDownstreamNames,
+  laneDownstreamTone,
   laneKeyOf,
   ledgerModelOptions,
   matchAuditRow,
@@ -335,7 +336,7 @@ export default function PricingLedger({
           downstreamLine = (
             <button
               type="button"
-              className="mh-px-downsummary"
+              className={`mh-px-downsummary is-${laneDownstreamTone(counts)}`}
               aria-label={laneSummaryAria(t, locale, counts)}
               onClick={(event) => {
                 event.stopPropagation();
@@ -739,7 +740,7 @@ function LedgerDetail({
     );
   } else {
     strip = (
-      <div className={`mh-px-downstrip${laneCounts.inverted > 0 ? ' is-danger' : ''}`}>
+      <div className={`mh-px-downstrip is-${laneDownstreamTone(laneCounts)}`}>
         <div className="mh-px-bds-left">
           <span className="mh-px-bds-label">{t('laneDownstream.strip.label')}</span>
           <span className="mh-px-bds-key">{laneSummaryText(t, locale, laneCounts)}</span>

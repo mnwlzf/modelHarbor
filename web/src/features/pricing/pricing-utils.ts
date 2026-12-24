@@ -574,6 +574,19 @@ export function laneDownstreamCounts<T extends Pick<DownstreamPairLike, 'classes
   return counts;
 }
 
+export type LaneDownstreamTone = 'danger' | 'warn' | 'ok';
+
+// FR-UI-033：行内上游聚合区的下游汇总与展开 strip 共用同一状态优先级（按本行模型判断）：
+// 任一倒挂 → danger（红）；无倒挂但有未核验 → warn（橙）；全部已核验未倒挂 → ok（绿）。
+// 颜色只是辅助，文案仍由 laneSummaryText 明确写出倒挂 / 未核验 / 未倒挂。
+export function laneDownstreamTone(
+  counts: Pick<Record<DownstreamFilter, number>, 'inverted' | 'unverified'>,
+): LaneDownstreamTone {
+  if (counts.inverted > 0) return 'danger';
+  if (counts.unverified > 0) return 'warn';
+  return 'ok';
+}
+
 export function filterLaneDownstreamPairs<T extends Pick<DownstreamPairLike, 'classes' | 'downstream'>>(
   pairs: readonly T[],
   model: string,

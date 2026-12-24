@@ -599,6 +599,59 @@
   background: color-mix(in srgb, var(--px-brand) 12%, var(--px-surface));
 }
 
+/* FR-UI-033：上游聚合区的下游汇总按本行模型结论分色：倒挂红 / 未核验橙 / 未倒挂绿。
+   描边、底色、文字与箭头一起换色，不再让倒挂与未倒挂共用品牌蓝而无法区分。 */
+.mh-px-downsummary.is-danger {
+  border-color: var(--px-danger-line);
+  background: var(--px-danger-bg);
+  color: var(--px-danger);
+  font-weight: 600;
+}
+
+.mh-px-downsummary.is-warn {
+  border-color: var(--px-warn-line);
+  background: var(--px-warn-bg);
+  color: var(--px-warn);
+  font-weight: 600;
+}
+
+.mh-px-downsummary.is-ok {
+  border-color: var(--px-ok-line);
+  background: var(--px-ok-bg);
+  color: var(--px-ok);
+  font-weight: 600;
+}
+
+.mh-px-downsummary.is-danger .anticon {
+  color: var(--px-danger);
+}
+
+.mh-px-downsummary.is-warn .anticon {
+  color: var(--px-warn);
+}
+
+.mh-px-downsummary.is-ok .anticon {
+  color: var(--px-ok);
+}
+
+.mh-px-downsummary.is-danger:hover {
+  border-color: color-mix(in srgb, var(--px-danger) 55%, var(--px-border-soft));
+  background: color-mix(in srgb, var(--px-danger) 16%, var(--px-surface));
+  color: var(--px-danger);
+}
+
+.mh-px-downsummary.is-warn:hover {
+  border-color: color-mix(in srgb, var(--px-warn) 55%, var(--px-border-soft));
+  background: color-mix(in srgb, var(--px-warn) 18%, var(--px-surface));
+  color: var(--px-warn);
+}
+
+.mh-px-downsummary.is-ok:hover {
+  border-color: color-mix(in srgb, var(--px-ok) 55%, var(--px-border-soft));
+  background: color-mix(in srgb, var(--px-ok) 16%, var(--px-surface));
+  color: var(--px-ok);
+}
+
 .mh-px-rate {
   display: inline-flex;
   align-items: center;
@@ -775,6 +828,28 @@
 .mh-px-downstrip.is-danger {
   border-color: var(--px-danger-line);
   background: var(--px-danger-bg);
+}
+
+.mh-px-downstrip.is-warn {
+  border-color: var(--px-warn-line);
+  background: var(--px-warn-bg);
+}
+
+.mh-px-downstrip.is-ok {
+  border-color: var(--px-ok-line);
+  background: var(--px-ok-bg);
+}
+
+.mh-px-downstrip.is-danger .mh-px-bds-key {
+  color: var(--px-danger);
+}
+
+.mh-px-downstrip.is-warn .mh-px-bds-key {
+  color: var(--px-warn);
+}
+
+.mh-px-downstrip.is-ok .mh-px-bds-key {
+  color: var(--px-ok);
 }
 
 .mh-px-downstrip.is-muted {

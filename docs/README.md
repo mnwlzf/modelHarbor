@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档集编号 | MH-SPEC |
-| 版本 | 1.63 |
+| 版本 | 1.64 |
 | 状态 | 基线（Baseline） |
 | 适用系统 | ModelHarbor（Go 网关 + React 管理台），代码基线 `E:\zf\ModelHarbor` |
 | 编写依据 | 现有实现（代码）、`docs/` 下既有设计与实测记录、原始手写说明 `详细说明.md` |
@@ -219,3 +219,4 @@ NFR-<域>-<三位序号>     非功能需求（Non-Functional Requirement）
 | 1.61 | 2026-12-23 | 新增 [DEC-043](decisions/DEC-043-盈亏分析每日存档与指定业务日查询.md) 与 FR-BILL-048（盈亏分析每日存档与指定业务日查询）：新增 `profit_daily_archives` 表，每个已结束业务日在业务日次日 06:00（业务时区）截档时点后封存一份单日 Margin Lens 快照（首次封存 `ON CONFLICT(day) DO NOTHING` 不覆盖、不随任何日志保留清理；仅 `status=ok` 入档，非 ok 不写空档）；**归档时固化分组/用户排除口径（行级 `scopeState`）与 Key 归属，后续统计口径修改不改写已封存业务日的金额、归类与合计**；**迟到费用回写归属原业务日**（次日 06:00 截档前回写直接入首个存档；截档后 30 天内每小时按本地永久账本刷新存档成本/探测证据，防退化守卫，仅改成本侧不改口径/收入/Key；超窗冻结）。后台 `runProfitArchive` 每小时新→旧巡检最近 30 天（每轮 ≤7 天、停机补档）。`GET /profit/margin` 已封存日只读本地存档（不访问下游 `usage_logs`、不依赖本地请求日志、不按当前口径重算），未封存且在 30 天回看内实时计算，更早未存档日 `not_archived` 且金额全 `null`；响应新增 `archive` 元数据、`revenueRows[].scopeState` 与 `partial` 状态，支持混合窗口（各日各自口径）、起点不再限 30 天（跨度仍 ≤31 天）、GET 保持只读。`/profit` 工具栏新增「指定日期」`input[type=date]`（URL `profitDay`）单日查看，新增存档来源条、`partial` 警告与 `not_archived` 空态，前端按 `scopeState` 固化历史归类并禁用纯存档用户的 What-if，中英 `profit.json` 同步。同步 MH-SPEC-07 1.28、08 1.93、09 1.12、10 1.45、11 1.85；验证见 DEC-043。 | 实现同步 |
 | 1.62 | 2026-12-24 | 修复 FR-UI-033 展开核对区「当前档倒挂」与「加权倒挂」状态同色：当前档状态保持绿/橙/红/默认；加权口径改用独立色系（加权倒挂 `magenta`、加权持平 `gold`、加权未倒挂 `cyan`，`WEIGHTED_STATUS_COLORS`）并渲染为标签；台账展开锚点加权倒挂文字改用 `color-mix(--px-danger, --px-brand)`。`web/tests/pricing-layout.test.ts` 增状态色回归；同步 MH-SPEC-08 1.94、11 1.86。 | 修复同步 |
 | 1.63 | 2026-12-24 | 修复 FR-UI-016 金额与消费、FR-UI-035 盈亏分析两侧过渡区与其它页面不一致（FR-UX-019）：两页根节点原各自设置 `max-width:1500px/1510px; margin:0 auto`，在应用壳共享留白 `--mh-flush-gutter` 外叠加第二层居中留白，改分辨率时两侧过渡区显著变化并与页脚/其它 flush 数据页错位。现移除两页本地宽度上限与居中外边距，左右留白只由 `.mh-content-flush` 的 `clamp(16px, 2.5vw, 40px)` 承担；`web/tests/cost-bento.test.ts` 与 `web/tests/profit.test.ts` 各增静态回归，`npm --prefix web run check` 364/364、`build` 通过，headless Edge 1280/1440/1600/1920/2560 实测两页根左右留白与 `/requests` 基线、版本页脚同边同宽（32/36/40/40/40px）；同步 MH-SPEC-08 1.95、13 1.22、15 1.51、11 1.87（含 §3.20 验收行）。 | 修复同步 |
+| 1.64 | 2026-12-24 | 修复 FR-UI-033 上游报价台账「上游 · 站点 / 账号 / 上游 Key」聚合区下游汇总倒挂与未倒挂颜色相同：行内 `.mh-px-downsummary` 原只有品牌蓝一套样式，现按本行模型计数经 `laneDownstreamTone` 分色为倒挂红 `is-danger` / 未核验橙 `is-warn` / 未倒挂绿 `is-ok`，描边、底色、文字、箭头与 hover 同步换色；展开 `.mh-px-downstrip` 复用同一优先级并补 warn/ok 与汇总文字着色。文案仍明确写倒挂/未核验/未倒挂，计数、筛选、抽屉与口径不变。`web/tests/pricing-ledger.test.ts` 增状态优先级单测、`web/tests/pricing-layout.test.ts` 增源码/CSS 契约，`npm --prefix web run check` 366/366、`build` 通过；headless Edge 装载构建后 CSS 与内置明暗主题令牌实测三种状态计算颜色在亮/暗两态均可区分；同步 MH-SPEC-08 1.96、11 1.88（含 §3.21 验收行）。 | 修复同步 |
