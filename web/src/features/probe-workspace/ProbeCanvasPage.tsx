@@ -1,22 +1,24 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Alert, App, Button, Empty, Spin } from 'antd';
+import { Alert, App, Button, Empty, Select, Spin } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
 import { api } from '@/api/endpoints';
 import { useRuntime } from '@/app/runtime';
 import { buildCanvasModel } from '@/features/probe-canvas/canvas-model';
 import type { CanvasModel } from '@/features/probe-canvas/canvas-contract';
-import { ProcessCanvas } from '@/features/probe-canvas/ProcessCanvas';
+import { MultiFlowCanvas } from '@/features/probe-canvas/MultiFlowCanvas';
 import { errorText } from '@/lib/errors';
 import { formatDateTime } from '@/lib/format';
+import { ProbeParamsDrawer } from './ProbeParamsDrawer';
 import { ProcessTabs } from './ProcessTabs';
 import './ProbeCanvasPage.css';
 
 // FR-UI-042: "模型探测 · 流程画布" is the flow view of the same read-only snapshot as the
 // causal ledger (FR-UI-030). It reads GET /admin/probe-flow/ledger plus key-sources with
 // the ledger's query keys, derives the canvas view model through `buildCanvasModel`, and
-// hands it to the pure ProcessCanvas. The page owns tabs, header, snapshot and the
+// filters only the visible flows and hands them to MultiFlowCanvas. The page owns tabs,
+// the site/account filter bar, parameter drawer, header, snapshot and the
 // loading / error / empty states; it never writes to production.
 
 export default function ProbeCanvasPage() {
@@ -27,6 +29,9 @@ export default function ProbeCanvasPage() {
   const rawLocale = translator.resolvedLanguage ?? translator.language ?? 'zh-CN';
   const locale = rawLocale === 'pseudo' ? 'zh-CN' : rawLocale;
   const [refreshing, setRefreshing] = useState(false);
+  const [siteFilter, setSiteFilter] = useState<string[]>([]);
+  const [accountFilter, setAccountFilter] = useState<string[]>([]);
+  const [paramsOpen, setParamsOpen] = useState(false);
 
   // Same query keys as the ledger so both tabs share one cached snapshot.
   const ledgerQuery = useQuery({
@@ -45,6 +50,54 @@ export default function ProbeCanvasPage() {
     // the item `when` labels; the page clock never substitutes for the data time.
     return buildCanvasModel(ledgerQuery.data, keySourcesQuery.data, { timeZone, locale });
   }, [ledgerQuery.data, keySourcesQuery.data, timeZone, locale]);
+  const allFlows = useMemo(() => model?.flows ?? [], [model]);
+  const siteOptions = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const flow of allFlows) seen.set(String(flow.siteId), flow.siteName);
+    return [...seen.entries()]
+      .map(([value, label]) => ({ value, label }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }, [allFlows]);
+  const accountOptions = useMemo(
+    () =>
+      allFlows
+        .filter((flow) => siteFilter.length === 0 || siteFilter.includes(String(flow.siteId)))
+        .map((flow) => ({
+          value: flow.id,
+          label: `${flow.siteName} / ${flow.accountName}`,
+        }))
+        .sort((a, b) => a.label.localeCompare(b.label)),
+    [allFlows, siteFilter],
+  );
+  const visibleFlows = useMemo(
+    () =>
+      allFlows.filter(
+        (flow) =>
+          (siteFilter.length === 0 || siteFilter.includes(String(flow.siteId))) &&
+          (accountFilter.length === 0 || accountFilter.includes(flow.id)),
+      ),
+    [allFlows, siteFilter, accountFilter],
+  );
+  const filteredModel = useMemo<CanvasModel | null>(
+    () => (model ? { ...model, flows: visibleFlows } : null),
+    [model, visibleFlows],
+  );
+  const changeSites = (values: string[]) => {
+    setSiteFilter(values);
+    const allowed = new Set(
+      allFlows
+        .filter((flow) => values.length === 0 || values.includes(String(flow.siteId)))
+        .map((flow) => flow.id),
+    );
+    setAccountFilter((current) => current.filter((id) => allowed.has(id)));
+  };
+  const clearFilters = () => {
+    setSiteFilter([]);
+    setAccountFilter([]);
+  };
+  const snapshotText = ledgerQuery.data
+    ? formatDateTime(ledgerQuery.data.generatedAt, locale, timeZone)
+    : '';
 
   const loading = ledgerQuery.isLoading || keySourcesQuery.isLoading;
   const fatalError = !model
@@ -96,6 +149,9 @@ export default function ProbeCanvasPage() {
             })}
           </span>
         ) : null}
+        <Button size="small" onClick={() => setParamsOpen(true)}>
+          {t('params.button')}
+        </Button>
         <Button
           size="small"
           icon={<ReloadOutlined />}
@@ -150,10 +206,75 @@ export default function ProbeCanvasPage() {
           </Empty>
         </div>
       ) : (
-        <div className="mh-probe-canvas-stage">
-          <ProcessCanvas model={model} />
-        </div>
+        <>
+          <div
+            className="mh-probe-canvas-filters"
+            role="group"
+            aria-label={t('canvas.filters.aria')}
+          >
+            <span className="mh-probe-canvas-filter-title">{t('canvas.filters.title')}</span>
+            <label className="mh-probe-canvas-filter-field">
+              <span>{t('canvas.filters.siteLabel')}</span>
+              <Select
+                mode="multiple"
+                allowClear
+                showSearch
+                size="small"
+                optionFilterProp="label"
+                maxTagCount="responsive"
+                placeholder={t('canvas.filters.sitePlaceholder')}
+                value={siteFilter}
+                options={siteOptions}
+                onChange={(values) => changeSites(values as string[])}
+                popupMatchSelectWidth={false}
+                aria-label={t('canvas.filters.siteLabel')}
+              />
+            </label>
+            <label className="mh-probe-canvas-filter-field is-account">
+              <span>{t('canvas.filters.accountLabel')}</span>
+              <Select
+                mode="multiple"
+                allowClear
+                showSearch
+                size="small"
+                optionFilterProp="label"
+                maxTagCount="responsive"
+                placeholder={t('canvas.filters.accountPlaceholder')}
+                value={accountFilter}
+                options={accountOptions}
+                onChange={(values) => setAccountFilter(values as string[])}
+                popupMatchSelectWidth={false}
+                aria-label={t('canvas.filters.accountLabel')}
+              />
+            </label>
+            <Button
+              size="small"
+              onClick={clearFilters}
+              disabled={siteFilter.length === 0 && accountFilter.length === 0}
+            >
+              {t('canvas.filters.clear')}
+            </Button>
+            <span className="mh-probe-canvas-filter-summary">
+              {t('canvas.filters.summary', {
+                visible: visibleFlows.length,
+                total: allFlows.length,
+              })}
+            </span>
+          </div>
+          <div className="mh-probe-canvas-stage">
+            {filteredModel ? <MultiFlowCanvas model={filteredModel} /> : null}
+          </div>
+        </>
       )}
+      {ledgerQuery.data ? (
+        <ProbeParamsDrawer
+          open={paramsOpen}
+          onClose={() => setParamsOpen(false)}
+          ledger={ledgerQuery.data}
+          model={model ?? { generatedAt: '', total: 0, nodes: [], itemsFor: {} }}
+          snapshotText={snapshotText}
+        />
+      ) : null}
     </div>
   );
 }

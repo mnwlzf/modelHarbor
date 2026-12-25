@@ -1100,3 +1100,72 @@ test('missing optional snapshot arrays degrade to an empty, honest model', () =>
     for (const state of node.states) assert.equal(state.count, 0);
   }
 });
+
+test('multi-flow: one flow per real site/account pair and every scoped node stays in lockstep', () => {
+  const model = normalModel();
+  const flows = model.flows ?? [];
+  assert.ok(flows.length > 0, 'the normal fixture must produce site/account flows');
+  assert.equal(new Set(flows.map((flow) => flow.id)).size, flows.length, 'flow ids must be unique');
+  assert.equal(
+    flows.reduce((sum, flow) => sum + flow.total, 0),
+    model.total,
+    'account flows must add up to the global active-evidence total',
+  );
+  for (const flow of flows) {
+    assert.match(flow.id, /^\d+:\d+$/);
+    assert.ok(flow.siteName.length > 0);
+    assert.ok(flow.accountName.length > 0);
+    assert.equal(flow.nodes.length, 5);
+    let evidenceTotal = 0;
+    for (const node of flow.nodes) {
+      for (const state of node.states) {
+        assert.equal(
+          state.count,
+          (flow.itemsFor[node.id]?.[state.id] ?? []).length,
+          `${flow.id}/${node.id}/${state.id}`,
+        );
+      }
+      if (node.rowKind === 'evidence') {
+        evidenceTotal = node.states.reduce((sum, state) => sum + state.count, 0);
+      }
+    }
+    assert.equal(evidenceTotal, flow.total, `${flow.id} evidence counts must cover its scoped probes`);
+  }
+});
+
+test('site budgets expose per-site real usage; absent usage is unknown and never zero', () => {
+  const withoutUsage = buildCanvasModel(
+    { ...normalLedger(), siteProbeUsage: undefined },
+    makeKeySources(),
+  );
+  assert.ok((withoutUsage.siteBudgets ?? []).length > 0, 'site budget rows must be present for visible flows');
+  for (const budget of withoutUsage.siteBudgets ?? []) {
+    assert.equal(budget.hourBudget, CANVAS_SITE_PROBE_BUDGET_PER_HOUR);
+    assert.equal(budget.hourUsed, null);
+    assert.equal(budget.full, null);
+  }
+
+  const withUsage = buildCanvasModel(
+    {
+      ...normalLedger(),
+      siteProbeUsage: [
+        { siteId: 1, minuteUsed: 0, hourUsed: CANVAS_SITE_PROBE_BUDGET_PER_HOUR },
+        { siteId: 2, minuteUsed: 0, hourUsed: 1 },
+      ],
+    } as TestLedger,
+    makeKeySources(),
+  );
+  const one = (withUsage.siteBudgets ?? []).find((budget) => budget.siteId === 1);
+  const two = (withUsage.siteBudgets ?? []).find((budget) => budget.siteId === 2);
+  assert.ok(one && two);
+  assert.equal(one.hourUsed, 30);
+  assert.equal(one.full, true);
+  assert.equal(two.hourUsed, 1);
+  assert.equal(two.full, false);
+  assert.equal(
+    withUsage.flows?.find((flow) => flow.siteId === 1)?.nodes.find((node) => node.id === 'gates')
+      ?.states.find((state) => state.id === 'budget')?.count,
+    withUsage.flows?.find((flow) => flow.siteId === 1)?.itemsFor.gates.budget?.length,
+    'scoped gate budget count must match scoped items',
+  );
+});

@@ -28,8 +28,8 @@ const CANVAS_PAGE = 'features/probe-workspace/ProbeCanvasPage.tsx';
 const CANVAS_PAGE_CSS = 'features/probe-workspace/ProbeCanvasPage.css';
 const PROCESS_TABS = 'features/probe-workspace/ProcessTabs.tsx';
 const PROCESS_TABS_CSS = 'features/probe-workspace/ProcessTabs.css';
-const PROCESS_CANVAS = 'features/probe-canvas/ProcessCanvas.tsx';
-const PROCESS_CANVAS_CSS = 'features/probe-canvas/ProcessCanvas.css';
+const MULTI_FLOW_CANVAS = 'features/probe-canvas/MultiFlowCanvas.tsx';
+const MULTI_FLOW_CANVAS_CSS = 'features/probe-canvas/MultiFlowCanvas.css';
 const CANVAS_MODEL = 'features/probe-canvas/canvas-model.ts';
 const CANVAS_CONTRACT = 'features/probe-canvas/canvas-contract.ts';
 
@@ -89,8 +89,8 @@ const pageSource = source(CANVAS_PAGE);
 const pageCss = source(CANVAS_PAGE_CSS);
 const tabsSource = source(PROCESS_TABS);
 const tabsCss = source(PROCESS_TABS_CSS);
-const canvasSource = source(PROCESS_CANVAS);
-const canvasCss = source(PROCESS_CANVAS_CSS);
+const canvasSource = source(MULTI_FLOW_CANVAS);
+const canvasCss = source(MULTI_FLOW_CANVAS_CSS);
 const modelSource = source(CANVAS_MODEL);
 const contractSource = source(CANVAS_CONTRACT);
 const ledgerPageSource = source('features/probe-ledger/ProbeLedgerPage.tsx');
@@ -230,7 +230,7 @@ test('probeWorkspace dictionaries exist in both languages with aligned canvas.no
     }
   }
 
-  // Every static node/state text key referenced by ProcessCanvas must exist in both
+  // Every static node/state text key referenced by MultiFlowCanvas must exist in both
   // locales (these are literal lookup tables, so i18n:check cannot see them as t()).
   for (const match of canvasSource.matchAll(/canvas\.(?:node|state)\.[A-Za-z0-9_.]+/g)) {
     const key = match[0];
@@ -266,7 +266,8 @@ test('probeWorkspace dictionaries exist in both languages with aligned canvas.no
   for (const [name, content] of Object.entries({
     'ProbeCanvasPage.tsx': pageSource,
     'ProcessTabs.tsx': tabsSource,
-    'ProcessCanvas.tsx': canvasSource,
+    'MultiFlowCanvas.tsx': canvasSource,
+    'ProbeParamsDrawer.tsx': source('features/probe-workspace/ProbeParamsDrawer.tsx'),
   })) {
     for (const match of content.matchAll(/(?<![\w.])t\(\s*'([^']+)'/g)) {
       const key = match[1];
@@ -278,8 +279,9 @@ test('probeWorkspace dictionaries exist in both languages with aligned canvas.no
 
 test('the canvas page reads only ledger + keySources and derives the view through buildCanvasModel', () => {
   assert.match(pageSource, /import \{ buildCanvasModel \} from '@\/features\/probe-canvas\/canvas-model';/);
-  assert.match(pageSource, /import \{ ProcessCanvas \} from '@\/features\/probe-canvas\/ProcessCanvas';/);
+  assert.match(pageSource, /import \{ MultiFlowCanvas \} from '@\/features\/probe-canvas\/MultiFlowCanvas';/);
   assert.match(pageSource, /import \{ ProcessTabs \} from '\.\/ProcessTabs';/);
+  assert.match(pageSource, /import \{ ProbeParamsDrawer \} from '\.\/ProbeParamsDrawer';/);
 
   const apiMembers = [...pageSource.matchAll(/\bapi\.(\w+)/g)].map((match) => match[1]);
   assert.deepEqual(
@@ -297,13 +299,20 @@ test('the canvas page reads only ledger + keySources and derives the view throug
   assert.match(pageSource, /refetchInterval: 30_000/);
   assert.equal((pageSource.match(/refetchInterval: 30_000/g) ?? []).length, 1, 'only the ledger poll carries the 30s interval');
 
-  // The model is built from both snapshot sources + runtime tz/locale, and the derived
-  // model alone is handed to the pure canvas.
+  // The model is built from both snapshot sources + runtime tz/locale, then the page
+  // filters only the visible flows and hands that derived model to the pure canvas.
   assert.match(
     pageSource,
     /buildCanvasModel\(ledgerQuery\.data, keySourcesQuery\.data, \{ timeZone, locale \}\)/,
   );
-  assert.match(pageSource, /<ProcessCanvas model=\{model\} \/>/);
+  assert.match(pageSource, /<MultiFlowCanvas model=\{filteredModel\} \/>/);
+  assert.match(pageSource, /const allFlows = useMemo\(\(\) => model\?\.flows \?\? \[\], \[model\]\);/);
+  assert.match(pageSource, /const visibleFlows = useMemo/);
+  assert.match(pageSource, /setSiteFilter/);
+  assert.match(pageSource, /setAccountFilter/);
+  assert.match(pageSource, /mode="multiple"/);
+  assert.match(pageSource, /canvas\.filters\.siteLabel/);
+  assert.match(pageSource, /canvas\.filters\.accountLabel/);
 
   // No writes / no client-side fetching / no bypass of the query layer.
   for (const forbidden of ['useMutation', 'XMLHttpRequest', 'axios', 'sendBeacon', '.post(', '.put(', '.patch(', '.delete(']) {
@@ -311,7 +320,7 @@ test('the canvas page reads only ledger + keySources and derives the view throug
   }
   assert.equal(/\bfetch\(/.test(pageSource), false, 'ProbeCanvasPage must not call fetch() directly');
   for (const [name, content] of Object.entries({
-    'ProcessCanvas.tsx': canvasSource,
+    'MultiFlowCanvas.tsx': canvasSource,
     'ProcessTabs.tsx': tabsSource,
     'canvas-contract.ts': contractSource,
   })) {
@@ -335,40 +344,53 @@ test('the canvas page reads only ledger + keySources and derives the view throug
   assert.match(endpoints, /probeFlowLedger: \(\) => get<ProbeFlowLedger>\(`\$\{ADMIN\}\/probe-flow\/ledger`\)/);
 });
 
-test('ProcessCanvas interpolates numeric headline counts instead of rendering static copy', () => {
-  // The component computes each node's counts from live states and feeds them to the
-  // localized headline; a literal locale string without params would hide real numbers.
-  assert.match(canvasSource, /const headlineParams = \(node: CanvasNode\): Record<string, string> => \{/);
-  const paramsStart = canvasSource.indexOf('const headlineParams');
-  const paramsEnd = canvasSource.indexOf('const nodeText', paramsStart);
-  assert.ok(paramsStart >= 0 && paramsEnd > paramsStart);
-  const paramsBody = canvasSource.slice(paramsStart, paramsEnd);
-  for (const stateId of ['ready', 'disabled', 'p0', 'p1', 'p2', 'budget', 'pass', 'waiting', 'passed', 'failed', 'retry', 'healthy', 'review_due', 'expired', 'recovery_due', 'recovery_waiting', 'traffic_fresh']) {
-    assert.ok(paramsBody.includes(`'${stateId}'`), `headlineParams must derive the ${stateId} count from state counts`);
-  }
-  assert.ok(paramsBody.includes('countOf(node,'), 'headline counts must come from CanvasNode.states');
-  assert.ok(paramsBody.includes('fmtCount(countOf(node'), 'headline counts must be formatted from real counts');
-  assert.match(canvasSource, /nodeText\(targetNode, 'headline', headlineParams\(targetNode\)\)/);
-  assert.ok(canvasSource.includes('const headline = nodeText(node, \'headline\', headlineParams(node));'));
+test('MultiFlowCanvas renders one real flow per site/account with site budgets and live state counts', () => {
+  // Each flow layout is built from model.flows, never from a static global node row.
+  assert.match(canvasSource, /const flowList = model\.flows \?\? \[\];/);
+  assert.match(canvasSource, /buildLayout\(flowList, model\.siteBudgets\)/);
+  assert.match(canvasSource, /const flowList = model\.flows \?\? \[\];/);
+  assert.match(canvasSource, /const \{ flow, y \} = flowLayout;/);
+  assert.match(canvasSource, /flow\.accountName/);
+  assert.match(canvasSource, /targetFlow\.itemsFor\[targetNode\.id\]\?\.\[activeState\.id\]/);
 
-  // Locale headlines must interpolate exactly the params headlineParams supplies.
-  const expected: Record<string, string[]> = {
-    entry: ['ready', 'disabled'],
-    queue: ['p0', 'p1', 'p2'],
-    gates: ['budget', 'pass', 'waiting'],
-    execute: ['passed', 'failed', 'retry'],
-    next: ['healthy', 'due', 'waiting'],
-  };
+  // Node cards show real counts: metric from node.metric plus live state chips at the bottom.
+  assert.match(canvasSource, /node\.metric/);
+  assert.match(canvasSource, /node\.states[\s\S]*?\.filter\(\(state\) => state\.count > 0\)[\s\S]*?\.slice\(0, 2\)/);
+  assert.match(canvasSource, /stateLabel\(state\)\} \$\{fmt\(state\.count\)\}/);
+
+  // Site groups expose the per-site rule and real siteProbeUsage value; unknown is DASH.
+  assert.match(canvasSource, /t\('canvas\.flow\.siteBudget', \{[\s\S]*?used: known \? fmt\(budget\?\.hourUsed \?\? 0\) : DASH/);
+  assert.match(canvasSource, /t\('canvas\.flow\.siteAccounts', \{ count: group\.flows\.length \}\)/);
+  assert.match(canvasSource, /t\('canvas\.flow\.statusFlows', \{[\s\S]*?flows: flowList\.length/);
+  assert.match(canvasSource, /mf-budget-\$\{tone\}/);
+
   for (const language of ['zh-CN', 'en-US'] as const) {
     const messages = locale(language, 'probeWorkspace');
-    for (const [node, names] of Object.entries(expected)) {
-      const headline: string = messages.canvas.node[node].headline;
-      assert.ok(headline.includes('{{'), `${language}: canvas.node.${node}.headline must interpolate counts`);
-      assert.deepEqual(
-        headlinePlaceholders(headline),
-        [...names].sort(),
-        `${language}: canvas.node.${node}.headline placeholders must match headlineParams`,
-      );
+    assert.deepEqual(
+      headlinePlaceholders(messages.canvas.flow.siteBudget),
+      ['budget', 'used'],
+      `${language}: site budget label must interpolate the real usage and rule`,
+    );
+    for (const key of [
+      'canvas.filters.aria',
+      'canvas.filters.siteLabel',
+      'canvas.filters.accountLabel',
+      'canvas.filters.summary',
+      'canvas.filters.clear',
+      'canvas.flow.siteFull',
+      'canvas.flow.siteOpen',
+      'canvas.flow.siteUnknown',
+      'canvas.labels.emptyFilter',
+      'params.button',
+      'params.title',
+      'params.validityTitle',
+      'params.validityEffect',
+      'params.siteUsageTitle',
+      'params.firstEffect',
+    ]) {
+      const [namespace, ...rest] = key.split('.');
+      const root = namespace === 'canvas' ? messages.canvas : namespace === 'params' ? messages.params : undefined;
+      assert.ok(root && hasKey(root, rest.join('.')), `${language}: missing ${key}`);
     }
   }
 });
@@ -402,25 +424,26 @@ test('canvas page CSS keeps the flush full-height layout and never scrolls the p
 
   // The canvas itself is the full-height surface inside the stage; panning/zooming is
   // internal (the world transforms inside an overflow-hidden viewport).
-  const pcRule = cssRule(canvasCss, '.pc');
-  assert.match(pcRule, /flex:\s*1 1 0/);
-  assert.match(pcRule, /height:\s*100%/);
-  assert.match(pcRule, /min-height:\s*0/);
-  assert.match(pcRule, /overflow:\s*hidden/);
-  assert.match(pcRule, /position:\s*relative/);
+  const canvasRule = cssRule(canvasCss, '.mf');
+  assert.match(canvasRule, /flex:\s*1 1 0/);
+  assert.match(canvasRule, /height:\s*100%/);
+  assert.match(canvasRule, /min-height:\s*0/);
+  assert.match(canvasRule, /overflow:\s*hidden/);
+  assert.match(canvasRule, /position:\s*relative/);
 
-  const viewportRule = cssRule(canvasCss, '.pc-viewport');
+  const viewportRule = cssRule(canvasCss, '.mf-viewport');
   assert.match(viewportRule, /position:\s*absolute/);
   assert.match(viewportRule, /inset:\s*0/);
   assert.match(viewportRule, /overflow:\s*hidden/);
 
   // The only vertical scrolling lives inside the inspector's paginated list.
-  assert.match(cssRule(canvasCss, '.pc-insp-list'), /overflow-y:\s*auto/);
-  assert.match(cssRule(canvasCss, '.pc'), /overflow:\s*hidden/);
+  assert.match(cssRule(canvasCss, '.mf-list'), /overflow-y:\s*auto/);
+  assert.match(cssRule(canvasCss, '.mf'), /overflow:\s*hidden/);
 
   // Wheel handling prevents the browser from scrolling/zooming the page around the canvas.
   assert.match(canvasSource, /event\.preventDefault\(\)/);
-  assert.match(canvasSource, /addEventListener\('wheel', onWheel, \{ passive: false \}\)/);
+  assert.match(canvasSource, /onWheel=\{onWheel\}/);
+  assert.match(canvasSource, /event\.preventDefault\(\)/);
   assert.match(canvasCss, /@media \(prefers-reduced-motion: reduce\)/);
   assert.match(pageCss, /@media \(prefers-reduced-motion: reduce\)/);
   assert.match(tabsCss, /@media \(prefers-reduced-motion: reduce\)/);
@@ -465,7 +488,14 @@ test('canvas budget reads active-probe siteProbeUsage only; siteUsage stays firs
 });
 
 test('the new canvas UI sources carry no hardcoded CJK copy (comments excluded)', () => {
-  for (const relative of [CANVAS_PAGE, PROCESS_TABS, PROCESS_CANVAS, CANVAS_MODEL, CANVAS_CONTRACT]) {
+  for (const relative of [
+    CANVAS_PAGE,
+    PROCESS_TABS,
+    MULTI_FLOW_CANVAS,
+    'features/probe-workspace/ProbeParamsDrawer.tsx',
+    CANVAS_MODEL,
+    CANVAS_CONTRACT,
+  ]) {
     const code = stripComments(source(relative));
     assert.equal(
       /[\u3400-\u4dbf\u4e00-\u9fff]/.test(code),

@@ -45,10 +45,33 @@ export interface CanvasItem {
   tone: CanvasTone;
 }
 
+export interface CanvasFlow {
+  id: string;
+  siteId: number;
+  accountId: number;
+  siteName: string;
+  accountName: string;
+  total: number;
+  nodes: CanvasNode[];
+  itemsFor: Record<string, Record<string, CanvasItem[]>>;
+}
+
+export interface CanvasSiteBudget {
+  siteId: number;
+  siteName: string;
+  hourUsed: number | null;
+  hourBudget: number;
+  full: boolean | null;
+}
+
 export interface CanvasModel {
   generatedAt: string;
   timeZone?: string;
   total: number;
   nodes: CanvasNode[];
   itemsFor: Record<string, Record<string, CanvasItem[]>>;
+  /** FR-UI-042: one independent flow per site + account pair. */
+  flows?: CanvasFlow[];
+  /** Per-site real active-probe hour usage; null means unknown, never 0. */
+  siteBudgets?: CanvasSiteBudget[];
 }

@@ -1,0 +1,153 @@
+/* FR-UI-042: read-only probe-parameter explanation drawer. */
+
+.mh-probe-params {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: var(--mh-text);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.mh-probe-params-sub {
+  margin: 0;
+  color: var(--mh-text-secondary);
+  font-size: 11.5px;
+  line-height: 1.65;
+}
+
+.mh-probe-params-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px 10px;
+  border: 1px solid var(--mh-border-subtle);
+  border-radius: 9px;
+  background: var(--mh-bg-container);
+}
+
+.mh-probe-params-notes p {
+  margin: 0;
+  color: var(--mh-text-secondary);
+  font-size: 10.5px;
+  line-height: 1.55;
+}
+
+.mh-probe-params-snapshot {
+  color: var(--mh-text-tertiary) !important;
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 9px !important;
+}
+
+.mh-probe-params-card {
+  padding: 10px 11px;
+  border: 1px solid var(--mh-border-subtle);
+  border-radius: 10px;
+  background: var(--mh-bg-container);
+}
+
+.mh-probe-params-card.is-muted {
+  border-style: dashed;
+  background: transparent;
+}
+
+.mh-probe-params-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mh-probe-params-card h3 {
+  margin: 0;
+  color: var(--mh-text);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.45;
+}
+
+.mh-probe-params-card-head .ant-tag {
+  flex: none;
+  margin: 0;
+  font-size: 9px;
+  line-height: 1.55;
+  white-space: nowrap;
+}
+
+.mh-probe-params-card p {
+  margin: 6px 0 0;
+  color: var(--mh-text-secondary);
+  font-size: 10.5px;
+  line-height: 1.65;
+}
+
+.mh-probe-params-sites {
+  margin-top: 2px;
+  padding: 11px 11px 8px;
+  border: 1px solid var(--mh-border-subtle);
+  border-radius: 10px;
+  background: var(--mh-bg-container);
+}
+
+.mh-probe-params-sites h3 {
+  margin: 0 0 7px;
+  color: var(--mh-text);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.mh-probe-params-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 10.5px;
+}
+
+.mh-probe-params-table th {
+  padding: 4px 6px 5px;
+  border-bottom: 1px solid var(--mh-border-subtle);
+  color: var(--mh-text-tertiary);
+  font-size: 9px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.mh-probe-params-table td {
+  padding: 6px;
+  border-bottom: 1px solid var(--mh-border-subtle);
+  color: var(--mh-text-secondary);
+  vertical-align: middle;
+}
+
+.mh-probe-params-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.mh-probe-params-table td:first-child {
+  color: var(--mh-text);
+  font-weight: 600;
+}
+
+.mh-probe-params-table td .ant-tag {
+  margin: 0;
+  font-size: 9px;
+  line-height: 1.5;
+}
+
+.mh-probe-params-num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mh-probe-params-empty {
+  margin: 0;
+  color: var(--mh-text-tertiary);
+  font-size: 10.5px;
+}
+
+@media (max-width: 640px) {
+  .mh-probe-params-card-head {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

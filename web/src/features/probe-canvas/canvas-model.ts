@@ -22,9 +22,11 @@ import {
 import type { LedgerModel, LedgerTarget } from '../probe-ledger/probe-ledger-model.ts';
 import type {
   CanvasItem,
+  CanvasFlow,
   CanvasModel,
   CanvasNode,
   CanvasNodeId,
+  CanvasSiteBudget,
   CanvasState,
   CanvasTone,
 } from './canvas-contract.ts';
@@ -826,7 +828,7 @@ function executionEvents(
  *   `siteUsage` is never used for this.
  * - Every `state.count` equals `itemsFor[node.id][state.id].length`.
  */
-export function buildCanvasModel(
+function buildSingleCanvasModel(
   ledger: ProbeFlowLedger,
   keySources: KeySources | null = null,
   options: CanvasModelOptions = {},
@@ -1094,6 +1096,143 @@ export function buildCanvasModel(
       next: next.items,
     },
   };
+}
+
+interface FlowScope {
+  id: string;
+  siteId: number;
+  accountId: number;
+  siteName: string;
+  accountName: string;
+  tokenIds: Set<number>;
+}
+
+function scopeIdOf(probe: ProbeFlowLedger['probes'][number], tokens: Map<number, TokenDisplay>): string | null {
+  const token = tokens.get(probe.tokenId);
+  const siteId = typeof probe.siteId === 'number' ? probe.siteId : token?.siteId;
+  const accountId = typeof probe.accountId === 'number' ? probe.accountId : token?.accountId;
+  if (typeof siteId !== 'number' || typeof accountId !== 'number') return null;
+  return `${siteId}:${accountId}`;
+}
+
+function collectFlowScopes(
+  ledger: ProbeFlowLedger,
+  tokens: Map<number, TokenDisplay>,
+): FlowScope[] {
+  const scopes = new Map<string, FlowScope>();
+  for (const probe of ledger.probes ?? []) {
+    if (probe.owner === 'first') continue;
+    const id = scopeIdOf(probe, tokens);
+    if (!id) continue;
+    const token = tokens.get(probe.tokenId);
+    const siteId = typeof probe.siteId === 'number' ? probe.siteId : token?.siteId;
+    const accountId = typeof probe.accountId === 'number' ? probe.accountId : token?.accountId;
+    if (typeof siteId !== 'number' || typeof accountId !== 'number') continue;
+    let scope = scopes.get(id);
+    if (!scope) {
+      scope = {
+        id,
+        siteId,
+        accountId,
+        siteName: probe.siteName || token?.siteName || `#${siteId}`,
+        accountName: probe.accountName || token?.accountName || `#${accountId}`,
+        tokenIds: new Set<number>(),
+      };
+      scopes.set(id, scope);
+    }
+    if (typeof probe.tokenId === 'number') scope.tokenIds.add(probe.tokenId);
+    if (probe.siteName) scope.siteName = probe.siteName;
+    if (probe.accountName) scope.accountName = probe.accountName;
+  }
+  // Events belong to an account, not to one probe path: include every Key of the
+  // account so the flow's execute stage sees that account's real events even when
+  // some Keys have no active evidence row in this snapshot.
+  for (const [tokenId, token] of tokens) {
+    const scope = scopes.get(`${token.siteId}:${token.accountId}`);
+    if (scope) scope.tokenIds.add(tokenId);
+  }
+  return [...scopes.values()];
+}
+
+function scopeLedger(
+  ledger: ProbeFlowLedger,
+  scope: FlowScope,
+  tokens: Map<number, TokenDisplay>,
+): ProbeFlowLedger {
+  return {
+    ...ledger,
+    probes: (ledger.probes ?? []).filter(
+      (probe) => probe.owner !== 'first' && scopeIdOf(probe, tokens) === scope.id,
+    ),
+    recentEvents: (ledger.recentEvents ?? []).filter((event) =>
+      scope.tokenIds.has(event.tokenId),
+    ),
+    traffic: (ledger.traffic ?? []).filter((row) => scope.tokenIds.has(row.tokenId)),
+  };
+}
+
+function collectSiteBudgets(
+  ledger: ProbeFlowLedger,
+  scopes: readonly FlowScope[],
+): CanvasSiteBudget[] {
+  const usage = new Map<number, number>();
+  const raw = (ledger as CanvasLedger).siteProbeUsage;
+  if (Array.isArray(raw)) {
+    for (const row of raw as readonly CanvasSiteProbeUsageRow[]) {
+      if (!row || typeof row.siteId !== 'number' || !Number.isFinite(row.siteId)) continue;
+      const hourUsed = finiteNumber(row.hourUsed);
+      if (hourUsed !== null) usage.set(row.siteId, Math.max(0, hourUsed));
+    }
+  }
+  const names = new Map<number, string>();
+  for (const scope of scopes) {
+    if (!names.has(scope.siteId)) names.set(scope.siteId, scope.siteName);
+  }
+  return [...names.entries()].map(([siteId, siteName]) => {
+    const hourUsed = usage.has(siteId) ? usage.get(siteId) ?? null : null;
+    return {
+      siteId,
+      siteName,
+      hourUsed,
+      hourBudget: CANVAS_SITE_PROBE_BUDGET_PER_HOUR,
+      full: hourUsed === null ? null : hourUsed >= CANVAS_SITE_PROBE_BUDGET_PER_HOUR,
+    };
+  });
+}
+
+/**
+ * FR-UI-042: the page-level model keeps the aggregate process for compatibility,
+ * and adds one independent flow per real `(site, account)` pair. Each flow is
+ * derived by the same pure classifier on a tightly scoped slice of the ledger,
+ * so its nodes/items never leak evidence from another account.
+ */
+export function buildCanvasModel(
+  ledger: ProbeFlowLedger,
+  keySources: KeySources | null = null,
+  options: CanvasModelOptions = {},
+): CanvasModel {
+  const model = buildSingleCanvasModel(ledger, keySources, options);
+  const tokens = buildTokenIndex(keySources);
+  const scopes = collectFlowScopes(ledger, tokens);
+  const flows: CanvasFlow[] = scopes
+    .map((scope) => {
+      const scoped = buildSingleCanvasModel(scopeLedger(ledger, scope, tokens), keySources, options);
+      return {
+        id: scope.id,
+        siteId: scope.siteId,
+        accountId: scope.accountId,
+        siteName: scope.siteName,
+        accountName: scope.accountName,
+        total: scoped.total,
+        nodes: scoped.nodes,
+        itemsFor: scoped.itemsFor,
+      };
+    })
+    .filter((flow) => flow.total > 0)
+    .sort((a, b) => b.total - a.total || a.siteId - b.siteId || a.accountId - b.accountId);
+  model.flows = flows;
+  model.siteBudgets = collectSiteBudgets(ledger, scopes);
+  return model;
 }
 
 function fullSites(usageBySite: Map<number, number>): number {
