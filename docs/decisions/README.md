@@ -102,4 +102,6 @@ DEC-041（2026-12-23）记录请求日志（`proxy_requests`/`proxy_attempts`）
 
 DEC-048（2026-12-24，已采纳）记录探测调度公平与失败分级（FR-POOL-042~046）：健康复核 P0（EDF）优先于同 Key 其他模型/协议的失败恢复，存在健康通过行时 recovery 每 4 个可恢复轮次最多 1 次；真实成功流量只续期同 `(Key, 上游模型, 上游协议)` 的 `passed` 24h 租约；决策表增 `model/protocol/client_protocol/selected/slack_ms`；`Trigger` 仅唤醒 + 定向复测端点；连续第 3 次 403 路径级拒绝 24h，明确能力失败 24h→7d，传输退避 ≤10% 抖动；余额/快照等治理阻塞停探。
 
+DEC-049（2026-12-25，已采纳）记录公告页采用方案 03「公告年表」并新增本地已读标记（FR-UP-045、FR-UI-040、FR-FE-006）：新增 `announcement_local_reads(site_id,announcement_id,local_read_at)` 只记录管理员在本项目首次展开时间；`GET /api/v1/admin/announcements` 附加可选 `localReadAt`，`POST /api/v1/admin/announcements/read {siteId,id}` 幂等写本地，不调用上游、不改变账号 `readAt`；有效待读=本地未读且上游非全读，展开成功才标已读，失败不误标，未读筛选刚读完保留至收起；标题行内 Markdown 窄白名单。此前 DEC-048 记录探测调度公平与失败分级。
+
 下一条从 ent 迁移、11 维能力矩阵、倍率漂移门等待决事项中产生。

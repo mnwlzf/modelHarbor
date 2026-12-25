@@ -763,6 +763,7 @@ const (
 	CodeRequestNotFound              = "request_not_found"
 	CodeInvalidCooldownReset         = "invalid_cooldown_reset"
 	CodeUnsupportedBillingInspection = "unsupported_billing_inspection"
+	CodeInvalidAnnouncementRead      = "invalid_announcement_read"
 
 	// M4 管理面闭环新增错误码（docs/10 §5.1；docs/plan-m4.md §3/§7）。
 	CodeSessionVerificationFailed  = "session_verification_failed"

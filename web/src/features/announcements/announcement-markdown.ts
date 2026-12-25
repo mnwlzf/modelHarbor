@@ -23,6 +23,11 @@ export const ANNOUNCEMENT_FORBID_TAGS = [
   'base', 'svg', 'math',
 ];
 
+// FR-UI-040: a few upstream titles contain inline Markdown emphasis (for example
+// "**Notice**"). Render only emphasis/code inline for display; never allow links, blocks
+// or media in titles, and never rewrite the stored upstream string.
+export const ANNOUNCEMENT_INLINE_TAGS = ['strong', 'b', 'em', 'i', 'del', 's', 'code', 'br'];
+
 export const ANNOUNCEMENT_SANITIZE_OPTIONS = {
   ALLOWED_TAGS: ANNOUNCEMENT_ALLOWED_TAGS,
   ALLOWED_ATTR: ANNOUNCEMENT_ALLOWED_ATTR,
@@ -63,4 +68,27 @@ function hardenLinks(html: string): string {
 /** Markdown/HTML -> sanitized HTML for the read-only announcement body. */
 export function renderAnnouncementHtml(content: string): string {
   return hardenLinks(sanitizeAnnouncementHtml(announcementMarkdownToHtml(content)));
+}
+
+export function renderAnnouncementInline(content: string): string {
+  if (!content.trim()) return '';
+  const rendered = marked.parseInline(content, { async: false, breaks: false, gfm: true });
+  const html = typeof rendered === 'string' ? rendered : '';
+  return DOMPurify.sanitize(html, {
+    ALLOWED_TAGS: ANNOUNCEMENT_INLINE_TAGS,
+    ALLOWED_ATTR: [],
+    FORBID_TAGS: ANNOUNCEMENT_FORBID_TAGS,
+    ALLOW_DATA_ATTR: false,
+    ALLOW_ARIA_ATTR: false,
+  });
+}
+
+// Collapsed timeline rows show a plain-text excerpt of the same sanitized Markdown.
+export function announcementPlainText(content: string): string {
+  const html = renderAnnouncementHtml(content)
+    .replace(/<\/(p|li|h[1-6]|blockquote|tr|pre|table|ul|ol)>/gi, '$& ')
+    .replace(/<br\s*\/?>/gi, ' ');
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  return (template.content.textContent ?? '').replace(/\s+/g, ' ').trim();
 }

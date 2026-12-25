@@ -606,4 +606,16 @@ CREATE TABLE IF NOT EXISTS modelsdev_sync_state (
 	alias_count      INTEGER NOT NULL DEFAULT 0,
 	offer_count      INTEGER NOT NULL DEFAULT 0
 );
+
+-- FR-UP-045: 公告本地已读标记。只记录 ModelHarbor 管理员在本项目看过哪条公告，
+-- 按 (siteId, 上游公告 id) 唯一；绝不写回 Sub2API，也不改变上游 read_at。
+CREATE TABLE IF NOT EXISTS announcement_local_reads (
+	site_id         INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+	announcement_id INTEGER NOT NULL CHECK (announcement_id > 0),
+	local_read_at   TEXT NOT NULL,
+	PRIMARY KEY (site_id, announcement_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_announcement_local_reads_read_at
+	ON announcement_local_reads(local_read_at);
 `

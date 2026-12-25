@@ -4,6 +4,8 @@ import type {
   AccountBillingScopes,
   AccountSession,
   AnnouncementListResponse,
+  AnnouncementLocalReadInput,
+  AnnouncementLocalReadResponse,
   BillingBackfillDetail,
   BillingOptionsResult,
   BillingOverview,
@@ -330,4 +332,7 @@ export const api = {
   // FR-UP-044 / FR-UI-040: read-only aggregate of announcements visible to managed
   // Sub2API accounts. The backend contacts upstream per source; the browser never does.
   announcements: () => get<AnnouncementListResponse>(`${ADMIN}/announcements`),
+  // FR-UP-045: mark an announcement read inside ModelHarbor only; never calls upstream.
+  markAnnouncementRead: (input: AnnouncementLocalReadInput) =>
+    post<AnnouncementLocalReadResponse>(`${ADMIN}/announcements/read`, input),
 };
