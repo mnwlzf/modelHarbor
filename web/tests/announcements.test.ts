@@ -4,19 +4,23 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  ANNOUNCEMENT_PAGE_SIZE,
-  announcementPageCount,
-  announcementPageSlice,
+  announcementMonthKey,
+  announcementReadOrigin,
+  announcementReceiptTotals,
   announcementSiteOptions,
-  clampAnnouncementPage,
+  announcementSiteSummaries,
+  applyAnnouncementLocalRead,
   filterAnnouncements,
+  groupAnnouncementsByMonth,
   indexAnnouncements,
+  isAnnouncementPending,
   isAnnouncementSourceOk,
 } from '../src/features/announcements/announcements-model.ts';
 import {
   ANNOUNCEMENT_ALLOWED_ATTR,
   ANNOUNCEMENT_ALLOWED_TAGS,
   ANNOUNCEMENT_FORBID_TAGS,
+  ANNOUNCEMENT_INLINE_TAGS,
   ANNOUNCEMENT_SANITIZE_OPTIONS,
   announcementMarkdownToHtml,
 } from '../src/features/announcements/announcement-markdown.ts';
@@ -24,6 +28,7 @@ import {
 const here = dirname(fileURLToPath(import.meta.url));
 const webRoot = resolve(here, '..');
 const srcRoot = join(webRoot, 'src');
+const TZ = 'Asia/Shanghai';
 
 function announcement(id: number, overrides: Record<string, unknown> = {}): any {
   return {
@@ -49,11 +54,12 @@ function source(accountId: number, siteId: number, announcements: unknown[], ove
   };
 }
 
-test('same site announcement is grouped once with each account read state', () => {
+test('same site announcement is grouped once with upstream receipts and local read kept separate', () => {
+  const localReadAt = '2026-12-25T01:00:00Z';
   const index = indexAnnouncements({
-    generatedAt: '2026-12-24T00:00:00Z',
+    generatedAt: '2026-12-25T01:00:01Z',
     sources: [
-      source(2, 1, [announcement(5, { readAt: '2026-12-24T01:00:00Z' })]),
+      source(2, 1, [announcement(5, { readAt: '2026-12-24T01:00:00Z', localReadAt })]),
       source(1, 1, [announcement(5), announcement(9)]),
     ],
   });
@@ -66,17 +72,26 @@ test('same site announcement is grouped once with each account read state', () =
   assert.equal(grouped.key, '1:5');
   assert.equal(grouped.recipients.length, 2);
   assert.deepEqual(grouped.recipients.map((recipient) => recipient.accountId), [1, 2]);
+  // Upstream rollup remains partial: account 1 has not read it upstream.
   assert.equal(grouped.unreadCount, 1);
   assert.equal(grouped.readState, 'partial');
+  // The local marker is independent and wins for this project's effective unread state.
+  assert.equal(grouped.localReadAt, localReadAt);
+  assert.equal(isAnnouncementPending(grouped), false);
+  assert.equal(announcementReadOrigin(grouped), 'local');
+  assert.equal(index.items.find((item) => item.id === 9)!.localReadAt, null);
 });
 
-test('all-read and all-unread states stay distinct', () => {
+test('upstream all-read/all-unread states stay distinct and local read does not rewrite receipts', () => {
   const allRead = indexAnnouncements({
     generatedAt: '',
     sources: [source(1, 1, [announcement(1, { readAt: '2026-12-24T00:00:00Z' })])],
   }).items[0];
   assert.equal(allRead.readState, 'read');
   assert.equal(allRead.unreadCount, 0);
+  assert.equal(allRead.localReadAt, null);
+  assert.equal(isAnnouncementPending(allRead), false);
+  assert.equal(announcementReadOrigin(allRead), 'upstream');
 
   const allUnread = indexAnnouncements({
     generatedAt: '',
@@ -84,6 +99,8 @@ test('all-read and all-unread states stay distinct', () => {
   }).items[0];
   assert.equal(allUnread.readState, 'unread');
   assert.equal(allUnread.unreadCount, 1);
+  assert.equal(isAnnouncementPending(allUnread), true);
+  assert.equal(announcementReadOrigin(allUnread), 'unread');
 });
 
 test('a failed source is unknown, never zero announcements', () => {
@@ -133,91 +150,165 @@ test('a failed source is unknown, never zero announcements', () => {
   assert.equal(isAnnouncementSourceOk({ ...source(1, 1, []), status: 'failed' } as never), false);
 });
 
-test('filter searches title, body, site and account with no-match behavior', () => {
+test('effective unread filter is local-first and search covers title, body, site and account', () => {
+  const localReadAt = '2026-12-25T02:00:00Z';
   const { items } = indexAnnouncements({
     generatedAt: '',
-    sources: [source(11, 3, [announcement(1, { title: 'Holiday maintenance', content: 'Gateway window' })])],
-  });
-  assert.equal(filterAnnouncements(items, { q: 'holiday', siteId: null, unreadOnly: false }).length, 1);
-  assert.equal(filterAnnouncements(items, { q: 'gateway', siteId: null, unreadOnly: false }).length, 1);
-  assert.equal(filterAnnouncements(items, { q: 'site-3', siteId: null, unreadOnly: false }).length, 1);
-  assert.equal(filterAnnouncements(items, { q: 'account-11', siteId: null, unreadOnly: false }).length, 1);
-  assert.equal(filterAnnouncements(items, { q: 'missing', siteId: null, unreadOnly: false }).length, 0);
-  assert.equal(filterAnnouncements(items, { q: '', siteId: 3, unreadOnly: false }).length, 1);
-  assert.equal(filterAnnouncements(items, { q: '', siteId: 4, unreadOnly: false }).length, 0);
-  assert.equal(filterAnnouncements(items, { q: '', siteId: null, unreadOnly: true }).length, 1);
-  assert.equal(
-    filterAnnouncements(
-      indexAnnouncements({
-        generatedAt: '',
-        sources: [source(1, 1, [announcement(1, { readAt: '2026-12-24T00:00:00Z' })])],
-      }).items,
-      { q: '', siteId: null, unreadOnly: true },
-    ).length,
-    0,
-  );
-});
-
-test('site options are unique and sorted; pagination clamps out-of-range pages', () => {
-  const index = indexAnnouncements({
-    generatedAt: '',
     sources: [
-      source(1, 2, [announcement(1)]),
-      source(2, 1, [announcement(2)]),
-      source(3, 2, [announcement(3)]),
+      source(11, 3, [
+        announcement(1, { title: 'Holiday maintenance', content: 'Gateway window', localReadAt }),
+        announcement(2, { title: 'Invoice help', content: 'Billing question' }),
+        announcement(3, { title: 'Already handled', content: 'Receipt', readAt: '2026-12-24T00:00:00Z' }),
+      ]),
     ],
   });
-  assert.deepEqual(announcementSiteOptions(index.items), [
+  assert.equal(items.length, 3);
+  assert.equal(isAnnouncementPending(items.find((item) => item.id === 1)!), false);
+  assert.equal(isAnnouncementPending(items.find((item) => item.id === 2)!), true);
+  assert.equal(isAnnouncementPending(items.find((item) => item.id === 3)!), false);
+  assert.deepEqual(
+    filterAnnouncements(items, { q: '', siteId: null, unreadOnly: true }).map((item) => item.id),
+    [2],
+  );
+  assert.equal(filterAnnouncements(items, { q: 'holiday', siteId: null, unreadOnly: false }).length, 1);
+  assert.equal(filterAnnouncements(items, { q: 'gateway', siteId: null, unreadOnly: false }).length, 1);
+  assert.equal(filterAnnouncements(items, { q: 'site-3', siteId: null, unreadOnly: false }).length, 3);
+  assert.equal(filterAnnouncements(items, { q: 'account-11', siteId: null, unreadOnly: false }).length, 3);
+  assert.equal(filterAnnouncements(items, { q: 'billing', siteId: null, unreadOnly: false }).length, 1);
+  assert.equal(filterAnnouncements(items, { q: 'missing', siteId: null, unreadOnly: false }).length, 0);
+  assert.equal(filterAnnouncements(items, { q: '', siteId: 3, unreadOnly: false }).length, 3);
+  assert.equal(filterAnnouncements(items, { q: '', siteId: 4, unreadOnly: false }).length, 0);
+});
+
+test('local read cache enrichment updates every source copy without touching upstream readAt', () => {
+  const response = {
+    generatedAt: '2026-12-25T00:00:00Z',
+    sources: [
+      source(1, 1, [announcement(5)]),
+      source(2, 1, [announcement(5, { readAt: '2026-12-24T00:00:00Z' })]),
+      source(3, 2, [announcement(5)]),
+    ],
+  };
+  const localReadAt = '2026-12-25T03:04:05Z';
+  const updated = applyAnnouncementLocalRead(response, 1, 5, localReadAt);
+  assert.equal(updated.sources[0].announcements[0].localReadAt, localReadAt);
+  assert.equal(updated.sources[1].announcements[0].localReadAt, localReadAt);
+  assert.equal(updated.sources[1].announcements[0].readAt, '2026-12-24T00:00:00Z');
+  assert.equal(updated.sources[2].announcements[0].localReadAt, undefined);
+  // Pure helper: original cache response is not mutated.
+  assert.equal(response.sources[0].announcements[0].localReadAt, undefined);
+  assert.equal(response.sources[1].announcements[0].readAt, '2026-12-24T00:00:00Z');
+  const indexed = indexAnnouncements(updated).items.find((item) => item.key === '1:5')!;
+  assert.equal(indexed.localReadAt, localReadAt);
+  assert.equal(indexed.readState, 'partial');
+  assert.equal(indexed.unreadCount, 1);
+});
+
+test('months use the business timezone and preserve newest-first item order', () => {
+  const { items } = indexAnnouncements({
+    generatedAt: '',
+    sources: [
+      source(1, 1, [
+        announcement(1, { createdAt: '2026-04-30T16:30:00Z', updatedAt: '2026-04-30T16:30:00Z' }),
+        announcement(2, { createdAt: '2026-12-24T02:00:00+08:00', updatedAt: '2026-12-24T02:00:00+08:00' }),
+        announcement(3, { createdAt: '2026-05-13T08:36:00+08:00', updatedAt: '2026-05-13T08:36:00+08:00' }),
+      ]),
+    ],
+  });
+  assert.equal(announcementMonthKey('2026-04-30T16:30:00Z', TZ), '2026-05');
+  assert.equal(announcementMonthKey('2026-04-30T16:30:00Z', 'UTC'), '2026-04');
+  const groups = groupAnnouncementsByMonth(items, TZ);
+  assert.deepEqual(groups.map((group) => group.key), ['2026-12', '2026-05']);
+  assert.deepEqual(groups[1].items.map((item) => item.id), [3, 1]);
+  assert.deepEqual(groups[0], { key: '2026-12', year: '2026', month: '12', items: [items[0]] });
+});
+
+test('site options, receipt totals and site coverage keep upstream receipts independent of local reads', () => {
+  const localReadAt = '2026-12-25T04:00:00Z';
+  const { items } = indexAnnouncements({
+    generatedAt: '',
+    sources: [
+      source(1, 2, [announcement(3, { readAt: '2026-12-24T00:00:00Z' })]),
+      source(2, 1, [
+        announcement(1, { readAt: '2026-12-24T00:00:00Z', localReadAt }),
+        announcement(2),
+      ]),
+      source(3, 1, [announcement(1), announcement(2, { readAt: '2026-12-24T00:00:00Z' })]),
+    ],
+  });
+  assert.deepEqual(announcementSiteOptions(items), [
     { siteId: 1, siteName: 'site-1' },
     { siteId: 2, siteName: 'site-2' },
   ]);
-  assert.equal(ANNOUNCEMENT_PAGE_SIZE, 6);
-  assert.equal(announcementPageCount(0), 1);
-  assert.equal(announcementPageCount(6), 1);
-  assert.equal(announcementPageCount(7), 2);
-  assert.equal(clampAnnouncementPage(5, 7), 2);
-  assert.equal(clampAnnouncementPage(0, 7), 1);
-  const many = Array.from({ length: 8 }, (_, i) => index.items[0]);
-  assert.equal(announcementPageSlice(many, 2).length, 2);
+  assert.deepEqual(announcementReceiptTotals(items), { read: 3, total: 5, unread: 2, percent: 60 });
+  const summaries = announcementSiteSummaries(items);
+  const site1 = summaries.find((site) => site.siteId === 1)!;
+  assert.equal(site1.accounts, 2);
+  assert.equal(site1.totalReceipts, 4);
+  assert.equal(site1.readReceipts, 2);
+  assert.equal(site1.unreadReceipts, 2);
+  // Both site-1 notices are pending here until item 1 gets a local read marker.
+  assert.equal(site1.pending, 1);
+  const beforeLocal = announcementSiteSummaries(indexAnnouncements({
+    generatedAt: '',
+    sources: [
+      source(1, 2, [announcement(3, { readAt: '2026-12-24T00:00:00Z' })]),
+      source(2, 1, [announcement(1, { readAt: '2026-12-24T00:00:00Z' }), announcement(2)]),
+      source(3, 1, [announcement(1), announcement(2, { readAt: '2026-12-24T00:00:00Z' })]),
+    ],
+  }).items).find((site) => site.siteId === 1)!;
+  assert.equal(beforeLocal.pending, 2);
+  assert.equal(beforeLocal.unreadReceipts, 2);
+  assert.equal(summaries[0].unreadReceipts >= summaries[summaries.length - 1].unreadReceipts, true);
 });
 
-test('route, menu, api client and namespace are wired for a new announcements page', () => {
+test('route, menu, API client and namespace are wired for the chronicle page and local read endpoint', () => {
   const routes = readFileSync(join(srcRoot, 'app/routes.ts'), 'utf8');
   const app = readFileSync(join(srcRoot, 'app/App.tsx'), 'utf8');
   const shell = readFileSync(join(srcRoot, 'app/AppShell.tsx'), 'utf8');
   const uiKit = readFileSync(join(srcRoot, 'app/ui-kit.ts'), 'utf8');
   const endpoints = readFileSync(join(srcRoot, 'api/endpoints.ts'), 'utf8');
+  const types = readFileSync(join(srcRoot, 'api/types.ts'), 'utf8');
   const page = readFileSync(join(srcRoot, 'features/announcements/AnnouncementsPage.tsx'), 'utf8');
 
   assert.ok(routes.includes("'/announcements': () => import('@/features/announcements/AnnouncementsPage')"));
-  assert.ok(app.includes('const AnnouncementsPage = lazy(routeChunks[\'/announcements\']);'));
+  assert.ok(app.includes("const AnnouncementsPage = lazy(routeChunks['/announcements']);"));
   assert.ok(app.includes('<Route path="/announcements" element={<AnnouncementsPage />} />'));
   assert.ok(shell.includes("'/announcements': 'nav.announcements'"));
   assert.ok(shell.includes("key: '/announcements'"));
   assert.ok(uiKit.includes("route: '/announcements'"));
-  assert.ok(endpoints.includes("announcements: () => get<AnnouncementListResponse>(`${ADMIN}/announcements`)"));
+  assert.ok(endpoints.includes('announcements: () => get<AnnouncementListResponse>(`${ADMIN}/announcements`)'));
+  assert.ok(endpoints.includes('markAnnouncementRead: (input: AnnouncementLocalReadInput) =>'));
+  assert.ok(endpoints.includes('post<AnnouncementLocalReadResponse>(`${ADMIN}/announcements/read`, input)'));
+  assert.ok(types.includes('localReadAt?: string;'));
+  assert.ok(types.includes('export interface AnnouncementLocalReadResponse'));
   assert.ok(page.includes('api.announcements'));
+  assert.ok(page.includes('api.markAnnouncementRead'));
+  assert.ok(page.includes('applyAnnouncementLocalRead'));
   assert.ok(page.includes('renderAnnouncementHtml'));
+  assert.ok(page.includes('renderAnnouncementInline'));
   assert.ok(page.includes('dangerouslySetInnerHTML={{ __html: html }}'));
   assert.equal(page.includes('dangerouslySetInnerHTML={{ __html: item.content'), false);
-  assert.equal(page.includes('dangerouslySetInnerHTML={{ __html: selected.content'), false);
-  assert.equal(page.includes('markRead'), false);
+  assert.equal(page.includes('dangerouslySetInnerHTML={{ __html: item.title'), false);
   assert.equal(page.includes('http://'), false);
   assert.equal(page.includes('https://'), false);
+  assert.equal(page.includes('@heroui/react'), false);
+  assert.ok(page.includes("from 'antd'"));
 });
 
-test('filters are URL-backed with announcement-prefixed parameters', () => {
+test('chronicle filters and expanded item are URL-backed with announcement-prefixed parameters', () => {
   const page = readFileSync(join(srcRoot, 'features/announcements/AnnouncementsPage.tsx'), 'utf8');
-  for (const key of ['announcementQ', 'announcementSite', 'announcementRead', 'announcementPage']) {
+  for (const key of ['announcementQ', 'announcementSite', 'announcementRead', 'announcementItem', 'announcementMonth']) {
     assert.ok(page.includes(`'${key}'`), `missing URL parameter ${key}`);
   }
+  assert.equal(page.includes("page: 'announcementPage'"), false);
   assert.ok(page.includes('useSearchParams'));
   assert.ok(page.includes('setSearchParams((previous) => {'));
   assert.ok(page.includes('const next = new URLSearchParams(previous);'));
-  assert.ok(page.includes("{ replace: true }"));
+  assert.ok(page.includes('{ replace: true }'));
 });
 
-test('both locales ship the announcements namespace and the new navigation label', () => {
+test('both locales ship the chronicle namespace, local-read wording and new error code', () => {
   const zh = JSON.parse(readFileSync(join(srcRoot, 'locales/zh-CN/announcements.json'), 'utf8'));
   const en = JSON.parse(readFileSync(join(srcRoot, 'locales/en-US/announcements.json'), 'utf8'));
   const keys = (value: unknown, prefix = ''): string[] => {
@@ -227,6 +318,11 @@ test('both locales ship the announcements namespace and the new navigation label
     return [prefix];
   };
   assert.deepEqual(keys(zh).sort(), keys(en).sort());
+  for (const key of ['tags.localRead', 'timeline.localRead', 'timeline.localUnread', 'read.markFailed', 'coverage.title']) {
+    const [group, leaf] = key.split('.');
+    assert.equal(typeof zh[group][leaf], 'string', `zh missing ${key}`);
+    assert.equal(typeof en[group][leaf], 'string', `en missing ${key}`);
+  }
   const commonZh = JSON.parse(readFileSync(join(srcRoot, 'locales/zh-CN/common.json'), 'utf8'));
   const commonEn = JSON.parse(readFileSync(join(srcRoot, 'locales/en-US/common.json'), 'utf8'));
   assert.equal(commonZh.nav.announcements, '公告');
@@ -234,6 +330,7 @@ test('both locales ship the announcements namespace and the new navigation label
   for (const language of ['zh-CN', 'en-US']) {
     const errors = JSON.parse(readFileSync(join(srcRoot, 'locales', language, 'errors.json'), 'utf8'));
     assert.equal(typeof errors.announcements_fetch_failed, 'string');
+    assert.equal(typeof errors.invalid_announcement_read, 'string');
   }
 });
 
@@ -291,6 +388,20 @@ test('announcement HTML sanitizer is whitelist-only and blocks active content', 
   const pkg = JSON.parse(readFileSync(join(webRoot, 'package.json'), 'utf8'));
   assert.ok(pkg.dependencies.marked);
   assert.ok(pkg.dependencies.dompurify);
+});
+
+test('title inline rendering is a narrow whitelist and plain snippets reuse the safe body pipeline', () => {
+  assert.deepEqual(ANNOUNCEMENT_INLINE_TAGS, ['strong', 'b', 'em', 'i', 'del', 's', 'code', 'br']);
+  for (const tag of ['a', 'img', 'script', 'iframe', 'svg', 'p', 'div']) {
+    assert.equal(ANNOUNCEMENT_INLINE_TAGS.includes(tag), false, `${tag} must not be allowed in titles`);
+  }
+  const helper = readFileSync(join(srcRoot, 'features/announcements/announcement-markdown.ts'), 'utf8');
+  assert.match(helper, /export function renderAnnouncementInline/);
+  assert.match(helper, /marked\.parseInline\(content/);
+  assert.match(helper, /ALLOWED_TAGS: ANNOUNCEMENT_INLINE_TAGS/);
+  assert.match(helper, /ALLOWED_ATTR: \[\]/);
+  assert.match(helper, /export function announcementPlainText/);
+  assert.match(helper, /renderAnnouncementHtml\(content\)/);
 });
 
 test('page source stays free of hardcoded CJK and uses the antd-only registered kit', () => {

@@ -140,6 +140,8 @@ func Mount(mux *http.ServeMux, d Deps) {
 
 	// 用户可见公告的只读聚合（FR-UP-044 / FR-UI-040）；逐来源失败仍 200。
 	mux.HandleFunc("GET "+prefix+"/announcements", h.listAnnouncements)
+	// FR-UP-045：只记录本项目管理员已读，不回写上游、不改变账号 read_at。
+	mux.HandleFunc("POST "+prefix+"/announcements/read", h.markAnnouncementLocallyRead)
 }
 
 type handler struct {

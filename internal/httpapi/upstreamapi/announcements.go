@@ -41,20 +41,32 @@ type announcementSourceResponse struct {
 }
 
 type announcementItemResponse struct {
-	ID         int64      `json:"id"`
-	Title      string     `json:"title"`
-	Content    string     `json:"content"`
-	NotifyMode string     `json:"notifyMode"`
-	StartsAt   *time.Time `json:"startsAt,omitempty"`
-	EndsAt     *time.Time `json:"endsAt,omitempty"`
-	ReadAt     *time.Time `json:"readAt,omitempty"`
-	CreatedAt  time.Time  `json:"createdAt"`
-	UpdatedAt  time.Time  `json:"updatedAt"`
+	ID          int64      `json:"id"`
+	Title       string     `json:"title"`
+	Content     string     `json:"content"`
+	NotifyMode  string     `json:"notifyMode"`
+	StartsAt    *time.Time `json:"startsAt,omitempty"`
+	EndsAt      *time.Time `json:"endsAt,omitempty"`
+	ReadAt      *time.Time `json:"readAt,omitempty"`
+	LocalReadAt *time.Time `json:"localReadAt,omitempty"`
+	CreatedAt   time.Time  `json:"createdAt"`
+	UpdatedAt   time.Time  `json:"updatedAt"`
 }
 
 type announcementListResponse struct {
 	GeneratedAt time.Time                    `json:"generatedAt"`
 	Sources     []announcementSourceResponse `json:"sources"`
+}
+
+type announcementReadRequest struct {
+	SiteID int64 `json:"siteId"`
+	ID     int64 `json:"id"`
+}
+
+type announcementReadResponse struct {
+	SiteID      int64     `json:"siteId"`
+	ID          int64     `json:"id"`
+	LocalReadAt time.Time `json:"localReadAt"`
 }
 
 type announcementSourceJob struct {
@@ -122,10 +134,57 @@ func (h *handler) listAnnouncements(w http.ResponseWriter, r *http.Request) {
 	}
 	wg.Wait()
 
+	// FR-UP-045：localReadAt 是 ModelHarbor 自己的已读时间，独立于上游 readAt。
+	// 本地标记读取失败时不能把“未知是否已读”静默降级成全未读。
+	localReads, err := h.deps.Store.ListAnnouncementLocalReads(r.Context())
+	if err != nil {
+		h.storeError(w, err, domain.CodeStorageError)
+		return
+	}
+	for sourceIndex := range results {
+		source := &results[sourceIndex]
+		for itemIndex := range source.Announcements {
+			item := &source.Announcements[itemIndex]
+			if readAt, ok := localReads[persistence.AnnouncementReadKey{
+				SiteID: source.SiteID, AnnouncementID: item.ID,
+			}]; ok {
+				at := readAt.UTC()
+				item.LocalReadAt = &at
+			}
+		}
+	}
+
 	h.noStore(w)
 	httpx.WriteJSON(w, http.StatusOK, announcementListResponse{
 		GeneratedAt: h.now(),
 		Sources:     results,
+	})
+}
+
+// markAnnouncementLocallyRead 记录管理员在本项目看过某条公告。
+// FR-UP-045：只写本地 announcement_local_reads，不访问上游、不改账号 read_at；
+// 同一 (siteId,id) 重复提交幂等并返回首次写入的时间。
+func (h *handler) markAnnouncementLocallyRead(w http.ResponseWriter, r *http.Request) {
+	if h.deps.Store == nil {
+		h.fail(w, http.StatusInternalServerError, domain.CodeStorageError, "公告本地已读状态暂不可用")
+		return
+	}
+	var request announcementReadRequest
+	if !h.readJSON(w, r, &request) {
+		return
+	}
+	if request.SiteID <= 0 || request.ID <= 0 {
+		h.fail(w, http.StatusBadRequest, domain.CodeInvalidAnnouncementRead, "公告标识非法")
+		return
+	}
+	readAt, err := h.deps.Store.MarkAnnouncementLocallyRead(r.Context(), request.SiteID, request.ID, h.now())
+	if err != nil {
+		h.storeError(w, err, domain.CodeSiteNotFound)
+		return
+	}
+	h.noStore(w)
+	httpx.WriteJSON(w, http.StatusOK, announcementReadResponse{
+		SiteID: request.SiteID, ID: request.ID, LocalReadAt: readAt.UTC(),
 	})
 }
 

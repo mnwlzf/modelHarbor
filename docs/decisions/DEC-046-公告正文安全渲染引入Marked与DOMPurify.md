@@ -1,6 +1,6 @@
 # DEC-046 公告正文安全渲染引入 Marked 与 DOMPurify
 
-- 状态：已采纳
+- 状态：已采纳（本地已读与标题行内渲染的后续边界见 DEC-049）
 - 日期：2026-12-24
 - 影响需求：FR-UI-040、FR-UP-044、FR-FE-006、FR-UI-010、FR-LIB-005、FR-LIB-008
 - 背景：Sub2API 的 `UserAnnouncement.content` 是上游管理员编写的 Markdown/HTML（参考实现用
@@ -26,7 +26,8 @@
 - 与参考实现的差异：Sub2API 使用 `marked@^17.0.1` + `dompurify@^3.5.0`，只调用
   `DOMPurify.sanitize(html)` 默认配置并 `v-html` 渲染。本仓库升级到当前解析版本
   `17.0.6`/`3.5.2`，并收窄为明确白名单、禁用媒体/嵌入与 data 属性；这是为了同时满足
-  FR-UI-010（浏览器不直连第三方）与更小的 XSS 暴露面。公告仍不可编辑、不标记已读。
+  FR-UI-010（浏览器不直连第三方）与更小的 XSS 暴露面。公告仍不可编辑、不写回上游标记已读；
+  管理员在本项目的本地已读由 DEC-049 单独记录，不改变本决策的正文白名单。
 - 备选与未选原因：
   - `react-markdown` + `rehype-raw` + `rehype-sanitize`：需三套依赖且要额外配置 schema，
     与本项目参考实现不一致；不选。

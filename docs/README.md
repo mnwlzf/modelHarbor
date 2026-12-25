@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档集编号 | MH-SPEC |
-| 版本 | 1.73 |
+| 版本 | 1.74 |
 | 状态 | 基线（Baseline） |
 | 适用系统 | ModelHarbor（Go 网关 + React 管理台），代码基线 `E:\zf\ModelHarbor` |
 | 编写依据 | 现有实现（代码）、`docs/` 下既有设计与实测记录、原始手写说明 `详细说明.md` |
@@ -63,6 +63,7 @@
 - [DEC-044 路由塔台快照新增流量统计窗口](decisions/DEC-044-路由塔台快照新增流量统计窗口.md)（FR-UI-034、FR-FE-006）：`GET /model-pool-routing/snapshot` 新增可选 `window=7d|30d|all`（缺省 `7d`），仅按请求 `started_at_ms` UTC 包含式区间过滤 `proxy_requests` 与所属 `proxy_attempts`；站点、账号、Key、目录与探测证据保持当前全量状态，`meta.schema=2` 新增 `window`/`windowStartUtc`；前端 `/routing` 页头新增「近 7 天 / 近 30 天 / 全部」分段与 URL `window`，不同窗口独立缓存，`all` 仅手动刷新；非法窗口 400 `invalid_filter`。
 - [DEC-046 公告正文安全渲染引入 Marked 与 DOMPurify](decisions/DEC-046-公告正文安全渲染引入Marked与DOMPurify.md)（FR-UI-040、FR-UI-010、FR-FE-006）：公告页正文按上游 Markdown/HTML 经 `marked` + `DOMPurify` 白名单安全渲染，禁图片/脚本/iframe/style/form 等，外链新标签页加固；新增直接依赖 `marked@^17.0.6`（MIT）与 `dompurify@^3.5.2`（MPL-2.0 OR Apache-2.0），仅公告懒加载 chunk 加载。
 - [DEC-043 盈亏分析每日存档与指定业务日查询](decisions/DEC-043-盈亏分析每日存档与指定业务日查询.md)（FR-BILL-044/048、FR-UI-035、NFR-REL-009）：每个已结束业务日在业务日次日 06:00（业务时区）截档时点后封存一份单日 Margin Lens 快照到 `profit_daily_archives`；**归档时刻的分组/用户排除口径（行级 `scopeState`）与 Key 归属固化，后续口径修改不改写已封存业务日**；迟到费用回写仍归属原业务日，归档后 30 天内由后台按本地永久账本刷新存档成本/探测证据（只改成本侧，防退化守卫）；`/profit/margin` 已封存日只读本地存档、未封存且在 30 天回看内实时、更早未存档日 `not_archived`（金额全 `null`），窗口可混合并存并新增 `archive` 元数据与 `partial` 状态；页面工具栏新增「指定日期」单日查看。
+- [DEC-049 公告页采用年表布局并新增本地已读标记](decisions/DEC-049-公告年表与本地已读标记.md)（FR-UP-045、FR-UI-040、FR-FE-006）：`/announcements` 按用户选定方案 03 改为月份索引条 + 纵向时间轴原地展开 + 右侧上游账号回执覆盖；新增本地表 `announcement_local_reads(site_id,announcement_id,local_read_at)` 只记录管理员在本项目首次展开时间，`GET /api/v1/admin/announcements` 附加可选 `localReadAt`，`POST /api/v1/admin/announcements/read {siteId,id}` 幂等写本地，不调用上游、不改变账号 `readAt`。有效待读=本地未读且上游非全读；展开成功才显示「本项目已读」，失败不误标；未读筛选刚读完保留至收起；标题行内 Markdown 窄白名单。最终验证：`go test ./... -count=1` 全包通过；`npm --prefix web run check` 388/388 且 typecheck/i18n/ui/theme/lint 全绿；`npm --prefix web run build`、`node scripts/check-spec.mjs --strict` 通过；真实快照构建页 74 项 headless Edge 走查通过。
 - [DEC-048 探测调度公平与失败分级](decisions/DEC-048-探测调度公平与失败分级.md)（FR-POOL-042~046）：健康复核 P0（按 `valid_until` EDF）优先于同 Key 其他模型/协议的恢复，存在健康通过行时 recovery 每 4 个可恢复轮次最多 1 次；真实成功流量只续期同 `(Key, 上游模型, 上游协议)` 的 `passed` 24h 租约；决策表增 `model/protocol/client_protocol/selected/slack_ms` 观测；`Trigger` 仅唤醒，新增定向复测 `POST /tokens/{id}/probes/trigger`；连续第 3 次 403 路径级拒绝休眠 24h，明确能力失败 24h→7d，传输退避加 ≤10% 抖动；余额/快照等治理阻塞不探测。同步 MH-SPEC-04 1.12、10 1.51、11 1.95。
 - [plan-mainline.md](plan-mainline.md)：M0 主链路实施计划、任务拆分、验收证据与 M0 差距（不是需求；冲突时以分册为准）。
 - [plan-frontend.md](plan-frontend.md)：M1 前端基线（React 管理台）范围、页面→API 映射、文件地图、验证证据与已知缺口（不是需求；冲突时以分册为准）。
@@ -233,3 +234,4 @@ NFR-<域>-<三位序号>     非功能需求（Non-Functional Requirement）
 | 1.71 | 2026-12-24 | 新增 DEC-048 探测调度公平与失败分级（FR-POOL-042~046）：健康复核按 valid_until EDF 优先于同 Key 其他模型/协议恢复，recovery 1/4 配额；真实流量续期同三元组 passed 租约；决策表增 model/protocol/client_protocol/selected/slack_ms；Trigger 仅唤醒 + 定向触发端点；连续第 3 次 403 路径休眠 24h，能力失败 24h→7d，传输退避加 ≤10% 抖动；治理阻塞停探。同步 MH-SPEC-04 1.12、10 1.51、11 1.95。 |
 | 1.72 | 2026-12-25 | 合并 origin/main 374aec3（远程 4 提交：分发 Key 实际并发列、倒挂自动禁用保护及半开恢复、探测调度公平与失败分级）后补漏：DEC-048 新增的 `invalid_probe_target`/`probe_target_not_found` 缺中英文 `errors.json`，`i18n:check` 报 4 项缺失；补齐双语文案并扩展 `web/tests/probe-settings.test.ts` 覆盖两码。合并后验证：`go test ./... -count=1`、`go vet ./...`、gofmt/diff 检查、`node scripts/check-spec.mjs --strict --code internal`、`npm --prefix web run check` 385/385 与 `npm --prefix web run build` 全部通过；同步 MH-SPEC-13 1.27、11 1.96。 |
 | 1.73 | 2026-12-25 | 新增 FR-UI-042 模型探测 · 流程画布页签：`/runtime/probe/canvas` 与 `/runtime/probe` 共用 `ProcessTabs` 并预留后续视图；真实 ledger + keySources → `CanvasModel`（五节点 / 状态 / 分页实例），ledger 新增 `siteProbeUsage` 主动探测站点用量；`ProcessCanvas` 画布平移缩放、连线/分支/循环、节点属性面板与本地化真实计数；`canvas-model.test.ts` 18 项、`canvas-page.test.ts` 契约测试。同步 MH-SPEC-08 2.03、10 1.52、11 1.97、13 1.28。 |
+| 1.74 | 2026-12-25 | 新增 DEC-049（FR-UP-045 / FR-UI-040 / FR-FE-006）：公告页按用户选定方案 03 重做为年表（月份索引、原地展开、来源覆盖）；新增 `announcement_local_reads` 与 `GET /announcements` 可选 `localReadAt`、`POST /announcements/read` 幂等本地标记（不调用上游、不改 readAt）；有效待读本地覆盖上游部分未读，失败不误标，未读筛选读完保留至收起；标题行内安全渲染。同步 MH-SPEC-02 1.13、08 2.04、10 1.53、11 1.98、13 1.29、15 1.55；Go 定向测试、前端 announcements 14/14、真实快照构建页 headless Edge 74 项通过。 |

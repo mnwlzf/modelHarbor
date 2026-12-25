@@ -2717,6 +2717,8 @@ export interface AnnouncementItem {
   startsAt?: string;
   endsAt?: string;
   readAt?: string;
+  // FR-UP-045: ModelHarbor-local read timestamp; never written back to Sub2API.
+  localReadAt?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -2734,4 +2736,15 @@ export interface AnnouncementSource {
 export interface AnnouncementListResponse {
   generatedAt: string;
   sources: AnnouncementSource[];
+}
+
+export interface AnnouncementLocalReadInput {
+  siteId: number;
+  id: number;
+}
+
+export interface AnnouncementLocalReadResponse {
+  siteId: number;
+  id: number;
+  localReadAt: string;
 }

@@ -1,75 +1,94 @@
 {
   "page": {
     "title": "公告",
-    "subtitle": "汇总已连接 Sub2API 账号当前可见的公告",
+    "subtitle": "按发布时间回看站点公告，展开即可读全文与逐账号回执。",
     "updatedAt": "上次读取：{{time}}",
     "refresh": "刷新公告",
-    "sourceHint": "仅读取已启用且配置了管理凭证的 Sub2API 账号"
+    "sourceHint": "只读聚合 · 数据来自本次管理 API 读取"
   },
   "summary": {
-    "announcements": "公告",
-    "unread": "未读",
-    "sources": "已读取账号",
-    "failures": "读取失败",
-    "sourcesDetail": "{{ok}} / {{total}} 个账号",
-    "failedDetail": "{{count}} 个账号读取失败，结果可能不完整"
+    "aria": "公告时间概况",
+    "totalUnit": "条公告 · {{sites}} 个站点",
+    "pendingUnit": "条待读",
+    "allRead": "全部已读",
+    "locateHint": "展开并滚动到第一条待读公告；再次点击可切换下一条",
+    "monthIndexAria": "月份索引",
+    "monthLabel": "{{month}}月",
+    "monthCount": "{{count}} 条",
+    "monthNodeTitle": "筛选 {{year}} 年 {{month}} 月 · {{count}} 条公告",
+    "emptyMonths": "当前筛选下没有可定位的月份",
+    "readNote": "{{read}} / {{total}} 回执已读 · {{ok}} / {{sources}} 来源正常",
+    "readNoteFailed": "{{read}} / {{total}} 回执已读 · {{failed}} 个来源读取失败"
   },
   "filters": {
     "search": "搜索标题、正文、站点或账号",
     "searchAria": "搜索公告",
-    "site": "全部站点",
-    "siteAria": "按站点筛选公告",
+    "statusAria": "按阅读状态筛选",
     "all": "全部",
     "unread": "未读",
     "clear": "清除筛选"
   },
+  "timeline": {
+    "regionAria": "公告年表",
+    "monthLabel": "{{year}} 年 {{month}} 月",
+    "monthCount": "{{count}} 条公告",
+    "expand": "展开全文",
+    "collapse": "收起",
+    "published": "发布 {{time}}",
+    "updated": "更新 {{time}}",
+    "validity": "生效：{{range}}",
+    "validityImmediate": "立即生效",
+    "validityNever": "长期有效",
+    "validityRange": "{{start}} → {{end}}",
+    "receipts": "阅读回执",
+    "localRead": "本项目已读于 {{time}}",
+    "localUnread": "尚未在本项目打开",
+    "receiptCount": "{{read}} / {{total}} 已读",
+    "recipientRead": "已读 {{time}}",
+    "recipientUnread": "未读",
+    "retained": "刚读，保留至收起"
+  },
   "tags": {
+    "localRead": "本项目已读",
+    "upstreamRead": "账号已读",
     "unread": "未读",
-    "read": "已读",
-    "partial": "部分未读",
     "popup": "弹窗提醒",
     "silent": "静默"
   },
-  "list": {
-    "recipients": "{{count}} 个账号可见",
-    "unreadRecipients": "{{count}} 个账号未读",
-    "publishedAt": "发布于 {{time}}",
-    "open": "查看全文",
-    "pageInfo": "{{from}}–{{to}} 条，共 {{total}} 条"
+  "coverage": {
+    "aria": "来源阅读覆盖",
+    "kicker": "来源覆盖",
+    "title": "账号回执进度",
+    "percentAria": "全部账号回执已读比例",
+    "note": "{{read}} / {{total}} 份账号回执已读 · {{sources}}",
+    "sourcesOk": "{{ok}} / {{total}} 个来源读取正常",
+    "sourcesFailed": "{{count}} 个来源读取失败，结果可能不完整",
+    "siteTitle": "点击筛选 {{site}} 的公告",
+    "siteReadUnit": "已读",
+    "siteCount": "{{count}} 条公告 · {{accounts}} 个账号",
+    "siteUnread": "{{count}} 份回执未读",
+    "foot": "点击站点可筛选年表；页面只读，展开公告不会改变上游已读状态。"
   },
-  "drawer": {
-    "title": "公告详情",
-    "content": "公告正文",
-    "recipients": "可见账号",
-    "account": "账号",
-    "site": "站点",
-    "readStatus": "阅读状态",
-    "readAt": "已读于 {{time}}",
-    "unread": "未读",
-    "validity": "生效时间",
-    "published": "发布时间",
-    "updated": "更新时间",
-    "notifyMode": "提醒方式",
-    "immediate": "立即生效",
-    "never": "长期有效",
-    "validityRange": "{{start}} → {{end}}",
-    "close": "关闭"
+  "read": {
+    "markFailed": "公告已展开，但本项目已读状态保存失败：{{reason}}"
   },
   "state": {
     "loading": "正在读取公告…",
-    "emptyTitle": "暂无公告",
-    "emptyDescription": "已连接的 Sub2API 账号当前没有可见公告。",
-    "noSourceTitle": "还没有可读取的账号",
-    "noSourceDescription": "请先在「上游 › 账号」接入已启用且配置了管理凭证的 Sub2API 账号。",
-    "noMatchTitle": "没有符合条件的公告",
-    "noMatchDescription": "调整搜索或筛选后再试。",
     "errorTitle": "公告加载失败",
     "errorDescription": "无法读取公告列表，请重试。",
     "allFailedTitle": "所有账号来源都读取失败",
     "allFailedDescription": "无法确认当前是否有公告，请先处理以下来源的错误。",
     "partialTitle": "部分账号读取失败，结果可能不完整",
     "partialDescription": "以下账号本次未能读取；它们是否收到公告仍然未知。",
-    "gotoAccounts": "前往账号"
+    "noSourceTitle": "还没有可读取的账号",
+    "noSourceDescription": "请先在「上游 › 账号」接入已启用且配置了管理凭证的 Sub2API 账号。",
+    "gotoAccounts": "前往账号",
+    "emptyTitle": "暂无公告",
+    "emptyDescription": "已连接的 Sub2API 账号当前没有可见公告。",
+    "noMatchTitle": "没有符合条件的公告",
+    "noMatchDescription": "调整搜索、站点、月份或阅读状态后再试。",
+    "sourceUnknownTitle": "已读取来源暂无公告",
+    "sourceUnknownDescription": "另有 {{count}} 个来源读取失败，是否收到公告仍然未知。"
   },
   "actions": {
     "retry": "重试"
