@@ -96,11 +96,14 @@ test('both languages ship the tabs and probe keys with identical key sets', () =
   assert.deepEqual(sets.get('zh-CN'), sets.get('en-US'));
 });
 
-test('the probe error code is localized in both languages', () => {
+test('the probe error codes are localized in both languages', () => {
+  const codes = ['invalid_probe_settings', 'invalid_probe_target', 'probe_target_not_found'];
   for (const language of ['zh-CN', 'en-US']) {
     const errors = locale(language, 'errors');
-    assert.equal(typeof errors.invalid_probe_settings, 'string', `${language}: errors.invalid_probe_settings`);
-    assert.ok(errors.invalid_probe_settings.trim().length > 0, `${language}: empty errors.invalid_probe_settings`);
+    for (const code of codes) {
+      assert.equal(typeof errors[code], 'string', `${language}: errors.${code}`);
+      assert.ok(errors[code].trim().length > 0, `${language}: empty errors.${code}`);
+    }
   }
 });
 
