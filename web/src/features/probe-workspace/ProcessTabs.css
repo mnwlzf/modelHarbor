@@ -1,0 +1,106 @@
+/* FR-UI-042: compact shared view switcher for /runtime/probe and /runtime/probe/canvas.
+   All colors come from the semantic theme tokens so both themes stay legible. */
+
+.mh-probe-tabs {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 30px;
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--mh-text-secondary);
+}
+
+.mh-probe-tabs-list,
+.mh-probe-tabs-reserved {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.mh-probe-tabs-sep {
+  flex: none;
+  width: 1px;
+  height: 16px;
+  background: var(--mh-border-subtle);
+}
+
+.mh-probe-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--mh-text-secondary);
+  font-size: 11px;
+  font-weight: 560;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+a.mh-probe-tab:hover {
+  color: var(--mh-text);
+  background: var(--mh-bg-sunken);
+}
+
+a.mh-probe-tab:focus-visible {
+  outline: 2px solid var(--mh-brand);
+  outline-offset: 1px;
+}
+
+.mh-probe-tab.is-active {
+  border-color: color-mix(in srgb, var(--mh-brand) 30%, transparent);
+  background: color-mix(in srgb, var(--mh-brand) 10%, var(--mh-bg-container));
+  color: var(--mh-brand);
+  font-weight: 680;
+}
+
+.mh-probe-tab.is-reserved {
+  cursor: not-allowed;
+  color: var(--mh-text-tertiary);
+  opacity: 0.72;
+}
+
+.mh-probe-tab.is-reserved em {
+  display: inline-flex;
+  align-items: center;
+  height: 15px;
+  padding: 0 4px;
+  border: 1px solid var(--mh-border-subtle);
+  border-radius: 4px;
+  color: var(--mh-text-tertiary);
+  font-family: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+  font-size: 8px;
+  font-style: normal;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .mh-probe-tabs {
+    flex-wrap: wrap;
+    gap: 4px 6px;
+  }
+
+  .mh-probe-tab {
+    padding: 0 8px;
+  }
+
+  .mh-probe-tabs-sep {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mh-probe-tab {
+    transition: none;
+  }
+}

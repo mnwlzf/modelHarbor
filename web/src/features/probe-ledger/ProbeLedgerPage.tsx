@@ -28,6 +28,7 @@ import { useRuntime } from '@/app/runtime';
 import i18n from '@/i18n';
 import { errorText } from '@/lib/errors';
 import { DASH, formatDateTime, formatNumber, formatShortTime } from '@/lib/format';
+import { ProcessTabs } from '@/features/probe-workspace/ProcessTabs';
 import {
   LEDGER_ISSUES,
   LEDGER_SORTS,
@@ -1167,6 +1168,7 @@ export default function ProbeLedgerPage() {
   if (loading) {
     return (
       <div className="mh-ledger-page" aria-busy="true">
+        <ProcessTabs active="ledger" />
         {header}
         <div className="mh-ledger-state">
           <Spin size="large" />
@@ -1179,6 +1181,7 @@ export default function ProbeLedgerPage() {
   if (!model) {
     return (
       <div className="mh-ledger-page">
+        <ProcessTabs active="ledger" />
         {header}
         <div className="mh-ledger-state">
           <Alert
@@ -1509,6 +1512,7 @@ export default function ProbeLedgerPage() {
 
   return (
     <div className="mh-ledger-page">
+      <ProcessTabs active="ledger" />
       {header}
 
       <section className="mh-ledger-strip" aria-label={tr('strip.aria')}>

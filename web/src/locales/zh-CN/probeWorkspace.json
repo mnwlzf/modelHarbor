@@ -1,0 +1,198 @@
+{
+  "tabs": {
+    "aria": "探测视图",
+    "ledger": "因果台账",
+    "canvas": "流程画布",
+    "timeline": "调度时间线",
+    "more": "更多视图",
+    "reserved": "预留",
+    "reservedHint": "预留视图，暂未开放"
+  },
+  "canvas": {
+    "title": "模型探测 · 流程画布",
+    "tag": "只读快照 · 五阶段",
+    "subtitle": "从候选入口、队列、门禁到执行与下一轮；同一份探测台账的流程视图。",
+    "snapshot": "快照 {{time}} · {{timeZone}}",
+    "snapshotTitle": "generatedAt {{generatedAt}}",
+    "refresh": "重算视图",
+    "refreshing": "读取中…",
+    "refreshed": "已重算视图并重新读取本地快照",
+    "refreshFailed": "刷新失败：{{message}}",
+    "loading": "正在读取探测流程快照…",
+    "errorTitle": "流程画布读取失败",
+    "retry": "重试",
+    "emptyTitle": "暂无可展示的流程数据",
+    "emptyDescription": "当前探测台账里还没有可绘制的目标；首次探测完成或快照更新后再查看。",
+    "emptyAction": "重新读取快照",
+    "node": {
+      "entry": {
+        "name": "入口校验",
+        "eyebrow": "每把 Key 先过门",
+          "headline": "{{ready}} 可进入 · {{disabled}} 已停用",
+        "caption": "站点 / 账号 / Key 已启用，探测与自动探测已打开；账号不在退避期。",
+        "metricUnit": "可进入"
+      },
+      "queue": {
+        "name": "选路排队",
+        "eyebrow": "每把 Key 每轮只挑 1 条",
+          "headline": "P0 {{p0}} · P1 {{p1}} · P2 {{p2}}",
+        "caption": "先人工点名，再 P0 健康复核，再恢复；同一 Key 有健康证据时，恢复每 4 个机会最多 1 次。",
+        "metricUnit": "条待命"
+      },
+      "gates": {
+        "name": "共享闸门",
+        "eyebrow": "站点 / 账号 / Key 共用",
+          "headline": "预算挡住 {{budget}} · 可放行 {{pass}} · 等待 {{waiting}}",
+        "caption": "站点短退避、站点访问预算、账号退避与 Key 并发名额共用；人工点名不能跳过短退避。",
+        "metricUnit": "条被预算挡住"
+      },
+      "execute": {
+        "name": "执行探测",
+        "eyebrow": "真实发请求 · 近 1 小时",
+          "headline": "{{passed}} 通过 · {{failed}} 失败 · {{retry}} 重试",
+        "caption": "主动探测同一时间最多 3 条；新 Key 的首探队列另算，不计入这里的执行次数。",
+        "metricUnit": "次执行"
+      },
+      "next": {
+        "name": "下一轮",
+        "eyebrow": "释放名额 · 回到入口",
+          "headline": "健康 {{healthy}} · 到期 {{due}} · 等待 {{waiting}}",
+        "caption": "写下结果与调度决策 → 释放 Key 探测名额 → 下一轮从入口重新判断；证据池状态就是这一轮的落点。",
+        "metricUnit": "条仍有效"
+      }
+    },
+    "state": {
+      "ready": {
+        "label": "可进入本轮",
+        "description": "站点、账号、Key、探测开关与自动探测都已打开，且账号不在退避期。"
+      },
+      "disabled": {
+        "label": "已停用 / 跳过",
+        "description": "站点、账号、上游 Key、探测开关或自动探测关闭；本轮不联网、不消耗预算。"
+      },
+      "account_backoff": {
+        "label": "账号退避中",
+        "description": "账号级退避尚未结束；同一账号下的所有路径先等待。"
+      },
+      "p0": {
+        "label": "P0 健康复核",
+        "description": "曾经通过，已到复核点或已过期；最先补健康证据。"
+      },
+      "p1": {
+        "label": "P1 恢复",
+        "description": "失败 / 重试项到点，按恢复优先级排队。"
+      },
+      "p2": {
+        "label": "P2 能力复验",
+        "description": "明确能力失败后的再次确认；间隔 24 小时或 7 天。"
+      },
+      "traffic": {
+        "label": "真实流量续期",
+        "description": "真实成功流量刚续期，恢复暂缓。"
+      },
+      "gate_wait": {
+        "label": "共享闸门等待",
+        "description": "账号或站点退避尚未结束，暂时不参与选路。"
+      },
+      "idle": {
+        "label": "尚未到点",
+        "description": "证据仍有效，还没到复核窗口。"
+      },
+      "off": {
+        "label": "不参与调度",
+        "description": "入口条件不满足，不进入本轮选路。"
+      },
+      "other": {
+        "label": "其他",
+        "description": "未能归入以上状态。"
+      },
+      "budget": {
+        "label": "站点小时预算已满",
+        "description": "到期复核 / 恢复已经该跑，但站点 30 次/小时预算已用完。"
+      },
+      "pass": {
+        "label": "可放行待执行",
+        "description": "已经到点且没有被站点预算或退避挡住，等待下一轮选中。"
+      },
+      "account": {
+        "label": "账号退避中",
+        "description": "账号级退避未结束，整个账号先等待。"
+      },
+      "site_gate": {
+        "label": "站点短退避中",
+        "description": "站点刚发生传输问题，所有模型与 Key 共用 1 分钟短退避。"
+      },
+      "waiting": {
+        "label": "等待窗口",
+        "description": "失败 / 重试项还在退避，或真实流量刚续期。"
+      },
+      "passed": {
+        "label": "通过",
+        "description": "上游返回成功且有可用内容，证据重新计时。"
+      },
+      "failed": {
+        "label": "失败",
+        "description": "返回明确失败；按失败类型写入能力、账号或路径状态。"
+      },
+      "retry": {
+        "label": "重试",
+        "description": "暂时性失败；旧证据保留，本条退避后重试。"
+      },
+      "healthy": {
+        "label": "健康有效",
+        "description": "已通过且仍在有效期，还没到复核时间；等待复核窗口。"
+      },
+      "review_due": {
+        "label": "到复核点",
+        "description": "已通过且仍有效，但已到复核时间；下一轮进入 P0 健康复核。"
+      },
+      "expired": {
+        "label": "已过期待复核",
+        "description": "已通过但有效期已过；下一轮进入 P0 健康复核。"
+      },
+      "recovery_due": {
+        "label": "到期待恢复",
+        "description": "失败 / 重试项已到下次探测时间；下一轮进入 P1 / P2。"
+      },
+      "recovery_waiting": {
+        "label": "退避等待",
+        "description": "失败 / 重试项还没到下次探测时间；继续退避等待。"
+      },
+      "traffic_fresh": {
+        "label": "流量续期",
+        "description": "失败 / 重试项刚被真实成功流量续期，恢复暂缓。"
+      }
+    },
+    "labels": {
+      "canvasAria": "探测流程画布：从候选入口经队列、门禁、执行到下一轮",
+      "toolbarAria": "画布缩放与适配",
+      "zoomOut": "缩小画布",
+      "zoomIn": "放大画布",
+      "fit": "适应窗口",
+      "minimapAria": "画布缩略图",
+      "hint": "拖动空白处平移 · 按住 Ctrl 滚轮缩放 · 双击空白处适应窗口",
+      "inspectorAria": "节点详情面板",
+      "close": "关闭节点详情",
+      "prev": "上一页",
+      "next": "下一页",
+      "page": "第 {{page}} / {{total}} 页",
+      "evidenceUnit": "条证据",
+      "eventUnit": "条执行记录",
+      "empty": "当前快照没有可展示的流程数据",
+      "emptyState": "这个状态当前没有实例",
+      "statusStages": "5 个阶段节点",
+      "statusBranches": "2 个等待分支",
+      "statusLoop": "1 条循环",
+      "snapshot": "快照 {{time}}",
+      "loop": "写下结果 · 释放名额 · 下一轮重新判断",
+      "other": "其他",
+      "skipName": "跳过本轮",
+      "skipEyebrow": "退出本轮",
+      "skipUnit": "条已停用",
+      "skipNote": "不联网 · 不消耗预算",
+      "waitName": "等待窗口",
+      "waitEyebrow": "暂不进入执行",
+      "waitUnit": "条等待中"
+    }
+  }
+}

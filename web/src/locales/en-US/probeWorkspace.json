@@ -1,0 +1,198 @@
+{
+  "tabs": {
+    "aria": "Probe views",
+    "ledger": "Causal ledger",
+    "canvas": "Process canvas",
+    "timeline": "Scheduling timeline",
+    "more": "More views",
+    "reserved": "Reserved",
+    "reservedHint": "Reserved view, not available yet"
+  },
+  "canvas": {
+    "title": "Model probing · Process canvas",
+    "tag": "Read-only snapshot · 5 stages",
+    "subtitle": "From candidate entry and queue through gates to execution and the next round; the flow view of the same probe ledger.",
+    "snapshot": "Snapshot {{time}} · {{timeZone}}",
+    "snapshotTitle": "generatedAt {{generatedAt}}",
+    "refresh": "Recompute view",
+    "refreshing": "Reading…",
+    "refreshed": "View recomputed from the local snapshot",
+    "refreshFailed": "Refresh failed: {{message}}",
+    "loading": "Reading the probe flow snapshot…",
+    "errorTitle": "Could not read the probe flow canvas",
+    "retry": "Retry",
+    "emptyTitle": "No flow data to display yet",
+    "emptyDescription": "The current probe ledger has no targets to draw yet; come back after the first probe completes or the snapshot updates.",
+    "emptyAction": "Reload snapshot",
+    "node": {
+      "entry": {
+        "name": "Entry check",
+        "eyebrow": "Every key passes the gate first",
+          "headline": "{{ready}} ready · {{disabled}} disabled",
+        "caption": "Site, account and key are enabled, probing and auto-probing are on, and the account is not backing off.",
+        "metricUnit": "eligible"
+      },
+      "queue": {
+        "name": "Route queue",
+        "eyebrow": "One lane per key each round",
+          "headline": "P0 {{p0}} · P1 {{p1}} · P2 {{p2}}",
+        "caption": "Manual picks come first, then P0 health rechecks, then recovery; with health evidence a key recovers at most once per four opportunities.",
+        "metricUnit": "queued"
+      },
+      "gates": {
+        "name": "Shared gates",
+        "eyebrow": "Shared by site / account / key",
+          "headline": "budget {{budget}} · passed {{pass}} · waiting {{waiting}}",
+        "caption": "Site short backoff, site visit budget, account backoff and key concurrency slots all apply here; a manual pick cannot skip a short backoff.",
+        "metricUnit": "blocked by budget"
+      },
+      "execute": {
+        "name": "Run probes",
+        "eyebrow": "Real requests · last hour",
+          "headline": "{{passed}} passed · {{failed}} failed · {{retry}} retry",
+        "caption": "At most 3 active probes run at once; the first-probe queue for new keys is separate and not counted here.",
+        "metricUnit": "runs"
+      },
+      "next": {
+        "name": "Next round",
+        "eyebrow": "Release slots · back to entry",
+          "headline": "healthy {{healthy}} · due {{due}} · waiting {{waiting}}",
+        "caption": "Write the result and scheduling decision → release the key's probe slot → the next round judges again from entry; the evidence pool is where this round lands.",
+        "metricUnit": "still valid"
+      }
+    },
+    "state": {
+      "ready": {
+        "label": "Ready this round",
+        "description": "Site, account and key are enabled, probing and auto-probing are on, and the account is not backing off."
+      },
+      "disabled": {
+        "label": "Disabled / skipped",
+        "description": "Site, account, upstream key, probe switch or auto-probe is off; no network and no budget is used this round."
+      },
+      "account_backoff": {
+        "label": "Account backing off",
+        "description": "Account-level backoff has not ended; every path under the account waits first."
+      },
+      "p0": {
+        "label": "P0 health recheck",
+        "description": "Passed before and now due for review or expired; health evidence is restored first."
+      },
+      "p1": {
+        "label": "P1 recovery",
+        "description": "Failed or retrying items are due and queue by recovery priority."
+      },
+      "p2": {
+        "label": "P2 capability recheck",
+        "description": "Recheck after an explicit capability failure; after 24 hours or 7 days."
+      },
+      "traffic": {
+        "label": "Traffic renewal",
+        "description": "Recent real successful traffic renewed the evidence; recovery is deferred."
+      },
+      "gate_wait": {
+        "label": "Shared gate wait",
+        "description": "Account or site backoff has not ended; not routed for now."
+      },
+      "idle": {
+        "label": "Not due yet",
+        "description": "Evidence is still valid and the review window has not arrived yet."
+      },
+      "off": {
+        "label": "Out of scheduling",
+        "description": "Entry conditions are not met, so this round skips routing."
+      },
+      "other": {
+        "label": "Other",
+        "description": "Could not be classified into the states above."
+      },
+      "budget": {
+        "label": "Site hourly budget used up",
+        "description": "Review or recovery is due, but the site's 30/hour budget is used up."
+      },
+      "pass": {
+        "label": "Cleared, waiting to run",
+        "description": "Due and not blocked by site budget or backoff; waiting to be picked this round."
+      },
+      "account": {
+        "label": "Account backing off",
+        "description": "Account-level backoff has not ended; the whole account waits first."
+      },
+      "site_gate": {
+        "label": "Site short backoff",
+        "description": "A transport issue just hit the site; all models and keys share a 1-minute short backoff."
+      },
+      "waiting": {
+        "label": "Waiting window",
+        "description": "Failed or retrying items are still backing off, or real traffic just renewed them."
+      },
+      "passed": {
+        "label": "Passed",
+        "description": "The upstream succeeded with usable content; evidence is re-timed."
+      },
+      "failed": {
+        "label": "Failed",
+        "description": "An explicit failure; the failure class updates capability, account or path state."
+      },
+      "retry": {
+        "label": "Retrying",
+        "description": "Transient failure; old evidence is kept and this item retries after backoff."
+      },
+      "healthy": {
+        "label": "Healthy",
+        "description": "Passed and still valid; the review time has not arrived, waiting for the review window."
+      },
+      "review_due": {
+        "label": "Review due",
+        "description": "Passed and still valid, but the review time has arrived; next round enters P0 health recheck."
+      },
+      "expired": {
+        "label": "Expired, awaiting review",
+        "description": "Passed but the validity window has passed; next round enters P0 health recheck."
+      },
+      "recovery_due": {
+        "label": "Recovery due",
+        "description": "A failed or retrying item's next probe time has arrived; next round enters P1 / P2."
+      },
+      "recovery_waiting": {
+        "label": "Backoff wait",
+        "description": "A failed or retrying item's next probe time has not arrived; keep waiting in backoff."
+      },
+      "traffic_fresh": {
+        "label": "Traffic renewed",
+        "description": "A failed or retrying item was renewed by real successful traffic; recovery is deferred."
+      }
+    },
+    "labels": {
+      "canvasAria": "Probe flow canvas: from candidate entry through queue, gates and execution to the next round",
+      "toolbarAria": "Canvas zoom and fit",
+      "zoomOut": "Zoom out",
+      "zoomIn": "Zoom in",
+      "fit": "Fit to view",
+      "minimapAria": "Canvas minimap",
+      "hint": "Drag empty space to pan · Ctrl + wheel to zoom · Double-click empty space to fit",
+      "inspectorAria": "Node details panel",
+      "close": "Close node details",
+      "prev": "Previous page",
+      "next": "Next page",
+      "page": "Page {{page}} / {{total}}",
+      "evidenceUnit": "evidence items",
+      "eventUnit": "execution records",
+      "empty": "No probe flow data in this snapshot",
+      "emptyState": "No instances in this state",
+      "statusStages": "5 stage nodes",
+      "statusBranches": "2 wait branches",
+      "statusLoop": "1 loop",
+      "snapshot": "Snapshot {{time}}",
+      "loop": "Write results · release slots · re-evaluate next round",
+      "other": "Other",
+      "skipName": "Skip this round",
+      "skipEyebrow": "Exit this round",
+      "skipUnit": "disabled",
+      "skipNote": "No network · no budget",
+      "waitName": "Waiting window",
+      "waitEyebrow": "Not executing yet",
+      "waitUnit": "waiting"
+    }
+  }
+}

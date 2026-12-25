@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档集编号 | MH-SPEC |
-| 版本 | 1.72 |
+| 版本 | 1.73 |
 | 状态 | 基线（Baseline） |
 | 适用系统 | ModelHarbor（Go 网关 + React 管理台），代码基线 `E:\zf\ModelHarbor` |
 | 编写依据 | 现有实现（代码）、`docs/` 下既有设计与实测记录、原始手写说明 `详细说明.md` |
@@ -232,3 +232,4 @@ NFR-<域>-<三位序号>     非功能需求（Non-Functional Requirement）
 | 1.70 | 2026-12-24 | 同日修订 DEC-047 倒挂保护为半开恢复语义（FR-DK-038、FR-BILL-049、FR-UI-041；不改 FR-RT-049 请求链路）：禁用 30min 到期无条件恢复放行并转 `observing`（`until` 零、`observeAfter` 为新证据水位），删除提前续禁/5 分钟阈值；仅恢复后新流量产生的已对账报价（`Store.FreshPricingEvidence`，请求开始时间严格晚于水位）仍倒挂才重新禁用 30min，已恢复推进水位继续放行，无新证据/读取失败/未知也继续放行；手动 released 窗口结束按放行起点之后新证据判断；过期 blocked/released 不由存储层丢弃，交巡检转换 observing 并持久化水位。新增 `TestFreshPricingEvidenceOnlyCountsRequestsAfterWatermark`、`TestApplyScanHalfOpenLifecycle`、`TestApplyScanReleasedWindowAndFreshEvidence` 等回归；前端中英文说明与 `web/tests/inversion-guard.test.ts` 同步。同步 MH-SPEC-03 1.11、07 1.30、08 2.02、10 1.50、11 1.94、13 1.26、15 1.54、DEC-047。 |
 | 1.71 | 2026-12-24 | 新增 DEC-048 探测调度公平与失败分级（FR-POOL-042~046）：健康复核按 valid_until EDF 优先于同 Key 其他模型/协议恢复，recovery 1/4 配额；真实流量续期同三元组 passed 租约；决策表增 model/protocol/client_protocol/selected/slack_ms；Trigger 仅唤醒 + 定向触发端点；连续第 3 次 403 路径休眠 24h，能力失败 24h→7d，传输退避加 ≤10% 抖动；治理阻塞停探。同步 MH-SPEC-04 1.12、10 1.51、11 1.95。 |
 | 1.72 | 2026-12-25 | 合并 origin/main 374aec3（远程 4 提交：分发 Key 实际并发列、倒挂自动禁用保护及半开恢复、探测调度公平与失败分级）后补漏：DEC-048 新增的 `invalid_probe_target`/`probe_target_not_found` 缺中英文 `errors.json`，`i18n:check` 报 4 项缺失；补齐双语文案并扩展 `web/tests/probe-settings.test.ts` 覆盖两码。合并后验证：`go test ./... -count=1`、`go vet ./...`、gofmt/diff 检查、`node scripts/check-spec.mjs --strict --code internal`、`npm --prefix web run check` 385/385 与 `npm --prefix web run build` 全部通过；同步 MH-SPEC-13 1.27、11 1.96。 |
+| 1.73 | 2026-12-25 | 新增 FR-UI-042 模型探测 · 流程画布页签：`/runtime/probe/canvas` 与 `/runtime/probe` 共用 `ProcessTabs` 并预留后续视图；真实 ledger + keySources → `CanvasModel`（五节点 / 状态 / 分页实例），ledger 新增 `siteProbeUsage` 主动探测站点用量；`ProcessCanvas` 画布平移缩放、连线/分支/循环、节点属性面板与本地化真实计数；`canvas-model.test.ts` 18 项、`canvas-page.test.ts` 契约测试。同步 MH-SPEC-08 2.03、10 1.52、11 1.97、13 1.28。 |

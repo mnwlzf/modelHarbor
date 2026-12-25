@@ -226,6 +226,44 @@ func (s *Store) ListSiteFirstReadUsage(ctx context.Context, now time.Time) ([]Pr
 	return out, wrap("list site first read usage", rows.Err())
 }
 
+// ListSiteProbeUsage 返回每个站点（含没有任何主动探测读记录的站点，真实 0）的
+// model_pool_origin_reads 主动探测用量：minuteUsed = 最近 60s 内 origin='site:<id>'
+// AND kind='probe' 的 SUM(request_count)，hourUsed = 最近 1h 的同口径合计。
+//
+// 与 ListSiteFirstReadUsage 同口径：窗口以 now 切边界，等价于现有
+// CountOriginReads(..., now.Add(-window)) 的 at >= since，按 at_ms 比较真实时刻；
+// 只做一次聚合查询，结果按 siteId 稳定升序，供共享闸门判断站点探测预算。
+func (s *Store) ListSiteProbeUsage(ctx context.Context, now time.Time) ([]ProbeLedgerSiteUsage, error) {
+	minuteSince := now.Add(-ProbeLedgerMinuteWindow)
+	hourSince := now.Add(-ProbeLedgerHourWindow)
+	rows, err := s.db.QueryContext(ctx, `
+		WITH windowed AS (
+			SELECT origin,
+			       COALESCE(SUM(CASE WHEN at_ms >= ? THEN request_count ELSE 0 END), 0) AS minute_used,
+			       COALESCE(SUM(request_count), 0) AS hour_used
+			FROM model_pool_origin_reads
+			WHERE kind = 'probe' AND at_ms >= ?
+			GROUP BY origin
+		)
+		SELECT s.id, COALESCE(w.minute_used, 0), COALESCE(w.hour_used, 0)
+		FROM sites s
+		LEFT JOIN windowed w ON w.origin = 'site:' || s.id
+		ORDER BY s.id`, minuteSince.UnixMilli(), hourSince.UnixMilli())
+	if err != nil {
+		return nil, wrap("list site probe usage", err)
+	}
+	defer rows.Close()
+	out := make([]ProbeLedgerSiteUsage, 0)
+	for rows.Next() {
+		var item ProbeLedgerSiteUsage
+		if err := rows.Scan(&item.SiteID, &item.MinuteUsed, &item.HourUsed); err != nil {
+			return nil, wrap("scan site probe usage", err)
+		}
+		out = append(out, item)
+	}
+	return out, wrap("list site probe usage", rows.Err())
+}
+
 // ListAllPoolConfigs 读取所有 model_pool_config 行并解码为现有 ModelPoolConfig JSON；
 // 与 GetPoolState 一致，解码后执行 Normalize（空 '{}' 行回填默认值）。只查一次，不逐个 N+1。
 func (s *Store) ListAllPoolConfigs(ctx context.Context) ([]ProbeLedgerTokenConfig, error) {

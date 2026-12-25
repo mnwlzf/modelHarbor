@@ -1,0 +1,478 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { routeChunks, routeForPath } from '../src/app/routes.ts';
+import { ROUTE_KITS } from '../src/app/ui-kit.ts';
+import { FLUSH_ROUTES, isFlushRoute } from '../src/app/page-layout.ts';
+
+// FR-UI-042: static / contract checks for the probe workspace canvas tab.
+//
+// The behaviour of the pure canvas model (state membership, real counts, budget and
+// snapshot-time semantics) is covered by canvas-model.test.ts. This file pins the
+// integration seams that a model-only test cannot see: the lazy route and flush
+// layout registration, the shared ProcessTabs on both workspace views, the aligned
+// probeWorkspace dictionaries, the read-only API surface, numeric headline
+// interpolation, and the full-height / no-page-scroll CSS contract.
+
+const here = dirname(fileURLToPath(import.meta.url));
+const webRoot = resolve(here, '..');
+const srcRoot = join(webRoot, 'src');
+const repoRoot = resolve(webRoot, '..');
+
+const LEDGER_ROUTE = '/runtime/probe';
+const CANVAS_ROUTE = '/runtime/probe/canvas';
+
+const CANVAS_PAGE = 'features/probe-workspace/ProbeCanvasPage.tsx';
+const CANVAS_PAGE_CSS = 'features/probe-workspace/ProbeCanvasPage.css';
+const PROCESS_TABS = 'features/probe-workspace/ProcessTabs.tsx';
+const PROCESS_TABS_CSS = 'features/probe-workspace/ProcessTabs.css';
+const PROCESS_CANVAS = 'features/probe-canvas/ProcessCanvas.tsx';
+const PROCESS_CANVAS_CSS = 'features/probe-canvas/ProcessCanvas.css';
+const CANVAS_MODEL = 'features/probe-canvas/canvas-model.ts';
+const CANVAS_CONTRACT = 'features/probe-canvas/canvas-contract.ts';
+
+function source(relative: string): string {
+  return readFileSync(join(srcRoot, relative), 'utf8');
+}
+
+function repoFile(relative: string): string {
+  return readFileSync(join(repoRoot, relative), 'utf8');
+}
+
+function locale(language: string, namespace: string): Record<string, any> {
+  return JSON.parse(readFileSync(join(srcRoot, 'locales', language, `${namespace}.json`), 'utf8'));
+}
+
+function flattenKeys(value: unknown, prefix = '', out = new Set<string>()): Set<string> {
+  if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+    for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+      flattenKeys(item, prefix ? `${prefix}.${key}` : key, out);
+    }
+  } else if (prefix) {
+    out.add(prefix);
+  }
+  return out;
+}
+
+function hasKey(dictionary: Record<string, any>, key: string): boolean {
+  return flattenKeys(dictionary).has(key);
+}
+
+/** Remove comments so "must not mention X" checks cannot trip over explanatory prose. */
+function stripComments(content: string): string {
+  return content
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/(^|[^:])\/\/.*$/gm, '$1');
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+/** First flat CSS rule block for an exact selector. */
+function cssRule(css: string, selector: string): string {
+  const needle = `${selector} {`;
+  const start = css.indexOf(needle);
+  assert.ok(start >= 0, `missing CSS rule ${selector}`);
+  const end = css.indexOf('}', start);
+  assert.ok(end > start, `unterminated CSS rule ${selector}`);
+  return css.slice(start, end + 1);
+}
+
+function headlinePlaceholders(text: string): string[] {
+  return [...text.matchAll(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g)].map((match) => match[1]).sort();
+}
+
+const pageSource = source(CANVAS_PAGE);
+const pageCss = source(CANVAS_PAGE_CSS);
+const tabsSource = source(PROCESS_TABS);
+const tabsCss = source(PROCESS_TABS_CSS);
+const canvasSource = source(PROCESS_CANVAS);
+const canvasCss = source(PROCESS_CANVAS_CSS);
+const modelSource = source(CANVAS_MODEL);
+const contractSource = source(CANVAS_CONTRACT);
+const ledgerPageSource = source('features/probe-ledger/ProbeLedgerPage.tsx');
+const appSource = source('app/App.tsx');
+const shellSource = source('app/AppShell.tsx');
+
+test('the canvas route is registered as its own lazy antd page and keeps the flush layout', () => {
+  // routes.ts: separate chunk with the page loader.
+  assert.equal(typeof routeChunks[CANVAS_ROUTE], 'function', 'routes.ts must register the /runtime/probe/canvas chunk');
+  assert.notEqual(routeChunks[CANVAS_ROUTE], routeChunks[LEDGER_ROUTE], 'canvas and ledger must be separate lazy chunks');
+  assert.equal(routeForPath(CANVAS_ROUTE), CANVAS_ROUTE);
+  assert.equal(routeForPath(`${CANVAS_ROUTE}/entry`), CANVAS_ROUTE, 'nested canvas paths resolve to the canvas page');
+  assert.equal(routeForPath(LEDGER_ROUTE), LEDGER_ROUTE);
+  assert.equal(
+    Object.keys(routeChunks).filter((path) => path.startsWith(`${LEDGER_ROUTE}/`)).join(','),
+    CANVAS_ROUTE,
+    'only the canvas tab is a real route; reserved tabs must stay placeholders',
+  );
+
+  // App.tsx: lazily loaded component + nested shell route.
+  assert.match(appSource, /const ProbeCanvasPage = lazy\(routeChunks\['\/runtime\/probe\/canvas'\]\);/);
+  assert.match(appSource, /<Route path="\/runtime\/probe\/canvas" element=\{<ProbeCanvasPage \/>\} \/>/);
+  assert.match(appSource, /<Route path="\/runtime\/probe" element=\{<ProbeLedgerPage \/>\} \/>/);
+
+  // ui-kit.ts: exactly one antd registration; the page file exists.
+  const entry = ROUTE_KITS.find((item) => item.route === CANVAS_ROUTE);
+  assert.ok(entry, 'ui-kit.ts is missing the canvas route');
+  assert.equal(entry.file, 'features/probe-workspace/ProbeCanvasPage');
+  assert.equal(entry.kit, 'antd');
+  assert.equal(ROUTE_KITS.filter((item) => item.route === CANVAS_ROUTE).length, 1);
+  assert.equal(existsSync(join(srcRoot, `${entry.file}.tsx`)), true);
+
+  // page-layout.ts: flush / full-height content area, same as the ledger.
+  assert.ok(FLUSH_ROUTES.includes(CANVAS_ROUTE), 'FLUSH_ROUTES must include /runtime/probe/canvas');
+  assert.ok(FLUSH_ROUTES.includes(LEDGER_ROUTE));
+  assert.equal(isFlushRoute(CANVAS_ROUTE), true);
+  assert.equal(isFlushRoute(`${CANVAS_ROUTE}/entry`), true);
+  assert.equal(isFlushRoute('/runtime/probe-other'), false, 'the new route must not be a prefix match for unrelated paths');
+
+  // AppShell: /runtime/probe/canvas resolves to the existing 模型探测 nav item and
+  // breadcrumb (运行 › 模型探测) through the pageLabelKeys prefix fallback.
+  const labelStart = shellSource.indexOf('const pageLabelKeys');
+  assert.ok(labelStart >= 0, 'missing pageLabelKeys in AppShell');
+  const labelEnd = shellSource.indexOf('};', labelStart);
+  const labelBlock = shellSource.slice(labelStart, labelEnd);
+  assert.ok(labelBlock.includes(`'${LEDGER_ROUTE}': 'nav.modelProbe'`), '模型探测 nav label is missing');
+  assert.equal(labelBlock.includes(`'${CANVAS_ROUTE}'`), false, 'the canvas tab shares the 模型探测 nav item, not a new one');
+  assert.match(shellSource, /Object\.keys\(pageLabelKeys\)\.find\(/);
+  assert.match(shellSource, /location\.pathname\.startsWith\(`\$\{key\}\/`\)/);
+});
+
+test('both workspace pages render the shared ProcessTabs with the correct active view', () => {
+  // Ledger page: tabs stay mounted in loading, error and data states.
+  assert.match(ledgerPageSource, /import \{ ProcessTabs \} from '@\/features\/probe-workspace\/ProcessTabs';/);
+  assert.equal(
+    (ledgerPageSource.match(/<ProcessTabs active="ledger" \/>/g) ?? []).length,
+    3,
+    'ProbeLedgerPage must render ProcessTabs in loading, error and data states',
+  );
+  assert.equal(ledgerPageSource.includes('<ProcessTabs active="canvas"'), false);
+
+  // Canvas page: one return path; tabs render before the header in every state.
+  assert.match(pageSource, /import \{ ProcessTabs \} from '\.\/ProcessTabs';/);
+  const renderedTabs = (pageSource.match(/<ProcessTabs active="canvas" \/>/g) ?? []).length;
+  assert.equal(renderedTabs, 1, 'ProbeCanvasPage must render the canvas ProcessTabs');
+  assert.ok(
+    pageSource.indexOf('<ProcessTabs active="canvas" />') < pageSource.indexOf('{header}'),
+    'tabs must sit above the page header',
+  );
+  assert.match(pageSource, /className="mh-probe-canvas-page"/);
+
+  // ProcessTabs: sibling links, correct targets and active semantics.
+  assert.match(tabsSource, /import \{ Link \} from 'react-router-dom';/);
+  const ledgerLinkAt = tabsSource.indexOf(`to="${LEDGER_ROUTE}"`);
+  const canvasLinkAt = tabsSource.indexOf(`to="${CANVAS_ROUTE}"`);
+  assert.ok(ledgerLinkAt >= 0, 'missing the ledger tab link');
+  assert.ok(canvasLinkAt > ledgerLinkAt, 'canvas tab link must follow the ledger tab link');
+  assert.match(tabsSource, /active === 'ledger' \? ' is-active' : ''/);
+  assert.match(tabsSource, /active === 'ledger' \? 'page' : undefined/);
+  assert.match(tabsSource, /active === 'canvas' \? ' is-active' : ''/);
+  assert.match(tabsSource, /active === 'canvas' \? 'page' : undefined/);
+  assert.match(tabsSource, /aria-current=\{active === 'ledger' \? 'page' : undefined\}/);
+  assert.match(tabsSource, /aria-current=\{active === 'canvas' \? 'page' : undefined\}/);
+
+  // Reserved tabs: non-interactive placeholders, no links / routes behind them.
+  const reservedAt = tabsSource.indexOf('mh-probe-tabs-reserved');
+  assert.ok(reservedAt >= 0, 'missing the reserved-tabs group');
+  const reserved = tabsSource.slice(reservedAt);
+  assert.equal((reserved.match(/aria-disabled="true"/g) ?? []).length, 2, 'two reserved placeholders expected');
+  assert.equal((reserved.match(/className="mh-probe-tab is-reserved"/g) ?? []).length, 2);
+  assert.equal((reserved.match(/title=\{t\('tabs\.reservedHint'\)\}/g) ?? []).length, 2);
+  assert.equal((reserved.match(/\{t\('tabs\.reserved'\)\}/g) ?? []).length, 2, 'each reserved entry needs its badge');
+  assert.ok(reserved.includes("t('tabs.timeline')"), 'the scheduling-timeline placeholder is missing');
+  assert.ok(reserved.includes("t('tabs.more')"), 'the more-views placeholder is missing');
+  assert.equal(reserved.includes('<Link'), false, 'reserved tabs must not be links');
+  assert.equal(reserved.includes('<button'), false, 'reserved tabs must not be clickable buttons');
+  for (const placeholder of ['/runtime/probe/timeline', '/runtime/probe/more']) {
+    assert.equal(Object.keys(routeChunks).includes(placeholder), false, `reserved path must not be routable: ${placeholder}`);
+  }
+
+  // Shared tab styles use semantic theme tokens, not hardcoded palette colors.
+  assert.match(tabsCss, /\.mh-probe-tab\.is-reserved \{/);
+  assert.match(tabsCss, /var\(--mh-brand\)/);
+  assert.match(tabsCss, /@media \(prefers-reduced-motion: reduce\)/);
+});
+
+test('probeWorkspace dictionaries exist in both languages with aligned canvas.node and canvas.state keys', () => {
+  // i18n auto-discovers every locales/<language>/<namespace>.json file, so adding
+  // the files is the registration; keep the glob contract pinned.
+  const i18nSource = source('i18n/index.ts');
+  assert.ok(i18nSource.includes("import.meta.glob('../locales/*/*.json', { eager: true })"));
+
+  const zh = locale('zh-CN', 'probeWorkspace');
+  const en = locale('en-US', 'probeWorkspace');
+  assert.deepEqual(
+    [...flattenKeys(zh)].sort(),
+    [...flattenKeys(en)].sort(),
+    'zh-CN and en-US probeWorkspace dictionaries must expose identical keys',
+  );
+  assert.equal(/[\u3400-\u4dbf\u4e00-\u9fff]/.test(JSON.stringify(en)), false, 'en-US probeWorkspace must not carry CJK copy');
+
+  for (const language of ['zh-CN', 'en-US'] as const) {
+    const messages = locale(language, 'probeWorkspace');
+    for (const tab of ['aria', 'ledger', 'canvas', 'timeline', 'more', 'reserved', 'reservedHint']) {
+      assert.ok(isNonEmptyString(messages.tabs?.[tab]), `${language}: tabs.${tab} must be a non-empty string`);
+    }
+    for (const field of ['title', 'tag', 'subtitle', 'snapshot', 'refresh', 'loading', 'errorTitle', 'emptyTitle']) {
+      assert.ok(isNonEmptyString(messages.canvas?.[field]), `${language}: canvas.${field} must be a non-empty string`);
+    }
+    for (const node of ['entry', 'queue', 'gates', 'execute', 'next']) {
+      for (const field of ['name', 'eyebrow', 'headline', 'caption', 'metricUnit']) {
+        assert.ok(
+          isNonEmptyString(messages.canvas?.node?.[node]?.[field]),
+          `${language}: canvas.node.${node}.${field} must be a non-empty string`,
+        );
+      }
+    }
+  }
+
+  // Every static node/state text key referenced by ProcessCanvas must exist in both
+  // locales (these are literal lookup tables, so i18n:check cannot see them as t()).
+  for (const match of canvasSource.matchAll(/canvas\.(?:node|state)\.[A-Za-z0-9_.]+/g)) {
+    const key = match[0];
+    assert.ok(hasKey(zh, key), `zh-CN probeWorkspace is missing ${key}`);
+    assert.ok(hasKey(en, key), `en-US probeWorkspace is missing ${key}`);
+  }
+  const nodeKeys = new Set(
+    [...canvasSource.matchAll(/canvas\.node\.([a-z]+)\.(name|eyebrow|headline|caption|metricUnit)/g)]
+      .map((match) => `${match[1]}.${match[2]}`),
+  );
+  assert.equal(nodeKeys.size, 25, 'expected 5 nodes x 5 localized text fields');
+  const stateKeys = new Set(
+    [...canvasSource.matchAll(/canvas\.state\.([a-z_]+)\.label/g)].map((match) => match[1]),
+  );
+  assert.equal(
+    stateKeys.size,
+    [...canvasSource.matchAll(/canvas\.state\.([a-z_]+)\.description/g)].length,
+    'every localized state needs both label and description keys',
+  );
+  assert.ok(stateKeys.size >= 20, 'the canvas state vocabulary must be localized');
+  for (const state of stateKeys) {
+    for (const language of ['zh-CN', 'en-US'] as const) {
+      const messages = locale(language, 'probeWorkspace');
+      assert.ok(isNonEmptyString(messages.canvas?.state?.[state]?.label), `${language}: missing canvas.state.${state}.label`);
+      assert.ok(
+        isNonEmptyString(messages.canvas?.state?.[state]?.description),
+        `${language}: missing canvas.state.${state}.description`,
+      );
+    }
+  }
+
+  // Every literal t('...') call in the new UI files must resolve in both dictionaries.
+  for (const [name, content] of Object.entries({
+    'ProbeCanvasPage.tsx': pageSource,
+    'ProcessTabs.tsx': tabsSource,
+    'ProcessCanvas.tsx': canvasSource,
+  })) {
+    for (const match of content.matchAll(/(?<![\w.])t\(\s*'([^']+)'/g)) {
+      const key = match[1];
+      assert.ok(hasKey(zh, key), `${name}: zh-CN probeWorkspace is missing literal t key ${key}`);
+      assert.ok(hasKey(en, key), `${name}: en-US probeWorkspace is missing literal t key ${key}`);
+    }
+  }
+});
+
+test('the canvas page reads only ledger + keySources and derives the view through buildCanvasModel', () => {
+  assert.match(pageSource, /import \{ buildCanvasModel \} from '@\/features\/probe-canvas\/canvas-model';/);
+  assert.match(pageSource, /import \{ ProcessCanvas \} from '@\/features\/probe-canvas\/ProcessCanvas';/);
+  assert.match(pageSource, /import \{ ProcessTabs \} from '\.\/ProcessTabs';/);
+
+  const apiMembers = [...pageSource.matchAll(/\bapi\.(\w+)/g)].map((match) => match[1]);
+  assert.deepEqual(
+    [...new Set(apiMembers)].sort(),
+    ['keySources', 'probeFlowLedger'],
+    'the canvas page must call only the two read-only snapshot endpoints',
+  );
+  assert.equal(apiMembers.length, 2, 'each read-only endpoint is wired exactly once');
+
+  // Same query keys / polling cadence as the ledger, so both tabs share one snapshot.
+  assert.match(pageSource, /queryKey: \['probe-flow-ledger'\]/);
+  assert.match(pageSource, /queryKey: \['key-sources'\]/);
+  assert.match(pageSource, /queryFn: api\.probeFlowLedger/);
+  assert.match(pageSource, /queryFn: api\.keySources/);
+  assert.match(pageSource, /refetchInterval: 30_000/);
+  assert.equal((pageSource.match(/refetchInterval: 30_000/g) ?? []).length, 1, 'only the ledger poll carries the 30s interval');
+
+  // The model is built from both snapshot sources + runtime tz/locale, and the derived
+  // model alone is handed to the pure canvas.
+  assert.match(
+    pageSource,
+    /buildCanvasModel\(ledgerQuery\.data, keySourcesQuery\.data, \{ timeZone, locale \}\)/,
+  );
+  assert.match(pageSource, /<ProcessCanvas model=\{model\} \/>/);
+
+  // No writes / no client-side fetching / no bypass of the query layer.
+  for (const forbidden of ['useMutation', 'XMLHttpRequest', 'axios', 'sendBeacon', '.post(', '.put(', '.patch(', '.delete(']) {
+    assert.equal(pageSource.includes(forbidden), false, `ProbeCanvasPage must stay read-only; found ${forbidden}`);
+  }
+  assert.equal(/\bfetch\(/.test(pageSource), false, 'ProbeCanvasPage must not call fetch() directly');
+  for (const [name, content] of Object.entries({
+    'ProcessCanvas.tsx': canvasSource,
+    'ProcessTabs.tsx': tabsSource,
+    'canvas-contract.ts': contractSource,
+  })) {
+    for (const forbidden of ['useQuery', 'useMutation', 'api.', 'XMLHttpRequest', 'axios', 'sendBeacon']) {
+      assert.equal(content.includes(forbidden), false, `${name} must be presentational; found ${forbidden}`);
+    }
+    assert.equal(/\bfetch\(/.test(content), false, `${name} must not call fetch() directly`);
+  }
+  // canvas-model is pure derivation: it must not fetch. (Its malformed-snapshot
+  // fallback is allowed to use Date.now(); real snapshots are judged at generatedAt,
+  // which canvas-model.test.ts pins separately.)
+  const modelCode = stripComments(modelSource);
+  for (const forbidden of ['XMLHttpRequest', 'axios', 'useQuery']) {
+    assert.equal(modelCode.includes(forbidden), false, `canvas-model.ts must be pure; found ${forbidden}`);
+  }
+  assert.equal(/\bfetch\(/.test(modelCode), false, 'canvas-model.ts must not call fetch() directly');
+
+  // The two endpoints really are GET-only reads.
+  const endpoints = source('api/endpoints.ts');
+  assert.match(endpoints, /keySources: \(\) => get<KeySources>\(`\$\{ADMIN\}\/key-sources`\)/);
+  assert.match(endpoints, /probeFlowLedger: \(\) => get<ProbeFlowLedger>\(`\$\{ADMIN\}\/probe-flow\/ledger`\)/);
+});
+
+test('ProcessCanvas interpolates numeric headline counts instead of rendering static copy', () => {
+  // The component computes each node's counts from live states and feeds them to the
+  // localized headline; a literal locale string without params would hide real numbers.
+  assert.match(canvasSource, /const headlineParams = \(node: CanvasNode\): Record<string, string> => \{/);
+  const paramsStart = canvasSource.indexOf('const headlineParams');
+  const paramsEnd = canvasSource.indexOf('const nodeText', paramsStart);
+  assert.ok(paramsStart >= 0 && paramsEnd > paramsStart);
+  const paramsBody = canvasSource.slice(paramsStart, paramsEnd);
+  for (const stateId of ['ready', 'disabled', 'p0', 'p1', 'p2', 'budget', 'pass', 'waiting', 'passed', 'failed', 'retry', 'healthy', 'review_due', 'expired', 'recovery_due', 'recovery_waiting', 'traffic_fresh']) {
+    assert.ok(paramsBody.includes(`'${stateId}'`), `headlineParams must derive the ${stateId} count from state counts`);
+  }
+  assert.ok(paramsBody.includes('countOf(node,'), 'headline counts must come from CanvasNode.states');
+  assert.ok(paramsBody.includes('fmtCount(countOf(node'), 'headline counts must be formatted from real counts');
+  assert.match(canvasSource, /nodeText\(targetNode, 'headline', headlineParams\(targetNode\)\)/);
+  assert.ok(canvasSource.includes('const headline = nodeText(node, \'headline\', headlineParams(node));'));
+
+  // Locale headlines must interpolate exactly the params headlineParams supplies.
+  const expected: Record<string, string[]> = {
+    entry: ['ready', 'disabled'],
+    queue: ['p0', 'p1', 'p2'],
+    gates: ['budget', 'pass', 'waiting'],
+    execute: ['passed', 'failed', 'retry'],
+    next: ['healthy', 'due', 'waiting'],
+  };
+  for (const language of ['zh-CN', 'en-US'] as const) {
+    const messages = locale(language, 'probeWorkspace');
+    for (const [node, names] of Object.entries(expected)) {
+      const headline: string = messages.canvas.node[node].headline;
+      assert.ok(headline.includes('{{'), `${language}: canvas.node.${node}.headline must interpolate counts`);
+      assert.deepEqual(
+        headlinePlaceholders(headline),
+        [...names].sort(),
+        `${language}: canvas.node.${node}.headline placeholders must match headlineParams`,
+      );
+    }
+  }
+});
+
+test('canvas page CSS keeps the flush full-height layout and never scrolls the page', () => {
+  assert.equal(pageCss.includes('100vh'), false, 'use the flush shell height; no viewport-height hacks');
+  assert.equal(canvasCss.includes('100vh'), false);
+
+  // Flush shell content is a non-scrolling flex column; the page fills it and clips.
+  const flushRule = cssRule(source('styles.css'), '.mh-content-flush');
+  assert.match(flushRule, /display:\s*flex/);
+  assert.match(flushRule, /flex-direction:\s*column/);
+  assert.match(flushRule, /flex:\s*1 1 auto/);
+  assert.match(flushRule, /min-height:\s*0/);
+  assert.match(flushRule, /overflow:\s*hidden/);
+
+  const pageRule = cssRule(pageCss, '.mh-probe-canvas-page');
+  assert.match(pageRule, /display:\s*flex/);
+  assert.match(pageRule, /flex-direction:\s*column/);
+  assert.match(pageRule, /flex:\s*1 1 auto/);
+  assert.match(pageRule, /min-width:\s*0/);
+  assert.match(pageRule, /min-height:\s*0/);
+  assert.match(pageRule, /overflow:\s*hidden/, 'the page root must not be a scroll container');
+  assert.equal(/overflow(?:-y)?:\s*(?:auto|scroll)/.test(pageRule), false, 'the page root must not scroll');
+
+  const stageRule = cssRule(pageCss, '.mh-probe-canvas-stage');
+  assert.match(stageRule, /flex:\s*1 1 auto/, 'the stage must consume the remaining height');
+  assert.match(stageRule, /min-height:\s*0/);
+  assert.match(stageRule, /overflow:\s*hidden/);
+  assert.match(stageRule, /position:\s*relative/);
+
+  // The canvas itself is the full-height surface inside the stage; panning/zooming is
+  // internal (the world transforms inside an overflow-hidden viewport).
+  const pcRule = cssRule(canvasCss, '.pc');
+  assert.match(pcRule, /flex:\s*1 1 0/);
+  assert.match(pcRule, /height:\s*100%/);
+  assert.match(pcRule, /min-height:\s*0/);
+  assert.match(pcRule, /overflow:\s*hidden/);
+  assert.match(pcRule, /position:\s*relative/);
+
+  const viewportRule = cssRule(canvasCss, '.pc-viewport');
+  assert.match(viewportRule, /position:\s*absolute/);
+  assert.match(viewportRule, /inset:\s*0/);
+  assert.match(viewportRule, /overflow:\s*hidden/);
+
+  // The only vertical scrolling lives inside the inspector's paginated list.
+  assert.match(cssRule(canvasCss, '.pc-insp-list'), /overflow-y:\s*auto/);
+  assert.match(cssRule(canvasCss, '.pc'), /overflow:\s*hidden/);
+
+  // Wheel handling prevents the browser from scrolling/zooming the page around the canvas.
+  assert.match(canvasSource, /event\.preventDefault\(\)/);
+  assert.match(canvasSource, /addEventListener\('wheel', onWheel, \{ passive: false \}\)/);
+  assert.match(canvasCss, /@media \(prefers-reduced-motion: reduce\)/);
+  assert.match(pageCss, /@media \(prefers-reduced-motion: reduce\)/);
+  assert.match(tabsCss, /@media \(prefers-reduced-motion: reduce\)/);
+});
+
+test('canvas budget reads active-probe siteProbeUsage only; siteUsage stays first-probe-only and the ledger type keeps the new field optional', () => {
+  const modelCode = stripComments(modelSource);
+
+  // Budget inputs: active-probe usage, read structurally; first-probe `siteUsage` is
+  // never consulted, not even as a fallback.
+  assert.match(modelCode, /const rawUsage = \(ledger as CanvasLedger\)\.siteProbeUsage;/);
+  assert.match(modelCode, /const usageAvailable = Array\.isArray\(rawUsage\);/);
+  assert.match(modelCode, /const budgetKnown =[\s\S]*?usageAvailable && dueRecords\.every\(/);
+  assert.match(modelCode, /CANVAS_SITE_PROBE_BUDGET_PER_HOUR = 30/);
+  assert.match(modelCode, /used >= CANVAS_SITE_PROBE_BUDGET_PER_HOUR \? 'full' : 'open'/);
+  assert.equal(/\bsiteUsage\b/.test(modelCode), false, 'canvas-model.ts must never read the first-probe siteUsage field');
+  assert.equal(/\bsiteProbeUsage\b/.test(modelCode), true);
+  assert.equal(/\bsiteProbeUsage\?:\s*readonly CanvasSiteProbeUsageRow\[\] \| null/.test(stripComments(source(CANVAS_CONTRACT))), false);
+
+  // The structural extension keeps old snapshots (without siteProbeUsage) type-valid.
+  assert.match(modelSource, /siteProbeUsage\?: readonly CanvasSiteProbeUsageRow\[\] \| null;/);
+
+  // Shared API type: new field is optional so old servers can omit it; siteUsage stays required.
+  const types = source('api/types.ts');
+  const typeStart = types.indexOf('export interface ProbeFlowLedger {');
+  assert.ok(typeStart >= 0, 'missing ProbeFlowLedger interface');
+  const typeEnd = types.indexOf('\n}', typeStart);
+  const ledgerInterface = types.slice(typeStart, typeEnd);
+  assert.match(ledgerInterface, /\bsiteProbeUsage\?: ProbeFlowLedgerSiteUsage\[\];/, 'siteProbeUsage must be optional in the shared type');
+  assert.match(ledgerInterface, /\bsiteUsage: ProbeFlowLedgerSiteUsage\[\];/, 'existing siteUsage must remain required');
+  assert.equal(/\bsiteProbeUsage: ProbeFlowLedgerSiteUsage\[\];/.test(ledgerInterface), false);
+
+  // Backend: the ledger response emits siteProbeUsage next to siteUsage and always as
+  // an array (never null), including for an empty database.
+  const handler = repoFile('internal/httpapi/routeapi/probe_ledger.go');
+  assert.match(handler, /SiteProbeUsage\s+\[\]probeLedgerSiteProbeUsageItem\s+`json:"siteProbeUsage"`/);
+  assert.match(handler, /SiteProbeUsage:\s+make\(\[\]probeLedgerSiteProbeUsageItem, 0, len\(siteProbeUsage\)\)/);
+  assert.match(handler, /siteProbeUsage, err := d\.Store\.ListSiteProbeUsage\(ctx, now\)/);
+  const store = repoFile('internal/persistence/probe_ledger.go');
+  assert.match(store, /func \(s \*Store\) ListSiteProbeUsage\(ctx context\.Context, now time\.Time\) \(\[\]ProbeLedgerSiteUsage, error\)/);
+  assert.match(store, /WHERE kind = 'probe' AND at_ms >= \?/);
+});
+
+test('the new canvas UI sources carry no hardcoded CJK copy (comments excluded)', () => {
+  for (const relative of [CANVAS_PAGE, PROCESS_TABS, PROCESS_CANVAS, CANVAS_MODEL, CANVAS_CONTRACT]) {
+    const code = stripComments(source(relative));
+    assert.equal(
+      /[\u3400-\u4dbf\u4e00-\u9fff]/.test(code),
+      false,
+      `${relative} hardcodes CJK text outside comments/locales`,
+    );
+  }
+  // The locale dictionaries, not the components, hold the Chinese copy.
+  assert.ok(/[\u4e00-\u9fff]/.test(JSON.stringify(locale('zh-CN', 'probeWorkspace'))));
+});

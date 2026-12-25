@@ -18,6 +18,7 @@ const routeLoaders = {
   '/pricing': () => import('@/features/pricing/PricingPage'),
   '/cache': () => import('@/features/cache/CachePage'),
   '/runtime/probe': () => import('@/features/probe-ledger/ProbeLedgerPage'),
+  '/runtime/probe/canvas': () => import('@/features/probe-workspace/ProbeCanvasPage'),
   '/runtime/log-probe/backfill': () => import('@/features/log-probe/BackfillDetailPage'),
   '/runtime/log-probe': () => import('@/features/log-probe/LogProbePage'),
   '/settings': () => import('@/features/settings/SettingsPage'),

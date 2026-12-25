@@ -3,6 +3,7 @@ package routeapi
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	_ "modernc.org/sqlite"
 
 	"modelharbor/internal/domain"
 	"modelharbor/internal/persistence"
@@ -86,6 +89,7 @@ type ledgerResponseJSON struct {
 	AccountBackoffs []ledgerBackoffJSON       `json:"accountBackoffs"`
 	Gates           []ledgerGateJSON          `json:"gates"`
 	SiteUsage       []ledgerSiteUsageJSON     `json:"siteUsage"`
+	SiteProbeUsage  []ledgerSiteUsageJSON     `json:"siteProbeUsage"`
 	TokenConfigs    []ledgerTokenConfigJSON   `json:"tokenConfigs"`
 	RecentEvents    []ledgerEventJSON         `json:"recentEvents"`
 	Decisions24h    []ledgerDecisionCountJSON `json:"decisions24h"`
@@ -275,6 +279,24 @@ func TestProbeFlowLedgerFullSnapshot(t *testing.T) {
 		}
 	}
 
+	// ---------- siteProbeUsage：主动探测 origin reads 的窗口、kind 过滤、0 站点 ----------
+	for _, r := range []struct {
+		origin string
+		kind   string
+		at     time.Time
+		count  int
+	}{
+		{siteOrigin, "probe", readBase.Add(-5 * time.Second), 4},   // 分钟 + 小时
+		{siteOrigin, "probe", readBase.Add(-120 * time.Second), 6}, // 仅小时
+		{siteOrigin, "probe", readBase.Add(-2 * time.Hour), 5},     // 窗口外
+		{siteOrigin, "catalog", readBase.Add(-5 * time.Second), 7}, // 非 probe
+		{"account:" + strconv.FormatInt(f.token.AccountID, 10), "probe", readBase.Add(-5 * time.Second), 100},
+	} {
+		if err := f.store.AddOriginRead(ctx, r.origin, r.kind, r.at, r.count); err != nil {
+			t.Fatalf("add origin read: %v", err)
+		}
+	}
+
 	// ---------- tokenConfigs：token1 fixture 默认（protocols=[chat]）+ token2 自定义 ----------
 	custom := domain.DefaultModelPoolConfig()
 	custom.Enabled = false
@@ -345,9 +367,9 @@ func TestProbeFlowLedgerFullSnapshot(t *testing.T) {
 	rec, raw, resp := getLedger(t, f)
 	after := time.Now().UTC()
 
-	// 顶层 11 个字段必须全部存在，10 个数组均非 null（且本用例均非空）。
+	// 顶层 12 个字段必须全部存在，11 个数组均非 null（且本用例均非空）。
 	wantTop := []string{"generatedAt", "settings", "probes", "firstQueue", "traffic", "accountBackoffs",
-		"gates", "siteUsage", "tokenConfigs", "recentEvents", "decisions24h"}
+		"gates", "siteUsage", "siteProbeUsage", "tokenConfigs", "recentEvents", "decisions24h"}
 	requireKeys(t, "ledger", raw, wantTop...)
 	for _, key := range wantTop[2:] {
 		trimmed := bytes.TrimSpace(raw[key])
@@ -531,6 +553,23 @@ func TestProbeFlowLedgerFullSnapshot(t *testing.T) {
 	requireKeys(t, "ledger.siteUsage[0]", rawObject(t, raw, "siteUsage", 0),
 		"siteId", "minuteUsed", "hourUsed")
 
+	// siteProbeUsage：与 siteUsage 同形，但来源是 model_pool_origin_reads 的主动探测读。
+	if len(resp.SiteProbeUsage) != 2 {
+		t.Fatalf("siteProbeUsage = %d, want 2 (incl. zero site): %+v", len(resp.SiteProbeUsage), resp.SiteProbeUsage)
+	}
+	wantProbeUsage := []ledgerSiteUsageJSON{
+		{SiteID: f.site.ID, MinuteUsed: 4, HourUsed: 10},
+		{SiteID: secondSite.ID, MinuteUsed: 0, HourUsed: 0},
+	}
+	for i, w := range wantProbeUsage {
+		g := resp.SiteProbeUsage[i]
+		if g.SiteID != w.SiteID || g.MinuteUsed != w.MinuteUsed || g.HourUsed != w.HourUsed {
+			t.Fatalf("siteProbeUsage[%d] = %+v, want %+v", i, g, w)
+		}
+	}
+	requireKeys(t, "ledger.siteProbeUsage[0]", rawObject(t, raw, "siteProbeUsage", 0),
+		"siteId", "minuteUsed", "hourUsed")
+
 	// tokenConfigs：两行；完整 ModelPoolConfig JSON（含 enabled/autoProbe/probeValidityHours 等）。
 	if len(resp.TokenConfigs) != 2 {
 		t.Fatalf("tokenConfigs = %d, want 2: %+v", len(resp.TokenConfigs), resp.TokenConfigs)
@@ -654,7 +693,7 @@ func TestProbeFlowLedgerFullSnapshot(t *testing.T) {
 	}
 }
 
-// 空库时 10 个数组必须都是 []（不是 null），settings 为默认值，no-store；仅 GET。
+// 空库时 11 个数组必须都是 []（不是 null），settings 为默认值，no-store；仅 GET。
 func TestProbeFlowLedgerEmptySnapshotArraysNotNull(t *testing.T) {
 	store, err := persistence.Open(filepath.Join(t.TempDir(), "empty-ledger.db"))
 	if err != nil {
@@ -676,7 +715,7 @@ func TestProbeFlowLedgerEmptySnapshotArraysNotNull(t *testing.T) {
 		t.Fatalf("decode raw ledger: %v (body %s)", err, rec.Body.String())
 	}
 	for _, key := range []string{"probes", "firstQueue", "traffic", "accountBackoffs", "gates",
-		"siteUsage", "tokenConfigs", "recentEvents", "decisions24h"} {
+		"siteUsage", "siteProbeUsage", "tokenConfigs", "recentEvents", "decisions24h"} {
 		value, ok := raw[key]
 		if !ok {
 			t.Fatalf("empty ledger missing key %q", key)
@@ -718,6 +757,35 @@ func TestProbeFlowLedgerStorageError(t *testing.T) {
 		t.Fatalf("close store: %v", err)
 	}
 	rec := f.do(t, http.MethodGet, "/api/v1/admin/probe-flow/ledger", nil)
+	expectError(t, rec, http.StatusInternalServerError, domain.CodeStorageError)
+	if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+		t.Fatalf("error Cache-Control = %q, want no-store", got)
+	}
+}
+
+// 新增的主动探测站点用量读取失败时，与其它读取一致返回 500 storage_error。
+func TestProbeFlowLedgerSiteProbeUsageStorageError(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "harbor.db")
+	store, err := persistence.Open(path)
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+
+	// 仅让 model_pool_origin_reads 不可读，确保失败发生在新加的 ListSiteProbeUsage 上。
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatalf("open raw db: %v", err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`DROP TABLE model_pool_origin_reads`); err != nil {
+		t.Fatalf("drop model_pool_origin_reads: %v", err)
+	}
+
+	mux := http.NewServeMux()
+	Mount(mux, Deps{Store: store})
+	rec := getFromMux(t, mux, "/api/v1/admin/probe-flow/ledger")
 	expectError(t, rec, http.StatusInternalServerError, domain.CodeStorageError)
 	if got := rec.Header().Get("Cache-Control"); got != "no-store" {
 		t.Fatalf("error Cache-Control = %q, want no-store", got)

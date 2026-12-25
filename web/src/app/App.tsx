@@ -23,6 +23,7 @@ const ProfitPage = lazy(routeChunks['/profit']);
 const PricingPage = lazy(routeChunks['/pricing']);
 const CachePage = lazy(routeChunks['/cache']);
 const ProbeLedgerPage = lazy(routeChunks['/runtime/probe']);
+const ProbeCanvasPage = lazy(routeChunks['/runtime/probe/canvas']);
 const LogProbePage = lazy(routeChunks['/runtime/log-probe']);
 const BackfillDetailPage = lazy(routeChunks['/runtime/log-probe/backfill']);
 const SettingsPage = lazy(routeChunks['/settings']);
@@ -100,6 +101,7 @@ export default function App() {
                       <Route path="/pricing" element={<PricingPage />} />
                       <Route path="/cache" element={<CachePage />} />
                       <Route path="/runtime/probe" element={<ProbeLedgerPage />} />
+                      <Route path="/runtime/probe/canvas" element={<ProbeCanvasPage />} />
                       <Route path="/runtime/log-probe" element={<LogProbePage />} />
                       <Route path="/runtime/log-probe/backfill" element={<BackfillDetailPage />} />
                       <Route path="/settings" element={<SettingsPage />} />

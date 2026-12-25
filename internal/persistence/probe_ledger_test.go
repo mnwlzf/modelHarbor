@@ -162,6 +162,85 @@ func TestListSiteFirstReadUsageWindowBoundaryAndZero(t *testing.T) {
 	}
 }
 
+// FR-POOL-010/038：主动探测站点用量按 model_pool_origin_reads 最近 60s / 最近 1h 聚合，
+// kind='probe' 才算，边界包含、按站点含 0，结果按 siteId 升序。
+func TestListSiteProbeUsageWindowBoundaryAndZero(t *testing.T) {
+	store, token := openProbeSettingsStore(t)
+	ctx := context.Background()
+	site1 := token.SiteID
+	site2, err := store.CreateSite(ctx, domain.Site{
+		Name: "site-2", Platform: domain.PlatformSub2API, BaseURL: "http://127.0.0.1:2", Enabled: true,
+	})
+	if err != nil {
+		t.Fatalf("create site 2: %v", err)
+	}
+	site3, err := store.CreateSite(ctx, domain.Site{
+		Name: "site-3", Platform: domain.PlatformSub2API, BaseURL: "http://127.0.0.1:3", Enabled: true,
+	})
+	if err != nil {
+		t.Fatalf("create site 3: %v", err)
+	}
+
+	now := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
+	origin1 := "site:" + strconv.FormatInt(site1, 10)
+	origin2 := "site:" + strconv.FormatInt(site2.ID, 10)
+	origin3 := "site:" + strconv.FormatInt(site3.ID, 10)
+	reads := []struct {
+		origin string
+		kind   string
+		at     time.Time
+		count  int
+	}{
+		{origin1, "probe", now.Add(-30 * time.Second), 4},        // 分钟 + 小时
+		{origin1, "probe", now.Add(-60 * time.Second), 5},        // 恰好 60s 边界：包含
+		{origin1, "probe", now.Add(-61 * time.Second), 6},        // 仅小时
+		{origin1, "probe", now.Add(-time.Hour), 7},               // 恰好 1h 边界：包含
+		{origin1, "probe", now.Add(-time.Hour - time.Second), 8}, // 窗口外
+		{origin1, "catalog", now.Add(-10 * time.Second), 9},      // 非 probe：不计
+		{origin2, "probe", now.Add(-5 * time.Second), 3},         // 另一个站点
+		{origin3, "catalog", now.Add(-5 * time.Second), 2},       // 仅非 probe：真实 0
+	}
+	for _, r := range reads {
+		if err := store.AddOriginRead(ctx, r.origin, r.kind, r.at, r.count); err != nil {
+			t.Fatalf("add origin read: %v", err)
+		}
+	}
+	// 与站点无关的 origin 不得计入任何 siteProbeUsage。
+	if err := store.AddOriginRead(ctx, "account:1", "probe", now.Add(-5*time.Second), 100); err != nil {
+		t.Fatalf("add account origin read: %v", err)
+	}
+
+	got, err := store.ListSiteProbeUsage(ctx, now)
+	if err != nil {
+		t.Fatalf("list site probe usage: %v", err)
+	}
+	if len(got) != 3 {
+		t.Fatalf("siteProbeUsage rows = %d, want 3 (one per site incl. zero): %+v", len(got), got)
+	}
+	want := []ProbeLedgerSiteUsage{
+		{SiteID: site1, MinuteUsed: 9, HourUsed: 22},
+		{SiteID: site2.ID, MinuteUsed: 3, HourUsed: 3},
+		{SiteID: site3.ID, MinuteUsed: 0, HourUsed: 0},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("siteProbeUsage = %+v, want %+v", got, want)
+	}
+
+	// 与现有 CountOriginReads(..., now.Add(-window)) 的 at >= since 口径一致。
+	minute, err := store.CountOriginReads(ctx, origin1, "probe", now.Add(-time.Minute))
+	if err != nil {
+		t.Fatalf("count origin reads minute: %v", err)
+	}
+	hour, err := store.CountOriginReads(ctx, origin1, "probe", now.Add(-time.Hour))
+	if err != nil {
+		t.Fatalf("count origin reads hour: %v", err)
+	}
+	if minute != got[0].MinuteUsed || hour != got[0].HourUsed {
+		t.Fatalf("ledger site1 minute/hour = %d/%d, CountOriginReads = %d/%d",
+			got[0].MinuteUsed, got[0].HourUsed, minute, hour)
+	}
+}
+
 // FR-POOL-034：tokenConfigs 覆盖所有 model_pool_config 行并保留/归一完整 config。
 func TestListAllPoolConfigsNormalizesAndCoversAllRows(t *testing.T) {
 	store, token := openProbeSettingsStore(t)
@@ -509,6 +588,9 @@ func TestProbeLedgerEmptyListQueriesReturnNonNil(t *testing.T) {
 	}
 	if got, err := store.ListSiteFirstReadUsage(ctx, now); err != nil || got == nil || len(got) != 0 {
 		t.Fatalf("ListSiteFirstReadUsage = %#v err=%v, want non-nil empty (no sites)", got, err)
+	}
+	if got, err := store.ListSiteProbeUsage(ctx, now); err != nil || got == nil || len(got) != 0 {
+		t.Fatalf("ListSiteProbeUsage = %#v err=%v, want non-nil empty (no sites)", got, err)
 	}
 	if got, err := store.ListAllPoolConfigs(ctx); err != nil || got == nil || len(got) != 0 {
 		t.Fatalf("ListAllPoolConfigs = %#v err=%v, want non-nil empty", got, err)

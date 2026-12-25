@@ -900,6 +900,8 @@ export interface ProbeFlowLedger {
   accountBackoffs: ProbeFlowLedgerAccountBackoff[];
   gates: ProbeFlowLedgerGate[];
   siteUsage: ProbeFlowLedgerSiteUsage[];
+  // 主动探测站点读用量（model_pool_origin_reads，kind='probe'）；旧服务端快照不含此字段。
+  siteProbeUsage?: ProbeFlowLedgerSiteUsage[];
   tokenConfigs: ProbeFlowLedgerTokenConfig[];
   recentEvents: ProbeFlowLedgerEvent[];
   decisions24h: ProbeFlowLedgerDecisionCount[];
