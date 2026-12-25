@@ -86,6 +86,33 @@ func TestBillingReconciliationAndReports(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 
+	// 2.1) routes ready 只证明两个模型的 chat 已通过；本用例的账单断言还需要把 2 模型 × 3 协议
+	// 的全部原生首探跑完。旧实现靠 probe-reset 的全局 manual 窗口顺手重探已通过行，新调度
+	// 不再这样做（FR-POOL-044），所以这里显式驱动首探队列直到全部行给出结论。
+	probeDeadline := time.Now().Add(30 * time.Second)
+	for {
+		probes, err := e.app.Store.ListProbesByToken(ctx, tokenID)
+		if err != nil {
+			t.Fatalf("list probes: %v", err)
+		}
+		settled := 0
+		for _, p := range probes {
+			if p.Owner == domain.ProbeOwnerActive && (p.Status == domain.ProbePassed || p.Status == domain.ProbeFailed) {
+				settled++
+			}
+		}
+		if settled >= 6 {
+			break
+		}
+		if err := e.app.First.RunOnce(ctx); err != nil {
+			t.Fatalf("first queue while settling native probes: %v", err)
+		}
+		if time.Now().After(probeDeadline) {
+			t.Fatalf("native first probes not settled: got %d/6, probes=%+v", settled, probes)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+
 	// 3) 配置渠道最终单价（本地记账微单位/百万 token；也是价格页本地配置价的来源）。
 	for _, route := range routes {
 		var settings domain.RouteGatewaySettings

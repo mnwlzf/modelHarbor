@@ -454,10 +454,13 @@ func TestPerModelTrafficDelay(t *testing.T) {
 		t.Fatalf("expected a traffic_fresh decision for the delayed model, got %+v", firstDecisions(t, h))
 	}
 
-	// 关闭延迟后，两个模型都应可被探测。
+	// 关闭延迟后恢复项不再被 traffic_fresh 挡住；但同 Key 已有健康 passed 行时，
+	// recovery 仍受 FR-POOL-042 的 1/4 配额保护，最多在 recoveryEvery 轮内获得一次额度。
 	h.setProbeSettings(t, func(s *domain.ProbeSettings) { s.TrafficDelayMinutes = 0 })
-	h.maintain(t)
+	for i := 0; i < recoveryEvery && h.adapter.callCount() < 2; i++ {
+		h.maintain(t)
+	}
 	if got := h.adapter.callCount(); got != 2 {
-		t.Fatalf("trafficDelayMinutes=0 must disable the delay, got %d calls", got)
+		t.Fatalf("trafficDelayMinutes=0 must disable the delay; recovery may wait for quota, got %d calls", got)
 	}
 }

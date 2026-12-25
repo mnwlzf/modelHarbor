@@ -7,9 +7,16 @@ import "time"
 // 调度器每次 tick 只要看过某个上游 Key，就落一条决策：发起哪一档探测，或为什么跳过。
 // 探测时间线把决策与探测事件按 at 合并展示，因此这里是"事件之外的另一半"。
 type ProbeDecision struct {
-	TokenID  int64     `json:"tokenId"`
-	Decision string    `json:"decision"`
-	Reason   string    `json:"reason,omitempty"`
-	Tier     string    `json:"tier,omitempty"`
-	At       time.Time `json:"at"`
+	TokenID        int64  `json:"tokenId"`
+	Decision       string `json:"decision"`
+	Reason         string `json:"reason,omitempty"`
+	Tier           string `json:"tier,omitempty"`
+	Model          string `json:"model,omitempty"`
+	Protocol       string `json:"protocol,omitempty"`
+	ClientProtocol string `json:"clientProtocol,omitempty"`
+	Selected       bool   `json:"selected,omitempty"`
+	// SlackMS 是健康复核的剩余宽限（距 valid_until 的毫秒数，可负）；
+	// 其他档位无截止时间语义时为 nil。旧记录保持 nil。
+	SlackMS *int64    `json:"slackMs,omitempty"`
+	At      time.Time `json:"at"`
 }

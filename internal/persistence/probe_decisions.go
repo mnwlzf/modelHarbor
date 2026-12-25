@@ -26,7 +26,7 @@ func (s *Store) ListProbeDecisions(ctx context.Context, since time.Time, limit i
 		limit = 500
 	}
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, token_id, decision, reason, tier, at
+		SELECT id, token_id, decision, reason, tier, model, protocol, client_protocol, selected, slack_ms, at
 		FROM model_pool_probe_decisions
 		WHERE at_ms >= ?
 		ORDER BY at_ms DESC, id DESC
@@ -41,13 +41,19 @@ func (s *Store) ListProbeDecisions(ctx context.Context, since time.Time, limit i
 			id           int64
 			d            domain.ProbeDecision
 			reason, tier sql.NullString
+			slack        sql.NullInt64
 			at           string
 		)
-		if err := rows.Scan(&id, &d.TokenID, &d.Decision, &reason, &tier, &at); err != nil {
+		if err := rows.Scan(&id, &d.TokenID, &d.Decision, &reason, &tier,
+			&d.Model, &d.Protocol, &d.ClientProtocol, &d.Selected, &slack, &at); err != nil {
 			return nil, wrap("scan probe decision", err)
 		}
 		d.Reason = reason.String
 		d.Tier = tier.String
+		if slack.Valid {
+			v := slack.Int64
+			d.SlackMS = &v
+		}
 		d.At = parseTime(at)
 		out = append(out, d)
 	}

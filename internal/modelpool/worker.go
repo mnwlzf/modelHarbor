@@ -16,7 +16,6 @@ import (
 	"log/slog"
 	"strconv"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"modelharbor/internal/bizclock"
@@ -36,14 +35,24 @@ const (
 
 	// leaseTTL 是工作租约（进程崩溃后自动过期），FR-POOL-010。
 	leaseTTL = 5 * time.Minute
-	// manualWindow 是人工触发后的 manual 档窗口，FR-POOL-016。
-	manualWindow = time.Minute
+	// manualTargetTTL 是定向人工探测请求的最长等待时间；到期未执行则丢弃，
+	// 不允许一次人工操作把整个实例长期切到高优先级档（FR-POOL-044）。
+	ManualTargetTTL = time.Minute
+	// recoveryEvery 是同一 Key 存在健康 passed 行时，普通轮次中允许 recovery 的最小间隔：
+	// 每 4 个「有恢复任务可做」的轮次最多 1 次恢复，其余留给复核/转换（FR-POOL-042）。
+	recoveryEvery = 4
 	// accountBackoff 是账号级拒绝的最小退避，FR-POOL-010/011。
 	accountBackoff = 15 * time.Minute
-	// modelBackoff 是模型级失败的起步退避，FR-POOL-017。
-	modelBackoff = 10 * time.Minute
 	// unsupportedRetryAfter 是"端点不存在"的复审间隔，FR-POOL-031。
 	unsupportedRetryAfter = 30 * 24 * time.Hour
+	// capabilityRetryAfter / capabilityRepeatRetryAfter 是能力类失败的休眠阶梯
+	//（FR-POOL-045）：首次明确不支持休眠 24h，再次确认拉长到 7 天。
+	capabilityRetryAfter       = 24 * time.Hour
+	capabilityRepeatRetryAfter = 7 * 24 * time.Hour
+	// pathRejectThreshold 是同一路径连续 403 的阈值：达到后按路径级拒绝休眠 24h，
+	// 不再把它当作账号级故障每轮恢复，也不牵连同账号其他模型/协议。
+	pathRejectThreshold  = 3
+	pathRejectRetryAfter = 24 * time.Hour
 	// transportGateBackoff 是传输类失败后的站点级短退避，FR-POOL-011。
 	transportGateBackoff = time.Minute
 )
@@ -66,14 +75,15 @@ const (
 
 // 决策原因码（FR-POOL-022 权威清单；未列出的档位用 tier 表示）。
 const (
-	reasonNotDue       = "not_due"
-	reasonQueueEmpty   = "queue_empty"
-	reasonBudgetRate   = "budget_rate"
-	reasonGateCooldown = "gate_cooldown"
-	reasonBackoff      = "backoff"
-	reasonTrafficFresh = "traffic_fresh"
-	reasonLeaseHeld    = "lease_held"
-	reasonCredential   = "credential"
+	reasonNotDue         = "not_due"
+	reasonQueueEmpty     = "queue_empty"
+	reasonBudgetRate     = "budget_rate"
+	reasonGateCooldown   = "gate_cooldown"
+	reasonBackoff        = "backoff"
+	reasonTrafficFresh   = "traffic_fresh"
+	reasonLeaseHeld      = "lease_held"
+	reasonCredential     = "credential"
+	reasonRecoveryBudget = "recovery_budget"
 )
 
 // 同源预算的 kind（model_pool_origin_reads.kind）。
@@ -120,11 +130,32 @@ type Worker struct {
 	logger  *slog.Logger
 	opts    Options
 
-	trigger     chan struct{}
-	manualUntil atomic.Int64 // unix nano；Trigger 后 1 分钟内的探测按 manual 档
-	sem         chan struct{}
-	runMu       sync.Mutex // 防止上一轮未结束时叠加执行
-	decisions   decisionTrace
+	trigger   chan struct{}
+	sem       chan struct{}
+	runMu     sync.Mutex // 防止上一轮未结束时叠加执行
+	decisions decisionTrace
+
+	// manualMu 保护定向人工探测请求：只把点名的那一行临时提到 manual 档。
+	manualMu         sync.Mutex
+	manualNative     map[manualNativeTarget]time.Time
+	manualConversion map[manualConversionTarget]time.Time
+
+	// recoveryDenied 是每 Key 自上次 recovery 以来被配额挡下的次数；
+	// 仅由单轮 RunOnce 的串行规划路径读写。
+	recoveryDenied map[int64]int
+}
+
+type manualNativeTarget struct {
+	TokenID  int64
+	Model    string
+	Protocol string
+}
+
+type manualConversionTarget struct {
+	TokenID          int64
+	Model            string
+	ClientProtocol   string
+	UpstreamProtocol string
 }
 
 // New 构造 worker；logger/clock 为空时取安全默认值。
@@ -138,14 +169,17 @@ func New(store *persistence.Store, vault *secure.Vault, clock *bizclock.Clock,
 	}
 	opts = opts.withDefaults()
 	return &Worker{
-		store:   store,
-		vault:   vault,
-		clock:   clock,
-		adapter: adapter,
-		logger:  logger,
-		opts:    opts,
-		trigger: make(chan struct{}, 1),
-		sem:     make(chan struct{}, opts.Concurrency),
+		store:            store,
+		vault:            vault,
+		clock:            clock,
+		adapter:          adapter,
+		logger:           logger,
+		opts:             opts,
+		trigger:          make(chan struct{}, 1),
+		sem:              make(chan struct{}, opts.Concurrency),
+		manualNative:     make(map[manualNativeTarget]time.Time),
+		manualConversion: make(map[manualConversionTarget]time.Time),
+		recoveryDenied:   make(map[int64]int),
 	}
 }
 
@@ -232,19 +266,87 @@ func (w *Worker) runOnceLogged(ctx context.Context) {
 	}
 }
 
-// Trigger 非阻塞地请求尽快跑一轮（人工 probe-reset / 目录刷新后调用）。
-// 之后 1 分钟内的探测按 manual 档处理，不受同源速率与发现额度限制（FR-POOL-016）。
+// Trigger 仅非阻塞地唤醒一轮，让公平调度器按自己的优先级重算，
+// 不再把整个实例切成 manual 档（FR-POOL-044）。
 func (w *Worker) Trigger() {
-	w.manualUntil.Store(w.clock.Now().Add(manualWindow).UnixNano())
 	select {
 	case w.trigger <- struct{}{}:
 	default:
 	}
 }
 
-func (w *Worker) manualActive(now time.Time) bool {
-	until := w.manualUntil.Load()
-	return until > 0 && now.Before(time.Unix(0, until))
+// TriggerProbe 请求尽快定向复测一条原生探测行。只提升该 (Key, 模型, 协议)；
+// 仍遵守账号退避、计费、启停与同源预算，不改变其他行的优先级。
+func (w *Worker) TriggerProbe(tokenID int64, model, protocol string) {
+	if tokenID <= 0 || model == "" || protocol == "" {
+		return
+	}
+	now := w.clock.Now()
+	w.manualMu.Lock()
+	for key, until := range w.manualNative {
+		if !until.After(now) {
+			delete(w.manualNative, key)
+		}
+	}
+	w.manualNative[manualNativeTarget{tokenID, model, protocol}] = now.Add(ManualTargetTTL)
+	w.manualMu.Unlock()
+	w.Trigger()
+}
+
+// TriggerConversionProbe 定向复测一条转换链 (Key, 模型, 客户端协议, 上游协议)。
+func (w *Worker) TriggerConversionProbe(tokenID int64, model, clientProtocol, upstreamProtocol string) {
+	if tokenID <= 0 || model == "" || clientProtocol == "" || upstreamProtocol == "" || clientProtocol == upstreamProtocol {
+		return
+	}
+	now := w.clock.Now()
+	w.manualMu.Lock()
+	for key, until := range w.manualConversion {
+		if !until.After(now) {
+			delete(w.manualConversion, key)
+		}
+	}
+	w.manualConversion[manualConversionTarget{tokenID, model, clientProtocol, upstreamProtocol}] = now.Add(ManualTargetTTL)
+	w.manualMu.Unlock()
+	w.Trigger()
+}
+
+// manualTargetsFor 返回该 Key 当前有效的定向请求快照；不删除，执行选中后再 clear。
+func (w *Worker) manualTargetsFor(tokenID int64, now time.Time) ([]manualNativeTarget, []manualConversionTarget) {
+	w.manualMu.Lock()
+	defer w.manualMu.Unlock()
+	var native []manualNativeTarget
+	var conversion []manualConversionTarget
+	for key, until := range w.manualNative {
+		if !until.After(now) {
+			delete(w.manualNative, key)
+			continue
+		}
+		if key.TokenID == tokenID {
+			native = append(native, key)
+		}
+	}
+	for key, until := range w.manualConversion {
+		if !until.After(now) {
+			delete(w.manualConversion, key)
+			continue
+		}
+		if key.TokenID == tokenID {
+			conversion = append(conversion, key)
+		}
+	}
+	return native, conversion
+}
+
+func (w *Worker) clearManualTarget(key manualNativeTarget) {
+	w.manualMu.Lock()
+	delete(w.manualNative, key)
+	w.manualMu.Unlock()
+}
+
+func (w *Worker) clearManualConversionTarget(key manualConversionTarget) {
+	w.manualMu.Lock()
+	delete(w.manualConversion, key)
+	w.manualMu.Unlock()
 }
 
 // RunOnce 执行一轮：幂等补建 → 目录对账 → 逐 Key 取一件到期工作 → 并发探测。
@@ -284,10 +386,9 @@ func (w *Worker) RunOnce(ctx context.Context) error {
 		return errors.Join(append(errs, err)...)
 	}
 
-	manual := w.manualActive(now)
 	tasks := make([]probeTask, 0, len(tokens))
 	for _, token := range tokens {
-		task, err := w.planToken(ctx, token, siteByID, accounts, now, manual, settings)
+		task, err := w.planToken(ctx, token, siteByID, accounts, now, settings)
 		if err != nil {
 			w.logger.Warn("model pool schedule failed", "tokenId", token.ID, "error", err.Error())
 			errs = append(errs, err)
@@ -304,7 +405,7 @@ func (w *Worker) RunOnce(ctx context.Context) error {
 // planToken 为单个上游 Key 选出一件本轮工作（每 Key 每轮最多 1 件，FR-POOL-015）。
 func (w *Worker) planToken(ctx context.Context, token domain.UpstreamToken,
 	siteByID map[int64]domain.Site, accounts map[int64]domain.Account,
-	now time.Time, manual bool, probeSettings domain.ProbeSettings) (*probeTask, error) {
+	now time.Time, probeSettings domain.ProbeSettings) (*probeTask, error) {
 
 	site, ok := siteByID[token.SiteID]
 	if !ok || !site.Enabled || !token.Enabled {
@@ -333,6 +434,13 @@ func (w *Worker) planToken(ctx context.Context, token domain.UpstreamToken,
 	if ready, _ := settings.BillingReady(now); !ready {
 		return nil, nil
 	}
+	// FR-POOL-046：余额耗尽、管理快照过期、上游 Key 不可用等治理阻塞不是健康事实，
+	// 不花探测预算反复试；等余额/快照/凭证恢复后下一轮自动重新评估并按健康租约决定是否复核。
+	if blocked, err := w.store.UpstreamStatusReason(ctx, token.ID, now); err != nil {
+		return nil, err
+	} else if blocked != "" {
+		return nil, w.recordDecision(ctx, token.ID, decisionSkipped, blocked, "", now)
+	}
 
 	// 账号级退避未到期 → 整账号暂停（FR-POOL-011）。
 	backoff, _, err := w.store.GetAccountBackoff(ctx, token.AccountID)
@@ -347,50 +455,85 @@ func (w *Worker) planToken(ctx context.Context, token domain.UpstreamToken,
 	if err != nil {
 		return nil, err
 	}
-	// FR-POOL-015/016 + plan-m3 §3.2：每 Key 每轮最多 1 件工作。
-	//  - 只调度 owner=active 的证据行；pending 行归首探队列（FR-POOL-038）。
-	//  - 普通档：原生探测优先（recovery > revalidation）；原生没有到期工作时才走转换探测
-	//    （recovery > discovery）。
-	//  - manual 档：原生失败到期 → 转换 pending/失败到期 → 原生已通过复审 → 其它未到期行。
-	//    若 manual 仍无条件挑"最久未测的原生 probe"，已通过的原生复审会在 manual 窗口内饿死转换探测
-	//    （Worker.Trigger 后 1 分钟内转换链证据永远排不上，e2e 开启 allowConversion 后即踩到）。
-	//
-	// 流量延迟（FR-POOL-039）：按 (Key, 模型) 粒度——该模型在 probeSettings.TrafficDelayMinutes
-	// 窗口内有成功真实流量时跳过这一行，继续看下一个候选；manual 档不受延迟影响。
-	delayed := func(p domain.Probe) bool {
-		if manual || probeSettings.TrafficDelayMinutes <= 0 {
-			return false
-		}
-		last, err := w.store.LastModelSuccess(ctx, p.TokenID, p.Model)
-		if err != nil {
-			// 读不到流量证据时按"没有延迟"处理，不静默停探。
-			return false
-		}
-		return last != nil && last.After(now.Add(-time.Duration(probeSettings.TrafficDelayMinutes)*time.Minute))
-	}
+	// FR-POOL-042/044：人工只按定向目标临时优先；普通轮次始终按
+	// 健康复核(P0) → 瞬态恢复(P1，限额) → 能力休眠复验(P2) → 转换探测 的顺序选择。
 	var work *probeWork
 	var skip string
-	if manual {
-		conversions, err := w.store.ListConversionProbesByToken(ctx, token.ID)
+	nativeTargets, conversionTargets := w.manualTargetsFor(token.ID, now)
+	for _, target := range nativeTargets {
+		for i := range probes {
+			p := probes[i]
+			if (p.Owner == "" || p.Owner == domain.ProbeOwnerActive) &&
+				p.Model == target.Model && p.Protocol == target.Protocol && p.Status != domain.ProbePending {
+				targetCopy := target
+				work = &probeWork{probe: p, tier: TierManual, manualNative: &targetCopy}
+				break
+			}
+		}
+		if work != nil {
+			break
+		}
+	}
+	var conversions []domain.ConversionProbe
+	if work == nil && len(conversionTargets) > 0 {
+		conversions, err = w.store.ListConversionProbesByToken(ctx, token.ID)
 		if err != nil {
 			return nil, err
 		}
-		work, skip = chooseManualWork(probes, conversions, now)
-	} else {
-		work, skip = chooseWork(probes, now, false, validityOf(cfg), delayed)
-		if work == nil {
-			conversions, err := w.store.ListConversionProbesByToken(ctx, token.ID)
+		for _, target := range conversionTargets {
+			for i := range conversions {
+				row := conversions[i]
+				if row.Model == target.Model && row.ClientProtocol == target.ClientProtocol && row.UpstreamProtocol == target.UpstreamProtocol {
+					targetCopy := target
+					work = conversionWork(row, TierManual)
+					work.manualConversion = &targetCopy
+					break
+				}
+			}
+			if work != nil {
+				break
+			}
+		}
+	}
+	if work == nil {
+		// 流量延迟（FR-POOL-039）：仍只作用于普通档；定向人工探测已在上方单独处理。
+		delayed := func(p domain.Probe) bool {
+			if probeSettings.TrafficDelayMinutes <= 0 {
+				return false
+			}
+			last, err := w.store.LastModelSuccess(ctx, p.TokenID, p.Model)
 			if err != nil {
-				return nil, err
+				return false
+			}
+			return last != nil && last.After(now.Add(-time.Duration(probeSettings.TrafficDelayMinutes)*time.Minute))
+		}
+		work, skip = chooseWork(probes, now, validityOf(cfg), delayed)
+		if work != nil && work.tier == TierRecovery && !w.allowRecovery(token.ID, probes) {
+			work = nil
+			skip = reasonRecoveryBudget
+		}
+		if work == nil {
+			if conversions == nil {
+				conversions, err = w.store.ListConversionProbesByToken(ctx, token.ID)
+				if err != nil {
+					return nil, err
+				}
 			}
 			if len(conversions) > 0 {
-				work, skip = chooseConversionWork(conversions, now)
+				cwork, cskip := chooseConversionWork(conversions, now)
+				if cwork != nil {
+					work = cwork
+					skip = ""
+				} else if skip != reasonRecoveryBudget {
+					skip = cskip
+				}
 			}
 		}
 	}
 	if work == nil {
 		return nil, w.recordDecision(ctx, token.ID, decisionSkipped, skip, "", now)
 	}
+	planned := workDetail(work, now, false)
 
 	origin := siteOriginKey(token.SiteID)
 	// 站点访问间隔：传输类失败后的短退避（FR-POOL-010/011）。
@@ -399,7 +542,7 @@ func (w *Worker) planToken(ctx context.Context, token domain.UpstreamToken,
 		return nil, err
 	}
 	if gate != nil && gate.After(now) {
-		return nil, w.recordDecision(ctx, token.ID, decisionSkipped, reasonGateCooldown, work.tier, now)
+		return nil, w.recordDecisionDetail(ctx, token.ID, decisionSkipped, reasonGateCooldown, work.tier, now, planned)
 	}
 
 	// 站点闸门：先扣预算再联网（FR-POOL-010）；人工触发不受同源速率限制（FR-POOL-016）。
@@ -413,14 +556,14 @@ func (w *Worker) planToken(ctx context.Context, token domain.UpstreamToken,
 			return nil, err
 		}
 		if minuteCount >= perMinute {
-			return nil, w.recordDecision(ctx, token.ID, decisionSkipped, reasonBudgetRate, work.tier, now)
+			return nil, w.recordDecisionDetail(ctx, token.ID, decisionSkipped, reasonBudgetRate, work.tier, now, planned)
 		}
 		hourCount, err := w.store.CountOriginReads(ctx, origin, kindProbe, now.Add(-time.Hour))
 		if err != nil {
 			return nil, err
 		}
 		if hourCount >= w.opts.SiteRatePerHour {
-			return nil, w.recordDecision(ctx, token.ID, decisionSkipped, reasonBudgetRate, work.tier, now)
+			return nil, w.recordDecisionDetail(ctx, token.ID, decisionSkipped, reasonBudgetRate, work.tier, now, planned)
 		}
 	}
 
@@ -430,7 +573,14 @@ func (w *Worker) planToken(ctx context.Context, token domain.UpstreamToken,
 		return nil, err
 	}
 	if !acquired {
-		return nil, w.recordDecision(ctx, token.ID, decisionSkipped, reasonLeaseHeld, work.tier, now)
+		return nil, w.recordDecisionDetail(ctx, token.ID, decisionSkipped, reasonLeaseHeld, work.tier, now, planned)
+	}
+	// 定向人工请求是一次性的：只在确实拿到租约、即将执行时消费，预算不足时留到 TTL。
+	if work.manualNative != nil {
+		w.clearManualTarget(*work.manualNative)
+	}
+	if work.manualConversion != nil {
+		w.clearManualConversionTarget(*work.manualConversion)
 	}
 	return &probeTask{
 		token: token, site: site, cfg: cfg, probe: work.probe, tier: work.tier,
@@ -445,42 +595,63 @@ type probeWork struct {
 	tier  string
 	// clientProtocol 非空表示这是一件转换链探测：probe.Model 是模型、probe.Protocol 是上游协议 P，
 	// clientProtocol 是客户端协议 C（plan-m3 §3.2/§3.3）。原生工作为空串。
-	clientProtocol string
+	clientProtocol   string
+	manualNative     *manualNativeTarget
+	manualConversion *manualConversionTarget
 }
 
-// chooseWork 按优先级选出一件工作（FR-POOL-016）：
-// manual > recovery（退避结束的失败/重试）> revalidation（通过但临期）。
+// allowRecovery 给同一 Key 的 recovery 限流：只要该 Key 还有健康 passed 证据，
+// 普通轮次每 recoveryEvery 个「有恢复任务」的机会最多执行 1 次恢复，其余留给复核/转换；
+// 没有任何健康证据时不额外限制，尽快恢复可用性。
+func (w *Worker) allowRecovery(tokenID int64, probes []domain.Probe) bool {
+	protected := false
+	for _, p := range activeProbes(probes) {
+		if p.Status == domain.ProbePassed {
+			protected = true
+			break
+		}
+	}
+	if !protected {
+		delete(w.recoveryDenied, tokenID)
+		return true
+	}
+	if w.recoveryDenied[tokenID] >= recoveryEvery-1 {
+		w.recoveryDenied[tokenID] = 0
+		return true
+	}
+	w.recoveryDenied[tokenID]++
+	return false
+}
+
+// chooseWork 按健康优先的顺序选出一件普通自动工作（FR-POOL-042）：
+//  1. P0 revalidation：已通过且进入复核窗口的行，按最晚完成时间（valid_until）升序（EDF）；
+//     不再被同 Key 其它模型/协议的失败恢复抢占。
+//  2. P1 recovery：到期的瞬态 failed/retry（账号/传输类）。
+//  3. P2 recovery：到期的能力类休眠复验（failure_class=model）。
+//
 // pending 行归首探队列（FR-POOL-038），主动探测不再有 discovery 档。
-//
-// 只看 owner=active 的行；delayed 返回 true 的行（该模型在流量延迟窗口内，FR-POOL-039）
-// 被跳过并继续看下一个候选，全部候选都被延迟时返回 reasonTrafficFresh。
-//
-// 注意：planToken 的 manual 档改用 chooseManualWork（把转换探测与原生探测合并排序，
-// 避免已通过的原生复审饿死转换探测）；这里的 manual 分支保留给直接调用与原生单测。
-//
-// M0 差距：recovery 档用"失败/重试且 next_at 已到"近似"Key 冷却到期后的一次复测"，
-// 因为持久层不提供已过期冷却的读取接口；语义与 FR-RT-025 一致（退避结束后先复测）。
-func chooseWork(probes []domain.Probe, now time.Time, manual bool, validity time.Duration,
+// 只看 owner=active 的行；delayed 返回 true 的行（FR-POOL-039）被跳过，
+// 全部候选都被延迟时返回 reasonTrafficFresh。
+func chooseWork(probes []domain.Probe, now time.Time, validity time.Duration,
 	delayed func(domain.Probe) bool) (*probeWork, string) {
 	owned := activeProbes(probes)
 	if len(owned) == 0 {
 		return nil, reasonQueueEmpty
 	}
-	if manual {
-		// manual 档不受 next_at/due_at 与流量延迟约束；优先取最久未测的一条（pending 归首探队列）。
-		var pick *domain.Probe
-		for i := range owned {
-			if owned[i].Status == domain.ProbePending {
-				continue
-			}
-			if pick == nil || testedBefore(owned[i], *pick) {
-				pick = &owned[i]
-			}
+	// P0：健康复核永远先于恢复与探索。同桶按 valid_until 最早者优先，
+	// 同截止时间用 model/protocol 稳定决胜，避免切片顺序改变调度结果。
+	var reval *domain.Probe
+	for i := range owned {
+		p := &owned[i]
+		if p.Status != domain.ProbePassed || !revalidateDue(*p, now, validity) {
+			continue
 		}
-		if pick == nil {
-			return nil, reasonNotDue
+		if reval == nil || earlierDeadline(*p, *reval) {
+			reval = p
 		}
-		return &probeWork{probe: *pick, tier: TierManual}, ""
+	}
+	if reval != nil {
+		return &probeWork{probe: *reval, tier: TierRevalidation}, ""
 	}
 	delayedAny := false
 	skip := func(p domain.Probe) bool {
@@ -490,28 +661,51 @@ func chooseWork(probes []domain.Probe, now time.Time, manual bool, validity time
 		}
 		return false
 	}
+	// P1：瞬态恢复（账号/传输/未知旧分类）。
 	for i := range owned {
 		p := owned[i]
-		if (p.Status == domain.ProbeFailed || p.Status == domain.ProbeRetry) && due(p.NextAt, now) {
+		if (p.Status == domain.ProbeFailed || p.Status == domain.ProbeRetry) &&
+			p.FailureClass != failureModel && due(p.NextAt, now) {
 			if skip(p) {
 				continue
 			}
 			return &probeWork{probe: p, tier: TierRecovery}, ""
 		}
 	}
+	// P2：能力类失败已按 24h/7d 阶梯休眠，到期后只占剩余额度做一次确认复验。
 	for i := range owned {
 		p := owned[i]
-		if p.Status == domain.ProbePassed && revalidateDue(p, now, validity) {
+		if (p.Status == domain.ProbeFailed || p.Status == domain.ProbeRetry) &&
+			p.FailureClass == failureModel && due(p.NextAt, now) {
 			if skip(p) {
 				continue
 			}
-			return &probeWork{probe: p, tier: TierRevalidation}, ""
+			return &probeWork{probe: p, tier: TierRecovery}, ""
 		}
 	}
 	if delayedAny {
 		return nil, reasonTrafficFresh
 	}
 	return nil, reasonNotDue
+}
+
+// earlierDeadline 比较健康复核的截止时间：valid_until 越早越先做；
+// 缺失 valid_until 的 passed 行视为最紧急。同截止时间按 model/protocol 稳定排序。
+func earlierDeadline(a, b domain.Probe) bool {
+	if a.ValidUntil == nil || b.ValidUntil == nil {
+		if a.ValidUntil == nil && b.ValidUntil != nil {
+			return true
+		}
+		if b.ValidUntil == nil && a.ValidUntil != nil {
+			return false
+		}
+	} else if !a.ValidUntil.Equal(*b.ValidUntil) {
+		return a.ValidUntil.Before(*b.ValidUntil)
+	}
+	if a.Model != b.Model {
+		return a.Model < b.Model
+	}
+	return a.Protocol < b.Protocol
 }
 
 // activeProbes 只保留归主动探测调度的证据行（owner=active；空值视为 active，兼容旧行）。
@@ -531,7 +725,7 @@ func due(at *time.Time, now time.Time) bool { return at == nil || !at.After(now)
 // recovery（failed/retry 且 next_at 到期）> discovery（pending 且到期）。
 //
 // 与原生 chooseWork 的差异：转换链通过是永久证据（FR-POOL-030），普通轮次不再复审已 passed 的行；
-// manual 档的顺序由 chooseManualWork 统一决定（原生与转换合并排序）。
+// 原生健康复核(P0)与恢复优先于本函数，只有原生没有可做工作或恢复配额未获准时才轮到转换探测。
 func chooseConversionWork(rows []domain.ConversionProbe, now time.Time) (*probeWork, string) {
 	if len(rows) == 0 {
 		return nil, reasonQueueEmpty
@@ -549,108 +743,6 @@ func chooseConversionWork(rows []domain.ConversionProbe, now time.Time) (*probeW
 		}
 	}
 	return nil, reasonNotDue
-}
-
-// chooseManualWork 是 manual 档（Worker.Trigger 后 1 分钟内）的选择顺序（plan-m3 §3.2）：
-//
-//  1. 原生失败/重试已到期（pending 归首探队列，FR-POOL-038）；
-//  2. 转换 pending 或失败/重试已到期；
-//  3. 原生已通过行（复审/复测）；
-//  4. 兜底：原生未到期的失败/重试行，再转换未到期的失败/重试行（manual 仍跨过 next_at，不空转）。
-//
-// 同一桶内取最久未测的一行（与原生 manual 口径一致；nil tested_at 排在已测之前）。
-// 这样已通过的原生复审不会在 manual 窗口内把"待验证/失败到期"的转换探测饿死（e2e 开启
-// allowConversion 后调 Trigger 并连续 RunOnce 期望转换探测执行）。
-func chooseManualWork(probes []domain.Probe, conversions []domain.ConversionProbe, now time.Time) (*probeWork, string) {
-	native := activeProbes(probes)
-	if len(native) == 0 && len(conversions) == 0 {
-		return nil, reasonQueueEmpty
-	}
-	// 1) 原生失败/重试到期（pending 归首探队列，FR-POOL-038）。
-	if pick := pickManualNative(native, now, true); pick != nil {
-		return &probeWork{probe: *pick, tier: TierManual}, ""
-	}
-	// 2) 转换 pending / 失败到期。
-	if pick := pickManualConversion(conversions, now, true); pick != nil {
-		return conversionWork(*pick, TierManual), ""
-	}
-	// 3) 原生已通过行（复审/复测）。
-	if pick := pickManualNativePassed(native); pick != nil {
-		return &probeWork{probe: *pick, tier: TierManual}, ""
-	}
-	// 4) 兜底：未到期的失败行（原生优先），manual 忽略 next_at。
-	if pick := pickManualNative(native, now, false); pick != nil {
-		return &probeWork{probe: *pick, tier: TierManual}, ""
-	}
-	if pick := pickManualConversion(conversions, now, false); pick != nil {
-		return conversionWork(*pick, TierManual), ""
-	}
-	return nil, reasonNotDue
-}
-
-// pickManualNative 在原生探测行里挑最久未测的非通过行；requireDue=true 时只取 next_at 已到期的。
-// 沿用原生 manual 既有的 testedBefore 口径（多个从未测过的行时取排序靠后者），保持 M0/M2 行为不变。
-func pickManualNative(probes []domain.Probe, now time.Time, requireDue bool) *domain.Probe {
-	var pick *domain.Probe
-	for i := range probes {
-		p := probes[i]
-		if p.Status == domain.ProbePassed || p.Status == domain.ProbePending {
-			continue
-		}
-		if requireDue && !due(p.NextAt, now) {
-			continue
-		}
-		if pick == nil || testedBefore(p, *pick) {
-			pick = &probes[i]
-		}
-	}
-	return pick
-}
-
-// pickManualNativePassed 在原生探测行里挑最久未测的已通过行（manual 复审/复测），口径同 pickManualNative。
-func pickManualNativePassed(probes []domain.Probe) *domain.Probe {
-	var pick *domain.Probe
-	for i := range probes {
-		p := probes[i]
-		if p.Status != domain.ProbePassed {
-			continue
-		}
-		if pick == nil || testedBefore(p, *pick) {
-			pick = &probes[i]
-		}
-	}
-	return pick
-}
-
-// pickManualConversion 在转换探测行里挑最久未测的非通过行；requireDue=true 时只取 next_at 已到期的。
-// 未测行之间取排序靠前者（与转换探测的确定性顺序一致，避免同一批 pending 反复挑最后一条）。
-func pickManualConversion(rows []domain.ConversionProbe, now time.Time, requireDue bool) *domain.ConversionProbe {
-	var pick *domain.ConversionProbe
-	for i := range rows {
-		row := rows[i]
-		if row.Status == domain.ConversionProbePassed {
-			continue
-		}
-		if requireDue && !due(row.NextAt, now) {
-			continue
-		}
-		if pick == nil || manualTestedBefore(row.TestedAt, pick.TestedAt) {
-			pick = &rows[i]
-		}
-	}
-	return pick
-}
-
-// manualTestedBefore 比较两行的 tested_at：nil（从未测过）排在已测之前；
-// 两个都未测时保持候选顺序里的先来者（与原生 testedBefore 的"后者覆盖前者"区分开）。
-func manualTestedBefore(a, b *time.Time) bool {
-	if a == nil {
-		return b != nil
-	}
-	if b == nil {
-		return false
-	}
-	return a.Before(*b)
 }
 
 // conversionWork 把一条转换探测行包装成探测工作：probe.Protocol 记上游协议 P，
@@ -676,22 +768,47 @@ func revalidateDue(p domain.Probe, now time.Time, validity time.Duration) bool {
 	return false
 }
 
-func testedBefore(a, b domain.Probe) bool {
-	if a.TestedAt == nil {
-		return true
-	}
-	if b.TestedAt == nil {
-		return false
-	}
-	return a.TestedAt.Before(*b.TestedAt)
+func (w *Worker) recordDecision(ctx context.Context, tokenID int64, decision, reason, tier string, now time.Time) error {
+	return w.recordDecisionDetail(ctx, tokenID, decision, reason, tier, now, decisionDetail{})
 }
 
-func (w *Worker) recordDecision(ctx context.Context, tokenID int64, decision, reason, tier string, now time.Time) error {
+// decisionDetail 是可选的调度观测字段（FR-POOL-043）：记录本轮挑选或被挡住的
+// 具体 (模型, 协议/客户端协议)、是否真正执行、以及健康复核的剩余宽限。
+type decisionDetail struct {
+	Model          string
+	Protocol       string
+	ClientProtocol string
+	Selected       bool
+	SlackMS        *int64
+}
+
+func workDetail(work *probeWork, now time.Time, selected bool) decisionDetail {
+	if work == nil {
+		return decisionDetail{Selected: selected}
+	}
+	d := decisionDetail{
+		Model:          work.probe.Model,
+		Protocol:       work.probe.Protocol,
+		ClientProtocol: work.clientProtocol,
+		Selected:       selected,
+	}
+	if work.tier == TierRevalidation && work.probe.ValidUntil != nil {
+		slack := work.probe.ValidUntil.Sub(now).Milliseconds()
+		d.SlackMS = &slack
+	}
+	return d
+}
+
+func (w *Worker) recordDecisionDetail(ctx context.Context, tokenID int64, decision, reason, tier string, now time.Time, detail decisionDetail) error {
 	// FR-POOL-022：被闸门挡住也落一条 skipped + reason，否则"为什么没探测"只剩日志。
 	if !w.decisions.allow(tokenID, decision, reason, tier, now) {
 		return nil
 	}
-	return w.store.AddProbeDecision(ctx, tokenID, decision, reason, tier, now)
+	return w.store.AddProbeDecisionDetail(ctx, domain.ProbeDecision{
+		TokenID: tokenID, Decision: decision, Reason: reason, Tier: tier,
+		Model: detail.Model, Protocol: detail.Protocol, ClientProtocol: detail.ClientProtocol,
+		Selected: detail.Selected, SlackMS: detail.SlackMS, At: now,
+	})
 }
 
 func siteOriginKey(siteID int64) string   { return "site:" + strconv.FormatInt(siteID, 10) }

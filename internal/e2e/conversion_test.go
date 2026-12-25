@@ -114,6 +114,17 @@ func TestProtocolConversionAndStrategies(t *testing.T) {
 
 	// 2) 原生首探（独立队列，FR-POOL-038）：chat 通过；messages/responses 端点不存在
 	//    （404 → unsupported 30 天）。每 Key 每轮只探 1 件，所以要跑多轮。
+	//    测试放宽该 Key 主动探测的同源速率（默认 2 次/分钟），让三次转换探测在 30 秒内跑完；
+	//    Trigger 现在只唤醒、不再靠全局 manual 窗口绕过正常同源预算（FR-POOL-044）。
+	state, err := e.app.Store.GetPoolState(ctx, tokenID)
+	if err != nil {
+		t.Fatalf("get pool state: %v", err)
+	}
+	poolCfg := state.Config
+	poolCfg.ProbeRatePerMinute = 60
+	if _, err := e.app.Store.PutPoolState(ctx, tokenID, poolCfg, state.NextRefresh, state.Version); err != nil {
+		t.Fatalf("relax active probe rate for e2e: %v", err)
+	}
 	mustOK(t, e.admin(t, http.MethodPost, fmt.Sprintf("/api/v1/admin/tokens/%d/probe-reset", tokenID), nil, nil), nil)
 	var route domain.Route
 	deadline := time.Now().Add(30 * time.Second)
@@ -235,7 +246,10 @@ func TestProtocolConversionAndStrategies(t *testing.T) {
 		}
 		if time.Now().After(deadline) {
 			all, _ := e.app.Store.ListProtocolEvidence(ctx, tokenID)
-			t.Fatalf("conversion evidence not ready in 30s: %+v", all)
+			convRows, _ := e.app.Store.ListConversionProbesByToken(ctx, tokenID)
+			decisions, _ := e.app.Store.ListProbeDecisions(ctx, time.Now().Add(-time.Minute), 20)
+			probes, _ := e.app.Store.ListProbesByToken(ctx, tokenID)
+			t.Fatalf("conversion evidence not ready in 30s: evidence=%+v convRows=%+v probes=%+v decisions=%+v", all, convRows, probes, decisions)
 		}
 		time.Sleep(50 * time.Millisecond)
 	}

@@ -11,6 +11,7 @@ import (
 
 	"modelharbor/internal/domain"
 	"modelharbor/internal/httpapi/httpx"
+	"modelharbor/internal/modelpool"
 	"modelharbor/internal/persistence"
 )
 
@@ -352,6 +353,102 @@ func (d Deps) handleProbeReset(w http.ResponseWriter, r *http.Request) {
 }
 
 // rebuildPendingProbes 为 available 模型 × 配置协议重建 pending 证据行并入首探队列（FR-POOL-038）。
+// handleProbeTrigger 是 FR-POOL-044 的定向人工复测入口：不清证据、不改配置、不切换全局
+// manual 窗口，只把一个明确目标交给调度器的 1 分钟高优先级请求集合。
+//
+// 原生目标：{model, protocol}；转换目标：再加 clientProtocol 与 upstreamProtocol（C != P）。
+// 首探队列拥有的 pending 行不在此接口范围（首次验证仍由独立首探队列负责）。
+func (d Deps) handleProbeTrigger(w http.ResponseWriter, r *http.Request) {
+	tokenID, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	var body struct {
+		Model            string `json:"model"`
+		Protocol         string `json:"protocol"`
+		ClientProtocol   string `json:"clientProtocol"`
+		UpstreamProtocol string `json:"upstreamProtocol"`
+	}
+	if !decodeBody(w, r, &body) {
+		return
+	}
+	model := strings.TrimSpace(body.Model)
+	if model == "" {
+		writeError(w, http.StatusBadRequest, domain.CodeInvalidProbeTarget, "model 不能为空")
+		return
+	}
+	ctx := r.Context()
+	token, err := d.Store.GetToken(ctx, tokenID)
+	if err != nil {
+		if writeStoreError(w, err, domain.CodeTokenNotFound) {
+			return
+		}
+		writeError(w, http.StatusInternalServerError, domain.CodeStorageError, "读取上游 Key 失败")
+		return
+	}
+	if !token.Enabled {
+		writeError(w, http.StatusConflict, "account_token_disabled", "上游 Key 已停用，请先启用后重试")
+		return
+	}
+	if d.Worker == nil {
+		writeError(w, http.StatusInternalServerError, domain.CodeInternalError, "探测器不可用")
+		return
+	}
+	client := strings.TrimSpace(body.ClientProtocol)
+	upstream := strings.TrimSpace(body.UpstreamProtocol)
+	protocol := strings.TrimSpace(body.Protocol)
+	if client == "" && upstream == "" {
+		if !validProtocol(protocol) {
+			writeError(w, http.StatusBadRequest, domain.CodeInvalidProbeTarget, "protocol 必须是 chat/messages/responses/gemini")
+			return
+		}
+		probes, err := d.Store.ListProbesByToken(ctx, tokenID)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, domain.CodeStorageError, "读取探测目标失败")
+			return
+		}
+		for _, p := range probes {
+			if !strings.EqualFold(p.Model, model) || p.Protocol != protocol {
+				continue
+			}
+			if p.Owner == domain.ProbeOwnerFirst && p.Status == domain.ProbePending {
+				writeError(w, http.StatusConflict, domain.CodeInvalidState, "从未验证的组合由首探队列负责，不能定向复测")
+				return
+			}
+			d.Worker.TriggerProbe(tokenID, p.Model, p.Protocol)
+			writeOK(w, map[string]any{
+				"triggered": true, "tokenId": tokenID, "model": p.Model, "protocol": p.Protocol,
+				"expiresInSeconds": int(modelpool.ManualTargetTTL.Seconds()),
+			})
+			return
+		}
+		writeError(w, http.StatusNotFound, domain.CodeProbeTargetNotFound, "该上游 Key 下不存在这个模型与协议的原生探测目标")
+		return
+	}
+	if client == "" || upstream == "" || client == upstream || !validProtocol(client) || !validProtocol(upstream) {
+		writeError(w, http.StatusBadRequest, domain.CodeInvalidProbeTarget, "转换目标必须同时提供不同的合法 clientProtocol 与 upstreamProtocol")
+		return
+	}
+	rows, err := d.Store.ListConversionProbesByToken(ctx, tokenID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, domain.CodeStorageError, "读取转换探测目标失败")
+		return
+	}
+	for _, row := range rows {
+		if !strings.EqualFold(row.Model, model) || row.ClientProtocol != client || row.UpstreamProtocol != upstream {
+			continue
+		}
+		d.Worker.TriggerConversionProbe(tokenID, row.Model, row.ClientProtocol, row.UpstreamProtocol)
+		writeOK(w, map[string]any{
+			"triggered": true, "tokenId": tokenID, "model": row.Model,
+			"protocol": row.UpstreamProtocol, "clientProtocol": row.ClientProtocol, "upstreamProtocol": row.UpstreamProtocol,
+			"expiresInSeconds": int(modelpool.ManualTargetTTL.Seconds()),
+		})
+		return
+	}
+	writeError(w, http.StatusNotFound, domain.CodeProbeTargetNotFound, "该上游 Key 下不存在这条转换探测目标")
+}
+
 func (d Deps) rebuildPendingProbes(ctx context.Context, tokenID int64) (int, error) {
 	state, err := d.Store.GetPoolState(ctx, tokenID)
 	if err != nil {

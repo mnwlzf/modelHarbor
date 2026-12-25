@@ -338,6 +338,12 @@ CREATE TABLE IF NOT EXISTS model_pool_probe_decisions (
 	decision   TEXT NOT NULL,
 	reason     TEXT,
 	tier       TEXT,
+	-- FR-POOL-043：调度观测。记录本次选中的模型/协议、是否真正执行与复核宽限。
+	model          TEXT NOT NULL DEFAULT '',
+	protocol       TEXT NOT NULL DEFAULT '',
+	client_protocol TEXT NOT NULL DEFAULT '',
+	selected       INTEGER NOT NULL DEFAULT 0,
+	slack_ms       INTEGER,
 	at         TEXT NOT NULL,
 	at_ms      INTEGER GENERATED ALWAYS AS (CAST(strftime('%s', substr(at,1,19)) AS INTEGER)*1000 + CAST(substr(CASE WHEN instr(at,'.')>0 THEN replace(substr(at,instr(at,'.')+1,3),'Z','') ELSE '' END || '000',1,3) AS INTEGER)) VIRTUAL
 );

@@ -96,6 +96,8 @@ func Mount(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("GET /api/v1/admin/tokens/{id}/model-pool", d.handleGetTokenModelPool)
 	mux.HandleFunc("PUT /api/v1/admin/tokens/{id}/model-pool", d.handlePutTokenModelPool)
 	mux.HandleFunc("POST /api/v1/admin/tokens/{id}/probe-reset", d.handleProbeReset)
+	// FR-POOL-044：定向人工复测。与清空证据的 probe-reset 分离，只提升指定一行。
+	mux.HandleFunc("POST /api/v1/admin/tokens/{id}/probes/trigger", d.handleProbeTrigger)
 
 	// 探测流程视图（只读本地记录，不请求上游，FR-POOL-035）。
 	mux.HandleFunc("GET /api/v1/admin/probe-flow/overview", d.handleProbeFlowOverview)

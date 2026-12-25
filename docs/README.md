@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档集编号 | MH-SPEC |
-| 版本 | 1.70 |
+| 版本 | 1.71 |
 | 状态 | 基线（Baseline） |
 | 适用系统 | ModelHarbor（Go 网关 + React 管理台），代码基线 `E:\zf\ModelHarbor` |
 | 编写依据 | 现有实现（代码）、`docs/` 下既有设计与实测记录、原始手写说明 `详细说明.md` |
@@ -63,6 +63,7 @@
 - [DEC-044 路由塔台快照新增流量统计窗口](decisions/DEC-044-路由塔台快照新增流量统计窗口.md)（FR-UI-034、FR-FE-006）：`GET /model-pool-routing/snapshot` 新增可选 `window=7d|30d|all`（缺省 `7d`），仅按请求 `started_at_ms` UTC 包含式区间过滤 `proxy_requests` 与所属 `proxy_attempts`；站点、账号、Key、目录与探测证据保持当前全量状态，`meta.schema=2` 新增 `window`/`windowStartUtc`；前端 `/routing` 页头新增「近 7 天 / 近 30 天 / 全部」分段与 URL `window`，不同窗口独立缓存，`all` 仅手动刷新；非法窗口 400 `invalid_filter`。
 - [DEC-046 公告正文安全渲染引入 Marked 与 DOMPurify](decisions/DEC-046-公告正文安全渲染引入Marked与DOMPurify.md)（FR-UI-040、FR-UI-010、FR-FE-006）：公告页正文按上游 Markdown/HTML 经 `marked` + `DOMPurify` 白名单安全渲染，禁图片/脚本/iframe/style/form 等，外链新标签页加固；新增直接依赖 `marked@^17.0.6`（MIT）与 `dompurify@^3.5.2`（MPL-2.0 OR Apache-2.0），仅公告懒加载 chunk 加载。
 - [DEC-043 盈亏分析每日存档与指定业务日查询](decisions/DEC-043-盈亏分析每日存档与指定业务日查询.md)（FR-BILL-044/048、FR-UI-035、NFR-REL-009）：每个已结束业务日在业务日次日 06:00（业务时区）截档时点后封存一份单日 Margin Lens 快照到 `profit_daily_archives`；**归档时刻的分组/用户排除口径（行级 `scopeState`）与 Key 归属固化，后续口径修改不改写已封存业务日**；迟到费用回写仍归属原业务日，归档后 30 天内由后台按本地永久账本刷新存档成本/探测证据（只改成本侧，防退化守卫）；`/profit/margin` 已封存日只读本地存档、未封存且在 30 天回看内实时、更早未存档日 `not_archived`（金额全 `null`），窗口可混合并存并新增 `archive` 元数据与 `partial` 状态；页面工具栏新增「指定日期」单日查看。
+- [DEC-048 探测调度公平与失败分级](decisions/DEC-048-探测调度公平与失败分级.md)（FR-POOL-042~046）：健康复核 P0（按 `valid_until` EDF）优先于同 Key 其他模型/协议的恢复，存在健康通过行时 recovery 每 4 个可恢复轮次最多 1 次；真实成功流量只续期同 `(Key, 上游模型, 上游协议)` 的 `passed` 24h 租约；决策表增 `model/protocol/client_protocol/selected/slack_ms` 观测；`Trigger` 仅唤醒，新增定向复测 `POST /tokens/{id}/probes/trigger`；连续第 3 次 403 路径级拒绝休眠 24h，明确能力失败 24h→7d，传输退避加 ≤10% 抖动；余额/快照等治理阻塞不探测。同步 MH-SPEC-04 1.12、10 1.51、11 1.95。
 - [plan-mainline.md](plan-mainline.md)：M0 主链路实施计划、任务拆分、验收证据与 M0 差距（不是需求；冲突时以分册为准）。
 - [plan-frontend.md](plan-frontend.md)：M1 前端基线（React 管理台）范围、页面→API 映射、文件地图、验证证据与已知缺口（不是需求；冲突时以分册为准）。
 - [plan-m2.md](plan-m2.md)：M2 Wave A（计费对账与三类报表 + 管理台 `/cost` `/pricing` `/cache`）范围、表/接口契约、任务所有权、验收与差距（不是需求；冲突时以分册为准）。
@@ -229,3 +230,4 @@ NFR-<域>-<三位序号>     非功能需求（Non-Functional Requirement）
 | 1.68 | 2026-12-24 | 分发 Key 页面新增「并发」列展示当前实际在途并发数（FR-UI-014、FR-DK-024）：新增只读 `GET /api/v1/admin/downstream-keys/inflight`，只读网关进程内 `Capacity.keyInflight` 快照（不查库/不重算目录/不落库，按 keyId 升序仅含正数条目，成功快照缺失为真实 0，无运行时计数源 `items:null` 为未知）；前端独立 3 秒轮询（仅前台，不重取完整列表），空闲显示 0、不可用显示 `—`，表头中文「并发」/英文 In-flight，列宽 84、`scroll.x=1226`；同步 MH-SPEC-03 1.9、08 2.00、10 1.48、11 1.92。验证：Go 定向测试、`go build ./...`、`go vet`、`gofmt` 通过；`npm --prefix web run check` 369/369、`web build`、`node scripts/check-spec.mjs --strict --code internal` 通过。 |
 | 1.69 | 2026-12-24 | 新增 DEC-047 倒挂自动禁用保护（FR-DK-038、FR-RT-049、FR-BILL-049、FR-UI-041）：后台每分钟复用倒挂页行级口径（模型任一价类当前档/加权 `inverted`）自动判定，全部启用下游 Key 无需预选规则；命中写策略内 `inversionBlocks` 按（下游 Key、上游 Key、实际路由模型）禁用 30 分钟，剩余不足 5 分钟仍倒挂续禁，不再倒挂/未知到期恢复；手动禁用/解除 30 分钟，解除窗口内不自动重禁；规划硬过滤 `inversion_blocked`（不参与全冷却兜底）、可见性/预览同口径、尝试前重读不出站换候选、已发出不追回；倒挂页保留 pair 并输出 `blockedModels/blocked` 标记「已禁用该上游 Key」；分发 Key 编辑/详情页新增展示与管理区，整份 PUT 不清空服务端记录；新增错误码 `invalid_inversion_block`。验证：Go 定向包测试与 `npm --prefix web run check` 385/385、`web build`、`check-spec` 通过。 |
 | 1.70 | 2026-12-24 | 同日修订 DEC-047 倒挂保护为半开恢复语义（FR-DK-038、FR-BILL-049、FR-UI-041；不改 FR-RT-049 请求链路）：禁用 30min 到期无条件恢复放行并转 `observing`（`until` 零、`observeAfter` 为新证据水位），删除提前续禁/5 分钟阈值；仅恢复后新流量产生的已对账报价（`Store.FreshPricingEvidence`，请求开始时间严格晚于水位）仍倒挂才重新禁用 30min，已恢复推进水位继续放行，无新证据/读取失败/未知也继续放行；手动 released 窗口结束按放行起点之后新证据判断；过期 blocked/released 不由存储层丢弃，交巡检转换 observing 并持久化水位。新增 `TestFreshPricingEvidenceOnlyCountsRequestsAfterWatermark`、`TestApplyScanHalfOpenLifecycle`、`TestApplyScanReleasedWindowAndFreshEvidence` 等回归；前端中英文说明与 `web/tests/inversion-guard.test.ts` 同步。同步 MH-SPEC-03 1.11、07 1.30、08 2.02、10 1.50、11 1.94、13 1.26、15 1.54、DEC-047。 |
+| 1.71 | 2026-12-24 | 新增 DEC-048 探测调度公平与失败分级（FR-POOL-042~046）：健康复核按 valid_until EDF 优先于同 Key 其他模型/协议恢复，recovery 1/4 配额；真实流量续期同三元组 passed 租约；决策表增 model/protocol/client_protocol/selected/slack_ms；Trigger 仅唤醒 + 定向触发端点；连续第 3 次 403 路径休眠 24h，能力失败 24h→7d，传输退避加 ≤10% 抖动；治理阻塞停探。同步 MH-SPEC-04 1.12、10 1.51、11 1.95。 |

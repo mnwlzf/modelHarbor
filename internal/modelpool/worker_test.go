@@ -640,7 +640,7 @@ func TestTrafficDelayIgnoredByManualTier(t *testing.T) {
 		t.Fatalf("touch traffic: %v", err)
 	}
 
-	h.worker.Trigger()
+	h.worker.TriggerProbe(h.token.ID, "gpt-test", domain.ProtocolChat)
 	h.run(t)
 
 	if got := h.adapter.callCount(); got != 1 {
@@ -730,7 +730,7 @@ func TestTransportFailureKeepsValidEvidence(t *testing.T) {
 		t.Fatalf("first probe should pass: %+v err=%v", before, err)
 	}
 
-	h.worker.Trigger() // manual 档：跳过 due 窗口再探一次
+	h.worker.TriggerProbe(h.token.ID, "gpt-test", domain.ProtocolChat) // 定向人工复测：跳过 due 窗口仅重测这一行
 	h.run(t)
 
 	after, err := h.store.GetProbe(context.Background(), h.token.ID, "gpt-test", domain.ProtocolChat)
@@ -843,7 +843,7 @@ func TestRevalidationTierSelectedWhilePendingStaysInFirstQueue(t *testing.T) {
 		t.Fatalf("seed first-owned pending probe: %v", err)
 	}
 
-	work, skip := chooseWork(mustProbes(t, h), h.clock.Now(), false, 24*time.Hour, nil)
+	work, skip := chooseWork(mustProbes(t, h), h.clock.Now(), 24*time.Hour, nil)
 	if work == nil {
 		t.Fatalf("expected work, got skip=%q", skip)
 	}
@@ -859,7 +859,7 @@ func TestRevalidationTierSelectedWhilePendingStaysInFirstQueue(t *testing.T) {
 	if err != nil {
 		t.Fatalf("probe missing: %v", err)
 	}
-	work, skip = chooseWork([]domain.Probe{only}, h.clock.Now(), false, 24*time.Hour, nil)
+	work, skip = chooseWork([]domain.Probe{only}, h.clock.Now(), 24*time.Hour, nil)
 	if work != nil || skip != reasonQueueEmpty {
 		t.Fatalf("first-owned rows must not be scheduled by the active worker, got work=%v skip=%q", work, skip)
 	}
@@ -874,7 +874,6 @@ func TestChooseWorkTiers(t *testing.T) {
 	cases := []struct {
 		name    string
 		probes  []domain.Probe
-		manual  bool
 		delayed func(domain.Probe) bool
 		tier    string
 		model   string
@@ -907,24 +906,14 @@ func TestChooseWorkTiers(t *testing.T) {
 			skip: reasonNotDue,
 		},
 		{
-			name: "recovery beats revalidation",
+			name: "revalidation beats recovery",
 			probes: []domain.Probe{
 				{Status: domain.ProbePassed, Model: "m", Protocol: domain.ProtocolChat,
 					ValidUntil: &validUntil, DueAt: &past, NextAt: &past},
 				{Status: domain.ProbeRetry, Model: "m", Protocol: domain.ProtocolMessages, NextAt: &past},
 			},
-			tier:  TierRecovery,
+			tier:  TierRevalidation,
 			model: "m",
-		},
-		{
-			name: "manual overrides due windows",
-			probes: []domain.Probe{{
-				Status: domain.ProbePassed, Model: "m", Protocol: domain.ProtocolChat,
-				ValidUntil: &validUntil, DueAt: &dueLater, NextAt: &dueLater,
-			}},
-			manual: true,
-			tier:   TierManual,
-			model:  "m",
 		},
 		{
 			name: "delayed candidate is skipped for the next one",
@@ -945,20 +934,10 @@ func TestChooseWorkTiers(t *testing.T) {
 			delayed: func(domain.Probe) bool { return true },
 			skip:    reasonTrafficFresh,
 		},
-		{
-			name: "manual ignores traffic delay",
-			probes: []domain.Probe{
-				{Status: domain.ProbeRetry, Model: "a-busy", Protocol: domain.ProtocolChat, NextAt: &past},
-			},
-			manual:  true,
-			delayed: func(domain.Probe) bool { return true },
-			tier:    TierManual,
-			model:   "a-busy",
-		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			work, skip := chooseWork(tc.probes, now, tc.manual, 24*time.Hour, tc.delayed)
+			work, skip := chooseWork(tc.probes, now, 24*time.Hour, tc.delayed)
 			if tc.skip != "" {
 				if work != nil || skip != tc.skip {
 					t.Fatalf("want skip %q, got work=%v skip=%q", tc.skip, work, skip)

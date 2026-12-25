@@ -209,6 +209,16 @@ func (s *Store) migrate(ctx context.Context) error {
 	}); err != nil {
 		return fmt.Errorf("migrate probe owner: %w", err)
 	}
+	// FR-POOL-043：探测决策从仅记 Key 级原因扩展到可追溯到具体模型/协议与是否执行。
+	if err := ensureColumns(ctx, tx, "model_pool_probe_decisions", []columnDef{
+		{"model", "TEXT NOT NULL DEFAULT ''"},
+		{"protocol", "TEXT NOT NULL DEFAULT ''"},
+		{"client_protocol", "TEXT NOT NULL DEFAULT ''"},
+		{"selected", "INTEGER NOT NULL DEFAULT 0"},
+		{"slack_ms", "INTEGER"},
+	}); err != nil {
+		return fmt.Errorf("migrate probe decision details: %w", err)
+	}
 	// 热路径时间与请求筛选字段由 SQLite 虚拟生成列维护：旧库只需补列，无需逐行回填，
 	// 文本时间仍是唯一事实源（NFR-REL-002 / MH-SPEC-10 §2.3）。
 	// 毫秒列必须用整数拼接计算：julianday()*86400000 的浮点舍入在 CLI 与内嵌

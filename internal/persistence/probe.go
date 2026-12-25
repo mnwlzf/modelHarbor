@@ -397,11 +397,46 @@ func (s *Store) HasProtocolSupport(ctx context.Context, tokenID int64, model, pr
 // ----------------------------- 流量与预算 -----------------------------
 
 func (s *Store) TouchTraffic(ctx context.Context, tokenID int64, model, protocol string, at time.Time) error {
-	_, err := s.db.ExecContext(ctx, `
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return wrap("begin touch traffic", err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO model_pool_traffic(token_id, model, protocol, last_success_at) VALUES(?,?,?,?)
 		ON CONFLICT(token_id, model, protocol) DO UPDATE SET last_success_at=excluded.last_success_at`,
-		tokenID, model, protocol, FormatTime(at))
-	return wrap("touch traffic", err)
+		tokenID, model, protocol, FormatTime(at)); err != nil {
+		return wrap("touch traffic", err)
+	}
+
+	// FR-POOL-042：真实成功流量续期同一 (Key, 上游模型, 上游协议) 的健康租约。
+	// 只延长仍然 passed 的行；retry/failed 不能借流量绕过能力判定，旧时间戳也不能覆盖更新的探测。
+	// TTL 取该 Key 当前探测配置（未保存配置时与默认 24h 一致）。
+	validity := time.Duration(domain.DefaultModelPoolConfig().ProbeValidityHours) * time.Hour
+	var raw string
+	err = tx.QueryRowContext(ctx, `SELECT config FROM model_pool_config WHERE token_id=?`, tokenID).Scan(&raw)
+	if err != nil && err != sql.ErrNoRows {
+		return wrap("read pool config for traffic renewal", err)
+	}
+	if err == nil {
+		var cfg domain.ModelPoolConfig
+		if decodeJSON(raw, &cfg) == nil {
+			validity = time.Duration(cfg.Normalize().ProbeValidityHours) * time.Hour
+		}
+	}
+	validUntil := at.Add(validity)
+	dueAt := validUntil.Add(-validity / 3)
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE model_pool_probes
+		SET tested_at=?, valid_until=?, due_at=?, next_at=?, fail_count=0, error_code=NULL,
+		    failure_class=NULL, http_status=200
+		WHERE token_id=? AND model=? AND protocol=? AND status=?
+		  AND (tested_at IS NULL OR julianday(tested_at) <= julianday(?))`,
+		FormatTime(at), FormatTime(validUntil), FormatTime(dueAt), FormatTime(dueAt),
+		tokenID, model, protocol, domain.ProbePassed, FormatTime(at)); err != nil {
+		return wrap("renew health evidence from traffic", err)
+	}
+	return wrap("commit touch traffic", tx.Commit())
 }
 
 func (s *Store) LastTokenSuccess(ctx context.Context, tokenID int64) (*time.Time, error) {
@@ -509,9 +544,22 @@ func (s *Store) AddProbeEvent(ctx context.Context, tokenID int64, model, protoco
 }
 
 func (s *Store) AddProbeDecision(ctx context.Context, tokenID int64, decision, reason, tier string, at time.Time) error {
+	return s.AddProbeDecisionDetail(ctx, domain.ProbeDecision{
+		TokenID: tokenID, Decision: decision, Reason: reason, Tier: tier, At: at,
+	})
+}
+
+// AddProbeDecisionDetail 写入带模型、协议与宽限的调度决策（FR-POOL-042/043）。
+func (s *Store) AddProbeDecisionDetail(ctx context.Context, d domain.ProbeDecision) error {
+	var slack any
+	if d.SlackMS != nil {
+		slack = *d.SlackMS
+	}
 	_, err := s.db.ExecContext(ctx, `
-		INSERT INTO model_pool_probe_decisions(token_id, decision, reason, tier, at) VALUES(?,?,?,?,?)`,
-		tokenID, decision, nullString(reason), nullString(tier), FormatTime(at))
+		INSERT INTO model_pool_probe_decisions(token_id, decision, reason, tier, model, protocol, client_protocol, selected, slack_ms, at)
+		VALUES(?,?,?,?,?,?,?,?,?,?)`,
+		d.TokenID, d.Decision, nullString(d.Reason), nullString(d.Tier), d.Model, d.Protocol,
+		d.ClientProtocol, d.Selected, slack, FormatTime(d.At))
 	return wrap("add probe decision", err)
 }
 

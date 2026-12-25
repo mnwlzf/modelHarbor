@@ -874,8 +874,8 @@ func TestNativeProbeTakesPriorityAndOneWorkPerKeyPerRound(t *testing.T) {
 	}
 }
 
-// TestConversionProbeManualTierRetestsFailedRow 覆盖 manual 档：人工触发不受 next_at 约束，
-// 未到期的失败行也会被重探；通过后撤销旧的 unsupported 证据（FR-POOL-027）。
+// TestConversionProbeManualTierRetestsFailedRow 覆盖定向人工复测：只重探点名的
+// (Key, 模型, 客户端协议, 上游协议)，不受该行 next_at 约束；通过后撤销旧 unsupported 证据。
 func TestConversionProbeManualTierRetestsFailedRow(t *testing.T) {
 	server, calls := conversionTestServer(t, func(path string) (int, string) {
 		return http.StatusOK, chatProbeResp
@@ -910,8 +910,8 @@ func TestConversionProbeManualTierRetestsFailedRow(t *testing.T) {
 	if n := len(calls.list()); n != 0 {
 		t.Fatalf("not-due rows should be skipped, got %d calls", n)
 	}
-	// 人工触发：manual 档跨过 next_at，重探最久未测的未通过行（排序第一条 gemini→chat）。
-	h.worker.Trigger()
+	// 人工触发：只点名 gemini→chat，跨过 next_at 复测这一行，不触碰另外两条。
+	h.worker.TriggerConversionProbe(h.token.ID, "m1", domain.ProtocolGemini, domain.ProtocolChat)
 	h.run(t)
 	if n := len(calls.list()); n != 1 {
 		t.Fatalf("manual trigger should probe one conversion chain, got %d calls", n)
@@ -939,9 +939,9 @@ func TestConversionProbeManualTierRetestsFailedRow(t *testing.T) {
 	}
 }
 
-// TestManualTriggerRunsConversionBeforeNativePassedRevalidation 回归 Lead 协调的场景（e2e 会踩到）：
-// Worker.Trigger 后 1 分钟 manual 窗口内，原生只剩"已 passed 的复审"而存在转换 pending 时，
-// 必须优先做转换探测，而不是反复复测已通过的原生探测（否则转换证据在 manual 窗口内被饿死）。
+// TestManualTriggerRunsConversionBeforeNativePassedRevalidation 回归自动调度：
+// 原生只剩"尚未到复核时间的 passed"而存在转换 pending 时，空余额度给转换探测；
+// Trigger 只唤醒公平调度器，不再把原生 passed 行无条件提到 manual 档。
 func TestManualTriggerRunsConversionBeforeNativePassedRevalidation(t *testing.T) {
 	server, calls := conversionTestServer(t, func(path string) (int, string) {
 		switch path {
@@ -970,7 +970,7 @@ func TestManualTriggerRunsConversionBeforeNativePassedRevalidation(t *testing.T)
 		t.Fatalf("seed passed native probe: %v", err)
 	}
 
-	h.worker.Trigger()
+	h.worker.Trigger() // 仅唤醒；是否执行由自动优先级决定
 	h.run(t)
 
 	list := calls.list()
@@ -991,9 +991,9 @@ func TestManualTriggerRunsConversionBeforeNativePassedRevalidation(t *testing.T)
 		t.Fatalf("native passed probe must not be re-probed while conversion pending: %+v err=%v", native, err)
 	}
 	decisions := h.decisionsSince(t, now.Add(-time.Minute))
-	if len(decisions) == 0 || decisions[0].Decision != decisionProbed || decisions[0].Tier != TierManual ||
+	if len(decisions) == 0 || decisions[0].Decision != decisionProbed || decisions[0].Tier != TierDiscovery ||
 		decisions[0].Reason != domain.ProbePassed {
-		t.Fatalf("manual conversion decision = %+v, want probed/passed/manual", decisions)
+		t.Fatalf("conversion decision = %+v, want probed/passed/discovery", decisions)
 	}
 }
 
@@ -1050,125 +1050,6 @@ func TestChooseConversionWorkTiers(t *testing.T) {
 			}
 			if work.probe.Protocol != domain.ProtocolChat || work.probe.Model != "m" || work.probe.TokenID != 1 {
 				t.Fatalf("probe = %+v, want model=m protocol=chat token=1", work.probe)
-			}
-		})
-	}
-}
-
-// TestChooseManualWorkOrder 单测 manual 档（Worker.Trigger 后 1 分钟）的合并排序（plan-m3 §3.2）：
-//
-//	原生失败到期 → 转换 pending/失败到期 → 原生已通过复审 → 未到期失败行兜底。
-//	原生 pending 行归首探队列（FR-POOL-038），manual 档也不碰它。
-//
-// 关键回归：原生只剩"已通过复审"时，转换 pending/失败到期必须优先，否则 Trigger 后 1 分钟内
-// 转换探测会被原生已通过探测饿死（e2e 开启 allowConversion 后即踩到）。
-func TestChooseManualWorkOrder(t *testing.T) {
-	now := time.Now().UTC()
-	past := now.Add(-time.Minute)
-	future := now.Add(24 * time.Hour)
-
-	probe := func(status, protocol string, tested, next *time.Time) domain.Probe {
-		return domain.Probe{TokenID: 1, Model: "m", Protocol: protocol, Status: status, TestedAt: tested, NextAt: next}
-	}
-	conv := func(status, client string, tested, next *time.Time) domain.ConversionProbe {
-		return domain.ConversionProbe{
-			TokenID: 1, Model: "m", ClientProtocol: client, UpstreamProtocol: domain.ProtocolChat,
-			Status: status, TestedAt: tested, NextAt: next,
-		}
-	}
-	nativePending := probe(domain.ProbePending, domain.ProtocolMessages, nil, nil)
-	nativeFailedDue := probe(domain.ProbeFailed, domain.ProtocolResponses, &past, &past)
-	nativeFailedFuture := probe(domain.ProbeFailed, domain.ProtocolGemini, &past, &future)
-	nativePassed := probe(domain.ProbePassed, domain.ProtocolChat, &past, &future)
-	convPending := conv(domain.ConversionProbePending, domain.ProtocolMessages, nil, nil)
-	convFailedDue := conv(domain.ConversionProbeFailed, domain.ProtocolResponses, &past, &past)
-	convFailedFuture := conv(domain.ConversionProbeFailed, domain.ProtocolGemini, &past, &future)
-	convPassed := conv(domain.ConversionProbePassed, domain.ProtocolGemini, &past, nil)
-
-	type want struct {
-		native   bool   // true=原生工作；false=转换工作（client 非空）
-		protocol string // 原生工作的协议
-		client   string // 转换工作的客户端协议
-	}
-	cases := []struct {
-		name   string
-		probes []domain.Probe
-		convs  []domain.ConversionProbe
-		want   want
-		skip   string
-	}{
-		{name: "empty queue", skip: reasonQueueEmpty},
-		{
-			name: "native pending stays in first queue so conversion pending wins",
-			probes: []domain.Probe{nativePending},
-			convs:  []domain.ConversionProbe{convPending}, want: want{client: domain.ProtocolMessages},
-		},
-		{
-			name: "native failed due beats conversion pending", probes: []domain.Probe{nativeFailedDue},
-			convs: []domain.ConversionProbe{convPending}, want: want{native: true, protocol: domain.ProtocolResponses},
-		},
-		{
-			name: "conversion pending beats native passed revalidation", probes: []domain.Probe{nativePassed},
-			convs: []domain.ConversionProbe{convPending}, want: want{client: domain.ProtocolMessages},
-		},
-		{
-			name: "conversion failed due beats native passed revalidation", probes: []domain.Probe{nativePassed},
-			convs: []domain.ConversionProbe{convFailedDue}, want: want{client: domain.ProtocolResponses},
-		},
-		{
-			name: "native failed not due does not starve conversion pending", probes: []domain.Probe{nativeFailedFuture},
-			convs: []domain.ConversionProbe{convPending}, want: want{client: domain.ProtocolMessages},
-		},
-		{
-			name: "native passed picked when conversions only failed not due", probes: []domain.Probe{nativePassed},
-			convs: []domain.ConversionProbe{convFailedFuture}, want: want{native: true, protocol: domain.ProtocolChat},
-		},
-		{
-			name: "all passed: native passed chosen", probes: []domain.Probe{nativePassed},
-			convs: []domain.ConversionProbe{convPassed}, want: want{native: true, protocol: domain.ProtocolChat},
-		},
-		{
-			name: "fallback native failed not due when nothing due", probes: []domain.Probe{nativeFailedFuture},
-			convs: []domain.ConversionProbe{convFailedFuture}, want: want{native: true, protocol: domain.ProtocolGemini},
-		},
-		{
-			name:  "fallback conversion failed not due when no native rows",
-			convs: []domain.ConversionProbe{convFailedFuture}, want: want{client: domain.ProtocolGemini},
-		},
-		{
-			name:  "only passed conversions and no native rows",
-			convs: []domain.ConversionProbe{convPassed}, skip: reasonNotDue,
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			work, skip := chooseManualWork(tc.probes, tc.convs, now)
-			if tc.skip != "" {
-				if work != nil || skip != tc.skip {
-					t.Fatalf("want skip %q, got work=%+v skip=%q", tc.skip, work, skip)
-				}
-				return
-			}
-			if work == nil {
-				t.Fatalf("expected work, got skip=%q", skip)
-			}
-			if work.tier != TierManual {
-				t.Fatalf("tier = %q, want manual", work.tier)
-			}
-			if tc.want.native {
-				if work.clientProtocol != "" {
-					t.Fatalf("clientProtocol = %q, want native work", work.clientProtocol)
-				}
-				if work.probe.Protocol != tc.want.protocol {
-					t.Fatalf("native protocol = %q, want %q", work.probe.Protocol, tc.want.protocol)
-				}
-				return
-			}
-			if work.clientProtocol != tc.want.client {
-				t.Fatalf("clientProtocol = %q, want %q", work.clientProtocol, tc.want.client)
-			}
-			if work.probe.Protocol != domain.ProtocolChat {
-				t.Fatalf("conversion probe protocol = %q, want chat (upstream P)", work.probe.Protocol)
 			}
 		})
 	}

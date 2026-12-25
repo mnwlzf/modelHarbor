@@ -751,6 +751,8 @@ const (
 	CodeModelDisabled                = "model_disabled"
 	CodeInvalidPoolConfig            = "invalid_pool_config"
 	CodePoolVersionConflict          = "pool_version_conflict"
+	CodeInvalidProbeTarget           = "invalid_probe_target"
+	CodeProbeTargetNotFound          = "probe_target_not_found"
 	CodeSyncRequired                 = "sync_required"
 	CodeUpstreamModelsFailed         = "upstream_models_failed"
 	CodeDatabaseUnavailable          = "database_unavailable"

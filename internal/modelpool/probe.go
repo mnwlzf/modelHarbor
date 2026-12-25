@@ -304,6 +304,11 @@ func (w *Worker) applyConversionOutcome(ctx context.Context, task probeTask, out
 	client := task.clientProtocol
 	upstream := task.probe.Protocol
 	model := task.probe.Model
+	// FR-POOL-045：同一路径连续 403 达到阈值后按路径级能力拒绝休眠，而不是继续账号级恢复。
+	if outcome.failureClass == failureAccount && outcome.httpStatus == http.StatusForbidden &&
+		task.probe.FailCount+1 >= pathRejectThreshold {
+		outcome.failureClass = failureModel
+	}
 
 	row := domain.ConversionProbe{
 		TokenID:          task.token.ID,
@@ -337,7 +342,7 @@ func (w *Worker) applyConversionOutcome(ctx context.Context, task probeTask, out
 		}
 	case failureTransport:
 		// 退避阶梯 10→20→40→60 分钟 + 站点级短退避；不写链证据（FR-POOL-017/027）。
-		next := now.Add(transportBackoff(task.probe.FailCount))
+		next := now.Add(transportRetryDelay(task.probe.FailCount))
 		row.Status = domain.ConversionProbeRetry
 		row.NextAt = &next
 		row.FailCount = task.probe.FailCount + 1
@@ -399,7 +404,9 @@ func (w *Worker) applyConversionOutcome(ctx context.Context, task probeTask, out
 	if _, err := w.store.AddProbeBillingEvent(ctx, event); err != nil {
 		return err
 	}
-	return w.recordDecision(ctx, task.token.ID, decisionProbed, row.Status, task.tier, now)
+	return w.recordDecisionDetail(ctx, task.token.ID, decisionProbed, row.Status, task.tier, now, decisionDetail{
+		Model: model, Protocol: upstream, ClientProtocol: client, Selected: true,
+	})
 }
 
 // probeClientRequestID 读取探测响应头里的 X-Client-Request-ID：
@@ -592,6 +599,15 @@ func (w *Worker) applyOutcome(ctx context.Context, task probeTask, outcome probe
 	probe := task.probe
 	probe.TestedAt = &now
 	probe.HTTPStatus = outcome.httpStatus
+	priorFails := task.probe.FailCount
+	pathScopedReject := false
+	// 401/402/429 保持账号级；同一路径上连续 403 达到阈值后，按路径级能力拒绝休眠。
+	// 单次 403 仍按账号类处理以兼容既有语义；达到阈值后不再每轮恢复整个账号。
+	if outcome.failureClass == failureAccount && outcome.httpStatus == http.StatusForbidden &&
+		priorFails+1 >= pathRejectThreshold {
+		outcome.failureClass = failureModel
+		pathScopedReject = true
+	}
 	probe.FailureClass = outcome.failureClass
 	probe.ErrorCode = outcome.errorCode
 
@@ -620,22 +636,26 @@ func (w *Worker) applyOutcome(ctx context.Context, task probeTask, outcome probe
 		}
 	case failureModel:
 		// 只退 (token, model, protocol)；同账号其他模型继续（FR-POOL-006）。
+		// FR-POOL-045：能力失败不按 10 分钟无限重试，而是 24h → 7d 阶梯休眠。
 		probe.Status = domain.ProbeFailed
 		probe.ValidUntil, probe.DueAt = nil, nil
-		probe.FailCount = task.probe.FailCount + 1
+		probe.FailCount = priorFails + 1
 		if isConvertibleProtocol(task.probe.Protocol) && (outcome.httpStatus == http.StatusNotFound || outcome.httpStatus == http.StatusMethodNotAllowed) {
 			// 端点不存在 → 协议不支持，30 天后复审一次（FR-POOL-031）。
 			next := now.Add(unsupportedRetryAfter)
 			probe.NextAt = &next
 			unsupportedEndpoint = true
+		} else if pathScopedReject {
+			next := now.Add(pathRejectRetryAfter)
+			probe.NextAt = &next
 		} else {
-			next := now.Add(modelBackoff)
+			next := now.Add(capabilityBackoff(probe.FailCount))
 			probe.NextAt = &next
 		}
 	case failureTransport:
 		// 结果不可用但不应摘除证据：退避阶梯 10→20→40→60 分钟（FR-POOL-017）。
 		// 传输类失败是暂时性的，保留同来源仍在有效期内的成功证据（FR-POOL-027）。
-		next := now.Add(transportBackoff(task.probe.FailCount))
+		next := now.Add(transportRetryDelay(task.probe.FailCount))
 		probe.Status = domain.ProbeRetry
 		probe.NextAt = &next
 		probe.FailCount = task.probe.FailCount + 1
@@ -689,7 +709,28 @@ func (w *Worker) applyOutcome(ctx context.Context, task probeTask, outcome probe
 	if _, err := w.store.AddProbeBillingEvent(ctx, event); err != nil {
 		return err
 	}
-	return w.recordDecision(ctx, task.token.ID, decisionProbed, probe.Status, task.tier, now)
+	return w.recordDecisionDetail(ctx, task.token.ID, decisionProbed, probe.Status, task.tier, now, decisionDetail{
+		Model: task.probe.Model, Protocol: task.probe.Protocol, Selected: true,
+	})
+}
+
+// transportRetryDelay 在传输类退避阶梯上叠加 [0, 10%] 抖动，避免大量同 origin
+// 的失败项在同一时刻集体重试（FR-POOL-042）。
+func transportRetryDelay(failCount int) time.Duration {
+	base := transportBackoff(failCount)
+	maxJitter := base / 10
+	if maxJitter <= 0 {
+		return base
+	}
+	return base + time.Duration(rand.Int64N(int64(maxJitter)+1))
+}
+
+// capabilityBackoff 是能力类失败的休眠阶梯（FR-POOL-045）：首次 24h，再次确认 7 天。
+func capabilityBackoff(failCount int) time.Duration {
+	if failCount <= 1 {
+		return capabilityRetryAfter
+	}
+	return capabilityRepeatRetryAfter
 }
 
 // recordSupportedEvidence 写"协议支持=通过"的永久证据（FR-POOL-030 / FR-POOL-024）。
