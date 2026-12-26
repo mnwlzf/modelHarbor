@@ -462,10 +462,14 @@ func (w *Worker) RunOnce(ctx context.Context) error {
 
 	// 本轮规划与执行共用同一份有效参数（持久化 active* + Options 显式覆盖）。
 	plan := activePlanOf(settings, w.opts)
+	cycle, err := w.buildPolicyCycle(ctx, now, settings, tokens, siteByID, accounts)
+	if err != nil {
+		return errors.Join(append(errs, err)...)
+	}
 
 	tasks := make([]probeTask, 0, len(tokens))
 	for _, token := range tokens {
-		task, err := w.planToken(ctx, token, siteByID, accounts, now, settings, plan)
+		task, err := w.planToken(ctx, token, siteByID, accounts, now, settings, plan, cycle)
 		if err != nil {
 			w.logger.Warn("model pool schedule failed", "tokenId", token.ID, "error", err.Error())
 			errs = append(errs, err)
@@ -482,7 +486,7 @@ func (w *Worker) RunOnce(ctx context.Context) error {
 // planToken 为单个上游 Key 选出一件本轮工作（每 Key 每轮最多 1 件，FR-POOL-015）。
 func (w *Worker) planToken(ctx context.Context, token domain.UpstreamToken,
 	siteByID map[int64]domain.Site, accounts map[int64]domain.Account,
-	now time.Time, probeSettings domain.ProbeSettings, plan activePlan) (*probeTask, error) {
+	now time.Time, probeSettings domain.ProbeSettings, plan activePlan, cycle probePolicyCycle) (*probeTask, error) {
 
 	site, ok := siteByID[token.SiteID]
 	if !ok || !site.Enabled || !token.Enabled {
@@ -573,18 +577,48 @@ func (w *Worker) planToken(ctx context.Context, token domain.UpstreamToken,
 		}
 	}
 	if work == nil {
+		// FR-POOL-048/049：类别开关、图像覆盖 K、恢复上限和文本热门都只作用于
+		// 普通自动档；定向人工复测已在上方处理，不能被这些自动策略挡住。
+		scheduledProbes := make([]domain.Probe, 0, len(probes))
+		var classDisabled, coverageSaturated, hotSkipped, recoveryExhausted bool
+		for _, p := range probes {
+			if p.Owner != "" && p.Owner != domain.ProbeOwnerActive {
+				// pending 行归首探队列；类别/覆盖限制只判断主动探测的行。
+				continue
+			}
+			policy := modelPolicy(probeSettings, p.Model)
+			if !policy.Enabled {
+				classDisabled = true
+				continue
+			}
+			if policy.CoverageK > 0 && !cycle.imageCovered[targetOfProbe(p)] {
+				coverageSaturated = true
+				continue
+			}
+			if p.Status == domain.ProbePassed && cycle.textHot[targetOfProbe(p)] {
+				hotSkipped = true
+				continue
+			}
+			if p.Status != domain.ProbePassed && policy.MaxRecoveryAttempts > 0 &&
+				p.FailCount > policy.MaxRecoveryAttempts {
+				recoveryExhausted = true
+				continue
+			}
+			scheduledProbes = append(scheduledProbes, p)
+		}
 		// 流量延迟（FR-POOL-039）：仍只作用于普通档；定向人工探测已在上方单独处理。
 		delayed := func(p domain.Probe) bool {
-			if probeSettings.TrafficDelayMinutes <= 0 {
+			delay := modelPolicy(probeSettings, p.Model).TrafficDelayMinutes
+			if delay <= 0 {
 				return false
 			}
 			last, err := w.store.LastModelSuccess(ctx, p.TokenID, p.Model)
 			if err != nil {
 				return false
 			}
-			return last != nil && last.After(now.Add(-time.Duration(probeSettings.TrafficDelayMinutes)*time.Minute))
+			return last != nil && last.After(now.Add(-time.Duration(delay)*time.Minute))
 		}
-		work, skip = chooseWork(probes, now, plan.Validity, delayed)
+		work, skip = chooseWork(scheduledProbes, now, plan.Validity, delayed)
 		if work != nil && work.tier == TierRecovery && !w.allowRecovery(token.ID, probes) {
 			work = nil
 			skip = reasonRecoveryBudget
@@ -596,14 +630,45 @@ func (w *Worker) planToken(ctx context.Context, token domain.UpstreamToken,
 					return nil, err
 				}
 			}
-			if len(conversions) > 0 {
-				cwork, cskip := chooseConversionWork(conversions, now)
+			scheduledConversions := make([]domain.ConversionProbe, 0, len(conversions))
+			for _, row := range conversions {
+				policy := modelPolicy(probeSettings, row.Model)
+				if !policy.Enabled {
+					classDisabled = true
+					continue
+				}
+				if policy.CoverageK > 0 && !cycle.imageCovered[domain.ProbeTrafficTarget{
+					TokenID: row.TokenID, Model: row.Model, Protocol: row.UpstreamProtocol,
+				}] {
+					coverageSaturated = true
+					continue
+				}
+				if policy.MaxRecoveryAttempts > 0 && row.FailCount > policy.MaxRecoveryAttempts {
+					recoveryExhausted = true
+					continue
+				}
+				scheduledConversions = append(scheduledConversions, row)
+			}
+			if len(scheduledConversions) > 0 {
+				cwork, cskip := chooseConversionWork(scheduledConversions, now)
 				if cwork != nil {
 					work = cwork
 					skip = ""
 				} else if skip != reasonRecoveryBudget {
 					skip = cskip
 				}
+			}
+		}
+		if work == nil && (skip == "" || skip == reasonQueueEmpty || skip == reasonNotDue) {
+			switch {
+			case hotSkipped:
+				skip = reasonTextTrafficHot
+			case classDisabled:
+				skip = reasonModelClassDisabled
+			case coverageSaturated:
+				skip = reasonCoverageSaturated
+			case recoveryExhausted:
+				skip = reasonImageRecoveryLimit
 			}
 		}
 	}
@@ -662,8 +727,17 @@ func (w *Worker) planToken(ctx context.Context, token domain.UpstreamToken,
 		// clientProtocol 非空表示转换链探测：probe.Protocol 是上游协议 P。
 		clientProtocol: work.clientProtocol,
 		// 本轮有效超时/证据有效期随任务携带，保证计划与执行使用同一份设置。
-		timeout: plan.Timeout, validity: plan.Validity,
+		timeout: plan.Timeout, validity: modelValidity(probeSettings, work.probe.Model, plan.Validity),
 	}, nil
+}
+
+// modelValidity 返回该类主动探测通过后的证据有效期（FR-POOL-048）。
+func modelValidity(settings domain.ProbeSettings, model string, fallback time.Duration) time.Duration {
+	validity := time.Duration(modelPolicy(settings, model).ValidityHours) * time.Hour
+	if validity <= 0 {
+		return fallback
+	}
+	return validity
 }
 
 // probeWork 是一件待执行的探测工作（(Key, 模型, 协议) × 档位）。

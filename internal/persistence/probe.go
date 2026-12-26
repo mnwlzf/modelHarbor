@@ -411,21 +411,24 @@ func (s *Store) TouchTraffic(ctx context.Context, tokenID int64, model, protocol
 
 	// FR-POOL-042：真实成功流量续期同一 (Key, 上游模型, 上游协议) 的健康租约。
 	// 只延长仍然 passed 的行；retry/failed 不能借流量绕过能力判定，旧时间戳也不能覆盖更新的探测。
-	// TTL 取全局探测策略 activeValidityHours（缺省/无行/旧 JSON 缺失 = 24h）；
-	// per-key 的 probeValidityHours 仍保存/展示，但不再驱动续期窗口。
-	validity := time.Duration(domain.DefaultProbeSettings().ActiveValidityHours) * time.Hour
+	// FR-POOL-048：TTL 按模型类别取（文本沿用 activeValidityHours，图像取
+	// imagePolicy.validityHours，默认 168h）。per-key 的 probeValidityHours 仍不驱动续期。
+	settings := domain.DefaultProbeSettings()
 	var raw string
 	err = tx.QueryRowContext(ctx, `SELECT settings FROM probe_settings WHERE id=1`).Scan(&raw)
 	if err != nil && err != sql.ErrNoRows {
 		return wrap("read probe settings for traffic renewal", err)
 	}
 	if err == nil {
-		// 在默认值上解码：旧 JSON 缺失 activeValidityHours 时保留默认 24h。
-		settings := domain.DefaultProbeSettings()
-		if decodeJSON(raw, &settings) == nil && settings.ActiveValidityHours > 0 {
-			validity = time.Duration(settings.ActiveValidityHours) * time.Hour
-		}
+		// 在默认值上解码：旧 JSON 缺失 activeValidityHours 时保留默认 24h，
+		// 缺失 imagePolicy 时按默认图像 168h 处理。
+		_ = decodeJSON(raw, &settings)
 	}
+	validityHours := settings.PolicyForModel(model).ValidityHours
+	if validityHours <= 0 {
+		validityHours = domain.DefaultProbeSettings().PolicyForModel(model).ValidityHours
+	}
+	validity := time.Duration(validityHours) * time.Hour
 	validUntil := at.Add(validity)
 	dueAt := validUntil.Add(-validity / 3)
 	if _, err := tx.ExecContext(ctx, `

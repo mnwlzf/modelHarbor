@@ -110,6 +110,25 @@
     "transport": "传输级",
     "none": "无失败"
   },
+  "policy": {
+    "classText": "文本",
+    "classImage": "图像",
+    "textHot": "热门文本",
+    "textCold": "普通文本",
+    "coverageCovered": "自动覆盖",
+    "coverageCandidate": "覆盖候补",
+    "coverageUnlimited": "不限覆盖",
+    "autoOff": "自动探测关闭",
+    "labelClass": "策略类别",
+    "labelTextState": "文本热门状态",
+    "labelSuccess24h": "24h 成功请求",
+    "labelSuccess7d": "7d 成功请求",
+    "labelLastSuccess": "最近真实成功",
+    "labelCoverage": "图像自动覆盖",
+    "labelBlock": "当前策略影响",
+    "blockNone": "无策略阻断",
+    "source": "来自探测类别策略快照；只读"
+  },
   "tier": {
     "manual": "人工",
     "recovery": "恢复",
@@ -207,6 +226,22 @@
     "queued-check": {
       "title": "已到下次时间 · 等调度检查",
       "detail": "先看账号退避、站点闸门、同源速率与租约；到点不等于立即联网"
+    },
+    "policy-class-disabled": {
+      "title": "类别自动探测已关闭",
+      "detail": "图像类开关关闭（或全局主动探测关闭），不自动出网；证据与队列保留，人工复测仍可用"
+    },
+    "policy-text-hot": {
+      "title": "文本热门 · 跳过到期复验",
+      "detail": "24h/7d 真实成功请求达到阈值且最近成功新鲜；成功流量继续续期，人工复测不受影响"
+    },
+    "policy-coverage": {
+      "title": "图像覆盖候补",
+      "detail": "同一站点×模型的自动健康槽已由其它目标占用；不标记失败，真实成功流量仍会保留该目标"
+    },
+    "policy-recovery": {
+      "title": "图像恢复次数已用尽",
+      "detail": "连续失败次数超过 maxRecoveryAttempts；停止自动恢复，只保留人工复测和真实流量路径"
     }
   },
   "rowNext": {
@@ -376,7 +411,11 @@
     "passed": "探测通过",
     "failed": "探测失败",
     "retry": "待重试",
-    "disabled": "已停用"
+    "disabled": "已停用",
+    "model_class_disabled": "类别自动探测已关闭",
+    "coverage_saturated": "图像覆盖候补",
+    "recovery_exhausted": "图像恢复次数已用尽",
+    "text_traffic_hot": "文本热门跳过复验"
   },
   "pager": {
     "aria": "台账分页",

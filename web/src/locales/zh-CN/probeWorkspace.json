@@ -191,6 +191,10 @@
       "traffic_fresh": {
         "label": "流量续期",
         "description": "失败 / 重试项刚被真实成功流量续期，恢复暂缓。"
+      },
+      "policy_blocked": {
+        "label": "策略跳过",
+        "description": "已到调度点，但被类别开关、文本热门、图像覆盖或恢复上限挡住；本轮不进入自动探测，证据与人工复测仍保留。"
       }
     },
     "labels": {

@@ -643,6 +643,47 @@ button.mh-ledger-strip-cell:focus-visible {
   white-space: nowrap;
 }
 
+.mh-ledger-policy-badges,
+.mh-ledger-policy-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+}
+
+.mh-ledger-policy-line {
+  margin: 5px 0 0;
+}
+
+.mh-ledger-policy-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 15px;
+  padding: 0 4px;
+  border: 1px solid var(--mh-border-subtle);
+  border-radius: 4px;
+  background: var(--mh-bg-sunken);
+  color: var(--mh-text-secondary);
+  font-size: 8px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.mh-ledger-policy-badge.is-hot {
+  border-color: color-mix(in srgb, var(--mh-brand) 45%, var(--mh-border-subtle));
+  color: var(--mh-brand);
+  background: color-mix(in srgb, var(--mh-brand) 8%, var(--mh-bg-sunken));
+}
+
+.mh-ledger-policy-badge.is-off {
+  border-color: color-mix(in srgb, var(--mh-status-warning) 45%, var(--mh-border-subtle));
+  color: var(--mh-status-warning);
+}
+
+.mh-ledger-field dd.is-warn {
+  color: var(--mh-status-warning);
+}
+
 .mh-ledger-proto {
   display: inline-flex;
   flex: none;

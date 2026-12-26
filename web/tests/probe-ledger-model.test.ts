@@ -820,3 +820,46 @@ test('FR-POOL-047: global activeValidityHours drives the near-expiry recheck thr
   assert.equal(withValidity(undefined, 36), true, 'older snapshot without the global field keeps per-Key fallback');
   assert.equal(withValidity(undefined, 24), false);
 });
+
+test('FR-POOL-048/049: policy snapshot drives hot/coverage/disabled reasons in the ledger', () => {
+  const passedDue = probe({
+    model: 'text-hot', status: 'passed',
+    testedAt: iso(AT - 20 * HOUR), dueAt: iso(AT - MIN), nextAt: iso(AT - MIN), validUntil: iso(AT + 4 * HOUR),
+  });
+  const imageCandidate = probe({
+    model: 'gpt-image-2', status: 'passed',
+    testedAt: iso(AT - HOUR), dueAt: iso(AT - MIN), nextAt: iso(AT - MIN), validUntil: iso(AT + 6 * 24 * HOUR),
+  });
+  const imageOff = probe({
+    model: 'gpt-image-3', status: 'passed',
+    testedAt: iso(AT - HOUR), dueAt: iso(AT + 2 * HOUR), nextAt: iso(AT + 2 * HOUR), validUntil: iso(AT + 6 * 24 * HOUR),
+  });
+  const model = modelOf({
+    probes: [passedDue, imageCandidate, imageOff],
+    policyTargets: [
+      {
+        tokenId: 100, model: 'text-hot', protocol: 'chat', owner: 'active', class: 'text',
+        autoProbeEnabled: true, textHot: true, textSuccess24h: 25, textSuccess7d: 120,
+        lastSuccessAt: iso(AT - MIN), policyBlockReason: 'text_traffic_hot',
+      },
+      {
+        tokenId: 100, model: 'gpt-image-2', protocol: 'chat', owner: 'active', class: 'image',
+        autoProbeEnabled: true, textHot: false, textSuccess24h: 0, textSuccess7d: 0,
+        imageCoverage: 'candidate', policyBlockReason: 'coverage_saturated',
+      },
+      {
+        tokenId: 100, model: 'gpt-image-3', protocol: 'chat', owner: 'active', class: 'image',
+        autoProbeEnabled: false, textHot: false, textSuccess24h: 0, textSuccess7d: 0,
+        imageCoverage: 'candidate', policyBlockReason: 'model_class_disabled',
+      },
+    ],
+  });
+  const rows = buildLedgerRows(model, AT);
+  const byModel = new Map(rows.map((row) => [row.target.model, row]));
+  assert.equal(byModel.get('text-hot')?.target.policy?.textHot, true);
+  assert.equal(byModel.get('text-hot')?.why.code, 'policy-text-hot');
+  assert.equal(byModel.get('gpt-image-2')?.why.code, 'policy-coverage');
+  assert.equal(byModel.get('gpt-image-3')?.why.code, 'policy-class-disabled');
+  assert.equal(byModel.get('text-hot')?.target.policy?.textSuccess24h, 25);
+  assert.equal(byModel.get('gpt-image-2')?.target.policy?.imageCoverage, 'candidate');
+});

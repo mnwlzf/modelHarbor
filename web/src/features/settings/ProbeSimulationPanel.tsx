@@ -109,7 +109,8 @@ export function ProbeSimulationPanel({
 
   const { first, active } = simulation;
   const firstLimited = first.blockedByRate + first.blockedByDaily;
-  const activeBlocked = active.blockedByAccount + active.blockedByGate + active.blockedByTraffic + active.blockedByRate;
+  const activeBlocked =
+    active.blockedByAccount + active.blockedByGate + active.blockedByTraffic + active.blockedByPolicy + active.blockedByRate;
 
   const renderSites = (sites: ProbeSiteProjection[], emptyText: string) => {
     if (sites.length === 0) return <p className="mh-probe-sim-empty">{emptyText}</p>;
@@ -337,6 +338,7 @@ export function ProbeSimulationPanel({
                 gate: count(active.blockedByGate),
                 traffic: count(active.blockedByTraffic),
                 rate: count(active.blockedByRate),
+                policy: count(active.blockedByPolicy),
               })}
             </span>
           </div>

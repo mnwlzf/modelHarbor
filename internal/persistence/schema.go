@@ -214,6 +214,17 @@ CREATE TABLE IF NOT EXISTS model_pool_traffic (
 	PRIMARY KEY (token_id, model, protocol)
 );
 
+-- FR-POOL-049：文本类真实流量热门状态的滞回记忆。只在 textHot.enabled=true 时
+-- 由探测调度更新；关闭开关后不再参与判定，不删除已有行。hot=1 表示上一轮为热门。
+CREATE TABLE IF NOT EXISTS model_pool_text_hot (
+	token_id   INTEGER NOT NULL REFERENCES account_tokens(id) ON DELETE CASCADE,
+	model      TEXT NOT NULL,
+	protocol   TEXT NOT NULL,
+	hot        INTEGER NOT NULL DEFAULT 0,
+	updated_at TEXT NOT NULL,
+	PRIMARY KEY (token_id, model, protocol)
+);
+
 -- FR-POOL-038（DEC-014）：独立首探队列。自己的队列、预算与租约，不与主动探测共享。
 CREATE TABLE IF NOT EXISTS model_pool_first_queue (
 	token_id    INTEGER NOT NULL REFERENCES account_tokens(id) ON DELETE CASCADE,

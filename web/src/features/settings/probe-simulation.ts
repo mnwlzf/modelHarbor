@@ -29,6 +29,20 @@ export const PROBE_SETTING_DEFAULTS: ProbeSettings = {
   activeSiteRatePerMinute: 2,
   activeSiteRatePerHour: 30,
   activeValidityHours: 24,
+  imagePolicy: {
+    enabled: true,
+    validityHours: 168,
+    firstValidityHours: 168,
+    trafficDelayMinutes: 10,
+    maxRecoveryAttempts: 3,
+    coverageK: 1,
+  },
+  textHot: {
+    enabled: false,
+    min24hSuccess: 20,
+    min7dSuccess: 100,
+    freshHours: 6,
+  },
   firstEnabled: true,
   firstIntervalSeconds: 2,
   firstConcurrency: 2,
@@ -64,6 +78,20 @@ export function normalizeProbeSettings(input?: Partial<ProbeSettings> | null): P
     activeSiteRatePerMinute: numberOr(raw.activeSiteRatePerMinute, d.activeSiteRatePerMinute),
     activeSiteRatePerHour: numberOr(raw.activeSiteRatePerHour, d.activeSiteRatePerHour),
     activeValidityHours: numberOr(raw.activeValidityHours, d.activeValidityHours),
+    imagePolicy: {
+      enabled: boolOr(raw.imagePolicy?.enabled, d.imagePolicy.enabled),
+      validityHours: numberOr(raw.imagePolicy?.validityHours, d.imagePolicy.validityHours),
+      firstValidityHours: numberOr(raw.imagePolicy?.firstValidityHours, d.imagePolicy.firstValidityHours),
+      trafficDelayMinutes: numberOr(raw.imagePolicy?.trafficDelayMinutes, d.imagePolicy.trafficDelayMinutes),
+      maxRecoveryAttempts: numberOr(raw.imagePolicy?.maxRecoveryAttempts, d.imagePolicy.maxRecoveryAttempts),
+      coverageK: numberOr(raw.imagePolicy?.coverageK, d.imagePolicy.coverageK),
+    },
+    textHot: {
+      enabled: boolOr(raw.textHot?.enabled, d.textHot.enabled),
+      min24hSuccess: numberOr(raw.textHot?.min24hSuccess, d.textHot.min24hSuccess),
+      min7dSuccess: numberOr(raw.textHot?.min7dSuccess, d.textHot.min7dSuccess),
+      freshHours: numberOr(raw.textHot?.freshHours, d.textHot.freshHours),
+    },
     firstEnabled: boolOr(raw.firstEnabled, d.firstEnabled),
     firstIntervalSeconds: numberOr(raw.firstIntervalSeconds, d.firstIntervalSeconds),
     firstConcurrency: numberOr(raw.firstConcurrency, d.firstConcurrency),
@@ -87,14 +115,22 @@ export function mergeProbeDraft(
   const merged = normalizeProbeSettings(base);
   if (!draft) return merged;
   const target = merged as unknown as Record<string, unknown>;
-  for (const key of Object.keys(merged) as (keyof ProbeSettings)[]) {
-    const value = draft[key];
-    if (typeof value === 'boolean' && typeof target[key] === 'boolean') {
-      target[key] = value;
-    } else if (typeof value === 'number' && Number.isFinite(value) && typeof target[key] === 'number') {
-      target[key] = value;
+  const overlay = (dst: Record<string, unknown>, src: Record<string, unknown>) => {
+    for (const key of Object.keys(dst)) {
+      const value = src[key];
+      if (typeof value === 'boolean' && typeof dst[key] === 'boolean') {
+        dst[key] = value;
+      } else if (typeof value === 'number' && Number.isFinite(value) && typeof dst[key] === 'number') {
+        dst[key] = value;
+      } else if (
+        value && typeof value === 'object' && !Array.isArray(value) &&
+        dst[key] && typeof dst[key] === 'object' && !Array.isArray(dst[key])
+      ) {
+        overlay(dst[key] as Record<string, unknown>, value as Record<string, unknown>);
+      }
     }
-  }
+  };
+  overlay(target, draft as unknown as Record<string, unknown>);
   return merged;
 }
 
@@ -172,6 +208,8 @@ export interface ActiveQueueProjection {
   blockedByAccount: number;
   blockedByGate: number;
   blockedByTraffic: number;
+  /** FR-POOL-048/049: due targets skipped by class/hot/coverage/recovery policy. */
+  blockedByPolicy: number;
   paused: number;
   disabled: number;
   sites: ProbeSiteProjection[];
@@ -289,6 +327,107 @@ function siteRow(
 
 function liveTargets(model: LedgerModel, phase: 'first' | 'active'): LedgerTarget[] {
   return model.targets.filter((target) => target.phase === phase);
+}
+
+const HOUR_MS = 60 * 60 * 1000;
+
+function targetSiteIdOf(target: LedgerTarget): number | null {
+  const siteId = target.token?.siteId ?? target.siteId;
+  return typeof siteId === 'number' && Number.isFinite(siteId) ? siteId : null;
+}
+
+function isRecentSuccess(target: LedgerTarget, at: number): boolean {
+  const last = finiteMs(target.policy?.lastSuccessAt);
+  return Number.isFinite(last) && last <= at && at - last <= 24 * HOUR_MS;
+}
+
+/** Recompute the image coverage set under the draft K, using the read-only policy snapshot. */
+function imageCoveredByDraft(targets: LedgerTarget[], draft: ProbeSettings, at: number): Set<string> | null {
+  const k = Math.max(0, Math.floor(numberOr(draft.imagePolicy.coverageK, 0)));
+  if (k === 0) return null;
+  const groups = new Map<string, LedgerTarget[]>();
+  for (const target of targets) {
+    if (target.phase !== 'active' || target.policy?.class !== 'image') continue;
+    const siteId = targetSiteIdOf(target);
+    if (siteId === null) continue;
+    const key = `${siteId}\u0000${target.model}`;
+    const list = groups.get(key) ?? [];
+    list.push(target);
+    groups.set(key, list);
+  }
+  const covered = new Set<string>();
+  for (const rows of groups.values()) {
+    const healthy: LedgerTarget[] = [];
+    const recovery: LedgerTarget[] = [];
+    for (const target of rows) {
+      if (isRecentSuccess(target, at)) {
+        covered.add(target.key);
+        continue;
+      }
+      const valid = target.status === 'passed' ? finiteMs(target.validUntil) : Number.NaN;
+      if (Number.isFinite(valid) && valid > at) {
+        healthy.push(target);
+        continue;
+      }
+      const max = Math.max(0, Math.floor(numberOr(draft.imagePolicy.maxRecoveryAttempts, 0)));
+      if (max > 0 && (target.failCount ?? 0) > max) continue;
+      recovery.push(target);
+    }
+    healthy.sort((a, b) => {
+      const av = finiteMs(a.validUntil);
+      const bv = finiteMs(b.validUntil);
+      if (Number.isFinite(av) && Number.isFinite(bv) && av !== bv) return bv - av;
+      if (a.tokenId !== b.tokenId) return a.tokenId - b.tokenId;
+      return a.protocol.localeCompare(b.protocol);
+    });
+    recovery.sort((a, b) => {
+      const ap = a.status === 'passed' ? 0 : 1;
+      const bp = b.status === 'passed' ? 0 : 1;
+      if (ap !== bp) return ap - bp;
+      if ((a.failCount ?? 0) !== (b.failCount ?? 0)) return (a.failCount ?? 0) - (b.failCount ?? 0);
+      if (a.tokenId !== b.tokenId) return a.tokenId - b.tokenId;
+      return a.protocol.localeCompare(b.protocol);
+    });
+    let taken = 0;
+    for (const target of [...healthy, ...recovery]) {
+      if (taken >= k) break;
+      covered.add(target.key);
+      taken += 1;
+    }
+  }
+  return covered;
+}
+
+function isTextHotByDraft(target: LedgerTarget, draft: ProbeSettings, at: number): boolean {
+  const policy = target.policy;
+  if (!policy || policy.class !== 'text' || !draft.textHot.enabled) return false;
+  const last = finiteMs(policy.lastSuccessAt);
+  const within24 = Number.isFinite(last) && last <= at && at - last <= 24 * HOUR_MS;
+  const freshHours = Math.max(1, Math.floor(numberOr(draft.textHot.freshHours, 6)));
+  const withinFresh = Number.isFinite(last) && last <= at && at - last <= freshHours * HOUR_MS;
+  const min24 = Math.max(1, Math.floor(numberOr(draft.textHot.min24hSuccess, 20)));
+  const min7 = Math.max(1, Math.floor(numberOr(draft.textHot.min7dSuccess, 100)));
+  if (policy.textHot) {
+    return policy.textSuccess24h >= Math.max(1, Math.floor(min24 / 2)) && within24;
+  }
+  return policy.textSuccess24h >= min24 && policy.textSuccess7d >= min7 && withinFresh;
+}
+
+function isPolicyBlockedByDraft(
+  target: LedgerTarget,
+  draft: ProbeSettings,
+  at: number,
+  coveredImage: Set<string> | null,
+): boolean {
+  const policy = target.policy;
+  if (!policy || target.phase !== 'active') return false;
+  if (policy.class === 'image') {
+    if (!draft.imagePolicy.enabled) return true;
+    const max = Math.max(0, Math.floor(numberOr(draft.imagePolicy.maxRecoveryAttempts, 0)));
+    if (target.status !== 'passed' && max > 0 && (target.failCount ?? 0) > max) return true;
+    return coveredImage !== null && !coveredImage.has(target.key);
+  }
+  return target.status === 'passed' && isTextHotByDraft(target, draft, at);
 }
 
 /**
@@ -495,8 +634,10 @@ function projectActive(
   let blockedByAccount = 0;
   let blockedByGate = 0;
   let blockedByTraffic = 0;
+  let blockedByPolicy = 0;
   const readyKeySet = new Set<number>();
   const sites = new Map<number, SiteAccumulator>();
+  const coveredImage = imageCoveredByDraft(targets, draft, at);
   const ensureSite = (target: LedgerTarget): SiteAccumulator | null => {
     const siteId = target.token?.siteId ?? target.siteId;
     if (typeof siteId !== 'number' || !Number.isFinite(siteId)) return null;
@@ -537,6 +678,11 @@ function projectActive(
       if (acc) acc.blocked += 1;
       continue;
     }
+    if (isPolicyBlockedByDraft(target, draft, at, coveredImage)) {
+      blockedByPolicy += 1;
+      if (acc) acc.blocked += 1;
+      continue;
+    }
     // P0 health review is selected before the traffic-delay filter; only recovery
     // (failed / retry) is postponed by a fresh real-traffic window.
     if (!isReview && trafficForTarget(model, target, at)) {
@@ -569,7 +715,7 @@ function projectActive(
 
   const due = reviewDue + recoveryDue;
   const enabled = draft.activeEnabled;
-  const rawBlocked = blockedByAccount + blockedByGate + blockedByTraffic + blockedByMinute + blockedByHour;
+  const rawBlocked = blockedByAccount + blockedByGate + blockedByTraffic + blockedByPolicy + blockedByMinute + blockedByHour;
   const siteRows: ProbeSiteProjection[] = [...sites.values()].map((acc) =>
     siteRow(
       acc.siteId,
@@ -602,6 +748,7 @@ function projectActive(
     blockedByAccount: enabled ? blockedByAccount : 0,
     blockedByGate: enabled ? blockedByGate : 0,
     blockedByTraffic: enabled ? blockedByTraffic : 0,
+    blockedByPolicy: enabled ? blockedByPolicy : 0,
     paused: enabled ? 0 : rawReady + rawBlocked,
     disabled: Math.max(0, rawActive.length - targets.length),
     sites: siteRows.filter((row) => row.due > 0 || row.paused > 0),

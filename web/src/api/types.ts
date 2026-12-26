@@ -813,6 +813,24 @@ export interface ProbeFlowLedgerProbe {
   tokenName?: string;
 }
 
+// FR-POOL-048/049: read-only policy view for each probe target. Optional so old
+// snapshots remain renderable; absent values are shown as unavailable, never as
+// "not hot" or "candidate".
+export interface ProbeFlowLedgerPolicyTarget {
+  tokenId: number;
+  model: string;
+  protocol: string;
+  owner?: string;
+  class: 'text' | 'image' | string;
+  autoProbeEnabled: boolean;
+  textHot: boolean;
+  textSuccess24h: number;
+  textSuccess7d: number;
+  lastSuccessAt?: string;
+  imageCoverage?: 'covered' | 'candidate' | 'unlimited' | string;
+  policyBlockReason?: string;
+}
+
 export interface ProbeFlowLedgerFirstQueueRow {
   tokenId: number;
   model: string;
@@ -913,6 +931,7 @@ export interface ProbeFlowLedger {
   tokenConfigs: ProbeFlowLedgerTokenConfig[];
   recentEvents: ProbeFlowLedgerEvent[];
   decisions24h: ProbeFlowLedgerDecisionCount[];
+  policyTargets?: ProbeFlowLedgerPolicyTarget[];
 }
 
 export interface Usage {
@@ -1109,6 +1128,8 @@ export interface ProbeSettings {
   activeSiteRatePerMinute: number;
   activeSiteRatePerHour: number;
   activeValidityHours: number;
+  imagePolicy: ProbeClassPolicy;
+  textHot: ProbeHotPolicy;
   firstEnabled: boolean;
   firstIntervalSeconds: number;
   firstConcurrency: number;
@@ -1121,6 +1142,24 @@ export interface ProbeSettings {
   firstRetryDelayMinutes: number;
   firstMaxOutputTokens: number;
   firstValidityHours: number;
+}
+
+/** FR-POOL-048: independently configurable probe policy for one model class. */
+export interface ProbeClassPolicy {
+  enabled: boolean;
+  validityHours: number;
+  firstValidityHours: number;
+  trafficDelayMinutes: number;
+  maxRecoveryAttempts: number;
+  coverageK: number;
+}
+
+/** FR-POOL-049: optional hot-text classification from real successful traffic. */
+export interface ProbeHotPolicy {
+  enabled: boolean;
+  min24hSuccess: number;
+  min7dSuccess: number;
+  freshHours: number;
 }
 
 export interface SchedulerTask {

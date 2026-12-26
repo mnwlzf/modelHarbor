@@ -326,6 +326,58 @@ test('active-queue projection mirrors due, P0 vs recovery traffic, account, gate
   });
 });
 
+test('FR-POOL-048/049: draft class policy accounts for hot-text and image coverage blocks', () => {
+  const ledger = baseLedger({
+    probes: [],
+    policyTargets: [
+      {
+        tokenId: 101, model: 'text-hot', protocol: 'chat', owner: 'active', class: 'text',
+        autoProbeEnabled: true, textHot: true, textSuccess24h: 25, textSuccess7d: 120,
+        lastSuccessAt: iso(AT - MIN), policyBlockReason: 'text_traffic_hot',
+      },
+      {
+        tokenId: 101, model: 'gpt-image-2', protocol: 'chat', owner: 'active', class: 'image',
+        autoProbeEnabled: true, textHot: false, textSuccess24h: 0, textSuccess7d: 0,
+        imageCoverage: 'covered',
+      },
+      {
+        tokenId: 102, model: 'gpt-image-2', protocol: 'chat', owner: 'active', class: 'image',
+        autoProbeEnabled: true, textHot: false, textSuccess24h: 0, textSuccess7d: 0,
+        imageCoverage: 'candidate', policyBlockReason: 'coverage_saturated',
+      },
+    ],
+  });
+  addActive(ledger, {
+    tokenId: 101, model: 'text-hot', dueAt: iso(AT - MIN), validUntil: iso(AT + 5 * HOUR),
+  });
+  addActive(ledger, {
+    tokenId: 101, model: 'gpt-image-2', dueAt: iso(AT - MIN), validUntil: iso(AT + 7 * 24 * HOUR),
+  });
+  addActive(ledger, {
+    tokenId: 102, model: 'gpt-image-2', dueAt: iso(AT - MIN), validUntil: iso(AT + 6 * 24 * HOUR),
+  });
+
+  const base = { ...ledger.settings };
+  const off = simulateProbeQueues({ ledger, keySources: keySources(), draft: base });
+  assert.equal(off.active.blockedByPolicy, 1, 'image coverage candidate is blocked with textHot off');
+  assert.equal(off.active.readyNow, 2);
+
+  const hotOn = simulateProbeQueues({
+    ledger,
+    keySources: keySources(),
+    draft: { ...base, textHot: { ...base.textHot, enabled: true } },
+  });
+  assert.equal(hotOn.active.blockedByPolicy, 2, 'enabling textHot blocks the due hot text target');
+  assert.equal(hotOn.active.readyNow, 1);
+
+  const imageOff = simulateProbeQueues({
+    ledger,
+    keySources: keySources(),
+    draft: { ...base, imagePolicy: { ...base.imagePolicy, enabled: false } },
+  });
+  assert.equal(imageOff.active.blockedByPolicy, 2, 'disabling imagePolicy blocks image coverage targets');
+});
+
 test('active-queue draft changes move traffic, validity, pacing, concurrency and enabled', () => {
   const ledger = activeFixture();
   const sources = keySources();
@@ -450,4 +502,24 @@ test('settings normalisation and draft merge preserve real zero/false, never inv
   assert.equal(merged.trafficDelayMinutes, 0);
   assert.equal(merged.firstIntervalSeconds, saved.firstIntervalSeconds, 'cleared/undefined inputs keep the saved value');
   assert.equal(merged.activeTimeoutSeconds, saved.activeTimeoutSeconds);
+
+  const nested = mergeProbeDraft(saved, {
+    imagePolicy: { ...saved.imagePolicy, enabled: false, validityHours: 72, trafficDelayMinutes: 0 },
+    textHot: { ...saved.textHot, enabled: true, freshHours: 12 },
+  });
+  assert.equal(nested.imagePolicy.enabled, false);
+  assert.equal(nested.imagePolicy.validityHours, 72);
+  assert.equal(nested.imagePolicy.trafficDelayMinutes, 0, 'zero in a nested policy draft is preserved');
+  assert.equal(nested.imagePolicy.coverageK, saved.imagePolicy.coverageK, 'untouched nested fields keep saved values');
+  assert.equal(nested.textHot.enabled, true);
+  assert.equal(nested.textHot.freshHours, 12);
+  assert.equal(nested.textHot.min24hSuccess, saved.textHot.min24hSuccess);
+
+  const normalized = normalizeProbeSettings({
+    imagePolicy: { ...PROBE_SETTING_DEFAULTS.imagePolicy, enabled: false, trafficDelayMinutes: 0 },
+  });
+  assert.equal(normalized.imagePolicy.enabled, false);
+  assert.equal(normalized.imagePolicy.trafficDelayMinutes, 0);
+  assert.equal(normalized.imagePolicy.coverageK, PROBE_SETTING_DEFAULTS.imagePolicy.coverageK);
+  assert.equal(normalized.textHot.enabled, false, 'missing textHot uses the default off state');
 });

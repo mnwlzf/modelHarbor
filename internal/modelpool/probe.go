@@ -100,13 +100,13 @@ func (w *Worker) resolveTimeout(ctx context.Context, task probeTask) time.Durati
 }
 
 // resolveValidity 返回主动探测通过后的证据有效期：本轮任务携带的有效值优先；
-// 直接构造的任务留零值时回退到当前持久化设置 activeValidityHours → 默认 24h。
-func (w *Worker) resolveValidity(ctx context.Context) time.Duration {
+// 直接构造的任务留零值时按模型类别回退到当前持久化策略（文本默认 24h，图像默认 7 天）。
+func (w *Worker) resolveValidity(ctx context.Context, model string) time.Duration {
 	settings, err := w.store.GetProbeSettings(ctx)
 	if err != nil {
-		settings = domain.ProbeSettings{}
+		settings = domain.DefaultProbeSettings()
 	}
-	return activePlanOf(settings, w.opts).Validity
+	return time.Duration(settings.PolicyForModel(model).ValidityHours) * time.Hour
 }
 
 // probeOutcome 是一次探测的判定结果。
@@ -369,8 +369,13 @@ func (w *Worker) applyConversionOutcome(ctx context.Context, task probeTask, out
 			return err
 		}
 	case failureTransport:
-		// 退避阶梯 10→20→40→60 分钟 + 站点级短退避；不写链证据（FR-POOL-017/027）。
-		next := now.Add(transportRetryDelay(task.probe.FailCount))
+		// 文本类退避阶梯 10→20→40→60 分钟；图像类按类别 1h→6h→24h
+		// （FR-POOL-017/027/048），并加站点级短退避；不写链证据。
+		delay := transportRetryDelay(task.probe.FailCount)
+		if domain.ProbeModelClassOf(task.probe.Model) == domain.ProbeModelClassImage {
+			delay = imageTransportRetryDelay(task.probe.FailCount)
+		}
+		next := now.Add(delay)
 		row.Status = domain.ConversionProbeRetry
 		row.NextAt = &next
 		row.FailCount = task.probe.FailCount + 1
@@ -643,7 +648,7 @@ func (w *Worker) applyOutcome(ctx context.Context, task probeTask, outcome probe
 	// 直接构造的任务未携带时回退到当前持久化设置/默认 24h。
 	validity := task.validity
 	if validity <= 0 {
-		validity = w.resolveValidity(ctx)
+		validity = w.resolveValidity(ctx, task.probe.Model)
 	}
 	unsupportedEndpoint := false
 
@@ -686,9 +691,14 @@ func (w *Worker) applyOutcome(ctx context.Context, task probeTask, outcome probe
 			probe.NextAt = &next
 		}
 	case failureTransport:
-		// 结果不可用但不应摘除证据：退避阶梯 10→20→40→60 分钟（FR-POOL-017）。
+		// 结果不可用但不应摘除证据：文本类保持 10→20→40→60 分钟（FR-POOL-017）；
+		// 图像类按 FR-POOL-048 使用 1h→6h→24h，并受类别恢复上限约束。
 		// 传输类失败是暂时性的，保留同来源仍在有效期内的成功证据（FR-POOL-027）。
-		next := now.Add(transportRetryDelay(task.probe.FailCount))
+		delay := transportRetryDelay(task.probe.FailCount)
+		if domain.ProbeModelClassOf(task.probe.Model) == domain.ProbeModelClassImage {
+			delay = imageTransportRetryDelay(task.probe.FailCount)
+		}
+		next := now.Add(delay)
 		probe.Status = domain.ProbeRetry
 		probe.NextAt = &next
 		probe.FailCount = task.probe.FailCount + 1

@@ -18,6 +18,7 @@ import {
   gateFor,
   targetKey,
   trafficWindowFor,
+  whyOf,
 } from '../probe-ledger/probe-ledger-model.ts';
 import type { LedgerModel, LedgerTarget } from '../probe-ledger/probe-ledger-model.ts';
 import type {
@@ -55,6 +56,7 @@ export const CANVAS_STATE_IDS = {
     'account_backoff',
     'site_gate',
     'disabled',
+    'policy_blocked',
   ],
 } as const;
 
@@ -106,6 +108,7 @@ type EvidenceStage =
   | 'account_backoff'
   | 'site_gate'
   | 'disabled'
+  | 'policy_blocked'
   | 'other';
 
 const STAGE_TONE: Record<EvidenceStage, CanvasTone> = {
@@ -118,6 +121,7 @@ const STAGE_TONE: Record<EvidenceStage, CanvasTone> = {
   account_backoff: 'danger',
   site_gate: 'warning',
   disabled: 'muted',
+  policy_blocked: 'muted',
   other: 'muted',
 };
 
@@ -414,7 +418,14 @@ function enabledEvidence(
   let whenMs = Number.POSITIVE_INFINITY;
   let when = DASH;
 
-  if (backoff) {
+  const policyWhy = whyOf(base, target, at).code;
+  if (policyWhy.startsWith('policy-')) {
+    // FR-POOL-048/049: a due target held back by class/hot/coverage/recovery
+    // policy is not "due work"; keep it visible on the next-round station.
+    stage = 'policy_blocked';
+    whenMs = at;
+    when = ctx.nowWord;
+  } else if (backoff) {
     stage = 'account_backoff';
     whenMs = parseMs(backoff.nextAt);
     when = formatWhen(ctx, whenMs, false);
@@ -545,6 +556,7 @@ function queueStateOf(record: EvidenceRecord): string {
     case 'account_backoff':
     case 'site_gate':
     case 'traffic_fresh':
+    case 'policy_blocked':
       return 'waiting';
     case 'healthy':
       return 'idle';
@@ -567,6 +579,7 @@ function gateStateOf(record: EvidenceRecord, budgetKnown: boolean): string {
       return 'idle';
     case 'recovery_waiting':
     case 'traffic_fresh':
+    case 'policy_blocked':
       return 'waiting';
     case 'review_due':
     case 'expired':
@@ -695,6 +708,12 @@ const NEXT_STATES: StateSpec[] = [
     label: 'Disabled',
     tone: 'muted',
     description: 'Site / account / Key / probe switch is off; excluded from scheduling.',
+  },
+  {
+    id: 'policy_blocked',
+    label: 'Policy blocked',
+    tone: 'muted',
+    description: 'Class, hot-text, image coverage or image recovery policy holds this target out of automatic scheduling.',
   },
 ];
 

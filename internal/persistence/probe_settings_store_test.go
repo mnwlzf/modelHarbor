@@ -104,6 +104,8 @@ func TestGetProbeSettingsLegacyJSONKeepsActiveDefaults(t *testing.T) {
 	want.FirstRetryDelayMinutes = 11
 	want.FirstMaxOutputTokens = 16
 	want.FirstValidityHours = 48
+	// 旧库没有 imagePolicy：图像类有效期按默认 168h，独立流量延迟继承旧值 0。
+	want.ImagePolicy.TrafficDelayMinutes = 0
 	// 旧 JSON 缺失的 active* 字段必须保留默认值（不是零值）。
 	if got != want {
 		t.Fatalf("legacy settings decode = %+v, want %+v", got, want)

@@ -763,7 +763,7 @@ func TestProbeFlowLedgerEmptySnapshotArraysNotNull(t *testing.T) {
 		t.Fatalf("decode raw ledger: %v (body %s)", err, rec.Body.String())
 	}
 	for _, key := range []string{"probes", "firstQueue", "traffic", "accountBackoffs", "gates",
-		"siteUsage", "siteProbeUsage", "firstKeyUsage", "tokenConfigs", "recentEvents", "decisions24h"} {
+		"siteUsage", "siteProbeUsage", "firstKeyUsage", "tokenConfigs", "recentEvents", "decisions24h", "policyTargets"} {
 		value, ok := raw[key]
 		if !ok {
 			t.Fatalf("empty ledger missing key %q", key)
@@ -793,7 +793,7 @@ func TestProbeFlowLedgerEmptySnapshotArraysNotNull(t *testing.T) {
 	}
 	requireKeys(t, "ledger.settings", rawSettings, "activeEnabled", "activeIntervalSeconds",
 		"activeConcurrency", "activeTimeoutSeconds", "activeSiteRatePerMinute",
-		"activeSiteRatePerHour", "activeValidityHours")
+		"activeSiteRatePerHour", "activeValidityHours", "imagePolicy", "textHot")
 	wantActive := map[string]string{
 		"activeEnabled": "true", "activeIntervalSeconds": "15", "activeConcurrency": "3",
 		"activeTimeoutSeconds": "45", "activeSiteRatePerMinute": "2",

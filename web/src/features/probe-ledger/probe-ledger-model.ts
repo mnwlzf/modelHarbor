@@ -17,6 +17,7 @@ import type {
   ProbeFlowLedgerEvent,
   ProbeFlowLedgerFirstQueueRow,
   ProbeFlowLedgerGate,
+  ProbeFlowLedgerPolicyTarget,
   ProbeFlowLedgerSiteUsage,
   ProbeFlowLedgerTokenConfigValues,
   ProbeFlowLedgerTrafficRow,
@@ -67,7 +68,11 @@ export type LedgerReasonCode =
   | 'backoff'
   | 'gate'
   | 'backoff-row'
-  | 'queued-check';
+  | 'queued-check'
+  | 'policy-class-disabled'
+  | 'policy-text-hot'
+  | 'policy-coverage'
+  | 'policy-recovery';
 
 export interface LedgerReason {
   code: LedgerReasonCode;
@@ -132,6 +137,8 @@ export interface LedgerTarget {
   siteName: string | null;
   accountName: string | null;
   tokenName: string | null;
+  /** FR-POOL-048/049 policy observation row; absent for older snapshots. */
+  policy: ProbeFlowLedgerPolicyTarget | null;
 }
 
 export interface TrafficWindow {
@@ -324,6 +331,12 @@ export function buildLedgerModel(
     tokenConfigs.set(row.tokenId, row.config ?? {});
   }
 
+  const policyByKey = new Map<string, ProbeFlowLedgerPolicyTarget>();
+  for (const row of ledger.policyTargets ?? []) {
+    if (!row || typeof row.tokenId !== 'number') continue;
+    policyByKey.set(targetKey(row.tokenId, row.model, row.protocol), row);
+  }
+
   const siteUsage = new Map<number, ProbeFlowLedgerSiteUsage>();
   for (const row of ledger.siteUsage ?? []) siteUsage.set(row.siteId, row);
 
@@ -360,6 +373,7 @@ export function buildLedgerModel(
       siteName: token?.siteName ?? nullable(probe.siteName),
       accountName: token?.accountName ?? nullable(probe.accountName),
       tokenName: token?.name ?? nullable(probe.tokenName),
+      policy: policyByKey.get(key) ?? null,
     };
   });
 
@@ -488,7 +502,10 @@ export function trafficWindowFor(
   modelName: string,
   at: number,
 ): TrafficWindow | null {
-  const delayMinutes = finiteNumber(model.settings?.trafficDelayMinutes);
+  const policy = model.targets.find((item) => item.tokenId === tokenId && item.model === modelName)?.policy;
+  const targetClass = targetModelClassOfModel(modelName, policy);
+  const delay = trafficDelayMinutesFor(model, targetClass);
+  const delayMinutes = delay;
   if (delayMinutes <= 0) return null;
   let best: ProbeFlowLedgerTrafficRow | null = null;
   let bestMs = Number.NEGATIVE_INFINITY;
@@ -523,12 +540,35 @@ export function trafficForTarget(
   return trafficWindowFor(model, target.tokenId, target.model, at);
 }
 
-function validityHoursFor(model: LedgerModel, tokenId: number): number {
+function modelLooksImage(modelName: string): boolean {
+  return /(image|imagen|dall-e|banana|flux|midjourney|sora)/i.test(modelName);
+}
+
+function targetModelClassOfModel(modelName: string, policy: ProbeFlowLedgerPolicyTarget | null | undefined): 'text' | 'image' {
+  if (policy?.class === 'image' || policy?.class === 'text') return policy.class;
+  return modelLooksImage(modelName) ? 'image' : 'text';
+}
+
+function trafficDelayMinutesFor(model: LedgerModel, targetClass: 'text' | 'image'): number {
+  if (targetClass === 'image') {
+    const imagePolicy = model.settings?.imagePolicy;
+    if (imagePolicy && typeof imagePolicy.trafficDelayMinutes === 'number') {
+      return Math.max(0, finiteNumber(imagePolicy.trafficDelayMinutes));
+    }
+  }
+  return Math.max(0, finiteNumber(model.settings?.trafficDelayMinutes));
+}
+
+function validityHoursFor(model: LedgerModel, target: LedgerTarget): number {
   // FR-POOL-047: active probe validity is a global queue parameter. Old snapshots
   // without the field keep the per-Key config so historical fixtures still work.
+  if (targetModelClassOfModel(target.model, target.policy) === 'image') {
+    const imageValidity = finiteNumber(model.settings?.imagePolicy?.validityHours);
+    if (imageValidity > 0) return imageValidity;
+  }
   const global = finiteNumber(model.settings?.activeValidityHours);
   if (global > 0) return global;
-  const configured = finiteNumber(model.tokenConfigs.get(tokenId)?.probeValidityHours);
+  const configured = finiteNumber(model.tokenConfigs.get(target.tokenId)?.probeValidityHours);
   return configured > 0 ? configured : 24;
 }
 
@@ -543,7 +583,7 @@ export function activePassedDue(model: LedgerModel, target: LedgerTarget, at: nu
   if (!Number.isFinite(dueMs) || dueMs <= at) return true;
   if (target.validUntil) {
     const validMs = parseMs(target.validUntil);
-    const window = validityHoursFor(model, target.tokenId) * 3_600_000;
+    const window = validityHoursFor(model, target) * 3_600_000;
     if (Number.isFinite(validMs) && validMs - at < window / 6) return true;
   }
   return false;
@@ -613,6 +653,9 @@ export function whyOf(model: LedgerModel, target: LedgerTarget, at: number): Led
     if (!isTokenOperational(model, target)) {
       return { code: 'disabled', tone: 'muted', until: null, params: {} };
     }
+    if (policyReasonCode(target.policy?.policyBlockReason) === 'policy-class-disabled') {
+      return { code: 'policy-class-disabled', tone: 'muted', until: null, params: {} };
+    }
     if (!queue) {
       return { code: 'first-queued', tone: 'muted', until: null, params: {} };
     }
@@ -673,13 +716,28 @@ export function whyOf(model: LedgerModel, target: LedgerTarget, at: number): Led
   if (!isTokenOperational(model, target)) {
     return { code: 'disabled', tone: 'muted', until: null, params: {} };
   }
+  const dueNow = isWorkDue(model, target, at);
+  if (policyReasonCode(target.policy?.policyBlockReason) === 'policy-class-disabled') {
+    return { code: 'policy-class-disabled', tone: 'muted', until: null, params: {} };
+  }
+  if (dueNow && target.policy?.policyBlockReason) {
+    const policyCode = policyReasonCode(target.policy.policyBlockReason);
+    if (policyCode) {
+      return {
+        code: policyCode,
+        tone: policyCode === 'policy-text-hot' ? 'violet' : 'amber',
+        until: null,
+        params: {},
+      };
+    }
+  }
 
   const accountId = target.token?.accountId ?? target.accountId;
   const siteId = target.token?.siteId ?? target.siteId;
   const backoff = accountBackoffFor(model, accountId, at);
   const gate = gateFor(model, siteId, at);
-  const delayMinutes = finiteNumber(model.settings?.trafficDelayMinutes);
-  const traffic = isWorkDue(model, target, at) ? trafficForTarget(model, target, at) : null;
+  const delayMinutes = trafficDelayMinutesFor(model, targetModelClassOfModel(target.model, target.policy));
+  const traffic = dueNow ? trafficForTarget(model, target, at) : null;
   const upcoming = trafficUpcoming(model, target, at);
 
   if (target.status === 'passed') {
@@ -717,6 +775,22 @@ export function whyOf(model: LedgerModel, target: LedgerTarget, at: number): Led
     };
   }
   return { code: 'queued-check', tone: 'blue', until: null, params: {} };
+}
+
+/** Map a backend FR-POOL-048/049 policy block to the ledger's read-only reason code. */
+export function policyReasonCode(reason: string | null | undefined): LedgerReasonCode | null {
+  switch (reason) {
+    case 'model_class_disabled':
+      return 'policy-class-disabled';
+    case 'text_traffic_hot':
+      return 'policy-text-hot';
+    case 'coverage_saturated':
+      return 'policy-coverage';
+    case 'recovery_exhausted':
+      return 'policy-recovery';
+    default:
+      return null;
+  }
 }
 
 /** Result-column stage chip. Disabled wins over every evidence/queue state. */
@@ -766,6 +840,10 @@ const URGENCY_ORDER: Partial<Record<LedgerReasonCode, number>> = {
   'review-wait': 11,
   'first-ended': 12,
   disabled: 13,
+  'policy-class-disabled': 14,
+  'policy-coverage': 15,
+  'policy-recovery': 16,
+  'policy-text-hot': 17,
 };
 
 export function urgencyOf(code: LedgerReasonCode): number {
@@ -784,6 +862,10 @@ const NORMAL_CODES: ReadonlySet<LedgerReasonCode> = new Set([
   'first-ended',
   'review-wait',
   'review-due',
+  'policy-class-disabled',
+  'policy-coverage',
+  'policy-recovery',
+  'policy-text-hot',
 ]);
 
 /** Status chip membership — the exact mockup issue definitions. */

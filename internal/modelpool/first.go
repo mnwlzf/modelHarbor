@@ -144,6 +144,10 @@ func (f *FirstWorker) RunOnce(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	cycle, err := f.buildFirstPolicyCycle(ctx, now, settings, tokens, siteByID, accounts)
+	if err != nil {
+		return err
+	}
 
 	tasks := make([]firstTask, 0, len(tokens))
 	var errs []error
@@ -153,7 +157,7 @@ func (f *FirstWorker) RunOnce(ctx context.Context) error {
 			// 反复做设置/队列/预算查询。最多暂停一分钟，设置调整后不会久等。
 			continue
 		}
-		task, err := f.planToken(ctx, token, siteByID, accounts, now, settings)
+		task, err := f.planToken(ctx, token, siteByID, accounts, now, settings, cycle)
 		if err != nil {
 			errs = append(errs, err)
 			continue
@@ -201,7 +205,7 @@ func (f *FirstWorker) runTasks(ctx context.Context, tasks []firstTask, concurren
 // planToken 为单个 Key 选出一件到期的首探工作；没有可做的事时返回 nil。
 func (f *FirstWorker) planToken(ctx context.Context, token domain.UpstreamToken,
 	siteByID map[int64]domain.Site, accounts map[int64]domain.Account,
-	now time.Time, settings domain.ProbeSettings) (*firstTask, error) {
+	now time.Time, settings domain.ProbeSettings, cycle firstProbePolicyCycle) (*firstTask, error) {
 
 	site, ok := siteByID[token.SiteID]
 	if !ok || !site.Enabled || !token.Enabled {
@@ -245,9 +249,11 @@ func (f *FirstWorker) planToken(ctx context.Context, token domain.UpstreamToken,
 	}
 
 	var (
-		pick       *persistence.FirstQueueItem
-		live       bool
-		expiredAny bool
+		pick              *persistence.FirstQueueItem
+		live              bool
+		expiredAny        bool
+		classDisabled     bool
+		coverageSaturated bool
 	)
 	for i := range items {
 		item := items[i]
@@ -257,6 +263,21 @@ func (f *FirstWorker) planToken(ctx context.Context, token domain.UpstreamToken,
 		probe, ok := probeByKey[probeKey(item.Model, item.Protocol)]
 		if !ok || probe.Owner != domain.ProbeOwnerFirst {
 			// 已交回主动探测或证据行不存在：不是首探队列的事。
+			continue
+		}
+		if !settings.PolicyForModel(item.Model).Enabled {
+			// FR-POOL-048：类别自动探测关闭时不出网；保留 pending 队列行与证据，
+			// 重新开启后下一轮继续。人工复测由主动探测入口单独处理。
+			classDisabled = true
+			continue
+		}
+		if policy := settings.PolicyForModel(item.Model); domain.ProbeModelClassOf(item.Model) == domain.ProbeModelClassImage &&
+			policy.CoverageK > 0 && !cycle.imageCovered[domain.ProbeTrafficTarget{
+			TokenID: token.ID, Model: item.Model, Protocol: item.Protocol,
+		}] {
+			// FR-POOL-048：图像类首探按 (站点, 模型) 只放行 K 个候选；其余
+			// 保留 pending，不作为失败，也不占用探测预算。
+			coverageSaturated = true
 			continue
 		}
 		live = true
@@ -284,6 +305,12 @@ func (f *FirstWorker) planToken(ctx context.Context, token domain.UpstreamToken,
 	}
 	if pick == nil {
 		if !live {
+			if classDisabled {
+				return nil, f.recordDecision(ctx, token.ID, decisionSkipped, reasonModelClassDisabled, now)
+			}
+			if coverageSaturated {
+				return nil, f.recordDecision(ctx, token.ID, decisionSkipped, reasonCoverageSaturated, now)
+			}
 			return nil, nil
 		}
 		if expiredAny {
@@ -455,7 +482,12 @@ func (f *FirstWorker) runFirstProbe(ctx context.Context, task firstTask) error {
 //     次数用尽后毕业；不写主动探测的账号退避与站点门（两条队列的退避互不影响）。
 func (f *FirstWorker) applyFirstOutcome(ctx context.Context, task firstTask, outcome probeOutcome, now time.Time) error {
 	settings := task.settings
-	validity := time.Duration(settings.FirstValidityHours) * time.Hour
+	// FR-POOL-048：首探通过的有效期也按类别取，图像默认 168h。
+	validityHours := settings.PolicyForModel(task.item.Model).FirstValidityHours
+	if validityHours <= 0 {
+		validityHours = settings.FirstValidityHours
+	}
+	validity := time.Duration(validityHours) * time.Hour
 	retryDelay := time.Duration(settings.FirstRetryDelayMinutes) * time.Minute
 	attempts := task.item.Attempts + 1
 

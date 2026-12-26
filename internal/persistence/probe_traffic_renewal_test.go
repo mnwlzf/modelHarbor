@@ -182,6 +182,9 @@ func TestTouchTrafficRenewalFallsBackTo24h(t *testing.T) {
 	wantLegacy.FirstRetryDelayMinutes = 11
 	wantLegacy.FirstMaxOutputTokens = 16
 	wantLegacy.FirstValidityHours = 48
+	// 旧库没有 imagePolicy：图像类按默认 168h，但独立流量延迟继承旧的
+	// trafficDelayMinutes，保证升级瞬间不改变既有延迟窗口。
+	wantLegacy.ImagePolicy.TrafficDelayMinutes = 15
 	if got != wantLegacy {
 		t.Fatalf("legacy settings decode = %+v, want %+v", got, wantLegacy)
 	}

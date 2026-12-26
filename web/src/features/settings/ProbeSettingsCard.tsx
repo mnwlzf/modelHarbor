@@ -313,6 +313,34 @@ export function ProbeSettingsCard() {
     );
   };
 
+  const renderPolicyNumber = (
+    name: [string, string],
+    label: string,
+    help: string,
+    unit: string,
+    min: number,
+    max: number,
+  ) => (
+    <Form.Item
+      key={name.join('.')}
+      className="mh-probe-field"
+      label={label}
+      name={name}
+      extra={help}
+      rules={[
+        { required: true, message: t('common:validation.required') },
+        {
+          type: 'integer',
+          min,
+          max,
+          message: t('common:validation.range', { min, max }),
+        },
+      ]}
+    >
+      <InputNumber min={min} max={max} precision={0} step={1} addonAfter={unit} />
+    </Form.Item>
+  );
+
   const retrySimulation = () => {
     void ledgerQuery.refetch();
     void keySourcesQuery.refetch();
@@ -374,6 +402,46 @@ export function ProbeSettingsCard() {
                       <Switch />
                     </Form.Item>
                     {firstFields.map(renderNumberField)}
+                  </div>
+                </SettingsCard>
+                <SettingsCard
+                  title={t('probe.imagePolicy.title')}
+                  description={t('probe.imagePolicy.description')}
+                >
+                  <div className="mh-probe-field-grid">
+                    <Form.Item
+                      className="mh-probe-field mh-probe-field-switch"
+                      label={t('probe.fields.imagePolicyEnabled.label')}
+                      name={['imagePolicy', 'enabled']}
+                      valuePropName="checked"
+                      extra={t('probe.fields.imagePolicyEnabled.help')}
+                    >
+                      <Switch />
+                    </Form.Item>
+                    {renderPolicyNumber(['imagePolicy', 'validityHours'], t('probe.fields.imagePolicyValidityHours.label'), t('probe.fields.imagePolicyValidityHours.help'), t('probe.unit.hours'), 1, 720)}
+                    {renderPolicyNumber(['imagePolicy', 'firstValidityHours'], t('probe.fields.imagePolicyFirstValidityHours.label'), t('probe.fields.imagePolicyFirstValidityHours.help'), t('probe.unit.hours'), 1, 720)}
+                    {renderPolicyNumber(['imagePolicy', 'trafficDelayMinutes'], t('probe.fields.imagePolicyTrafficDelayMinutes.label'), t('probe.fields.imagePolicyTrafficDelayMinutes.help'), t('probe.unit.minutes'), 0, 1440)}
+                    {renderPolicyNumber(['imagePolicy', 'maxRecoveryAttempts'], t('probe.fields.imagePolicyMaxRecoveryAttempts.label'), t('probe.fields.imagePolicyMaxRecoveryAttempts.help'), t('probe.unit.times'), 0, 100)}
+                    {renderPolicyNumber(['imagePolicy', 'coverageK'], t('probe.fields.imagePolicyCoverageK.label'), t('probe.fields.imagePolicyCoverageK.help'), t('probe.unit.times'), 0, 100)}
+                  </div>
+                </SettingsCard>
+                <SettingsCard
+                  title={t('probe.textHot.title')}
+                  description={t('probe.textHot.description')}
+                >
+                  <div className="mh-probe-field-grid">
+                    <Form.Item
+                      className="mh-probe-field mh-probe-field-switch"
+                      label={t('probe.fields.textHotEnabled.label')}
+                      name={['textHot', 'enabled']}
+                      valuePropName="checked"
+                      extra={t('probe.fields.textHotEnabled.help')}
+                    >
+                      <Switch />
+                    </Form.Item>
+                    {renderPolicyNumber(['textHot', 'min24hSuccess'], t('probe.fields.textHotMin24hSuccess.label'), t('probe.fields.textHotMin24hSuccess.help'), t('probe.unit.times'), 1, 10000000)}
+                    {renderPolicyNumber(['textHot', 'min7dSuccess'], t('probe.fields.textHotMin7dSuccess.label'), t('probe.fields.textHotMin7dSuccess.help'), t('probe.unit.times'), 1, 100000000)}
+                    {renderPolicyNumber(['textHot', 'freshHours'], t('probe.fields.textHotFreshHours.label'), t('probe.fields.textHotFreshHours.help'), t('probe.unit.hours'), 1, 168)}
                   </div>
                 </SettingsCard>
                 {saveError ? (

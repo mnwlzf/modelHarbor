@@ -14,16 +14,24 @@
   "probe": {
     "active": {
       "title": "Follow-up active probe queue",
-      "description": "Cadence, concurrency, timeout, site rates and evidence validity apply to the active queue on its own; traffic delay is judged per (Key, model) and neither manual targeted retests nor the first-probe queue are delayed by it. Saved values apply from the next round."
+      "description": "Cadence, concurrency, timeout and site rates are global for the active queue; evidence validity and traffic delay below apply to text models only. Image models have their own policy below. Traffic delay is judged per (Key, model), and neither manual targeted retests nor the first-probe queue are delayed by it. Saved values apply from the next round."
     },
     "first": {
       "title": "First-probe queue",
       "description": "First probes use their own queue, budget, concurrency and leases and share no rate limit with active probing. Changes apply on the next read."
     },
+    "imagePolicy": {
+      "title": "Image model probe policy",
+      "description": "Image models are configured independently from text: evidence defaults to 7 days and automatic probing can be disabled. Disabling stops outbound image probes without deleting evidence; manual targeted retests remain available. Automatic coverage keeps at most K healthy targets per site × model."
+    },
+    "textHot": {
+      "title": "Hot text models (optional)",
+      "description": "When enabled, hot text targets are classified from real successful traffic: due revalidation is skipped while 24-hour and 7-day successes meet the thresholds and the latest success is fresh. Leaving the state uses hysteresis. Off by default so text behavior is unchanged."
+    },
     "fields": {
       "trafficDelayMinutes": {
         "label": "Delay probing of models with traffic",
-        "help": "Per (key, model): a model is delayed only when it has successful real traffic inside the window; models without traffic under the same key stay scheduled. 0 disables the delay; the manual tier and first probes are not affected. Range 0–1440."
+        "help": "Text models: per (key, model), a model is delayed only when it has successful real traffic inside the window; models without traffic under the same key stay scheduled. Image models use the separate setting below. 0 disables the delay; the manual tier and first probes are not affected. Range 0–1440."
       },
       "activeEnabled": {
         "label": "Enable active probe queue",
@@ -51,7 +59,7 @@
       },
       "activeValidityHours": {
         "label": "Evidence validity",
-        "help": "How long passed active-probe evidence stays valid; real-traffic renewal also uses this window. Range 1–720 hours."
+        "help": "How long passed text active-probe evidence stays valid; text real-traffic renewal also uses this window. Image models use the separate setting below. Range 1–720 hours."
       },
       "firstEnabled": {
         "label": "Enable the first-probe queue",
@@ -99,7 +107,47 @@
       },
       "firstValidityHours": {
         "label": "Evidence validity",
-        "help": "How long the health evidence stays valid after a first probe passes. Range 1–720 hours."
+        "help": "How long text health evidence stays valid after a first probe passes. Image models use the separate first-probe validity below. Range 1–720 hours."
+      },
+      "imagePolicyEnabled": {
+        "label": "Enable automatic probing for image models",
+        "help": "When off, image models get no first probes, revalidation or recovery, but evidence is kept and manual targeted retests still run. Both this class switch and the key switch must be on for outbound probes."
+      },
+      "imagePolicyValidityHours": {
+        "label": "Image evidence validity",
+        "help": "Validity used when an image active probe passes and when real traffic renews it. Defaults to 168 hours (7 days). Range 1–720."
+      },
+      "imagePolicyFirstValidityHours": {
+        "label": "Image first-probe validity",
+        "help": "Health evidence validity after an image first probe passes. Defaults to 168 hours. Range 1–720."
+      },
+      "imagePolicyTrafficDelayMinutes": {
+        "label": "Image traffic delay",
+        "help": "Successful-traffic delay window for image models per (key, model); 0 disables it. Range 0–1440."
+      },
+      "imagePolicyMaxRecoveryAttempts": {
+        "label": "Image recovery failure limit",
+        "help": "Maximum automatic recoveries after consecutive failures for one image target; beyond it only manual retests or real traffic can wake it. Defaults to 3; 0 means unlimited. Range 0–100."
+      },
+      "imagePolicyCoverageK": {
+        "label": "Image coverage per site × model",
+        "help": "Number of healthy targets automatically kept per site × model; targets with real successful traffic are not capped. 0 means unlimited, default 1."
+      },
+      "textHotEnabled": {
+        "label": "Enable hot-text traffic tiering",
+        "help": "Off by default. When on, qualifying passed text targets skip timed revalidation; real traffic still renews them."
+      },
+      "textHotMin24hSuccess": {
+        "label": "24-hour successful requests threshold",
+        "help": "Minimum distinct successful requests in the last 24 hours before a text target can become hot. Range 1–10000000."
+      },
+      "textHotMin7dSuccess": {
+        "label": "7-day successful requests threshold",
+        "help": "Minimum distinct successful requests in the last 7 days before a text target can become hot; cannot be below the 24-hour threshold. Range 1–100000000."
+      },
+      "textHotFreshHours": {
+        "label": "Latest-success freshness",
+        "help": "How recently the last real success must have happened to enter the hot state (exit uses 24-hour hysteresis). Range 1–168 hours."
       }
     },
     "unit": {
@@ -190,7 +238,7 @@
         "ready": "Cleared to run",
         "readyHint": "Not held by backoff, traffic window, site gate or rate",
         "blocked": "Held by gates",
-        "blockedHint": "Account backoff {{account}} · site short backoff {{gate}} · traffic delay {{traffic}} · site rate {{rate}}",
+              "blockedHint": "Account backoff {{account}} · policy skip {{policy}} · site short backoff {{gate}} · traffic delay {{traffic}} · site rate {{rate}}",
         "notDue": "Not due yet",
         "notDueHint": "Evidence still valid or row backoff not elapsed",
         "foot": "{{evidence}} active evidence rows on enabled chains · {{disabled}} targets on disabled chains excluded.",

@@ -110,6 +110,25 @@
     "transport": "Transport-level",
     "none": "No failure"
   },
+  "policy": {
+    "classText": "Text",
+    "classImage": "Image",
+    "textHot": "Hot text",
+    "textCold": "Cold text",
+    "coverageCovered": "Covered",
+    "coverageCandidate": "Coverage candidate",
+    "coverageUnlimited": "Unlimited",
+    "autoOff": "Auto probing off",
+    "labelClass": "Policy class",
+    "labelTextState": "Text hot state",
+    "labelSuccess24h": "24h successful requests",
+    "labelSuccess7d": "7d successful requests",
+    "labelLastSuccess": "Latest real success",
+    "labelCoverage": "Image auto coverage",
+    "labelBlock": "Current policy effect",
+    "blockNone": "No policy block",
+    "source": "Read-only probe policy snapshot"
+  },
   "tier": {
     "manual": "Manual",
     "recovery": "Recovery",
@@ -207,6 +226,22 @@
     "queued-check": {
       "title": "Due now · awaiting scheduler check",
       "detail": "Account backoff, site gate, origin rate and lease are checked first; being due does not mean an immediate request."
+    },
+    "policy-class-disabled": {
+      "title": "Automatic probing is disabled for this class",
+      "detail": "The image class switch (or the global active probe switch) is off, so no automatic outbound probe runs. Evidence and queue rows are kept and manual retests remain available."
+    },
+    "policy-text-hot": {
+      "title": "Hot text · review skipped",
+      "detail": "Real 24h/7d successful traffic meets the thresholds and the latest success is fresh. Successful traffic keeps renewing evidence; manual retests are unaffected."
+    },
+    "policy-coverage": {
+      "title": "Image coverage candidate",
+      "detail": "Another target already holds the automatic healthy slot for this site × model. It is not marked failed, and real successful traffic still keeps it."
+    },
+    "policy-recovery": {
+      "title": "Image recovery attempts exhausted",
+      "detail": "Consecutive failures exceed maxRecoveryAttempts. Automatic recovery stops; manual retests and real-traffic evidence paths remain."
     }
   },
   "rowNext": {
@@ -376,7 +411,11 @@
     "passed": "Probe passed",
     "failed": "Probe failed",
     "retry": "Retry wait",
-    "disabled": "Disabled"
+    "disabled": "Disabled",
+    "model_class_disabled": "Automatic probing disabled for this class",
+    "coverage_saturated": "Image coverage candidate",
+    "recovery_exhausted": "Image recovery attempts exhausted",
+    "text_traffic_hot": "Hot text review skipped"
   },
   "pager": {
     "aria": "Ledger pagination",

@@ -51,6 +51,19 @@ const FIELD_KEYS = [
   'firstValidityHours',
 ];
 
+const POLICY_FIELD_KEYS = [
+  'imagePolicyEnabled',
+  'imagePolicyValidityHours',
+  'imagePolicyFirstValidityHours',
+  'imagePolicyTrafficDelayMinutes',
+  'imagePolicyMaxRecoveryAttempts',
+  'imagePolicyCoverageK',
+  'textHotEnabled',
+  'textHotMin24hSuccess',
+  'textHotMin7dSuccess',
+  'textHotFreshHours',
+];
+
 // FR-UI-043: the settings tab carries a live projection for both queues.
 const SIMULATION_KEYS = [
   'title',
@@ -138,7 +151,7 @@ test('both languages ship the tabs and probe keys with identical key sets', () =
     assert.ok(settings.probe && typeof settings.probe === 'object', `${language}: missing settings.probe`);
 
     const expected: string[] = ['tabs.general', 'tabs.probe', 'tabs.profit'];
-    for (const key of FIELD_KEYS) {
+    for (const key of [...FIELD_KEYS, ...POLICY_FIELD_KEYS]) {
       expected.push(`probe.fields.${key}.label`, `probe.fields.${key}.help`);
     }
     expected.push(
@@ -146,6 +159,10 @@ test('both languages ship the tabs and probe keys with identical key sets', () =
       'probe.active.description',
       'probe.first.title',
       'probe.first.description',
+      'probe.imagePolicy.title',
+      'probe.imagePolicy.description',
+      'probe.textHot.title',
+      'probe.textHot.description',
       'probe.unit.seconds',
       'probe.unit.minutes',
       'probe.unit.hours',

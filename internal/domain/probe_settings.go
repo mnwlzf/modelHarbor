@@ -62,7 +62,14 @@ type ProbeSettings struct {
 	// ActiveValidityHours 是主动探测通过后的健康证据有效期（小时）；
 	// 真实成功流量续期同一 (Key, 模型, 协议) 的 passed 行也使用这个全局值。
 	// per-key 的 probeValidityHours 仍保存/展示，但不再驱动调度。
+	// FR-POOL-048：该字段只作为文本类的旧配置来源；图像类取 ImagePolicy 的独立值。
 	ActiveValidityHours int `json:"activeValidityHours"`
+
+	// ImagePolicy 是图像类（FR-POOL-048）独立探测策略。缺失时按默认图像策略
+	// 读取，不受旧的 activeValidityHours 覆盖。
+	ImagePolicy ProbeClassPolicy `json:"imagePolicy"`
+	// TextHot 是文本类真实流量分层的独立开关（FR-POOL-049）；默认关闭。
+	TextHot ProbeHotPolicy `json:"textHot"`
 }
 
 // 探测策略的取值范围（FR-POOL-038 参数表）。越界由管理面明确拒绝（invalid_probe_settings）。
@@ -144,6 +151,8 @@ func DefaultProbeSettings() ProbeSettings {
 		ActiveSiteRatePerMinute: 2,
 		ActiveSiteRatePerHour:   30,
 		ActiveValidityHours:     24,
+		ImagePolicy:             DefaultImageProbePolicy(),
+		TextHot:                 DefaultProbeHotPolicy(),
 	}
 }
 

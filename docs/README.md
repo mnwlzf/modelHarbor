@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档集编号 | MH-SPEC |
-| 版本 | 1.81 |
+| 版本 | 1.83 |
 | 状态 | 基线（Baseline） |
 | 适用系统 | ModelHarbor（Go 网关 + React 管理台），代码基线 `E:\zf\ModelHarbor` |
 | 编写依据 | 现有实现（代码）、`docs/` 下既有设计与实测记录、原始手写说明 `详细说明.md` |
@@ -65,6 +65,7 @@
 - [DEC-043 盈亏分析每日存档与指定业务日查询](decisions/DEC-043-盈亏分析每日存档与指定业务日查询.md)（FR-BILL-044/048、FR-UI-035、NFR-REL-009）：每个已结束业务日在业务日次日 06:00（业务时区）截档时点后封存一份单日 Margin Lens 快照到 `profit_daily_archives`；**归档时刻的分组/用户排除口径（行级 `scopeState`）与 Key 归属固化，后续口径修改不改写已封存业务日**；迟到费用回写仍归属原业务日，归档后 30 天内由后台按本地永久账本刷新存档成本/探测证据（只改成本侧，防退化守卫）；`/profit/margin` 已封存日只读本地存档、未封存且在 30 天回看内实时、更早未存档日 `not_archived`（金额全 `null`），窗口可混合并存并新增 `archive` 元数据与 `partial` 状态；页面工具栏新增「指定日期」单日查看。
 - [DEC-049 公告页采用年表布局并新增本地已读标记](decisions/DEC-049-公告年表与本地已读标记.md)（FR-UP-045、FR-UI-040、FR-FE-006）：`/announcements` 按用户选定方案 03 改为月份索引条 + 纵向时间轴原地展开 + 右侧上游账号回执覆盖；新增本地表 `announcement_local_reads(site_id,announcement_id,local_read_at)` 只记录管理员在本项目首次展开时间，`GET /api/v1/admin/announcements` 附加可选 `localReadAt`，`POST /api/v1/admin/announcements/read {siteId,id}` 幂等写本地，不调用上游、不改变账号 `readAt`。有效待读=本地未读且上游非全读；展开成功才显示「本项目已读」，失败不误标；未读筛选刚读完保留至收起；标题行内 Markdown 窄白名单。最终验证：`go test ./... -count=1` 全包通过；`npm --prefix web run check` 388/388 且 typecheck/i18n/ui/theme/lint 全绿；`npm --prefix web run build`、`node scripts/check-spec.mjs --strict` 通过；真实快照构建页 74 项 headless Edge 走查通过。
 - [DEC-048 探测调度公平与失败分级](decisions/DEC-048-探测调度公平与失败分级.md)（FR-POOL-042~046）：健康复核 P0（按 `valid_until` EDF）优先于同 Key 其他模型/协议的恢复，存在健康通过行时 recovery 每 4 个可恢复轮次最多 1 次；真实成功流量只续期同 `(Key, 上游模型, 上游协议)` 的 `passed` 24h 租约；决策表增 `model/protocol/client_protocol/selected/slack_ms` 观测；`Trigger` 仅唤醒，新增定向复测 `POST /tokens/{id}/probes/trigger`；连续第 3 次 403 路径级拒绝休眠 24h，明确能力失败 24h→7d，传输退避加 ≤10% 抖动；余额/快照等治理阻塞不探测。同步 MH-SPEC-04 1.12、10 1.51、11 1.95。
+- [DEC-050 探测类别策略解耦](decisions/DEC-050-探测类别策略解耦.md)（FR-POOL-048/049）：图像类默认 168h 证据有效期（主动/首探/成功流量续期），独立启用开关、流量延迟、恢复失败上限 3、传输退避 1h→6h→24h、每站点×模型覆盖 K=1（24h 真实成功流量命中不受限）；文本类保持旧调度；可选 `textHot` 默认关闭，按 `(Key,模型,协议)` 的 24h/7d 去重成功请求数与新鲜期做滞回判定，仅跳过热门 `passed` 文本目标的到期复验。新增 `model_pool_text_hot`；同步 MH-SPEC-04 1.14、09 1.14、10 1.55、11、08/13、前端设置页与双语文案。
 - [plan-mainline.md](plan-mainline.md)：M0 主链路实施计划、任务拆分、验收证据与 M0 差距（不是需求；冲突时以分册为准）。
 - [plan-frontend.md](plan-frontend.md)：M1 前端基线（React 管理台）范围、页面→API 映射、文件地图、验证证据与已知缺口（不是需求；冲突时以分册为准）。
 - [plan-m2.md](plan-m2.md)：M2 Wave A（计费对账与三类报表 + 管理台 `/cost` `/pricing` `/cache`）范围、表/接口契约、任务所有权、验收与差距（不是需求；冲突时以分册为准）。
@@ -243,3 +244,5 @@ NFR-<域>-<三位序号>     非功能需求（Non-Functional Requirement）
 | 1.79 | 2026-12-26 | FR-UI-044 按用户选定「深色科技大屏」重做视觉：`.mp` 始终深色 `#060a1c` 指挥中心，五个环形发光球体工位（站点专属 conic-gradient 配色 + 真实 metric）与发光输送带，模型为 172×42px 圆角 999px 状态色发光胶囊排在带内；默认只聚焦证据最大账号，顶部 6 个账号页签切换并保留聚焦，模型页签移除浅色筛选条；输送带边界 `calc(10% - 98px)` 包住首尾胶囊；保留 5 秒轮询与只有真实工位变化才移动同一胶囊的 0.95s 过渡，仍无任何循环动画 / 回放。验证：`npm --prefix web run check` 433/433、`build` 成功、`check-spec --strict` 通过、headless Edge 53/53（深色背景与胶囊在带内实测、账号页签、真实状态变更驱动同一胶囊移动、暗色控制台一致、reduced-motion 无过渡、旧画布不回归）。同步 MH-SPEC-08 2.09、11 2.03、13 1.34、15 1.59。 |
 | 1.80 | 2026-12-26 | 修复 FR-UI-044 深色流水线大屏无法上下滚动：`.mp-account` 与 `.mp-line` 改为 `flex: 1 0 auto`，账号面板按内容高度增长不被短视口裁切，由 `.mp`（`overflow-y:auto`）纵向滚动并可到达执行页脚；补静态断言与 1600×560 矮视口滚轮走查（内容高度 > 面板高度、滚轮改变 scrollTop、滚到底可见页脚）。同步 MH-SPEC-08 2.10、11 2.04、15 1.60。 |
 | 1.81 | 2026-12-26 | 按方案 A 优化 FR-UI-044 长列模型排版：主线只留在途 / 待处理 / 受阻胶囊，下一轮健康模型收进绿色「健康池」聚合按钮，每工位最多 4 个胶囊、超出折叠为 `+N 更多模型`；点击健康池或 `+N` 打开右侧可搜索两列网格抽屉（`role=dialog`、自动聚焦搜索、Esc/遮罩/按钮关闭）；折叠胶囊仍挂载仅透明，健康模型真实到期时同一 DOM 从池位滑到选路排队并淡入，池计数同步减少；滚动容器明确为 `.mp-scroll`。验证：`npm --prefix web run check` 434/434、`build` 成功、`check-spec --strict` 通过、headless Edge 90/90（健康池与 `+N` 抽屉、搜索、真实出池滑动、矮视口滚动、暗色、reduced-motion、旧画布不回归）。同步 MH-SPEC-08 2.11、11 2.05、13 1.35、15 1.61。 |
+| 1.82 | 2026-12-26 | 新增 FR-POOL-048/049 探测类别策略：`imagePolicy`（图像默认 168h、可关闭、流量延迟、恢复上限、覆盖 K）与 `textHot`（文本热门可选）；同步 MH-SPEC-04 1.14、08 2.12、09 1.14、10 1.55、11 2.06、13 1.36、DEC-050。 |
+| 1.83 | 2026-12-26 | 页面闭环：台账 `policyTargets` 只读观测（类别、热门/冷、成功数、图像覆盖、策略阻断原因）；新增 `policy_blocked` 画布状态、策略原因双语与推演 `blockedByPolicy`，参数按类别取有效期/延迟；同步 MH-SPEC-04 1.15、08 2.13、10 1.56、11 2.07、13 1.37。 |

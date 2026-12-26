@@ -165,6 +165,10 @@ const REASON_TITLE_KEYS: Record<LedgerReasonCode, string> = {
   gate: 'reason.gate.title',
   'backoff-row': 'reason.backoff-row.titleDefault',
   'queued-check': 'reason.queued-check.title',
+  'policy-class-disabled': 'reason.policy-class-disabled.title',
+  'policy-text-hot': 'reason.policy-text-hot.title',
+  'policy-coverage': 'reason.policy-coverage.title',
+  'policy-recovery': 'reason.policy-recovery.title',
 };
 
 const REASON_DETAIL_KEYS: Record<LedgerReasonCode, string> = {
@@ -185,6 +189,10 @@ const REASON_DETAIL_KEYS: Record<LedgerReasonCode, string> = {
   gate: 'reason.gate.detail',
   'backoff-row': 'reason.backoff-row.detailDefault',
   'queued-check': 'reason.queued-check.detail',
+  'policy-class-disabled': 'reason.policy-class-disabled.detail',
+  'policy-text-hot': 'reason.policy-text-hot.detail',
+  'policy-coverage': 'reason.policy-coverage.detail',
+  'policy-recovery': 'reason.policy-recovery.detail',
 };
 
 const DECISION_REASON_KEYS: Record<string, string> = {
@@ -206,11 +214,26 @@ const DECISION_REASON_KEYS: Record<string, string> = {
   failed: 'reasons.failed',
   retry: 'reasons.retry',
   disabled: 'reasons.disabled',
+  model_class_disabled: 'reasons.model_class_disabled',
+  coverage_saturated: 'reasons.coverage_saturated',
+  recovery_exhausted: 'reasons.recovery_exhausted',
+  text_traffic_hot: 'reasons.text_traffic_hot',
 };
 
 function protocolLabel(protocol: string, t: TKey): string {
   const key = PROTOCOL_KEYS[protocol];
   return key ? t(key) : protocol || DASH;
+}
+
+function policyClassLabel(value: string | undefined, t: TKey): string {
+  return value === 'image' ? t('policy.classImage') : t('policy.classText');
+}
+
+function policyCoverageLabel(value: string | undefined, t: TKey): string {
+  if (value === 'covered') return t('policy.coverageCovered');
+  if (value === 'candidate') return t('policy.coverageCandidate');
+  if (value === 'unlimited') return t('policy.coverageUnlimited');
+  return DASH;
 }
 
 function stageLabel(code: LedgerStageCode, t: TKey): string {
@@ -767,6 +790,24 @@ function LedgerInspector({
         <span> · </span>
         {statusLabel(target.status, t)}
       </div>
+      {target.policy ? (
+        <div className="mh-ledger-policy-line" title={t('policy.source')}>
+          <span className="mh-ledger-policy-badge">{policyClassLabel(target.policy.class, t)}</span>
+          {target.policy.class === 'text' ? (
+            <span className={`mh-ledger-policy-badge${target.policy.textHot ? ' is-hot' : ''}`}>
+              {target.policy.textHot ? t('policy.textHot') : t('policy.textCold')}
+            </span>
+          ) : null}
+          {target.policy.class === 'image' ? (
+            <span className="mh-ledger-policy-badge">
+              {policyCoverageLabel(target.policy.imageCoverage, t)}
+            </span>
+          ) : null}
+          {!target.policy.autoProbeEnabled ? (
+            <span className="mh-ledger-policy-badge is-off">{t('policy.autoOff')}</span>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className={`mh-ledger-why tone-${why.tone}`}>
         <div className="mh-ledger-why-label">
@@ -906,6 +947,51 @@ function LedgerInspector({
                   })}
                 </dd>
               </div>
+              {target.policy ? (
+                <>
+                  <div className="mh-ledger-field">
+                    <dt>{t('policy.labelClass')}</dt>
+                    <dd>{policyClassLabel(target.policy.class, t)}</dd>
+                  </div>
+                  {target.policy.class === 'text' ? (
+                    <>
+                      <div className="mh-ledger-field">
+                        <dt>{t('policy.labelTextState')}</dt>
+                        <dd className={target.policy.textHot ? 'is-good' : ''}>
+                          {target.policy.textHot ? t('policy.textHot') : t('policy.textCold')}
+                        </dd>
+                      </div>
+                      <div className="mh-ledger-field">
+                        <dt>{t('policy.labelSuccess24h')}</dt>
+                        <dd className="is-mono">{formatNumber(target.policy.textSuccess24h, locale)}</dd>
+                      </div>
+                      <div className="mh-ledger-field">
+                        <dt>{t('policy.labelSuccess7d')}</dt>
+                        <dd className="is-mono">{formatNumber(target.policy.textSuccess7d, locale)}</dd>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="mh-ledger-field">
+                      <dt>{t('policy.labelCoverage')}</dt>
+                      <dd>{policyCoverageLabel(target.policy.imageCoverage, t)}</dd>
+                    </div>
+                  )}
+                  <div className="mh-ledger-field">
+                    <dt>{t('policy.labelLastSuccess')}</dt>
+                    <dd className="is-mono">
+                      {formatDateTime(target.policy.lastSuccessAt, locale, timeZone)}
+                    </dd>
+                  </div>
+                  <div className="mh-ledger-field">
+                    <dt>{t('policy.labelBlock')}</dt>
+                    <dd className={target.policy.policyBlockReason ? 'is-warn' : ''}>
+                      {target.policy.policyBlockReason
+                        ? reasonLabel(target.policy.policyBlockReason, t)
+                        : t('policy.blockNone')}
+                    </dd>
+                  </div>
+                </>
+              ) : null}
               <div className="mh-ledger-field">
                 <dt>{t('inspector.labelHealth')}</dt>
                 <dd className={target.status === 'passed' ? 'is-good' : target.status === 'failed' ? 'is-bad' : ''}>
@@ -1414,6 +1500,26 @@ export default function ProbeLedgerPage() {
               <b title={row.target.model}>{row.target.model}</b>
               <span className="mh-ledger-proto">{protocolLabel(row.target.protocol, tr)}</span>
             </span>
+            {row.target.policy ? (
+              <span className="mh-ledger-policy-badges" title={tr('policy.source')}>
+                <span className="mh-ledger-policy-badge">
+                  {policyClassLabel(row.target.policy.class, tr)}
+                </span>
+                {row.target.policy.class === 'text' ? (
+                  <span className={`mh-ledger-policy-badge${row.target.policy.textHot ? ' is-hot' : ''}`}>
+                    {row.target.policy.textHot ? tr('policy.textHot') : tr('policy.textCold')}
+                  </span>
+                ) : null}
+                {row.target.policy.class === 'image' && row.target.policy.imageCoverage ? (
+                  <span className="mh-ledger-policy-badge">
+                    {policyCoverageLabel(row.target.policy.imageCoverage, tr)}
+                  </span>
+                ) : null}
+                {!row.target.policy.autoProbeEnabled ? (
+                  <span className="mh-ledger-policy-badge is-off">{tr('policy.autoOff')}</span>
+                ) : null}
+              </span>
+            ) : null}
             <small>
               {tr('table.tokenMeta', {
                 token: row.target.tokenName ?? tr('table.unknownToken'),

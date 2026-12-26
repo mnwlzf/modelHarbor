@@ -3,6 +3,7 @@ package persistence
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -24,6 +25,14 @@ func (s *Store) GetProbeSettings(ctx context.Context) (domain.ProbeSettings, err
 	}
 	if err := decodeJSON(raw, &out); err != nil {
 		return domain.DefaultProbeSettings(), wrap("decode probe settings", err)
+	}
+	// 旧库 JSON 没有 imagePolicy：图像类按默认策略读取，但流量延迟继承旧的
+	// trafficDelayMinutes（保持升级瞬间的既有值），之后由独立字段自行覆盖。
+	var fields map[string]json.RawMessage
+	if json.Unmarshal([]byte(raw), &fields) == nil {
+		if _, ok := fields["imagePolicy"]; !ok {
+			out.ImagePolicy.TrafficDelayMinutes = out.TrafficDelayMinutes
+		}
 	}
 	return out, nil
 }

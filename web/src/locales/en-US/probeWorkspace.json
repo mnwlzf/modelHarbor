@@ -191,6 +191,10 @@
       "traffic_fresh": {
         "label": "Traffic renewed",
         "description": "A failed or retrying item was renewed by real successful traffic; recovery is deferred."
+      },
+      "policy_blocked": {
+        "label": "Policy skip",
+        "description": "Due for scheduling, but held back by the class switch, hot-text state, image coverage or recovery limit; evidence and manual retests remain."
       }
     },
     "labels": {

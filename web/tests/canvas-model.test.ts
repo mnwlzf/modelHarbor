@@ -464,6 +464,7 @@ test('normal snapshot: five nodes in process order with counts, state membership
     account_backoff: 1,
     site_gate: 2,
     disabled: 5,
+    policy_blocked: 0,
   });
 
   assert.equal(nodeOf(model, 'entry').metric, '12');
@@ -1380,4 +1381,21 @@ test('account flows carry their real active last-hour execution records in time 
   assert.deepEqual(account.executions?.map((event) => event.atMs), [AT - HOUR, AT - 20 * MIN, AT - 10 * MIN]);
   assert.equal(account.executions?.some((event) => event.id === 704), false, 'first-tier execution never enters the live line');
   assert.equal(account.executions?.some((event) => event.id === 705 || event.id === 706), false, 'old and future events stay out');
+});
+
+test('FR-POOL-048/049: policy-blocked due evidence becomes a visible policy_blocked state', () => {
+  const ledger = makeLedger({
+    probes: [passing({
+      tokenId: 100, model: 'policy-text', dueAt: iso(-MIN), nextAt: iso(-MIN), validUntil: iso(4 * HOUR),
+    })],
+    policyTargets: [{
+      tokenId: 100, model: 'policy-text', protocol: 'chat', owner: 'active', class: 'text',
+      autoProbeEnabled: true, textHot: true, textSuccess24h: 25, textSuccess7d: 120,
+      lastSuccessAt: iso(-MIN), policyBlockReason: 'text_traffic_hot',
+    }],
+  });
+  const model = buildCanvasModel(ledger, makeKeySources(), { timeZone: 'Asia/Shanghai', locale: 'en-US' });
+  assert.deepEqual(titlesFor(model, 'next', 'policy_blocked'), ['policy-text']);
+  assert.equal(titlesFor(model, 'next', 'review_due').includes('policy-text'), false);
+  assert.equal(stateOf(model, 'next', 'policy_blocked').count, 1);
 });

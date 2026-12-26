@@ -38,6 +38,27 @@ type probeSettingsInput struct {
 	ActiveSiteRatePerMinute *int `json:"activeSiteRatePerMinute"`
 	ActiveSiteRatePerHour   *int `json:"activeSiteRatePerHour"`
 	ActiveValidityHours     *int `json:"activeValidityHours"`
+
+	ImagePolicy *probeClassPolicyInput `json:"imagePolicy"`
+	TextHot     *probeHotPolicyInput   `json:"textHot"`
+}
+
+// probeClassPolicyInput 用指针区分"未提供"与显式 false/0；按类别解耦的参数组
+// （FR-POOL-048）。只允许已知字段，避免嵌套层的未知字段被静默忽略。
+type probeClassPolicyInput struct {
+	Enabled             *bool `json:"enabled"`
+	ValidityHours       *int  `json:"validityHours"`
+	FirstValidityHours  *int  `json:"firstValidityHours"`
+	TrafficDelayMinutes *int  `json:"trafficDelayMinutes"`
+	MaxRecoveryAttempts *int  `json:"maxRecoveryAttempts"`
+	CoverageK           *int  `json:"coverageK"`
+}
+
+type probeHotPolicyInput struct {
+	Enabled       *bool `json:"enabled"`
+	Min24hSuccess *int  `json:"min24hSuccess"`
+	Min7dSuccess  *int  `json:"min7dSuccess"`
+	FreshHours    *int  `json:"freshHours"`
 }
 
 const (
@@ -112,6 +133,28 @@ func (c *Core) handlePutProbeSettings(w http.ResponseWriter, r *http.Request) {
 	applyInt(&current.ActiveSiteRatePerMinute, in.ActiveSiteRatePerMinute)
 	applyInt(&current.ActiveSiteRatePerHour, in.ActiveSiteRatePerHour)
 	applyInt(&current.ActiveValidityHours, in.ActiveValidityHours)
+	if in.ImagePolicy != nil {
+		provided = true
+		p := &current.ImagePolicy
+		if in.ImagePolicy.Enabled != nil {
+			p.Enabled = *in.ImagePolicy.Enabled
+		}
+		applyInt(&p.ValidityHours, in.ImagePolicy.ValidityHours)
+		applyInt(&p.FirstValidityHours, in.ImagePolicy.FirstValidityHours)
+		applyInt(&p.TrafficDelayMinutes, in.ImagePolicy.TrafficDelayMinutes)
+		applyInt(&p.MaxRecoveryAttempts, in.ImagePolicy.MaxRecoveryAttempts)
+		applyInt(&p.CoverageK, in.ImagePolicy.CoverageK)
+	}
+	if in.TextHot != nil {
+		provided = true
+		p := &current.TextHot
+		if in.TextHot.Enabled != nil {
+			p.Enabled = *in.TextHot.Enabled
+		}
+		applyInt(&p.Min24hSuccess, in.TextHot.Min24hSuccess)
+		applyInt(&p.Min7dSuccess, in.TextHot.Min7dSuccess)
+		applyInt(&p.FreshHours, in.TextHot.FreshHours)
+	}
 
 	if !provided {
 		httpx.WriteError(w, http.StatusBadRequest, domain.CodeInvalidJSON, "没有可更新的字段")
@@ -157,6 +200,14 @@ func validateProbeSettings(s domain.ProbeSettings) string {
 		{"activeSiteRatePerMinute", s.ActiveSiteRatePerMinute, domain.ProbeActiveRatePerMinuteMin, domain.ProbeActiveRatePerMinuteMax},
 		{"activeSiteRatePerHour", s.ActiveSiteRatePerHour, domain.ProbeActiveRatePerHourMin, domain.ProbeActiveRatePerHourMax},
 		{"activeValidityHours", s.ActiveValidityHours, domain.ProbeActiveValidityMin, domain.ProbeActiveValidityMax},
+		{"imagePolicy.validityHours", s.ImagePolicy.ValidityHours, domain.ProbeImageValidityMin, domain.ProbeImageValidityMax},
+		{"imagePolicy.firstValidityHours", s.ImagePolicy.FirstValidityHours, domain.ProbeImageValidityMin, domain.ProbeImageValidityMax},
+		{"imagePolicy.trafficDelayMinutes", s.ImagePolicy.TrafficDelayMinutes, domain.ProbeTrafficDelayMin, domain.ProbeTrafficDelayMax},
+		{"imagePolicy.maxRecoveryAttempts", s.ImagePolicy.MaxRecoveryAttempts, domain.ProbeImageMaxRecoveryMin, domain.ProbeImageMaxRecoveryMax},
+		{"imagePolicy.coverageK", s.ImagePolicy.CoverageK, domain.ProbeImageCoverageMin, domain.ProbeImageCoverageMax},
+		{"textHot.min24hSuccess", s.TextHot.Min24hSuccess, domain.ProbeHotMin24hSuccessMin, domain.ProbeHotMin24hSuccessMax},
+		{"textHot.min7dSuccess", s.TextHot.Min7dSuccess, domain.ProbeHotMin7dSuccessMin, domain.ProbeHotMin7dSuccessMax},
+		{"textHot.freshHours", s.TextHot.FreshHours, domain.ProbeHotFreshHoursMin, domain.ProbeHotFreshHoursMax},
 	}
 	for _, check := range checks {
 		if check.value < check.min || check.value > check.max {
@@ -168,6 +219,9 @@ func validateProbeSettings(s domain.ProbeSettings) string {
 	}
 	if s.ActiveSiteRatePerHour < s.ActiveSiteRatePerMinute {
 		return "activeSiteRatePerHour 不能小于 activeSiteRatePerMinute"
+	}
+	if s.TextHot.Min7dSuccess < s.TextHot.Min24hSuccess {
+		return "textHot.min7dSuccess 不能小于 textHot.min24hSuccess"
 	}
 	return ""
 }

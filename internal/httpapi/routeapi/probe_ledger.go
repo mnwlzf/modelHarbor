@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"modelharbor/internal/domain"
+	"modelharbor/internal/modelpool"
 )
 
 // probe_ledger.go 组装《探测因果台账》的一次加载快照（FR-POOL-034/035/038/039）。
@@ -111,6 +112,9 @@ type probeLedgerResponse struct {
 	TokenConfigs    []probeLedgerTokenConfigItem    `json:"tokenConfigs"`
 	RecentEvents    []probeLedgerEventItem          `json:"recentEvents"`
 	Decisions24h    []probeLedgerDecisionCountItem  `json:"decisions24h"`
+	// FR-POOL-048/049：按目标展示类别、文本热门/成功数、图像覆盖与策略阻断原因。
+	// 只读推导，不回写 textHot 状态；旧前端可忽略该字段。
+	PolicyTargets []modelpool.ProbePolicyTargetView `json:"policyTargets"`
 }
 
 // handleProbeFlowLedger 一次返回正式页面 /runtime/probe 的本地快照。
@@ -191,6 +195,11 @@ func (d Deps) handleProbeFlowLedger(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, domain.CodeStorageError, "读取探测决策统计失败")
 		return
 	}
+	policyTargets, err := modelpool.LoadProbePolicySnapshot(ctx, d.Store, now)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, domain.CodeStorageError, "读取类别策略观测失败")
+		return
+	}
 
 	// 所有数组显式初始化为非 nil 空切片，保证 JSON 输出 [] 而非 null。
 	resp := probeLedgerResponse{
@@ -207,6 +216,7 @@ func (d Deps) handleProbeFlowLedger(w http.ResponseWriter, r *http.Request) {
 		TokenConfigs:    make([]probeLedgerTokenConfigItem, 0, len(tokenConfigs)),
 		RecentEvents:    make([]probeLedgerEventItem, 0, len(events)),
 		Decisions24h:    make([]probeLedgerDecisionCountItem, 0, len(decisions)),
+		PolicyTargets:   make([]modelpool.ProbePolicyTargetView, 0, len(policyTargets)),
 	}
 	resp.Probes = append(resp.Probes, probes...)
 	for _, item := range firstQueue {
@@ -262,5 +272,6 @@ func (d Deps) handleProbeFlowLedger(w http.ResponseWriter, r *http.Request) {
 			Reason: item.Reason, Count: item.Count,
 		})
 	}
+	resp.PolicyTargets = append(resp.PolicyTargets, policyTargets...)
 	writeOK(w, resp)
 }
