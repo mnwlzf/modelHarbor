@@ -3,6 +3,7 @@
     "aria": "Probe views",
     "ledger": "Causal ledger",
     "canvas": "Process canvas",
+    "models": "Model flows",
     "timeline": "Scheduling timeline",
     "more": "More views",
     "reserved": "Reserved",
@@ -24,6 +25,11 @@
     "emptyTitle": "No flow data to display yet",
     "emptyDescription": "The current probe ledger has no targets to draw yet; come back after the first probe completes or the snapshot updates.",
     "emptyAction": "Reload snapshot",
+    "models": {
+      "title": "Model probing · Model flows",
+      "tag": "Read-only snapshot · Account sections · Model lanes",
+      "subtitle": "Under each upstream account every routing model gets its own five-stage flow: entry check, route queue, shared gates, probe execution and next round. Node counts come from the current active-probe snapshot and refresh every 30 seconds."
+    },
     "node": {
       "entry": {
         "name": "Entry check",
@@ -181,7 +187,9 @@
       "empty": "No probe flow data in this snapshot",
       "emptyState": "No instances in this state",
       "snapshot": "Snapshot {{time}}",
-      "emptyFilter": "No flows match the current filter. Clear the site or account filter."
+      "emptyFilter": "No flows match the current filter. Clear the site or account filter.",
+      "modelCanvasAria": "Model flow canvas: one five-stage flow per routing model under each upstream account",
+      "emptyFilterModels": "No model flows match the current filter. Clear the site or account filter."
     },
     "flow": {
       "siteBudget": "Site budget {{used}}/{{budget}}",
@@ -191,8 +199,13 @@
       "siteAccounts": "{{count}} accounts",
       "siteTotal": "{{count}} evidence items",
       "statusFlows": "{{flows}} site/account flows · {{sites}} sites",
+      "statusModels": "{{flows}} model flows · {{accounts}} accounts",
       "inspectorKicker": "Site / account flow",
+      "modelInspectorKicker": "Site / account / model flow",
       "accountOverline": "Upstream account",
+      "accountModels": "{{count}} models",
+      "modelOverline": "Upstream model",
+      "modelKeys": "{{count}} keys",
       "loopLabel": "Write result · release slot · recheck next round"
     },
     "filters": {
@@ -203,6 +216,7 @@
       "sitePlaceholder": "All sites",
       "accountPlaceholder": "All accounts",
       "summary": "Showing {{visible}} / {{total}} flows",
+      "summaryModels": "Showing {{visible}} / {{total}} model flows · {{accounts}} accounts",
       "clear": "Clear filters"
     }
   },

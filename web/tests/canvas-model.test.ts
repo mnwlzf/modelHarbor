@@ -1227,3 +1227,146 @@ test('FR-POOL-047: canvas site budget follows settings.activeSiteRatePerHour wit
   assert.equal(canvasSiteProbeBudget({ settings: { ...SETTINGS, activeSiteRatePerHour: 0 } }), 30);
   assert.equal(canvasSiteProbeBudget({ settings: { ...SETTINGS, activeSiteRatePerHour: 120 } }), 120);
 });
+
+// ---------------------------------------------------------------------------
+// FR-UI-044: model-level flows under each account
+// ---------------------------------------------------------------------------
+
+test('model flows: one lane per routing model under an account with real per-model stages', () => {
+  const model = normalModel();
+  const account = (model.flows ?? []).find((flow) => flow.id === '1:10');
+  assert.ok(account, 'the normal fixture must contain account 1:10');
+  const models = account.modelFlows ?? [];
+  assert.deepEqual(
+    models.map((flow) => flow.model).sort(),
+    ['alpha', 'beta', 'beta2', 'beta3', 'orphan-model'],
+    'every active evidence model of the account gets exactly one lane',
+  );
+  assert.equal(
+    models.reduce((sum, flow) => sum + flow.total, 0),
+    account.total,
+    'the account evidence total is the sum of its model flows',
+  );
+
+  const alpha = models.find((flow) => flow.model === 'alpha');
+  assert.ok(alpha, 'alpha is the three-protocol healthy/review/expired model');
+  assert.equal(alpha.siteId, 1);
+  assert.equal(alpha.accountId, 10);
+  assert.equal(alpha.accountName, 'acct-one');
+  assert.deepEqual(alpha.protocols, ['chat', 'messages', 'responses']);
+  assert.equal(alpha.tokenCount, 1, 'three protocol rows on one Key count as one Key');
+  assert.equal(alpha.total, 3);
+  assert.equal(alpha.recentExecutions, 1, 'only the active last-hour alpha event counts; the first-tier one stays out');
+  assert.equal(alpha.nodes.find((node) => node.id === 'entry')?.metric, '3');
+  assert.equal(alpha.nodes.find((node) => node.id === 'execute')?.states.find((state) => state.id === 'passed')?.count, 1);
+  assert.equal(alpha.nodes.find((node) => node.id === 'next')?.states.find((state) => state.id === 'healthy')?.count, 1);
+  assert.equal(alpha.nodes.find((node) => node.id === 'next')?.states.find((state) => state.id === 'review_due')?.count, 1);
+  assert.equal(alpha.nodes.find((node) => node.id === 'next')?.states.find((state) => state.id === 'expired')?.count, 1);
+  for (const item of alpha.itemsFor.next.healthy ?? []) {
+    assert.equal(item.title, 'alpha', 'alpha items must never leak another model');
+  }
+
+  const beta = models.find((flow) => flow.model === 'beta');
+  assert.ok(beta);
+  assert.equal(beta.recentExecutions, 2, 'both the failed and the one-hour-boundary passed execution belong to beta');
+  const betaExecute = beta.nodes.find((node) => node.id === 'execute');
+  assert.equal(betaExecute?.states.find((state) => state.id === 'passed')?.count, 1);
+  assert.equal(betaExecute?.states.find((state) => state.id === 'failed')?.count, 1);
+  assert.equal(betaExecute?.states.find((state) => state.id === 'retry')?.count, 0, 'alpha/gamma events never leak into beta');
+  assert.ok((beta.itemsFor.next.recovery_due ?? []).every((item) => item.title === 'beta'));
+
+  const orphan = models.find((flow) => flow.model === 'orphan-model');
+  assert.ok(orphan, 'a disabled evidence row still stays visible on its model lane');
+  assert.equal(orphan.total, 1);
+  assert.equal(orphan.nodes.find((node) => node.id === 'entry')?.states.find((state) => state.id === 'disabled')?.count, 1);
+});
+
+test('model flows stay in lockstep with the account lane on every node and state', () => {
+  const model = normalModel();
+  const flows = model.flows ?? [];
+  assert.ok(flows.length > 0);
+  const seenIds = new Set<string>();
+  for (const account of flows) {
+    const models = account.modelFlows ?? [];
+    assert.ok(models.length > 0, `${account.id} must expose its model flows`);
+    for (const flow of models) {
+      assert.match(flow.id, /^\d+:\d+:model:/);
+      assert.equal(seenIds.has(flow.id), false, `duplicate model flow id ${flow.id}`);
+      seenIds.add(flow.id);
+      for (const node of flow.nodes) {
+        if (node.rowKind !== 'evidence') continue;
+        assert.equal(
+          node.states.reduce((sum, state) => sum + state.count, 0),
+          flow.total,
+          `${flow.id}/${node.id} must account for every model evidence row`,
+        );
+      }
+      assert.ok(flow.tokenCount >= 1);
+      assert.ok(flow.protocols.length >= 1);
+      assert.equal(flow.recentExecutions, flow.nodes.find((node) => node.id === 'execute')?.states.reduce((sum, state) => sum + state.count, 0));
+    }
+    for (const node of account.nodes) {
+      for (const state of node.states) {
+        const modelSum = models.reduce((sum, flow) => {
+          const modelState = flow.nodes.find((candidate) => candidate.id === node.id)?.states.find((candidate) => candidate.id === state.id);
+          return sum + (modelState?.count ?? 0);
+        }, 0);
+        assert.equal(
+          modelSum,
+          state.count,
+          `${account.id}/${node.id}/${state.id}: model flows must add up to the account count`,
+        );
+      }
+    }
+  }
+  const allModels = flows.flatMap((flow) => flow.modelFlows ?? []);
+  assert.equal(allModels.some((flow) => flow.model === 'first-only'), false, 'first-probe-only models never appear');
+});
+
+test('model flows aggregate several Keys/protocols, include real event-only models, and stay honest without usage', () => {
+  const ledger = makeLedger({
+    probes: [
+      passing({ tokenId: 100, model: 'shared', protocol: 'chat' }),
+      passing({ tokenId: 101, model: 'shared', protocol: 'messages', tokenName: 'key-beta' }),
+      probe({ tokenId: 100, model: 'first-only', owner: 'first', status: 'pending', validUntil: undefined, dueAt: undefined, nextAt: undefined }),
+    ],
+    recentEvents: [
+      event({ id: 901, tokenId: 100, model: 'event-only', status: 'passed', at: iso(-5 * MIN) }),
+      event({ id: 902, tokenId: 101, model: 'shared', status: 'retry', httpStatus: 502, at: iso(-3 * MIN) }),
+      event({ id: 903, tokenId: 100, model: 'ghost-old', status: 'passed', at: iso(-2 * HOUR) }),
+      event({ id: 904, tokenId: 100, model: 'ghost-first', tier: 'first', status: 'passed', at: iso(-5 * MIN) }),
+    ],
+  });
+  const model = buildCanvasModel(ledger, makeKeySources(), { timeZone: 'Asia/Shanghai', locale: 'en-US' });
+  const account = (model.flows ?? []).find((flow) => flow.id === '1:10');
+  assert.ok(account);
+  const models = account.modelFlows ?? [];
+  assert.deepEqual(models.map((flow) => flow.model).sort(), ['event-only', 'shared']);
+
+  const shared = models.find((flow) => flow.model === 'shared');
+  assert.ok(shared);
+  assert.equal(shared.total, 2);
+  assert.deepEqual(shared.protocols, ['chat', 'messages']);
+  assert.equal(shared.tokenCount, 2, 'same model on two Keys under the account is one lane and two Keys');
+  assert.equal(shared.recentExecutions, 1);
+  assert.equal(shared.nodes.find((node) => node.id === 'execute')?.states.find((state) => state.id === 'retry')?.count, 1);
+
+  const eventOnly = models.find((flow) => flow.model === 'event-only');
+  assert.ok(eventOnly, 'a model with a real last-hour execution still gets a lane');
+  assert.equal(eventOnly.total, 0, 'execution-only does not invent evidence rows');
+  assert.equal(eventOnly.tokenCount, 1);
+  assert.equal(eventOnly.recentExecutions, 1);
+  assert.equal(eventOnly.nodes.find((node) => node.id === 'execute')?.states.find((state) => state.id === 'passed')?.count, 1);
+  assert.equal(eventOnly.nodes.find((node) => node.id === 'entry')?.states.every((state) => state.count === 0), true);
+
+  const withoutUsage = buildCanvasModel(
+    { ...ledger, siteProbeUsage: undefined },
+    makeKeySources(),
+    { timeZone: 'Asia/Shanghai', locale: 'en-US' },
+  );
+  const unknownModel = (withoutUsage.flows ?? [])
+    .find((flow) => flow.id === '1:10')
+    ?.modelFlows?.find((flow) => flow.model === 'shared');
+  assert.ok(unknownModel);
+  assert.equal(unknownModel.nodes.find((node) => node.id === 'gates')?.metric, '\u2014', 'unknown budget stays unknown on a model lane');
+});

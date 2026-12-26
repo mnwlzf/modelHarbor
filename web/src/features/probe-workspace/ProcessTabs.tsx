@@ -2,11 +2,12 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import './ProcessTabs.css';
 
-// FR-UI-042: the probe workspace exposes the existing causal ledger and the new process
-// canvas as sibling views of the same read-only snapshot. The two tabs are plain links so
-// switching views never drops the shell, and the disabled entries reserve room for the
-// scheduling timeline and further views without pretending they already exist.
-export type ProbeWorkspaceView = 'ledger' | 'canvas';
+// FR-UI-042 / FR-UI-044: the probe workspace exposes the causal ledger, the account-level
+// process canvas and the model-level flow tab as sibling views of the same read-only
+// snapshot. The tabs are plain links so switching views never drops the shell, and the
+// disabled entries reserve room for the scheduling timeline and further views without
+// pretending they already exist.
+export type ProbeWorkspaceView = 'ledger' | 'canvas' | 'models';
 
 export interface ProcessTabsProps {
   active: ProbeWorkspaceView;
@@ -31,6 +32,13 @@ export function ProcessTabs({ active }: ProcessTabsProps) {
           aria-current={active === 'canvas' ? 'page' : undefined}
         >
           {t('tabs.canvas')}
+        </Link>
+        <Link
+          to="/runtime/probe/models"
+          className={`mh-probe-tab${active === 'models' ? ' is-active' : ''}`}
+          aria-current={active === 'models' ? 'page' : undefined}
+        >
+          {t('tabs.models')}
         </Link>
       </span>
       <span className="mh-probe-tabs-sep" aria-hidden="true" />

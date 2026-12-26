@@ -3,6 +3,7 @@
     "aria": "探测视图",
     "ledger": "因果台账",
     "canvas": "流程画布",
+    "models": "模型全流程",
     "timeline": "调度时间线",
     "more": "更多视图",
     "reserved": "预留",
@@ -24,6 +25,11 @@
     "emptyTitle": "暂无可展示的流程数据",
     "emptyDescription": "当前探测台账里还没有可绘制的目标；首次探测完成或快照更新后再查看。",
     "emptyAction": "重新读取快照",
+    "models": {
+      "title": "模型探测 · 模型全流程",
+      "tag": "只读快照 · 账号分区 · 模型泳道",
+      "subtitle": "同一个账号下，每个模型一条独立的五阶段流程：从入口校验、选路排队、共享闸门、执行探测到下一轮；节点数字来自当前主动探测快照，30 秒自动刷新。"
+    },
     "node": {
       "entry": {
         "name": "入口校验",
@@ -181,7 +187,9 @@
       "empty": "当前快照没有可展示的流程数据",
       "emptyState": "这个状态当前没有实例",
       "snapshot": "快照 {{time}}",
-      "emptyFilter": "当前筛选下没有流程，请清空站点或账号筛选"
+      "emptyFilter": "当前筛选下没有流程，请清空站点或账号筛选",
+      "modelCanvasAria": "模型全流程画布：每个上游账号下按模型展示从入口到下一轮的五阶段流程",
+      "emptyFilterModels": "当前筛选下没有模型流程，请清空站点或账号筛选"
     },
     "flow": {
       "siteBudget": "站点预算 {{used}}/{{budget}}",
@@ -191,8 +199,13 @@
       "siteAccounts": "{{count}} 个账号",
       "siteTotal": "{{count}} 条证据",
       "statusFlows": "{{flows}} 条站点/账号流程 · {{sites}} 个站点",
+      "statusModels": "{{flows}} 条模型流程 · {{accounts}} 个账号",
       "inspectorKicker": "站点 / 账号流程",
+      "modelInspectorKicker": "站点 / 账号 / 模型流程",
       "accountOverline": "上游账号",
+      "accountModels": "{{count}} 个模型",
+      "modelOverline": "上游模型",
+      "modelKeys": "{{count}} 把 Key",
       "loopLabel": "写回结果 · 释放名额 · 下一轮复审"
     },
     "filters": {
@@ -203,6 +216,7 @@
       "sitePlaceholder": "全部站点",
       "accountPlaceholder": "全部账号",
       "summary": "显示 {{visible}} / {{total}} 条流程",
+      "summaryModels": "显示 {{visible}} / {{total}} 个模型流程 · {{accounts}} 个账号",
       "clear": "清除筛选"
     }
   },

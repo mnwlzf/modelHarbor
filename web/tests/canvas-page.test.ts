@@ -23,8 +23,10 @@ const repoRoot = resolve(webRoot, '..');
 
 const LEDGER_ROUTE = '/runtime/probe';
 const CANVAS_ROUTE = '/runtime/probe/canvas';
+const MODELS_ROUTE = '/runtime/probe/models';
 
 const CANVAS_PAGE = 'features/probe-workspace/ProbeCanvasPage.tsx';
+const MODELS_PAGE = 'features/probe-workspace/ProbeModelsPage.tsx';
 const CANVAS_PAGE_CSS = 'features/probe-workspace/ProbeCanvasPage.css';
 const PROCESS_TABS = 'features/probe-workspace/ProcessTabs.tsx';
 const PROCESS_TABS_CSS = 'features/probe-workspace/ProcessTabs.css';
@@ -103,16 +105,21 @@ test('the canvas route is registered as its own lazy antd page and keeps the flu
   assert.notEqual(routeChunks[CANVAS_ROUTE], routeChunks[LEDGER_ROUTE], 'canvas and ledger must be separate lazy chunks');
   assert.equal(routeForPath(CANVAS_ROUTE), CANVAS_ROUTE);
   assert.equal(routeForPath(`${CANVAS_ROUTE}/entry`), CANVAS_ROUTE, 'nested canvas paths resolve to the canvas page');
+  assert.equal(typeof routeChunks[MODELS_ROUTE], 'function', 'routes.ts must register the /runtime/probe/models chunk');
+  assert.equal(routeForPath(MODELS_ROUTE), MODELS_ROUTE);
+  assert.equal(routeForPath(`${MODELS_ROUTE}/some-model`), MODELS_ROUTE);
   assert.equal(routeForPath(LEDGER_ROUTE), LEDGER_ROUTE);
   assert.equal(
     Object.keys(routeChunks).filter((path) => path.startsWith(`${LEDGER_ROUTE}/`)).join(','),
-    CANVAS_ROUTE,
-    'only the canvas tab is a real route; reserved tabs must stay placeholders',
+    `${CANVAS_ROUTE},${MODELS_ROUTE}`,
+    'only the canvas and model-flow tabs are real routes; reserved tabs must stay placeholders',
   );
 
   // App.tsx: lazily loaded component + nested shell route.
   assert.match(appSource, /const ProbeCanvasPage = lazy\(routeChunks\['\/runtime\/probe\/canvas'\]\);/);
   assert.match(appSource, /<Route path="\/runtime\/probe\/canvas" element=\{<ProbeCanvasPage \/>\} \/>/);
+  assert.match(appSource, /const ProbeModelsPage = lazy\(routeChunks\['\/runtime\/probe\/models'\]\);/);
+  assert.match(appSource, /<Route path="\/runtime\/probe\/models" element=\{<ProbeModelsPage \/>\} \/>/);
   assert.match(appSource, /<Route path="\/runtime\/probe" element=\{<ProbeLedgerPage \/>\} \/>/);
 
   // ui-kit.ts: exactly one antd registration; the page file exists.
@@ -122,12 +129,21 @@ test('the canvas route is registered as its own lazy antd page and keeps the flu
   assert.equal(entry.kit, 'antd');
   assert.equal(ROUTE_KITS.filter((item) => item.route === CANVAS_ROUTE).length, 1);
   assert.equal(existsSync(join(srcRoot, `${entry.file}.tsx`)), true);
+  const modelsEntry = ROUTE_KITS.find((item) => item.route === MODELS_ROUTE);
+  assert.ok(modelsEntry, 'ui-kit.ts is missing the model-flow route');
+  assert.equal(modelsEntry.file, 'features/probe-workspace/ProbeModelsPage');
+  assert.equal(modelsEntry.kit, 'antd');
+  assert.equal(ROUTE_KITS.filter((item) => item.route === MODELS_ROUTE).length, 1);
+  assert.equal(existsSync(join(srcRoot, `${modelsEntry.file}.tsx`)), true);
+  assert.equal(existsSync(join(srcRoot, MODELS_PAGE)), true);
 
   // page-layout.ts: flush / full-height content area, same as the ledger.
   assert.ok(FLUSH_ROUTES.includes(CANVAS_ROUTE), 'FLUSH_ROUTES must include /runtime/probe/canvas');
+  assert.ok(FLUSH_ROUTES.includes(MODELS_ROUTE), 'FLUSH_ROUTES must include /runtime/probe/models');
   assert.ok(FLUSH_ROUTES.includes(LEDGER_ROUTE));
   assert.equal(isFlushRoute(CANVAS_ROUTE), true);
   assert.equal(isFlushRoute(`${CANVAS_ROUTE}/entry`), true);
+  assert.equal(isFlushRoute(MODELS_ROUTE), true);
   assert.equal(isFlushRoute('/runtime/probe-other'), false, 'the new route must not be a prefix match for unrelated paths');
 
   // AppShell: /runtime/probe/canvas resolves to the existing 模型探测 nav item and
@@ -138,6 +154,7 @@ test('the canvas route is registered as its own lazy antd page and keeps the flu
   const labelBlock = shellSource.slice(labelStart, labelEnd);
   assert.ok(labelBlock.includes(`'${LEDGER_ROUTE}': 'nav.modelProbe'`), '模型探测 nav label is missing');
   assert.equal(labelBlock.includes(`'${CANVAS_ROUTE}'`), false, 'the canvas tab shares the 模型探测 nav item, not a new one');
+  assert.equal(labelBlock.includes(`'${MODELS_ROUTE}'`), false, 'the model-flow tab shares the 模型探测 nav item, not a new one');
   assert.match(shellSource, /Object\.keys\(pageLabelKeys\)\.find\(/);
   assert.match(shellSource, /location\.pathname\.startsWith\(`\$\{key\}\/`\)/);
 });
@@ -152,12 +169,14 @@ test('both workspace pages render the shared ProcessTabs with the correct active
   );
   assert.equal(ledgerPageSource.includes('<ProcessTabs active="canvas"'), false);
 
-  // Canvas page: one return path; tabs render before the header in every state.
+  // Canvas and model-flow pages share one component; the prop selects the active tab
+  // and the model-flow renderer. Tabs render before the header in every state.
   assert.match(pageSource, /import \{ ProcessTabs \} from '\.\/ProcessTabs';/);
-  const renderedTabs = (pageSource.match(/<ProcessTabs active="canvas" \/>/g) ?? []).length;
-  assert.equal(renderedTabs, 1, 'ProbeCanvasPage must render the canvas ProcessTabs');
+  const renderedTabs = (pageSource.match(/<ProcessTabs active=\{isModelView \? 'models' : 'canvas'\} \/>/g) ?? []).length;
+  assert.equal(renderedTabs, 1, 'ProbeCanvasPage must render the shared ProcessTabs with the view-specific active tab');
+  assert.match(source(MODELS_PAGE), /<ProbeCanvasPage view="model" \/>/);
   assert.ok(
-    pageSource.indexOf('<ProcessTabs active="canvas" />') < pageSource.indexOf('{header}'),
+    pageSource.indexOf("<ProcessTabs active={isModelView ? 'models' : 'canvas'} />") < pageSource.indexOf('{header}'),
     'tabs must sit above the page header',
   );
   assert.match(pageSource, /className="mh-probe-canvas-page"/);
@@ -166,14 +185,19 @@ test('both workspace pages render the shared ProcessTabs with the correct active
   assert.match(tabsSource, /import \{ Link \} from 'react-router-dom';/);
   const ledgerLinkAt = tabsSource.indexOf(`to="${LEDGER_ROUTE}"`);
   const canvasLinkAt = tabsSource.indexOf(`to="${CANVAS_ROUTE}"`);
+  const modelsLinkAt = tabsSource.indexOf(`to="${MODELS_ROUTE}"`);
   assert.ok(ledgerLinkAt >= 0, 'missing the ledger tab link');
   assert.ok(canvasLinkAt > ledgerLinkAt, 'canvas tab link must follow the ledger tab link');
+  assert.ok(modelsLinkAt > canvasLinkAt, 'model-flow tab link must follow the canvas tab link');
   assert.match(tabsSource, /active === 'ledger' \? ' is-active' : ''/);
   assert.match(tabsSource, /active === 'ledger' \? 'page' : undefined/);
   assert.match(tabsSource, /active === 'canvas' \? ' is-active' : ''/);
   assert.match(tabsSource, /active === 'canvas' \? 'page' : undefined/);
   assert.match(tabsSource, /aria-current=\{active === 'ledger' \? 'page' : undefined\}/);
   assert.match(tabsSource, /aria-current=\{active === 'canvas' \? 'page' : undefined\}/);
+  assert.match(tabsSource, /active === 'models' \? ' is-active' : ''/);
+  assert.match(tabsSource, /active === 'models' \? 'page' : undefined/);
+  assert.match(tabsSource, /aria-current=\{active === 'models' \? 'page' : undefined\}/);
 
   // Reserved tabs: non-interactive placeholders, no links / routes behind them.
   const reservedAt = tabsSource.indexOf('mh-probe-tabs-reserved');
@@ -187,6 +211,7 @@ test('both workspace pages render the shared ProcessTabs with the correct active
   assert.ok(reserved.includes("t('tabs.more')"), 'the more-views placeholder is missing');
   assert.equal(reserved.includes('<Link'), false, 'reserved tabs must not be links');
   assert.equal(reserved.includes('<button'), false, 'reserved tabs must not be clickable buttons');
+  assert.equal(Object.keys(routeChunks).includes(MODELS_ROUTE), true, 'the model-flow tab must be routable');
   for (const placeholder of ['/runtime/probe/timeline', '/runtime/probe/more']) {
     assert.equal(Object.keys(routeChunks).includes(placeholder), false, `reserved path must not be routable: ${placeholder}`);
   }
@@ -214,11 +239,14 @@ test('probeWorkspace dictionaries exist in both languages with aligned canvas.no
 
   for (const language of ['zh-CN', 'en-US'] as const) {
     const messages = locale(language, 'probeWorkspace');
-    for (const tab of ['aria', 'ledger', 'canvas', 'timeline', 'more', 'reserved', 'reservedHint']) {
+    for (const tab of ['aria', 'ledger', 'canvas', 'models', 'timeline', 'more', 'reserved', 'reservedHint']) {
       assert.ok(isNonEmptyString(messages.tabs?.[tab]), `${language}: tabs.${tab} must be a non-empty string`);
     }
     for (const field of ['title', 'tag', 'subtitle', 'snapshot', 'refresh', 'loading', 'errorTitle', 'emptyTitle']) {
       assert.ok(isNonEmptyString(messages.canvas?.[field]), `${language}: canvas.${field} must be a non-empty string`);
+    }
+    for (const field of ['title', 'tag', 'subtitle']) {
+      assert.ok(isNonEmptyString(messages.canvas?.models?.[field]), `${language}: canvas.models.${field} must be a non-empty string`);
     }
     for (const node of ['entry', 'queue', 'gates', 'execute', 'next']) {
       for (const field of ['name', 'eyebrow', 'headline', 'caption', 'metricUnit']) {
@@ -300,14 +328,22 @@ test('the canvas page reads only ledger + keySources and derives the view throug
   assert.equal((pageSource.match(/refetchInterval: 30_000/g) ?? []).length, 1, 'only the ledger poll carries the 30s interval');
 
   // The model is built from both snapshot sources + runtime tz/locale, then the page
-  // filters only the visible flows and hands that derived model to the pure canvas.
+  // filters only the visible account or model flows and hands that derived model to
+  // the pure canvas.
   assert.match(
     pageSource,
     /buildCanvasModel\(ledgerQuery\.data, keySourcesQuery\.data, \{ timeZone, locale \}\)/,
   );
-  assert.match(pageSource, /<MultiFlowCanvas model=\{filteredModel\} \/>/);
+  assert.match(
+    pageSource,
+    /<MultiFlowCanvas model=\{filteredModel\} view=\{isModelView \? 'model' : 'account'\} \/>/,
+  );
   assert.match(pageSource, /const allFlows = useMemo\(\(\) => model\?\.flows \?\? \[\], \[model\]\);/);
-  assert.match(pageSource, /const visibleFlows = useMemo/);
+  assert.match(pageSource, /const allModelFlows = useMemo/);
+  assert.match(pageSource, /const visibleAccountFlows = useMemo/);
+  assert.match(pageSource, /const visibleModelFlows = useMemo/);
+  assert.match(pageSource, /\.flatMap\(\(flow\) => flow\.modelFlows \?\? \[\]\)/);
+  assert.match(pageSource, /flow\.siteId\}:\$\{flow\.accountId\}/);
   assert.match(pageSource, /setSiteFilter/);
   assert.match(pageSource, /setAccountFilter/);
   assert.match(pageSource, /mode="multiple"/);
@@ -410,7 +446,10 @@ test('FR-UI-042: one flow spreads across alternating rows, separated into site s
   assert.match(canvasSource, /const SITE_HEADER_H = 46;/);
   assert.match(canvasSource, /y: startY \+ SITE_HEADER_H \+ flowIndex \* \(LANE_H \+ LANE_GAP\)/);
   assert.match(canvasSource, /const height =\s*SITE_HEADER_H \+/);
-  assert.match(canvasSource, /className=\{`mf-site-group mf-site-tone-\$\{group\.accent\}`\}/);
+  assert.match(
+    canvasSource,
+    /className=\{`mf-site-group mf-site-tone-\$\{group\.accent\}\$\{group\.modelView \? ' mf-model-group' : ''\}`\}/,
+  );
   assert.match(canvasSource, /className=\{`mf-lane\$\{laneActive \? ' is-active' : ''\}`\}/);
   assert.match(canvasSource, /className="mf-lane-rail"/);
   assert.match(canvasSource, /className="mf-site-badge"/);
@@ -523,6 +562,73 @@ test('canvas budget reads active-probe siteProbeUsage and the saved activeSiteRa
   const store = repoFile('internal/persistence/probe_ledger.go');
   assert.match(store, /func \(s \*Store\) ListSiteProbeUsage\(ctx context\.Context, now time\.Time\) \(\[\]ProbeLedgerSiteUsage, error\)/);
   assert.match(store, /WHERE kind = 'probe' AND at_ms >= \?/);
+});
+
+test('FR-UI-044: the model-flow tab renders one account section per account and one lane per model', () => {
+  // Page: a real third tab that derives model flows from the same snapshot and filters
+  // them by site + account without any extra API call.
+  assert.match(pageSource, /export default function ProbeCanvasPage\(\{ view = 'account' \}: ProbeCanvasPageProps\)/);
+  assert.match(pageSource, /const isModelView = view === 'model';/);
+  assert.match(pageSource, /const allModelFlows = useMemo/);
+  assert.match(pageSource, /const visibleModelFlows = useMemo/);
+  assert.match(pageSource, /const visibleFlows = isModelView \? visibleModelFlows : visibleAccountFlows;/);
+  assert.match(pageSource, /isModelView \? t\('canvas\.models\.title'\) : t\('canvas\.title'\)/);
+  assert.match(pageSource, /isModelView \? t\('canvas\.models\.tag'\) : t\('canvas\.tag'\)/);
+  assert.match(pageSource, /isModelView \? t\('canvas\.models\.subtitle'\) : t\('canvas\.subtitle'\)/);
+  assert.match(pageSource, /t\('canvas\.filters\.summaryModels', \{/);
+  assert.match(pageSource, /view=\{isModelView \? 'model' : 'account'\}/);
+
+  // Canvas: model view groups by real account and labels each lane by the routing model.
+  assert.match(canvasSource, /view\?: 'account' \| 'model';/);
+  assert.match(canvasSource, /const isModelView = canvasView === 'model';/);
+  assert.match(canvasSource, /function buildModelLayout\(/);
+  assert.match(canvasSource, /const key = `\$\{flow\.siteId\}:\$\{flow\.accountId\}`;/);
+  assert.match(canvasSource, /group\.modelView \? ' mf-model-group' : ''/);
+  assert.match(canvasSource, /className="mf-site-row mf-account-row"/);
+  assert.match(canvasSource, /\{group\.siteName\} \/ \{group\.accountName\}/);
+  assert.match(canvasSource, /t\('canvas\.flow\.accountModels', \{ count: group\.flows\.length \}\)/);
+  assert.match(canvasSource, /className="mf-account-label mf-model-label"/);
+  assert.match(canvasSource, /\{t\('canvas\.flow\.modelOverline'\)\}/);
+  assert.match(canvasSource, /\{modelFlow\.model\}/);
+  assert.match(canvasSource, /\(modelFlow\.protocols \?\? \[\]\)\.join\(' \/ '\)/);
+  assert.match(canvasSource, /t\('canvas\.flow\.modelKeys', \{ count: modelFlow\.tokenCount \?\? 0 \}\)/);
+  assert.match(canvasSource, /t\('canvas\.flow\.statusModels', \{/);
+  assert.match(canvasSource, /t\('canvas\.flow\.modelInspectorKicker'\)/);
+  assert.match(canvasSource, /t\('canvas\.labels\.emptyFilterModels'\)/);
+  assert.match(canvasSource, /t\('canvas\.labels\.modelCanvasAria'\)/);
+  assert.match(canvasSource, /isModelView \? buildModelLayout\(flowList, model\.siteBudgets\) : buildLayout\(flowList, model\.siteBudgets\)/);
+
+  // Model lanes reuse the same stage nodes, edges and inspector; CSS only adds the
+  // model label typography and account-row overline on top of theme variables.
+  assert.match(cssRule(canvasCss, '.mf-account-row-overline'), /var\(--mf-accent-ink\)/);
+  assert.match(cssRule(canvasCss, '.mf-model-protocols'), /var\(--mf-text-3\)/);
+  assert.match(cssRule(canvasCss, '.mf-model-label .mf-account-name'), /font-family:\s*ui-monospace/);
+  assert.equal(/#fff(?:fff)?\b/.test(canvasSource), false);
+
+  for (const language of ['zh-CN', 'en-US'] as const) {
+    const messages = locale(language, 'probeWorkspace');
+    for (const key of [
+      'tabs.models',
+      'canvas.models.title',
+      'canvas.models.tag',
+      'canvas.models.subtitle',
+      'canvas.labels.modelCanvasAria',
+      'canvas.labels.emptyFilterModels',
+      'canvas.flow.statusModels',
+      'canvas.flow.modelInspectorKicker',
+      'canvas.flow.accountModels',
+      'canvas.flow.modelOverline',
+      'canvas.flow.modelKeys',
+      'canvas.filters.summaryModels',
+    ]) {
+      assert.ok(hasKey(messages, key), `${language}: missing ${key}`);
+    }
+    assert.deepEqual(
+      headlinePlaceholders(messages.canvas.filters.summaryModels),
+      ['accounts', 'total', 'visible'],
+    );
+    assert.deepEqual(headlinePlaceholders(messages.canvas.flow.statusModels), ['accounts', 'flows']);
+  }
 });
 
 test('the new canvas UI sources carry no hardcoded CJK copy (comments excluded)', () => {

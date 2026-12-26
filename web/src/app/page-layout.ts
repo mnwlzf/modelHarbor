@@ -18,6 +18,7 @@ export const FLUSH_ROUTES: readonly string[] = [
   '/cache',
   '/runtime/probe',
   '/runtime/probe/canvas',
+  '/runtime/probe/models',
   '/runtime/log-probe',
 ];
 

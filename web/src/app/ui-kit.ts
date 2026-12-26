@@ -33,6 +33,7 @@ export const ROUTE_KITS: UiKitEntry[] = [
   { route: '/cache', file: 'features/cache/CachePage', kit: 'antd', reason: 'Cache reuse report: cards, composition bars, trend and dimension tabs.' },
   { route: '/runtime/probe', file: 'features/probe-ledger/ProbeLedgerPage', kit: 'antd', reason: 'Model probe causal ledger: dense table, causal inspector and traffic-window detail.' },
   { route: '/runtime/probe/canvas', file: 'features/probe-workspace/ProbeCanvasPage', kit: 'antd', reason: 'Model probe workspace canvas tab: pan/zoom stage graph, node inspector and paginated real instances.' },
+  { route: '/runtime/probe/models', file: 'features/probe-workspace/ProbeModelsPage', kit: 'antd', reason: 'Model probe workspace model-flow tab: one account section per account with one pan/zoom five-stage lane per model.' },
   { route: '/runtime/log-probe', file: 'features/log-probe/LogProbePage', kit: 'antd', reason: 'Log probe on-call overview: cards, SVG trends and a paginated scope table.' },
   { route: '/runtime/log-probe/backfill', file: 'features/log-probe/BackfillDetailPage', kit: 'antd', reason: 'Backfill detail workbench: searchable scope selector, cause cards, cursor lane and expandable read table.' },
   { route: '/settings', file: 'features/settings/SettingsPage', kit: 'antd', reason: 'Global settings and appearance forms.' },

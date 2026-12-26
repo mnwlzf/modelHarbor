@@ -14,15 +14,22 @@ import { ProbeParamsDrawer } from './ProbeParamsDrawer';
 import { ProcessTabs } from './ProcessTabs';
 import './ProbeCanvasPage.css';
 
-// FR-UI-042: "模型探测 · 流程画布" is the flow view of the same read-only snapshot as the
-// causal ledger (FR-UI-030). It reads GET /admin/probe-flow/ledger plus key-sources with
-// the ledger's query keys, derives the canvas view model through `buildCanvasModel`, and
-// filters only the visible flows and hands them to MultiFlowCanvas. The page owns tabs,
-// the site/account filter bar, parameter drawer, header, snapshot and the
-// loading / error / empty states; it never writes to production.
+// FR-UI-042 / FR-UI-044: "模型探测 · 流程画布" and "模型全流程" are flow views of the
+// same read-only snapshot as the causal ledger (FR-UI-030). The page reads
+// GET /admin/probe-flow/ledger plus key-sources with the ledger's query keys, derives the
+// canvas view model through `buildCanvasModel`, and filters only the visible flows before
+// handing them to MultiFlowCanvas. The page owns tabs, the site/account filter bar,
+// parameter drawer, header, snapshot and the loading / error / empty states; it never
+// writes to production.
 
-export default function ProbeCanvasPage() {
+export interface ProbeCanvasPageProps {
+  /** 'account' = site/account canvas (FR-UI-042); 'model' = account → model flows (FR-UI-044). */
+  view?: 'account' | 'model';
+}
+
+export default function ProbeCanvasPage({ view = 'account' }: ProbeCanvasPageProps) {
   const { t, i18n: translator } = useTranslation('probeWorkspace');
+  const isModelView = view === 'model';
   const { message } = App.useApp();
   const queryClient = useQueryClient();
   const { timeZone } = useRuntime();
@@ -51,6 +58,10 @@ export default function ProbeCanvasPage() {
     return buildCanvasModel(ledgerQuery.data, keySourcesQuery.data, { timeZone, locale });
   }, [ledgerQuery.data, keySourcesQuery.data, timeZone, locale]);
   const allFlows = useMemo(() => model?.flows ?? [], [model]);
+  const allModelFlows = useMemo(
+    () => allFlows.flatMap((flow) => flow.modelFlows ?? []),
+    [allFlows],
+  );
   const siteOptions = useMemo(() => {
     const seen = new Map<string, string>();
     for (const flow of allFlows) seen.set(String(flow.siteId), flow.siteName);
@@ -69,7 +80,7 @@ export default function ProbeCanvasPage() {
         .sort((a, b) => a.label.localeCompare(b.label)),
     [allFlows, siteFilter],
   );
-  const visibleFlows = useMemo(
+  const visibleAccountFlows = useMemo(
     () =>
       allFlows.filter(
         (flow) =>
@@ -78,6 +89,16 @@ export default function ProbeCanvasPage() {
       ),
     [allFlows, siteFilter, accountFilter],
   );
+  const visibleModelFlows = useMemo(
+    () =>
+      allModelFlows.filter(
+        (flow) =>
+          (siteFilter.length === 0 || siteFilter.includes(String(flow.siteId))) &&
+          (accountFilter.length === 0 || accountFilter.includes(`${flow.siteId}:${flow.accountId}`)),
+      ),
+    [allModelFlows, siteFilter, accountFilter],
+  );
+  const visibleFlows = isModelView ? visibleModelFlows : visibleAccountFlows;
   const filteredModel = useMemo<CanvasModel | null>(
     () => (model ? { ...model, flows: visibleFlows } : null),
     [model, visibleFlows],
@@ -107,7 +128,11 @@ export default function ProbeCanvasPage() {
         ? keySourcesQuery.error
         : null
     : null;
-  const datasetEmpty = model !== null && (model.total === 0 || model.nodes.length === 0);
+  const datasetEmpty =
+    model !== null &&
+    (model.total === 0 ||
+      model.nodes.length === 0 ||
+      (isModelView && allModelFlows.length === 0));
 
   const retry = async () => {
     await Promise.all([ledgerQuery.refetch(), keySourcesQuery.refetch()]);
@@ -132,10 +157,16 @@ export default function ProbeCanvasPage() {
     <header className="mh-probe-canvas-head">
       <div className="mh-probe-canvas-head-main">
         <div className="mh-probe-canvas-title-row">
-          <h1 className="mh-probe-canvas-title">{t('canvas.title')}</h1>
-          <span className="mh-probe-canvas-tag">{t('canvas.tag')}</span>
+          <h1 className="mh-probe-canvas-title">
+            {isModelView ? t('canvas.models.title') : t('canvas.title')}
+          </h1>
+          <span className="mh-probe-canvas-tag">
+            {isModelView ? t('canvas.models.tag') : t('canvas.tag')}
+          </span>
         </div>
-        <p className="mh-probe-canvas-sub">{t('canvas.subtitle')}</p>
+        <p className="mh-probe-canvas-sub">
+          {isModelView ? t('canvas.models.subtitle') : t('canvas.subtitle')}
+        </p>
       </div>
       <div className="mh-probe-canvas-head-actions">
         {ledgerQuery.data ? (
@@ -167,7 +198,7 @@ export default function ProbeCanvasPage() {
 
   return (
     <div className="mh-probe-canvas-page">
-      <ProcessTabs active="canvas" />
+      <ProcessTabs active={isModelView ? 'models' : 'canvas'} />
       {header}
 
       {loading ? (
@@ -255,14 +286,22 @@ export default function ProbeCanvasPage() {
               {t('canvas.filters.clear')}
             </Button>
             <span className="mh-probe-canvas-filter-summary">
-              {t('canvas.filters.summary', {
-                visible: visibleFlows.length,
-                total: allFlows.length,
-              })}
+              {isModelView
+                ? t('canvas.filters.summaryModels', {
+                    visible: visibleModelFlows.length,
+                    total: allModelFlows.length,
+                    accounts: visibleAccountFlows.length,
+                  })
+                : t('canvas.filters.summary', {
+                    visible: visibleAccountFlows.length,
+                    total: allFlows.length,
+                  })}
             </span>
           </div>
           <div className="mh-probe-canvas-stage">
-            {filteredModel ? <MultiFlowCanvas model={filteredModel} /> : null}
+            {filteredModel ? (
+              <MultiFlowCanvas model={filteredModel} view={isModelView ? 'model' : 'account'} />
+            ) : null}
           </div>
         </>
       )}

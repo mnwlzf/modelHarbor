@@ -23,6 +23,7 @@ import type { LedgerModel, LedgerTarget } from '../probe-ledger/probe-ledger-mod
 import type {
   CanvasItem,
   CanvasFlow,
+  CanvasModelFlow,
   CanvasModel,
   CanvasNode,
   CanvasNodeId,
@@ -1210,10 +1211,98 @@ function collectSiteBudgets(
 }
 
 /**
+ * FR-UI-044: split one account's active-probe snapshot into model-level flows.
+ *
+ * A flow is one routing model name under this account and aggregates every
+ * upstream Key × protocol evidence row that carries that model, so its five
+ * stage counts add up to the account lane's counts. Models that only have an
+ * active execution in the last hour still get a lane (zero evidence rows but a
+ * real execution count) so node 04 never loses rows the account lane counted.
+ * First-probe rows/events stay out exactly like the account canvas.
+ */
+function collectModelFlows(
+  scopedLedger: ProbeFlowLedger,
+  scope: FlowScope,
+  at: number,
+  keySources: KeySources | null,
+  options: CanvasModelOptions,
+): CanvasModelFlow[] {
+  const protocolsByModel = new Map<string, Set<string>>();
+  const tokensByModel = new Map<string, Set<number>>();
+  const register = (model: string, protocol: string, tokenId: number): void => {
+    let protocols = protocolsByModel.get(model);
+    if (!protocols) {
+      protocols = new Set<string>();
+      protocolsByModel.set(model, protocols);
+    }
+    if (protocol) protocols.add(protocol);
+    let tokenIds = tokensByModel.get(model);
+    if (!tokenIds) {
+      tokenIds = new Set<number>();
+      tokensByModel.set(model, tokenIds);
+    }
+    if (typeof tokenId === 'number' && Number.isFinite(tokenId)) tokenIds.add(tokenId);
+  };
+
+  for (const probe of scopedLedger.probes ?? []) {
+    if (probe.owner === 'first') continue;
+    register(probe.model, probe.protocol, probe.tokenId);
+  }
+  // Only executions that the account lane's node 04 can actually count create a
+  // model lane; stale or future events must not add empty ghost flows.
+  for (const event of scopedLedger.recentEvents ?? []) {
+    if (event.tier === 'first') continue;
+    const eventMs = parseMs(event.at);
+    if (!Number.isFinite(eventMs) || eventMs < at - HOUR_MS || eventMs > at) continue;
+    register(event.model, event.protocol, event.tokenId);
+  }
+
+  const flows: CanvasModelFlow[] = [...protocolsByModel.keys()].map((model) => {
+    const modelLedger: ProbeFlowLedger = {
+      ...scopedLedger,
+      probes: (scopedLedger.probes ?? []).filter(
+        (probe) => probe.owner !== 'first' && probe.model === model,
+      ),
+      recentEvents: (scopedLedger.recentEvents ?? []).filter((event) => event.model === model),
+      traffic: (scopedLedger.traffic ?? []).filter((row) => row.model === model),
+    };
+    const derived = buildSingleCanvasModel(modelLedger, keySources, options);
+    const executeNode = derived.nodes.find((node) => node.id === 'execute');
+    const recentExecutions =
+      executeNode?.states.reduce((sum, state) => sum + state.count, 0) ?? 0;
+    return {
+      id: `${scope.id}:model:${encodeURIComponent(model)}`,
+      siteId: scope.siteId,
+      accountId: scope.accountId,
+      siteName: scope.siteName,
+      accountName: scope.accountName,
+      model,
+      protocols: [...(protocolsByModel.get(model) ?? [])].sort(),
+      tokenCount: tokensByModel.get(model)?.size ?? 0,
+      recentExecutions,
+      total: derived.total,
+      nodes: derived.nodes,
+      itemsFor: derived.itemsFor,
+    };
+  });
+  flows.sort(
+    (a, b) =>
+      b.total - a.total ||
+      b.recentExecutions - a.recentExecutions ||
+      (a.model < b.model ? -1 : a.model > b.model ? 1 : 0),
+  );
+  return flows;
+}
+
+/**
  * FR-UI-042: the page-level model keeps the aggregate process for compatibility,
  * and adds one independent flow per real `(site, account)` pair. Each flow is
  * derived by the same pure classifier on a tightly scoped slice of the ledger,
  * so its nodes/items never leak evidence from another account.
+ *
+ * FR-UI-044: every account flow also carries `modelFlows`, derived by the same
+ * classifier on the account slice narrowed to one model; account totals stay the
+ * sum of their model flows.
  */
 export function buildCanvasModel(
   ledger: ProbeFlowLedger,
@@ -1223,9 +1312,11 @@ export function buildCanvasModel(
   const model = buildSingleCanvasModel(ledger, keySources, options);
   const tokens = buildTokenIndex(keySources);
   const scopes = collectFlowScopes(ledger, tokens);
+  const at = resolveSnapshotMs(ledger, options.at);
   const flows: CanvasFlow[] = scopes
     .map((scope) => {
-      const scoped = buildSingleCanvasModel(scopeLedger(ledger, scope, tokens), keySources, options);
+      const scopedLedger = scopeLedger(ledger, scope, tokens);
+      const scoped = buildSingleCanvasModel(scopedLedger, keySources, options);
       return {
         id: scope.id,
         siteId: scope.siteId,
@@ -1235,6 +1326,7 @@ export function buildCanvasModel(
         total: scoped.total,
         nodes: scoped.nodes,
         itemsFor: scoped.itemsFor,
+        modelFlows: collectModelFlows(scopedLedger, scope, at, keySources, options),
       };
     })
     .filter((flow) => flow.total > 0)
