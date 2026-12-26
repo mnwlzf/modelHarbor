@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档集编号 | MH-SPEC |
-| 版本 | 1.78 |
+| 版本 | 1.79 |
 | 状态 | 基线（Baseline） |
 | 适用系统 | ModelHarbor（Go 网关 + React 管理台），代码基线 `E:\zf\ModelHarbor` |
 | 编写依据 | 现有实现（代码）、`docs/` 下既有设计与实测记录、原始手写说明 `详细说明.md` |
@@ -240,3 +240,4 @@ NFR-<域>-<三位序号>     非功能需求（Non-Functional Requirement）
 | 1.76 | 2026-12-26 | 新增 FR-POOL-047（后续主动探测队列 `activeEnabled/activeIntervalSeconds/activeConcurrency/activeTimeoutSeconds/activeSiteRatePerMinute/activeSiteRatePerHour/activeValidityHours` 经 `/settings/probe` 可配，worker 每轮 `activePlan`、下一轮生效；全局有效期驱动临期判定与流量续期；ledger 新增 `firstKeyUsage`）与 FR-UI-043（探测策略页双队列表单 + 基于当前 ledger/keySources 与未保存草稿的实时只读推演：两队列指标、站点额度对照、吞吐/清空估算、口径与不追溯说明）；FR-UI-042 重做：站点着色分区 + 账号泳道、单流程五阶段恢复上下交错两排与 S 曲线/回流虚线、站点小时预算取 `activeSiteRatePerHour`（旧快照回退 30/h）、画布浅/深色调色板随 `[data-theme]` 一体切换。同步 MH-SPEC-04 1.13、08 2.06、09 1.13、10 1.54、11 2.00、13 1.31、15 1.56。 |
 | 1.77 | 2026-12-26 | 新增 FR-UI-044 模型探测 · 模型全流程页签 `/runtime/probe/models`：模型探测工作区第三个真实页签，按 `(site, account)` 分区、一个路由模型一条五阶段泳道，同账号同模型跨 Key / 协议证据合并、首探排除、仅有近 1 小时执行的模型保留泳道；`CanvasFlow.modelFlows` / `CanvasModelFlow` 纯函数派生，模型各阶段状态计数与账号泳道逐状态对账一致；复用站点 / 账号筛选、30 秒轮询、画布平移缩放 / 缩略图 / 节点属性面板与明暗主题；不新增后端接口、表、配置或错误码。验证：`npm --prefix web run check` 429/429、`build` 成功、`check-spec --strict` 通过、headless Edge 41/41 走查通过。同步 MH-SPEC-08 2.07、11 2.01、13 1.32、15 1.57。 |
 | 1.78 | 2026-12-26 | FR-UI-044 按反馈重做为实时共享流水线：取消每模型一条流程图与循环回放，每个上游账号一条五工位线（入口校验 / 选路排队 / 共享闸门 / 执行探测 / 下一轮），模型为停在真实工位的 chip（`pipeline-model.ts` `chipPosition` 按真实状态优先级定位）；模型页签 5 秒轮询，只有新快照改变真实工位时同一 chip 才以 `left/top 0.95s` 过渡滑到新工位，无 `@keyframes` / `animation` / 循环 token / 时钟伪造；`CanvasFlow.executions` 仅用于页脚真实执行汇总与最近一次执行；账号画布保持原样。验证：`npm --prefix web run check` 433/433、`build` 成功、`check-spec --strict` 通过、headless Edge 45/45（含真实状态变更驱动同一 chip 从下一轮到选路排队的过渡实测）。同步 MH-SPEC-08 2.08、11 2.02、13 1.33、15 1.58。 |
+| 1.79 | 2026-12-26 | FR-UI-044 按用户选定「深色科技大屏」重做视觉：`.mp` 始终深色 `#060a1c` 指挥中心，五个环形发光球体工位（站点专属 conic-gradient 配色 + 真实 metric）与发光输送带，模型为 172×42px 圆角 999px 状态色发光胶囊排在带内；默认只聚焦证据最大账号，顶部 6 个账号页签切换并保留聚焦，模型页签移除浅色筛选条；输送带边界 `calc(10% - 98px)` 包住首尾胶囊；保留 5 秒轮询与只有真实工位变化才移动同一胶囊的 0.95s 过渡，仍无任何循环动画 / 回放。验证：`npm --prefix web run check` 433/433、`build` 成功、`check-spec --strict` 通过、headless Edge 53/53（深色背景与胶囊在带内实测、账号页签、真实状态变更驱动同一胶囊移动、暗色控制台一致、reduced-motion 无过渡、旧画布不回归）。同步 MH-SPEC-08 2.09、11 2.03、13 1.34、15 1.59。 |

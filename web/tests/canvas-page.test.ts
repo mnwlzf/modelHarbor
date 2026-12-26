@@ -346,13 +346,11 @@ test('the canvas page reads only ledger + keySources and derives the view throug
     pageSource,
     /<MultiFlowCanvas model=\{filteredModel\} \/>/,
   );
-  assert.match(pageSource, /<ModelPipelineCanvas model=\{filteredModel\} \/>/);
+  assert.match(pageSource, /<ModelPipelineCanvas model=\{model\} \/>/);
   assert.match(pageSource, /const allFlows = useMemo\(\(\) => model\?\.flows \?\? \[\], \[model\]\);/);
   assert.match(pageSource, /const allModelFlows = useMemo/);
   assert.match(pageSource, /const visibleAccountFlows = useMemo/);
-  assert.match(pageSource, /const visibleModelFlows = useMemo/);
   assert.match(pageSource, /\.flatMap\(\(flow\) => flow\.modelFlows \?\? \[\]\)/);
-  assert.match(pageSource, /flow\.siteId\}:\$\{flow\.accountId\}/);
   assert.match(pageSource, /setSiteFilter/);
   assert.match(pageSource, /setAccountFilter/);
   assert.match(pageSource, /mode="multiple"/);
@@ -579,9 +577,11 @@ test('FR-UI-044: the 模型全流程 tab is one shared real-time pipeline per ac
   assert.match(pageSource, /refetchInterval: isModelView \? MODEL_PIPELINE_POLL_MS : 30_000/);
   assert.match(pageSource, /import \{ ModelPipelineCanvas \} from '@\/features\/probe-canvas\/ModelPipelineCanvas';/);
   assert.match(pageSource, /const visibleFlows = visibleAccountFlows;/);
-  assert.match(pageSource, /<ModelPipelineCanvas model=\{filteredModel\} \/>/);
+  assert.match(pageSource, /<ModelPipelineCanvas model=\{model\} \/>/);
+  assert.match(pageSource, /mh-probe-canvas-stage-pipeline/);
+  assert.match(pageSource, /isModelView \? \(\s*<div className="mh-probe-canvas-stage mh-probe-canvas-stage-pipeline">/);
   assert.match(pageSource, /<MultiFlowCanvas model=\{filteredModel\} \/>/);
-  assert.match(pageSource, /t\('canvas\.filters\.summaryModels', \{/);
+  assert.equal(pageSource.includes('summaryModels'), false, 'the dark pipeline view owns its account tabs instead of the light filter bar');
   assert.match(pageSource, /isModelView \? t\('canvas\.models\.title'\) : t\('canvas\.title'\)/);
 
   // Pure pipeline model: one shared line, one real station per model.
@@ -603,11 +603,23 @@ test('FR-UI-044: the 模型全流程 tab is one shared real-time pipeline per ac
   assert.match(pipelineSource, /export function ModelPipelineCanvas\(/);
   assert.match(pipelineSource, /buildPipelineAccounts\(model\.flows \?\? \[\]\)/);
   assert.match(pipelineSource, /const accounts = useMemo\(\(\) => buildPipelineAccounts/);
+  assert.match(pipelineSource, /export const PIPELINE_BELT_TOP = 132;/);
+  assert.match(pipelineSource, /export const PIPELINE_CHIP_TOP = PIPELINE_BELT_TOP \+ 24;/);
+  assert.match(pipelineSource, /export const PIPELINE_CHIP_ROW_STEP = 52;/);
+  assert.match(pipelineSource, /const \[focusAccountId, setFocusAccountId\] = useState<string \| null>\(null\);/);
+  assert.match(pipelineSource, /const focused = accounts\[focusIndex\] as PipelineAccount;/);
+  assert.match(pipelineSource, /className="mp-account-tabs" role="tablist"/);
+  assert.match(pipelineSource, /role="tab"/);
+  assert.match(pipelineSource, /aria-selected=\{active\}/);
+  assert.match(pipelineSource, /onClick=\{\(\) => setFocusAccountId\(account\.id\)\}/);
+  assert.match(pipelineSource, /focused\.chips\.map\(\(chip\) =>/);
   assert.match(pipelineSource, /PIPELINE_STATION_IDS\.map\(\(station\) =>/);
+  assert.match(pipelineSource, /className="mp-orb"/);
+  assert.match(pipelineSource, /mp-station-\$\{station\}/);
   assert.match(pipelineSource, /className="mp-chip-layer"/);
   assert.match(pipelineSource, /const row = dock\.indexOf\(chip\);/);
   assert.match(pipelineSource, /left: `\$\{STATION_CENTERS\[chip\.station\]\}%`/);
-  assert.match(pipelineSource, /top: PIPELINE_DOCK_TOP \+ row \* PIPELINE_CHIP_ROW_STEP/);
+  assert.match(pipelineSource, /top: PIPELINE_CHIP_TOP \+ row \* PIPELINE_CHIP_ROW_STEP/);
   assert.match(pipelineSource, /key=\{chip\.id\}/);
   assert.match(pipelineSource, /canvas\.models\.liveNow/);
   assert.match(pipelineSource, /canvas\.models\.executionSummary/);
@@ -624,9 +636,12 @@ test('FR-UI-044: the 模型全流程 tab is one shared real-time pipeline per ac
   assert.equal(/@keyframes|animation(?:-name)?\s*:/.test(pipelineCss), false, 'there must be no looping animation in the pipeline CSS');
   assert.match(pipelineCss, /\.mp-chip[\s\S]*?transition:[\s\S]*?left 0\.95s cubic-bezier[\s\S]*?top 0\.95s cubic-bezier/);
   assert.match(pipelineCss, /\.mp-chip-layer[\s\S]*?position:\s*absolute[\s\S]*?pointer-events:\s*none/);
-  assert.match(cssRule(pipelineCss, '.mp-belt'), /left:\s*calc\(10% - 12px\)/);
-  assert.match(pipelineCss, /\[data-theme="dark"\] \.mp \{[\s\S]*?--mp-canvas:\s*#12102c/);
-  assert.equal((pipelineCss.match(/--mp-canvas:/g) ?? []).length, 2);
+  assert.match(cssRule(pipelineCss, '.mp-belt'), /left:\s*calc\(10% - 98px\)/);
+  assert.match(cssRule(pipelineCss, '.mp'), /--mp-bg-deep:\s*#060a1c/);
+  assert.match(cssRule(pipelineCss, '.mp'), /background-color:\s*var\(--mp-bg-deep\)/);
+  assert.match(cssRule(pipelineCss, '.mp-orb-ring'), /conic-gradient/);
+  assert.match(cssRule(pipelineCss, '.mp-chip'), /border-radius:\s*999px/);
+  assert.equal(pipelineCss.includes('[data-theme='), false, 'the command-center board is always dark and does not switch with the console theme');
   assert.match(pipelineCss, /@media \(prefers-reduced-motion: reduce\)[\s\S]*?transition:\s*none !important/);
   for (const language of ['zh-CN', 'en-US'] as const) {
     const messages = locale(language, 'probeWorkspace');
@@ -635,6 +650,11 @@ test('FR-UI-044: the 模型全流程 tab is one shared real-time pipeline per ac
       'canvas.models.title',
       'canvas.models.tag',
       'canvas.models.subtitle',
+      'canvas.models.boardTitle',
+      'canvas.models.accountTabsAria',
+      'canvas.models.statModels',
+      'canvas.models.statEvidence',
+      'canvas.models.statExecutions',
       'canvas.models.liveNow',
       'canvas.models.chipsAria',
       'canvas.models.executeHint',
@@ -645,11 +665,9 @@ test('FR-UI-044: the 模型全流程 tab is one shared real-time pipeline per ac
       'canvas.labels.emptyFilterModels',
       'canvas.flow.accountModels',
       'canvas.flow.modelKeys',
-      'canvas.filters.summaryModels',
     ]) {
       assert.ok(hasKey(messages, key), `${language}: missing ${key}`);
     }
-    assert.deepEqual(headlinePlaceholders(messages.canvas.filters.summaryModels), ['accounts', 'total', 'visible']);
     assert.deepEqual(headlinePlaceholders(messages.canvas.models.executionSummary), ['events', 'failed', 'passed', 'retry']);
     assert.deepEqual(headlinePlaceholders(messages.canvas.models.latestEvent), ['model', 'status', 'time']);
   }
@@ -663,6 +681,8 @@ test('the new canvas UI sources carry no hardcoded CJK copy (comments excluded)'
     'features/probe-workspace/ProbeParamsDrawer.tsx',
     CANVAS_MODEL,
     CANVAS_CONTRACT,
+    MODEL_PIPELINE,
+    PIPELINE_MODEL,
   ]) {
     const code = stripComments(source(relative));
     assert.equal(

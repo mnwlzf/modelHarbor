@@ -27,8 +27,13 @@
     "emptyAction": "重新读取快照",
     "models": {
       "title": "模型探测 · 模型全流程",
-      "tag": "实时刷新 · 共享流水线 · 模型工位",
-      "subtitle": "每个上游账号一条共享流水线：入口校验 → 选路排队 → 共享闸门 → 执行探测 → 下一轮。模型停在真实所处工位，每 5 秒读取快照；只有状态真的变化时才沿线路移动到新工位，不做循环回放。",
+      "tag": "深色大屏 · 单账号聚焦 · 5 秒实时",
+      "subtitle": "深色实时流水线大屏：聚焦上游账号，五个工位串起入口校验、选路排队、共享闸门、执行探测与下一轮。模型是轨道上的发光胶囊，停在真实所处工位；每 5 秒读取快照，只有状态真的变化时才沿轨道滑到新工位，不做循环回放。",
+      "boardTitle": "实时流水线",
+      "accountTabsAria": "切换要聚焦的账号流水线",
+      "statModels": "模型",
+      "statEvidence": "证据",
+      "statExecutions": "近 1 小时执行",
       "liveNow": "实时刷新",
       "chipsAria": "模型当前所处工位",
       "executeHint": "执行完成后驶入下一轮",
@@ -219,7 +224,6 @@
       "sitePlaceholder": "全部站点",
       "accountPlaceholder": "全部账号",
       "summary": "显示 {{visible}} / {{total}} 条流程",
-      "summaryModels": "显示 {{visible}} / {{total}} 个模型 · {{accounts}} 条账号流水线",
       "clear": "清除筛选"
     }
   },

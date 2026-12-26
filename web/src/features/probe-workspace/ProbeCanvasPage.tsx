@@ -93,15 +93,6 @@ export default function ProbeCanvasPage({ view = 'account' }: ProbeCanvasPagePro
       ),
     [allFlows, siteFilter, accountFilter],
   );
-  const visibleModelFlows = useMemo(
-    () =>
-      allModelFlows.filter(
-        (flow) =>
-          (siteFilter.length === 0 || siteFilter.includes(String(flow.siteId))) &&
-          (accountFilter.length === 0 || accountFilter.includes(`${flow.siteId}:${flow.accountId}`)),
-      ),
-    [allModelFlows, siteFilter, accountFilter],
-  );
   const visibleFlows = visibleAccountFlows;
   const filteredModel = useMemo<CanvasModel | null>(
     () => (model ? { ...model, flows: visibleFlows } : null),
@@ -240,6 +231,10 @@ export default function ProbeCanvasPage({ view = 'account' }: ProbeCanvasPagePro
             </Button>
           </Empty>
         </div>
+      ) : isModelView ? (
+        <div className="mh-probe-canvas-stage mh-probe-canvas-stage-pipeline">
+          <ModelPipelineCanvas model={model} />
+        </div>
       ) : (
         <>
           <div
@@ -290,26 +285,14 @@ export default function ProbeCanvasPage({ view = 'account' }: ProbeCanvasPagePro
               {t('canvas.filters.clear')}
             </Button>
             <span className="mh-probe-canvas-filter-summary">
-              {isModelView
-                ? t('canvas.filters.summaryModels', {
-                    visible: visibleModelFlows.length,
-                    total: allModelFlows.length,
-                    accounts: visibleAccountFlows.length,
-                  })
-                : t('canvas.filters.summary', {
-                    visible: visibleAccountFlows.length,
-                    total: allFlows.length,
-                  })}
+              {t('canvas.filters.summary', {
+                visible: visibleAccountFlows.length,
+                total: allFlows.length,
+              })}
             </span>
           </div>
           <div className="mh-probe-canvas-stage">
-            {filteredModel ? (
-              isModelView ? (
-                <ModelPipelineCanvas model={filteredModel} />
-              ) : (
-                <MultiFlowCanvas model={filteredModel} />
-              )
-            ) : null}
+            {filteredModel ? <MultiFlowCanvas model={filteredModel} /> : null}
           </div>
         </>
       )}

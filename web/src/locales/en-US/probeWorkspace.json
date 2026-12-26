@@ -27,8 +27,13 @@
     "emptyAction": "Reload snapshot",
     "models": {
       "title": "Model probing · Model pipeline",
-      "tag": "Live refresh · Shared line · Model stations",
-      "subtitle": "Each upstream account is one shared line: entry check → route queue → shared gates → probe execution → next round. Every model sits at its real station and the snapshot refreshes every 5 seconds; a model moves only when its real state changes. No looped replay.",
+      "tag": "Dark control room · Focus one account · 5s live",
+      "subtitle": "Dark real-time pipeline board: focus one upstream account and follow entry check, route queue, shared gates, probe execution and next round. Models are glowing capsules riding the line at their real station; the snapshot refreshes every 5 seconds and a model glides to a new station only when its real state changes. No looped replay.",
+      "boardTitle": "Live pipeline",
+      "accountTabsAria": "Switch the focused account line",
+      "statModels": "Models",
+      "statEvidence": "Evidence",
+      "statExecutions": "Last-hour runs",
       "liveNow": "Live refresh",
       "chipsAria": "Current model stations",
       "executeHint": "Moves to the next round when done",
@@ -219,7 +224,6 @@
       "sitePlaceholder": "All sites",
       "accountPlaceholder": "All accounts",
       "summary": "Showing {{visible}} / {{total}} flows",
-      "summaryModels": "Showing {{visible}} / {{total}} models · {{accounts}} account lines",
       "clear": "Clear filters"
     }
   },
