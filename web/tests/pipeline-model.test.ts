@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  PIPELINE_VISIBLE_CAP,
   PIPELINE_STATION_IDS,
   buildPipelineAccounts,
   chipPosition,
+  isHealthyParked,
 } from '../src/features/probe-canvas/pipeline-model.ts';
 import type {
   CanvasExecutionEvent,
@@ -274,4 +276,13 @@ test('pipeline accounts tolerate missing optional model flows and executions', (
   assert.deepEqual(pipeline.events, []);
   assert.deepEqual(pipeline.eventCounts, { passed: 0, failed: 0, retry: 0, other: 0 });
   assert.equal(pipeline.modelCount, 0);
+});
+
+test('healthy pool helper only parks healthy next-round models and keeps four capsules per station', () => {
+  assert.equal(PIPELINE_VISIBLE_CAP, 4);
+  assert.equal(isHealthyParked({ station: 'next', state: 'healthy' }), true);
+  assert.equal(isHealthyParked({ station: 'next', state: 'traffic_fresh' }), false, 'traffic-renewed models stay on the main line');
+  assert.equal(isHealthyParked({ station: 'queue', state: 'healthy' }), false, 'only the next-round station is a healthy pool');
+  assert.equal(isHealthyParked({ station: 'gates', state: 'budget' }), false, 'blocked models are never parked as healthy');
+  assert.equal(isHealthyParked({ station: 'queue', state: 'p0' }), false, 'a due/review model is in transit, not parked');
 });

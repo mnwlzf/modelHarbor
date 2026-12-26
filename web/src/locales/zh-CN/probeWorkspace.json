@@ -39,7 +39,20 @@
       "executeHint": "执行完成后驶入下一轮",
       "executionSummary": "近 1 小时执行 {{events}} 次 · 通过 {{passed}} / 失败 {{failed}} / 重试 {{retry}}",
       "latestEvent": "最近一次：{{model}} · {{status}} · {{time}}",
-      "noEvents": "近 1 小时暂无执行事件"
+      "noEvents": "近 1 小时暂无执行事件",
+      "healthyPool": "健康池",
+      "poolHint": "点击查看全部",
+      "poolAria": "健康池：{{count}} 个健康模型，点击展开完整列表",
+      "moreLabel": "更多模型",
+      "moreAria": "该工位还有 {{count}} 个模型未展开，点击查看全部",
+      "drawerHealthyTitle": "健康池",
+      "drawerHealthySubtitle": "这些模型当前健康有效，已收进健康池，不占用主线高度",
+      "drawerStationTitle": "{{station}} · 全部模型",
+      "drawerStationSubtitle": "该工位共 {{count}} 个模型",
+      "drawerSearchPlaceholder": "搜索模型 / 协议 / 状态",
+      "drawerShowing": "显示 {{visible}} / {{total}} 个",
+      "drawerEmpty": "没有匹配的模型",
+      "closeDrawer": "关闭模型列表"
     },
     "node": {
       "entry": {

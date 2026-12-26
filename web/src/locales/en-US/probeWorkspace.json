@@ -39,7 +39,20 @@
       "executeHint": "Moves to the next round when done",
       "executionSummary": "{{events}} executions in the last hour · {{passed}} passed / {{failed}} failed / {{retry}} retry",
       "latestEvent": "Latest: {{model}} · {{status}} · {{time}}",
-      "noEvents": "No executions in the last hour"
+      "noEvents": "No executions in the last hour",
+      "healthyPool": "Healthy pool",
+      "poolHint": "Click to view all",
+      "poolAria": "Healthy pool: {{count}} healthy models, click to expand the full list",
+      "moreLabel": "more models",
+      "moreAria": "{{count}} more models at this station, click to view all",
+      "drawerHealthyTitle": "Healthy pool",
+      "drawerHealthySubtitle": "These models are healthy and parked off the main line so the pipeline stays compact.",
+      "drawerStationTitle": "{{station}} · All models",
+      "drawerStationSubtitle": "{{count}} models at this station",
+      "drawerSearchPlaceholder": "Search model / protocol / state",
+      "drawerShowing": "Showing {{visible}} / {{total}}",
+      "drawerEmpty": "No matching models",
+      "closeDrawer": "Close model list"
     },
     "node": {
       "entry": {

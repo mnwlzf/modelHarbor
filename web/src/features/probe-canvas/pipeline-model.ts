@@ -59,6 +59,18 @@ export const PIPELINE_STATION_IDS: readonly CanvasNodeId[] = [
   'next',
 ];
 
+/** FR-UI-044: visible capsules on the main line per station before folding into +N. */
+export const PIPELINE_VISIBLE_CAP = 4;
+
+/**
+ * FR-UI-044: a healthy model is parked in the "healthy pool" at the next-round
+ * station instead of occupying a full capsule row on the main line. Waiting,
+ * traffic-renewed, due, gated and disabled models stay on the line.
+ */
+export function isHealthyParked(chip: Pick<PipelineChip, 'station' | 'state'>): boolean {
+  return chip.station === 'next' && chip.state === 'healthy';
+}
+
 interface ChipPosition {
   station: CanvasNodeId;
   state: string;

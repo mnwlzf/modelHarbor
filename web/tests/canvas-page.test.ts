@@ -586,6 +586,9 @@ test('FR-UI-044: the 模型全流程 tab is one shared real-time pipeline per ac
 
   // Pure pipeline model: one shared line, one real station per model.
   assert.match(pipelineModelSource, /export const PIPELINE_STATION_IDS: readonly CanvasNodeId\[\] = \[/);
+  assert.match(pipelineModelSource, /export const PIPELINE_VISIBLE_CAP = 4;/);
+  assert.match(pipelineModelSource, /export function isHealthyParked\(chip: Pick<PipelineChip, 'station' \| 'state'>\): boolean/);
+  assert.match(pipelineModelSource, /return chip\.station === 'next' && chip\.state === 'healthy';/);
   assert.match(pipelineModelSource, /export function chipPosition\(flow: CanvasModelFlow\): ChipPosition/);
   assert.match(pipelineModelSource, /export function buildPipelineAccounts\(flows: readonly CanvasFlow\[\]\): PipelineAccount\[\]/);
   assert.match(pipelineModelSource, /if \(count\('gates', 'budget'\) > 0\) return at\('gates', 'budget'\);/);
@@ -607,20 +610,42 @@ test('FR-UI-044: the 模型全流程 tab is one shared real-time pipeline per ac
   assert.match(pipelineSource, /export const PIPELINE_CHIP_TOP = PIPELINE_BELT_TOP \+ 24;/);
   assert.match(pipelineSource, /export const PIPELINE_CHIP_ROW_STEP = 52;/);
   assert.match(pipelineSource, /const \[focusAccountId, setFocusAccountId\] = useState<string \| null>\(null\);/);
-  assert.match(pipelineSource, /const focused = accounts\[focusIndex\] as PipelineAccount;/);
+  assert.match(pipelineSource, /const focused = accounts\.find\(\(account\) => account\.id === focusAccountId\) \?\? accounts\[0\];/);
   assert.match(pipelineSource, /className="mp-account-tabs" role="tablist"/);
   assert.match(pipelineSource, /role="tab"/);
   assert.match(pipelineSource, /aria-selected=\{active\}/);
-  assert.match(pipelineSource, /onClick=\{\(\) => setFocusAccountId\(account\.id\)\}/);
+  assert.match(pipelineSource, /onClick=\{\(\) => \{\s*setFocusAccountId\(account\.id\);\s*setDrawer\(null\);/);
   assert.match(pipelineSource, /focused\.chips\.map\(\(chip\) =>/);
   assert.match(pipelineSource, /PIPELINE_STATION_IDS\.map\(\(station\) =>/);
   assert.match(pipelineSource, /className="mp-orb"/);
   assert.match(pipelineSource, /mp-station-\$\{station\}/);
   assert.match(pipelineSource, /className="mp-chip-layer"/);
-  assert.match(pipelineSource, /const row = dock\.indexOf\(chip\);/);
-  assert.match(pipelineSource, /left: `\$\{STATION_CENTERS\[chip\.station\]\}%`/);
-  assert.match(pipelineSource, /top: PIPELINE_CHIP_TOP \+ row \* PIPELINE_CHIP_ROW_STEP/);
+  assert.match(pipelineSource, /const healthy = station === 'next' \? all\.filter\(\(chip\) => isHealthyParked\(chip\)\) : \[\];/);
+  assert.match(pipelineSource, /const eligible = station === 'next' \? all\.filter\(\(chip\) => !isHealthyParked\(chip\)\) : all;/);
+  assert.match(pipelineSource, /const visible = eligible\.slice\(0, PIPELINE_VISIBLE_CAP\);/);
+  assert.match(pipelineSource, /const hidden = eligible\.slice\(PIPELINE_VISIBLE_CAP\);/);
+  assert.match(pipelineSource, /poolTop = PIPELINE_CHIP_TOP \+ rows \* PIPELINE_CHIP_ROW_STEP;/);
+  assert.match(pipelineSource, /placements\.set\(chip\.id, \{/);
+  assert.match(pipelineSource, /pooled: true,/);
+  assert.match(pipelineSource, /overflow: true,/);
+  assert.match(pipelineSource, /aria-hidden=\{placement\.pooled \|\| placement\.overflow\}/);
+  assert.match(pipelineSource, /placement\.pooled \? ' is-pooled' : ''/);
+  assert.match(pipelineSource, /placement\.overflow \? ' is-overflow' : ''/);
+  assert.match(pipelineSource, /left: placement\.left,\s*top: placement\.top,/);
   assert.match(pipelineSource, /key=\{chip\.id\}/);
+  assert.match(pipelineSource, /className="mp-pool mp-tone-good"/);
+  assert.match(pipelineSource, /openDrawer\(\{ accountId: focused\.id, kind: 'healthy' \}\)/);
+  assert.match(pipelineSource, /className="mp-more"/);
+  assert.match(pipelineSource, /openDrawer\(\{ accountId: focused\.id, kind: 'station', station \}\)/);
+  assert.match(pipelineSource, /canvas\.models\.healthyPool/);
+  assert.match(pipelineSource, /canvas\.models\.poolAria/);
+  assert.match(pipelineSource, /canvas\.models\.moreAria/);
+  assert.match(pipelineSource, /className="mp-drawer"/);
+  assert.match(pipelineSource, /role="dialog"/);
+  assert.match(pipelineSource, /className="mp-drawer-search"/);
+  assert.match(pipelineSource, /type="search"/);
+  assert.match(pipelineSource, /visibleDrawerChips\.map\(\(chip\) =>/);
+  assert.match(pipelineSource, /event\.key === 'Escape' && drawer/);
   assert.match(pipelineSource, /canvas\.models\.liveNow/);
   assert.match(pipelineSource, /canvas\.models\.executionSummary/);
   assert.match(pipelineSource, /canvas\.models\.latestEvent/);
@@ -632,13 +657,20 @@ test('FR-UI-044: the 模型全流程 tab is one shared real-time pipeline per ac
   assert.equal(/(?:useQuery|useMutation|\bapi\.|XMLHttpRequest|axios|sendBeacon)/.test(pipelineModelSource), false, 'pipeline model must stay pure');
 
   // CSS: no @keyframes / animation declarations at all (only real-state transitions);
-  // belt + chip layer share the geometry constants; both themes come from --mp-* vars.
+  // board scrolls inside .mp-scroll; the pool, +N and drawer share the dark palette.
   assert.equal(/@keyframes|animation(?:-name)?\s*:/.test(pipelineCss), false, 'there must be no looping animation in the pipeline CSS');
   assert.match(pipelineCss, /\.mp-chip[\s\S]*?transition:[\s\S]*?left 0\.95s cubic-bezier[\s\S]*?top 0\.95s cubic-bezier/);
   assert.match(pipelineCss, /\.mp-chip-layer[\s\S]*?position:\s*absolute[\s\S]*?pointer-events:\s*none/);
-  assert.match(cssRule(pipelineCss, '.mp-belt'), /left:\s*calc\(10% - 98px\)/);
+  assert.match(cssRule(pipelineCss, '.mp-belt'), /left:\s*calc\(10% - 104px\)/);
   assert.match(cssRule(pipelineCss, '.mp'), /--mp-bg-deep:\s*#060a1c/);
   assert.match(cssRule(pipelineCss, '.mp'), /background-color:\s*var\(--mp-bg-deep\)/);
+  assert.match(cssRule(pipelineCss, '.mp'), /overflow-y:\s*hidden/);
+  assert.match(cssRule(pipelineCss, '.mp-scroll'), /overflow-y:\s*auto/);
+  assert.match(pipelineCss, /\.mp-chip\.is-pooled,\s*\.mp-chip\.is-overflow \{[\s\S]*?opacity:\s*0;/);
+  assert.match(cssRule(pipelineCss, '.mp-pool'), /position:\s*absolute/);
+  assert.match(cssRule(pipelineCss, '.mp-more'), /border:\s*1px dashed/);
+  assert.match(cssRule(pipelineCss, '.mp-drawer'), /position:\s*absolute/);
+  assert.match(cssRule(pipelineCss, '.mp-drawer-grid'), /overflow-y:\s*auto/);
   assert.match(cssRule(pipelineCss, '.mp-orb-ring'), /conic-gradient/);
   assert.match(cssRule(pipelineCss, '.mp-chip'), /border-radius:\s*999px/);
   assert.match(cssRule(pipelineCss, '.mp-account'), /flex:\s*1 0 auto/, 'the focused account must grow with its content so the board can scroll vertically');
@@ -663,6 +695,19 @@ test('FR-UI-044: the 模型全流程 tab is one shared real-time pipeline per ac
       'canvas.models.executionSummary',
       'canvas.models.latestEvent',
       'canvas.models.noEvents',
+      'canvas.models.healthyPool',
+      'canvas.models.poolHint',
+      'canvas.models.poolAria',
+      'canvas.models.moreLabel',
+      'canvas.models.moreAria',
+      'canvas.models.drawerHealthyTitle',
+      'canvas.models.drawerHealthySubtitle',
+      'canvas.models.drawerStationTitle',
+      'canvas.models.drawerStationSubtitle',
+      'canvas.models.drawerSearchPlaceholder',
+      'canvas.models.drawerShowing',
+      'canvas.models.drawerEmpty',
+      'canvas.models.closeDrawer',
       'canvas.labels.modelCanvasAria',
       'canvas.labels.emptyFilterModels',
       'canvas.flow.accountModels',
@@ -672,6 +717,11 @@ test('FR-UI-044: the 模型全流程 tab is one shared real-time pipeline per ac
     }
     assert.deepEqual(headlinePlaceholders(messages.canvas.models.executionSummary), ['events', 'failed', 'passed', 'retry']);
     assert.deepEqual(headlinePlaceholders(messages.canvas.models.latestEvent), ['model', 'status', 'time']);
+    assert.deepEqual(headlinePlaceholders(messages.canvas.models.poolAria), ['count']);
+    assert.deepEqual(headlinePlaceholders(messages.canvas.models.moreAria), ['count']);
+    assert.deepEqual(headlinePlaceholders(messages.canvas.models.drawerStationTitle), ['station']);
+    assert.deepEqual(headlinePlaceholders(messages.canvas.models.drawerStationSubtitle), ['count']);
+    assert.deepEqual(headlinePlaceholders(messages.canvas.models.drawerShowing), ['total', 'visible']);
   }
 });
 

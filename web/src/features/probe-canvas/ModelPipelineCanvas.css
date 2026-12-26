@@ -34,14 +34,12 @@
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
-  gap: 14px;
   width: 100%;
   height: 100%;
   min-width: 0;
   min-height: 0;
   overflow-x: hidden;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow-y: hidden;
   padding: 18px 24px 16px;
   border: 1px solid rgba(125, 145, 255, 0.2);
   border-radius: 24px;
@@ -59,7 +57,6 @@
   font-size: 12px;
   line-height: 1.4;
   box-sizing: border-box;
-  scrollbar-color: rgba(129, 140, 248, 0.4) transparent;
 }
 
 .mp *,
@@ -94,6 +91,7 @@
   align-items: center;
   gap: 16px;
   min-width: 0;
+  margin-bottom: 14px;
 }
 
 .mp-brand {
@@ -287,13 +285,36 @@
   letter-spacing: 0;
 }
 
-/* ---- focused account hero ------------------------------------------------ */
+/* ---- scroll body + focused account hero ---------------------------------- */
+
+.mp-body {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  gap: 14px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.mp-scroll {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(129, 140, 248, 0.42) transparent;
+}
 
 .mp-account {
   position: relative;
   display: flex;
   /* Grow to fill a short account panel, but never shrink below its real
-     content height: the outer .mp is the vertical scroll container. */
+     content height: .mp-scroll is the vertical scroll container. */
   flex: 1 0 auto;
   flex-direction: column;
   min-width: 0;
@@ -412,9 +433,9 @@
 
 .mp-belt {
   position: absolute;
-  right: calc(10% - 98px);
+  right: calc(10% - 104px);
   bottom: 8px;
-  left: calc(10% - 98px);
+  left: calc(10% - 104px);
   overflow: hidden;
   border: 1px solid rgba(125, 145, 255, 0.24);
   border-radius: 22px;
@@ -666,6 +687,7 @@
   transition:
     left 0.95s cubic-bezier(0.22, 0.8, 0.24, 1),
     top 0.95s cubic-bezier(0.22, 0.8, 0.24, 1),
+    opacity 0.32s ease,
     border-color 0.18s ease,
     box-shadow 0.18s ease,
     background-color 0.18s ease;
@@ -748,6 +770,170 @@
   line-height: 1.2;
 }
 
+/* Healthy models and overflow capsules stay mounted at their collapsed station
+   with zero opacity. A real state change removes the class and animates the very
+   same DOM capsule from the pool / +N slot back onto the main line. */
+.mp-chip.is-pooled,
+.mp-chip.is-overflow {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.mp-station-overlays {
+  display: contents;
+}
+
+.mp-pool {
+  position: absolute;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: 196px;
+  height: 46px;
+  padding: 0 8px;
+  border: 1px solid rgba(52, 211, 153, 0.6);
+  border-radius: 999px;
+  background:
+    radial-gradient(70px 36px at 10% 50%, rgba(52, 211, 153, 0.28), transparent 80%),
+    linear-gradient(180deg, rgba(16, 52, 48, 0.94), rgba(7, 26, 30, 0.96));
+  box-shadow:
+    0 0 26px rgba(52, 211, 153, 0.25),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  color: #d1fae5;
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+  transform: translateX(-50%);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.mp-pool::before {
+  position: absolute;
+  inset: 5px -4px -4px -4px;
+  z-index: -1;
+  border: 1px solid rgba(52, 211, 153, 0.22);
+  border-radius: 999px;
+  background: rgba(8, 32, 32, 0.68);
+  content: "";
+}
+
+.mp-pool:hover {
+  border-color: #6ee7b7;
+  box-shadow:
+    0 0 34px rgba(52, 211, 153, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.mp-pool:focus-visible,
+.mp-more:focus-visible,
+.mp-drawer-close:focus-visible {
+  outline: 2px solid #6ee7b7;
+  outline-offset: 2px;
+}
+
+.mp-pool-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid rgba(52, 211, 153, 0.55);
+  border-radius: 50%;
+  background: rgba(52, 211, 153, 0.18);
+  color: #a7f3d0;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+  text-shadow: 0 0 10px var(--mp-emerald);
+}
+
+.mp-pool-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 0;
+  text-align: left;
+}
+
+.mp-pool-text b {
+  overflow: hidden;
+  max-width: 100%;
+  color: #ecfdf5;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mp-pool-text i {
+  overflow: hidden;
+  max-width: 100%;
+  color: #6ee7b7;
+  font-size: 9px;
+  font-style: normal;
+  line-height: 1.2;
+  opacity: 0.78;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mp-pool-count {
+  flex: none;
+  min-width: 30px;
+  color: #ffffff;
+  font-family: var(--mp-mono);
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1;
+  text-align: center;
+  text-shadow: 0 0 16px rgba(52, 211, 153, 0.72);
+}
+
+.mp-more {
+  position: absolute;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 172px;
+  height: 42px;
+  border: 1px dashed rgba(125, 145, 255, 0.4);
+  border-radius: 999px;
+  background: rgba(10, 16, 44, 0.56);
+  color: #a5b4fc;
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+  transform: translateX(-50%);
+  transition: border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.mp-more b {
+  color: #c7d2fe;
+  font-family: var(--mp-mono);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  text-shadow: 0 0 12px rgba(129, 140, 248, 0.6);
+}
+
+.mp-more span {
+  font-size: 10px;
+  letter-spacing: 0.04em;
+}
+
+.mp-more:hover {
+  border-color: rgba(125, 211, 252, 0.72);
+  background: rgba(22, 32, 78, 0.82);
+  box-shadow: 0 0 22px rgba(56, 189, 248, 0.16);
+}
+
 .mp-dock-empty {
   position: absolute;
   width: 196px;
@@ -761,6 +947,251 @@
   text-transform: uppercase;
   transform: translateX(-50%);
   white-space: nowrap;
+}
+
+/* ---- searchable model grid drawer ---------------------------------------- */
+
+.mp-drawer-backdrop {
+  position: absolute;
+  z-index: 30;
+  inset: 0;
+  border-radius: 18px;
+  background: rgba(3, 6, 18, 0.46);
+  backdrop-filter: blur(2px);
+}
+
+.mp-drawer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 31;
+  display: flex;
+  flex-direction: column;
+  width: min(392px, 94%);
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid rgba(125, 145, 255, 0.3);
+  border-radius: 20px;
+  background:
+    radial-gradient(320px 170px at 100% 0%, rgba(129, 140, 248, 0.24), transparent 72%),
+    linear-gradient(180deg, rgba(15, 22, 56, 0.985) 0%, rgba(8, 12, 34, 0.985) 100%);
+  box-shadow:
+    -24px 0 60px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  color: #e9edff;
+}
+
+.mp-drawer-head {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 16px 16px 12px;
+}
+
+.mp-drawer-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.mp-drawer-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #7dd3fc;
+  font-family: var(--mp-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.mp-drawer-kicker i {
+  color: #46537d;
+  font-style: normal;
+}
+
+.mp-drawer-heading h3 {
+  margin: 0;
+  color: #ffffff;
+  font-size: 19px;
+  font-weight: 720;
+  letter-spacing: -0.01em;
+  line-height: 1.22;
+}
+
+.mp-drawer-heading p {
+  margin: 0;
+  color: #8b96bd;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.mp-drawer-close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid rgba(125, 145, 255, 0.2);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.05);
+  color: #cbd5ff;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.mp-drawer-close:hover {
+  border-color: rgba(125, 145, 255, 0.46);
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+.mp-drawer-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 9px;
+  padding: 0 16px 12px;
+}
+
+.mp-drawer-search {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 34px;
+  padding: 0 11px;
+  border: 1px solid rgba(125, 145, 255, 0.24);
+  border-radius: 10px;
+  outline: none;
+  background: rgba(6, 10, 28, 0.72);
+  color: #f4f6ff;
+  font: inherit;
+  font-size: 11px;
+}
+
+.mp-drawer-search::placeholder {
+  color: #64729b;
+}
+
+.mp-drawer-search:focus {
+  border-color: rgba(34, 211, 238, 0.62);
+  box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.16);
+}
+
+.mp-drawer-showing {
+  flex: none;
+  color: #7f8bb2;
+  font-family: var(--mp-mono);
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+.mp-drawer-grid {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 14px 16px;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(129, 140, 248, 0.4) transparent;
+}
+
+.mp-drawer-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  min-width: 0;
+  padding: 8px 8px 7px 9px;
+  border: 1px solid color-mix(in srgb, var(--mp-accent) 36%, transparent);
+  border-radius: 11px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--mp-accent) 13%, rgba(12, 18, 48, 0.92)) 0%,
+    rgba(8, 13, 36, 0.94) 100%
+  );
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.mp-drawer-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-top: 4px;
+  border-radius: 50%;
+  background: var(--mp-accent, var(--mp-accent-default));
+  box-shadow: 0 0 9px var(--mp-accent, var(--mp-accent-default));
+}
+
+.mp-drawer-item-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.mp-drawer-item-text b {
+  overflow: hidden;
+  color: #f8faff;
+  font-family: var(--mp-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mp-drawer-item-text i {
+  overflow: hidden;
+  color: color-mix(in srgb, var(--mp-accent) 72%, #dbeafe);
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mp-drawer-item-text em {
+  overflow: hidden;
+  color: #7683ab;
+  font-family: var(--mp-mono);
+  font-size: 8px;
+  font-style: normal;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mp-drawer-count {
+  flex: none;
+  padding: 1px 4px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--mp-accent) 20%, transparent);
+  color: #ffffff;
+  font-family: var(--mp-mono);
+  font-size: 8.5px;
+  font-weight: 700;
+}
+
+.mp-drawer-empty {
+  grid-column: 1 / -1;
+  padding: 36px 0 12px;
+  color: #7f8bb2;
+  font-size: 11px;
+  text-align: center;
 }
 
 /* ---- real execution footer ------------------------------------------------ */
@@ -876,7 +1307,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   .mp-account-tab,
-  .mp-chip {
+  .mp-chip,
+  .mp-pool,
+  .mp-more,
+  .mp-drawer-close {
     transition: none !important;
   }
 }
