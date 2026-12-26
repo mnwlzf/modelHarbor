@@ -45,6 +45,20 @@ export interface CanvasItem {
   tone: CanvasTone;
 }
 
+/**
+ * FR-UI-044: one real active-probe execution in the snapshot's last-hour window.
+ * The pipeline view uses these records as the moving labels on the shared line.
+ */
+export interface CanvasExecutionEvent {
+  id: number;
+  tokenId: number;
+  model: string;
+  protocol: string;
+  status: string;
+  at: string;
+  atMs: number;
+}
+
 export interface CanvasFlow {
   id: string;
   siteId: number;
@@ -54,8 +68,10 @@ export interface CanvasFlow {
   total: number;
   nodes: CanvasNode[];
   itemsFor: Record<string, Record<string, CanvasItem[]>>;
-  /** Account-level flow: its model-level flows for the FR-UI-044 tab. */
+  /** Account-level flow: its model chips for the FR-UI-044 pipeline view. */
   modelFlows?: CanvasModelFlow[];
+  /** Real active executions in the last hour up to the snapshot instant. */
+  executions?: CanvasExecutionEvent[];
 }
 
 /**

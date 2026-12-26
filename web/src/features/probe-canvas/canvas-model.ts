@@ -21,6 +21,7 @@ import {
 } from '../probe-ledger/probe-ledger-model.ts';
 import type { LedgerModel, LedgerTarget } from '../probe-ledger/probe-ledger-model.ts';
 import type {
+  CanvasExecutionEvent,
   CanvasItem,
   CanvasFlow,
   CanvasModelFlow,
@@ -1295,6 +1296,31 @@ function collectModelFlows(
 }
 
 /**
+ * FR-UI-044: raw active execution records of one account slice, sorted in real
+ * time order. The pipeline view animates these real events along the shared line;
+ * the same last-hour window and first-tier exclusion as node 04 apply here.
+ */
+function collectExecutionEvents(ledger: ProbeFlowLedger, at: number): CanvasExecutionEvent[] {
+  const events: CanvasExecutionEvent[] = [];
+  for (const event of ledger.recentEvents ?? []) {
+    if (event.tier === 'first') continue;
+    const atMs = parseMs(event.at);
+    if (!Number.isFinite(atMs) || atMs < at - HOUR_MS || atMs > at) continue;
+    events.push({
+      id: event.id,
+      tokenId: event.tokenId,
+      model: event.model,
+      protocol: event.protocol,
+      status: event.status,
+      at: event.at,
+      atMs,
+    });
+  }
+  events.sort((a, b) => a.atMs - b.atMs || a.id - b.id);
+  return events;
+}
+
+/**
  * FR-UI-042: the page-level model keeps the aggregate process for compatibility,
  * and adds one independent flow per real `(site, account)` pair. Each flow is
  * derived by the same pure classifier on a tightly scoped slice of the ledger,
@@ -1327,6 +1353,7 @@ export function buildCanvasModel(
         nodes: scoped.nodes,
         itemsFor: scoped.itemsFor,
         modelFlows: collectModelFlows(scopedLedger, scope, at, keySources, options),
+        executions: collectExecutionEvents(scopedLedger, at),
       };
     })
     .filter((flow) => flow.total > 0)

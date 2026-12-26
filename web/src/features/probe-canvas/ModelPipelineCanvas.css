@@ -1,0 +1,542 @@
+/* FR-UI-044: shared account pipeline — every model is a chip parked at the
+   station its real evidence state puts it on. There is NO looping or simulated
+   motion: a chip only transitions when a newer snapshot changes its station.
+   Every colour comes from a local --mp-* variable; [data-theme="dark"] swaps
+   the palette together with the console. */
+
+.mp {
+  --mp-canvas: #f2f0fa;
+  --mp-dot: rgba(103, 88, 190, 0.2);
+  --mp-card: rgba(255, 255, 255, 0.8);
+  --mp-card-strong: #ffffff;
+  --mp-border: rgba(105, 93, 181, 0.22);
+  --mp-hair: rgba(108, 96, 184, 0.14);
+  --mp-text: #211b47;
+  --mp-text-strong: #171233;
+  --mp-text-2: #4f4777;
+  --mp-text-3: #6a6190;
+  --mp-text-4: #8279a5;
+  --mp-edge: #6757d4;
+  --mp-focus: #5a48d6;
+  --mp-good: #189c77;
+  --mp-danger: #d2554e;
+  --mp-warning: #cc8a24;
+  --mp-info: #3f8ecb;
+  --mp-accent-default: #6c5ce7;
+  --mp-muted: #948cac;
+  --mp-shadow: 0 10px 28px rgba(50, 40, 120, 0.14);
+  --mp-card-shadow: 0 6px 18px rgba(50, 40, 120, 0.08);
+  --mp-belt-bg: linear-gradient(180deg, #ebe7fc 0%, #dcd6f6 100%);
+  --mp-belt-border: rgba(105, 93, 181, 0.26);
+  --mp-belt-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 6px 16px rgba(50, 40, 120, 0.12);
+  --mp-node-border: rgba(105, 93, 181, 0.24);
+  --mp-node-glow: rgba(124, 108, 255, 0.1);
+  --mp-node-shadow: 0 8px 20px rgba(50, 40, 120, 0.1);
+  --mp-chip-bg: #ffffff;
+  --mp-chip-border: rgba(105, 93, 181, 0.22);
+  --mp-chip-shadow: 0 4px 10px rgba(50, 40, 120, 0.1);
+  --mp-scroll-thumb: rgba(108, 92, 231, 0.28);
+
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px;
+  border: 1px solid var(--mp-border);
+  border-radius: 22px;
+  background-color: var(--mp-canvas);
+  background-image:
+    radial-gradient(circle at 78% -8%, rgba(124, 108, 255, 0.16), transparent 38%),
+    radial-gradient(circle at 10% 112%, rgba(64, 142, 230, 0.12), transparent 34%),
+    radial-gradient(var(--mp-dot) 1px, transparent 1px);
+  background-size: auto, auto, 24px 24px;
+  box-shadow: var(--mp-shadow);
+  color: var(--mp-text);
+  font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: 12px;
+  line-height: 1.4;
+  box-sizing: border-box;
+  scrollbar-color: var(--mp-scroll-thumb) transparent;
+}
+
+[data-theme="dark"] .mp {
+  --mp-canvas: #12102c;
+  --mp-dot: rgba(180, 166, 248, 0.18);
+  --mp-card: rgba(28, 24, 62, 0.82);
+  --mp-card-strong: #1f1b46;
+  --mp-border: rgba(180, 166, 248, 0.18);
+  --mp-hair: rgba(180, 166, 248, 0.12);
+  --mp-text: #e9e4ff;
+  --mp-text-strong: #ffffff;
+  --mp-text-2: #c7bfe6;
+  --mp-text-3: #a79fc8;
+  --mp-text-4: #8f87b3;
+  --mp-edge: #8b7dff;
+  --mp-focus: #b2a6ff;
+  --mp-good: #39b887;
+  --mp-danger: #e36a62;
+  --mp-warning: #e2a13f;
+  --mp-info: #4e9ed9;
+  --mp-accent-default: #7669ff;
+  --mp-muted: #aaa3c0;
+  --mp-shadow: 0 12px 32px rgba(4, 2, 16, 0.42);
+  --mp-card-shadow: 0 8px 22px rgba(4, 2, 16, 0.36);
+  --mp-belt-bg: linear-gradient(180deg, rgba(86, 74, 160, 0.55) 0%, rgba(52, 44, 112, 0.68) 100%);
+  --mp-belt-border: rgba(180, 166, 248, 0.26);
+  --mp-belt-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 8px 22px rgba(6, 4, 22, 0.4);
+  --mp-node-border: rgba(180, 166, 248, 0.2);
+  --mp-node-glow: rgba(124, 108, 255, 0.14);
+  --mp-node-shadow: 0 10px 24px rgba(6, 4, 22, 0.42);
+  --mp-chip-bg: rgba(38, 33, 84, 0.94);
+  --mp-chip-border: rgba(180, 166, 248, 0.2);
+  --mp-chip-shadow: 0 6px 14px rgba(6, 4, 22, 0.35);
+  --mp-scroll-thumb: rgba(170, 155, 255, 0.32);
+}
+
+.mp *,
+.mp *::before,
+.mp *::after {
+  box-sizing: border-box;
+}
+
+.mp-tone-good { --mp-accent: var(--mp-good); --mp-accent-ink: color-mix(in srgb, var(--mp-good) 78%, var(--mp-text-strong)); }
+.mp-tone-danger { --mp-accent: var(--mp-danger); --mp-accent-ink: color-mix(in srgb, var(--mp-danger) 78%, var(--mp-text-strong)); }
+.mp-tone-warning { --mp-accent: var(--mp-warning); --mp-accent-ink: color-mix(in srgb, var(--mp-warning) 78%, var(--mp-text-strong)); }
+.mp-tone-info { --mp-accent: var(--mp-info); --mp-accent-ink: color-mix(in srgb, var(--mp-info) 78%, var(--mp-text-strong)); }
+.mp-tone-accent { --mp-accent: var(--mp-accent-default); --mp-accent-ink: color-mix(in srgb, var(--mp-accent-default) 78%, var(--mp-text-strong)); }
+.mp-tone-muted { --mp-accent: var(--mp-muted); --mp-accent-ink: var(--mp-text-3); }
+
+/* ---- account section ----------------------------------------------------- */
+
+.mp-account {
+  position: relative;
+  flex: none;
+  min-width: 0;
+  padding: 12px 14px 10px;
+  border: 1px solid var(--mp-border);
+  border-radius: 18px;
+  background: var(--mp-card);
+  box-shadow: var(--mp-card-shadow);
+}
+
+.mp-account-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  min-width: 0;
+}
+
+.mp-account-index {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 23px;
+  padding: 0 6px;
+  border: 1px solid color-mix(in srgb, var(--mp-edge) 30%, transparent);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--mp-edge) 12%, transparent);
+  color: var(--mp-edge);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  line-height: 1;
+}
+
+.mp-account-title {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.mp-account-overline {
+  color: var(--mp-text-4);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+}
+
+.mp-account-title h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--mp-text-strong);
+  font-size: 15px;
+  font-weight: 720;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+
+.mp-account-stats {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.mp-stat-pill,
+.mp-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--mp-border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--mp-card-strong) 72%, transparent);
+  color: var(--mp-text-3);
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.mp-live-pill {
+  border-color: color-mix(in srgb, var(--mp-good) 34%, transparent);
+  background: color-mix(in srgb, var(--mp-good) 10%, transparent);
+  color: var(--mp-good);
+  font-weight: 650;
+}
+
+.mp-live-pill i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--mp-good);
+}
+
+/* ---- shared belt and stations -------------------------------------------- */
+
+.mp-line {
+  margin-top: 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+
+.mp-line-inner {
+  position: relative;
+  min-width: 1080px;
+  padding: 8px 0 0;
+}
+
+.mp-belt {
+  position: absolute;
+  z-index: 1;
+  top: 92px;
+  left: calc(10% - 12px);
+  right: calc(10% - 12px);
+  height: 40px;
+  overflow: hidden;
+  border: 1px solid var(--mp-belt-border);
+  border-radius: 999px;
+  background: var(--mp-belt-bg);
+  box-shadow: var(--mp-belt-shadow);
+}
+
+.mp-belt-dash {
+  position: absolute;
+  top: 50%;
+  right: 14px;
+  left: 14px;
+  height: 4px;
+  margin-top: -2px;
+  border-radius: 4px;
+  background-image: repeating-linear-gradient(90deg, var(--mp-edge) 0 10px, transparent 10px 22px);
+  background-size: 22px 4px;
+  opacity: 0.5;
+}
+
+.mp-stations {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: start;
+  gap: 10px;
+}
+
+.mp-station {
+  min-width: 0;
+  padding: 0 6px;
+}
+
+.mp-station-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  height: 76px;
+  overflow: hidden;
+  padding: 10px 14px 9px 17px;
+  border: 1px solid var(--mp-node-border);
+  border-radius: 14px;
+  background:
+    radial-gradient(circle at 100% 0%, var(--mp-node-glow), transparent 48%),
+    var(--mp-card-strong);
+  box-shadow: var(--mp-node-shadow);
+}
+
+.mp-station-card::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3px;
+  background: var(--mp-accent, var(--mp-accent-default));
+  content: "";
+}
+
+.mp-station-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.mp-station-num {
+  color: var(--mp-text-4);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: 0.05em;
+  line-height: 1;
+}
+
+.mp-station-name {
+  overflow: hidden;
+  color: var(--mp-text-strong);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mp-station-metric {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--mp-text-strong);
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 750;
+  line-height: 1.1;
+}
+
+.mp-station-unit {
+  color: var(--mp-text-3);
+  font-size: 9.5px;
+  font-weight: 560;
+  white-space: nowrap;
+}
+
+/* ---- real-time model chips ----------------------------------------------- */
+
+.mp-chip-layer {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  pointer-events: none;
+}
+
+.mp-chip {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: 152px;
+  height: 38px;
+  min-width: 0;
+  padding: 4px 7px 4px 8px;
+  border: 1px solid var(--mp-chip-border);
+  border-radius: 10px;
+  background: var(--mp-chip-bg);
+  box-shadow: var(--mp-chip-shadow);
+  color: var(--mp-text);
+  pointer-events: auto;
+  transform: translateX(-50%);
+  transition:
+    left 0.95s cubic-bezier(0.22, 0.8, 0.24, 1),
+    top 0.95s cubic-bezier(0.22, 0.8, 0.24, 1),
+    border-color 0.16s ease,
+    box-shadow 0.16s ease,
+    background-color 0.2s ease;
+  will-change: left, top;
+}
+
+.mp-chip:hover {
+  z-index: 5;
+  border-color: var(--mp-edge);
+  box-shadow: 0 10px 20px color-mix(in srgb, var(--mp-edge) 24%, transparent);
+}
+
+.mp-chip-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--mp-accent, var(--mp-accent-default));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--mp-accent, var(--mp-accent-default)) 16%, transparent);
+}
+
+.mp-chip-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.mp-chip-model {
+  overflow: hidden;
+  max-width: 100%;
+  color: var(--mp-text-strong);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mp-chip-state {
+  overflow: hidden;
+  max-width: 100%;
+  color: var(--mp-text-3);
+  font-size: 9px;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mp-chip-count {
+  flex: none;
+  align-self: flex-start;
+  padding: 1px 4px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--mp-accent, var(--mp-accent-default)) 14%, transparent);
+  color: var(--mp-accent-ink, var(--mp-text-3));
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.mp-dock-empty {
+  position: absolute;
+  top: 106px;
+  width: 164px;
+  overflow: hidden;
+  color: var(--mp-text-4);
+  font-size: 9px;
+  line-height: 1.45;
+  opacity: 0.6;
+  text-align: center;
+  text-overflow: ellipsis;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+/* ---- footer facts -------------------------------------------------------- */
+
+.mp-account-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--mp-hair);
+  color: var(--mp-text-3);
+  font-size: 9.5px;
+  line-height: 1.5;
+}
+
+.mp-exec-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.mp-legend-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--mp-muted);
+}
+
+.mp-legend-dot.is-passed { background: var(--mp-good); }
+.mp-legend-dot.is-failed { background: var(--mp-danger); }
+.mp-legend-dot.is-retry { background: var(--mp-warning); }
+
+.mp-latest-event {
+  color: var(--mp-text-4);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 9px;
+}
+
+/* ---- empty state --------------------------------------------------------- */
+
+.mp-empty-shell {
+  align-items: center;
+  justify-content: center;
+}
+
+.mp-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  color: var(--mp-text-3);
+  font-size: 11px;
+  text-align: center;
+}
+
+.mp-empty p {
+  margin: 0;
+}
+
+.mp-empty-mark {
+  width: 46px;
+  height: 46px;
+  border: 1px dashed var(--mp-border);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--mp-edge) 8%, transparent);
+}
+
+@media (max-width: 720px) {
+  .mp {
+    padding: 10px;
+  }
+
+  .mp-account-stats {
+    margin-left: 0;
+  }
+}
+
+/* No looping motion exists. Only a real snapshot state change moves a chip;
+   reduced-motion users get an instant position update instead of a glide. */
+@media (prefers-reduced-motion: reduce) {
+  .mp-chip {
+    transition: none !important;
+  }
+}

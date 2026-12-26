@@ -461,41 +461,6 @@
   white-space: nowrap;
 }
 
-/* FR-UI-044: model-level flows inside one account section. */
-.mf-account-row {
-  gap: 7px;
-}
-
-.mf-account-row-overline {
-  flex: none;
-  color: var(--mf-accent-ink);
-  font-size: 8.5px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  line-height: 1.2;
-}
-
-.mf-model-label {
-  gap: 3px;
-}
-
-.mf-model-label .mf-account-name {
-  font-family: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, "Liberation Mono", monospace;
-  font-size: 12px;
-  letter-spacing: -0.02em;
-}
-
-.mf-model-protocols {
-  overflow: hidden;
-  max-width: 100%;
-  color: var(--mf-text-3);
-  font-family: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, "Liberation Mono", monospace;
-  font-size: 8.5px;
-  line-height: 1.3;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* ---- stage nodes --------------------------------------------------------- */
 
 .mf-node {

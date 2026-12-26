@@ -34,6 +34,9 @@ const MULTI_FLOW_CANVAS = 'features/probe-canvas/MultiFlowCanvas.tsx';
 const MULTI_FLOW_CANVAS_CSS = 'features/probe-canvas/MultiFlowCanvas.css';
 const CANVAS_MODEL = 'features/probe-canvas/canvas-model.ts';
 const CANVAS_CONTRACT = 'features/probe-canvas/canvas-contract.ts';
+const MODEL_PIPELINE = 'features/probe-canvas/ModelPipelineCanvas.tsx';
+const MODEL_PIPELINE_CSS = 'features/probe-canvas/ModelPipelineCanvas.css';
+const PIPELINE_MODEL = 'features/probe-canvas/pipeline-model.ts';
 
 function source(relative: string): string {
   return readFileSync(join(srcRoot, relative), 'utf8');
@@ -95,6 +98,9 @@ const canvasSource = source(MULTI_FLOW_CANVAS);
 const canvasCss = source(MULTI_FLOW_CANVAS_CSS);
 const modelSource = source(CANVAS_MODEL);
 const contractSource = source(CANVAS_CONTRACT);
+const pipelineSource = source(MODEL_PIPELINE);
+const pipelineCss = source(MODEL_PIPELINE_CSS);
+const pipelineModelSource = source(PIPELINE_MODEL);
 const ledgerPageSource = source('features/probe-ledger/ProbeLedgerPage.tsx');
 const appSource = source('app/App.tsx');
 const shellSource = source('app/AppShell.tsx');
@@ -319,13 +325,15 @@ test('the canvas page reads only ledger + keySources and derives the view throug
   );
   assert.equal(apiMembers.length, 2, 'each read-only endpoint is wired exactly once');
 
-  // Same query keys / polling cadence as the ledger, so both tabs share one snapshot.
+  // Same query keys as the ledger so every view shares one snapshot. The account canvas
+  // keeps 30s polling; the real-time model pipeline asks for a fresher 5s snapshot.
   assert.match(pageSource, /queryKey: \['probe-flow-ledger'\]/);
   assert.match(pageSource, /queryKey: \['key-sources'\]/);
   assert.match(pageSource, /queryFn: api\.probeFlowLedger/);
   assert.match(pageSource, /queryFn: api\.keySources/);
-  assert.match(pageSource, /refetchInterval: 30_000/);
-  assert.equal((pageSource.match(/refetchInterval: 30_000/g) ?? []).length, 1, 'only the ledger poll carries the 30s interval');
+  assert.match(pageSource, /export const MODEL_PIPELINE_POLL_MS = 5_000;/);
+  assert.match(pageSource, /refetchInterval: isModelView \? MODEL_PIPELINE_POLL_MS : 30_000/);
+  assert.equal((pageSource.match(/refetchInterval:/g) ?? []).length, 1, 'only the ledger poll carries a refresh interval');
 
   // The model is built from both snapshot sources + runtime tz/locale, then the page
   // filters only the visible account or model flows and hands that derived model to
@@ -336,8 +344,9 @@ test('the canvas page reads only ledger + keySources and derives the view throug
   );
   assert.match(
     pageSource,
-    /<MultiFlowCanvas model=\{filteredModel\} view=\{isModelView \? 'model' : 'account'\} \/>/,
+    /<MultiFlowCanvas model=\{filteredModel\} \/>/,
   );
+  assert.match(pageSource, /<ModelPipelineCanvas model=\{filteredModel\} \/>/);
   assert.match(pageSource, /const allFlows = useMemo\(\(\) => model\?\.flows \?\? \[\], \[model\]\);/);
   assert.match(pageSource, /const allModelFlows = useMemo/);
   assert.match(pageSource, /const visibleAccountFlows = useMemo/);
@@ -446,10 +455,7 @@ test('FR-UI-042: one flow spreads across alternating rows, separated into site s
   assert.match(canvasSource, /const SITE_HEADER_H = 46;/);
   assert.match(canvasSource, /y: startY \+ SITE_HEADER_H \+ flowIndex \* \(LANE_H \+ LANE_GAP\)/);
   assert.match(canvasSource, /const height =\s*SITE_HEADER_H \+/);
-  assert.match(
-    canvasSource,
-    /className=\{`mf-site-group mf-site-tone-\$\{group\.accent\}\$\{group\.modelView \? ' mf-model-group' : ''\}`\}/,
-  );
+  assert.match(canvasSource, /className=\{`mf-site-group mf-site-tone-\$\{group\.accent\}`\}/);
   assert.match(canvasSource, /className=\{`mf-lane\$\{laneActive \? ' is-active' : ''\}`\}/);
   assert.match(canvasSource, /className="mf-lane-rail"/);
   assert.match(canvasSource, /className="mf-site-badge"/);
@@ -564,47 +570,64 @@ test('canvas budget reads active-probe siteProbeUsage and the saved activeSiteRa
   assert.match(store, /WHERE kind = 'probe' AND at_ms >= \?/);
 });
 
-test('FR-UI-044: the model-flow tab renders one account section per account and one lane per model', () => {
-  // Page: a real third tab that derives model flows from the same snapshot and filters
-  // them by site + account without any extra API call.
+test('FR-UI-044: the 模型全流程 tab is one shared real-time pipeline per account, not a flow per model', () => {
+  // Page: a real third tab on the same snapshot; the model view renders the pipeline
+  // component for each visible account line and polls fresh snapshots every 5s.
   assert.match(pageSource, /export default function ProbeCanvasPage\(\{ view = 'account' \}: ProbeCanvasPageProps\)/);
   assert.match(pageSource, /const isModelView = view === 'model';/);
-  assert.match(pageSource, /const allModelFlows = useMemo/);
-  assert.match(pageSource, /const visibleModelFlows = useMemo/);
-  assert.match(pageSource, /const visibleFlows = isModelView \? visibleModelFlows : visibleAccountFlows;/);
-  assert.match(pageSource, /isModelView \? t\('canvas\.models\.title'\) : t\('canvas\.title'\)/);
-  assert.match(pageSource, /isModelView \? t\('canvas\.models\.tag'\) : t\('canvas\.tag'\)/);
-  assert.match(pageSource, /isModelView \? t\('canvas\.models\.subtitle'\) : t\('canvas\.subtitle'\)/);
+  assert.match(pageSource, /export const MODEL_PIPELINE_POLL_MS = 5_000;/);
+  assert.match(pageSource, /refetchInterval: isModelView \? MODEL_PIPELINE_POLL_MS : 30_000/);
+  assert.match(pageSource, /import \{ ModelPipelineCanvas \} from '@\/features\/probe-canvas\/ModelPipelineCanvas';/);
+  assert.match(pageSource, /const visibleFlows = visibleAccountFlows;/);
+  assert.match(pageSource, /<ModelPipelineCanvas model=\{filteredModel\} \/>/);
+  assert.match(pageSource, /<MultiFlowCanvas model=\{filteredModel\} \/>/);
   assert.match(pageSource, /t\('canvas\.filters\.summaryModels', \{/);
-  assert.match(pageSource, /view=\{isModelView \? 'model' : 'account'\}/);
+  assert.match(pageSource, /isModelView \? t\('canvas\.models\.title'\) : t\('canvas\.title'\)/);
 
-  // Canvas: model view groups by real account and labels each lane by the routing model.
-  assert.match(canvasSource, /view\?: 'account' \| 'model';/);
-  assert.match(canvasSource, /const isModelView = canvasView === 'model';/);
-  assert.match(canvasSource, /function buildModelLayout\(/);
-  assert.match(canvasSource, /const key = `\$\{flow\.siteId\}:\$\{flow\.accountId\}`;/);
-  assert.match(canvasSource, /group\.modelView \? ' mf-model-group' : ''/);
-  assert.match(canvasSource, /className="mf-site-row mf-account-row"/);
-  assert.match(canvasSource, /\{group\.siteName\} \/ \{group\.accountName\}/);
-  assert.match(canvasSource, /t\('canvas\.flow\.accountModels', \{ count: group\.flows\.length \}\)/);
-  assert.match(canvasSource, /className="mf-account-label mf-model-label"/);
-  assert.match(canvasSource, /\{t\('canvas\.flow\.modelOverline'\)\}/);
-  assert.match(canvasSource, /\{modelFlow\.model\}/);
-  assert.match(canvasSource, /\(modelFlow\.protocols \?\? \[\]\)\.join\(' \/ '\)/);
-  assert.match(canvasSource, /t\('canvas\.flow\.modelKeys', \{ count: modelFlow\.tokenCount \?\? 0 \}\)/);
-  assert.match(canvasSource, /t\('canvas\.flow\.statusModels', \{/);
-  assert.match(canvasSource, /t\('canvas\.flow\.modelInspectorKicker'\)/);
-  assert.match(canvasSource, /t\('canvas\.labels\.emptyFilterModels'\)/);
-  assert.match(canvasSource, /t\('canvas\.labels\.modelCanvasAria'\)/);
-  assert.match(canvasSource, /isModelView \? buildModelLayout\(flowList, model\.siteBudgets\) : buildLayout\(flowList, model\.siteBudgets\)/);
+  // Pure pipeline model: one shared line, one real station per model.
+  assert.match(pipelineModelSource, /export const PIPELINE_STATION_IDS: readonly CanvasNodeId\[\] = \[/);
+  assert.match(pipelineModelSource, /export function chipPosition\(flow: CanvasModelFlow\): ChipPosition/);
+  assert.match(pipelineModelSource, /export function buildPipelineAccounts\(flows: readonly CanvasFlow\[\]\): PipelineAccount\[\]/);
+  assert.match(pipelineModelSource, /if \(count\('gates', 'budget'\) > 0\) return at\('gates', 'budget'\);/);
+  assert.match(pipelineModelSource, /if \(count\('gates', 'site_gate'\) > 0\) return at\('gates', 'site_gate'\);/);
+  assert.match(pipelineModelSource, /if \(count\('gates', 'account'\) > 0\) return at\('gates', 'account'\);/);
+  assert.match(pipelineModelSource, /if \(queue\.p0 > 0\) return at\('queue', 'p0'\);/);
+  assert.match(pipelineModelSource, /if \(count\('next', 'traffic_fresh'\) > 0\) return at\('next', 'traffic_fresh'\);/);
+  assert.match(pipelineModelSource, /if \(count\('next', 'healthy'\) > 0\) return at\('next', 'healthy'\);/);
+  assert.match(pipelineModelSource, /if \(flow\.total > 0 && count\('entry', 'disabled'\) === flow\.total\) return at\('entry', 'disabled'\);/);
+  assert.match(pipelineModelSource, /if \(modelFlow\.total <= 0\) continue;/);
+  assert.match(pipelineModelSource, /const events = \[\.\.\.\(flow\.executions \?\? \[\]\)\]/);
 
-  // Model lanes reuse the same stage nodes, edges and inspector; CSS only adds the
-  // model label typography and account-row overline on top of theme variables.
-  assert.match(cssRule(canvasCss, '.mf-account-row-overline'), /var\(--mf-accent-ink\)/);
-  assert.match(cssRule(canvasCss, '.mf-model-protocols'), /var\(--mf-text-3\)/);
-  assert.match(cssRule(canvasCss, '.mf-model-label .mf-account-name'), /font-family:\s*ui-monospace/);
-  assert.equal(/#fff(?:fff)?\b/.test(canvasSource), false);
+  // Component: one shared belt per account, chips are absolute at real station centers,
+  // only a real station change moves the same chip; no timers, no loop, no replay tokens.
+  assert.match(pipelineSource, /export function ModelPipelineCanvas\(/);
+  assert.match(pipelineSource, /buildPipelineAccounts\(model\.flows \?\? \[\]\)/);
+  assert.match(pipelineSource, /const accounts = useMemo\(\(\) => buildPipelineAccounts/);
+  assert.match(pipelineSource, /PIPELINE_STATION_IDS\.map\(\(station\) =>/);
+  assert.match(pipelineSource, /className="mp-chip-layer"/);
+  assert.match(pipelineSource, /const row = dock\.indexOf\(chip\);/);
+  assert.match(pipelineSource, /left: `\$\{STATION_CENTERS\[chip\.station\]\}%`/);
+  assert.match(pipelineSource, /top: PIPELINE_DOCK_TOP \+ row \* PIPELINE_CHIP_ROW_STEP/);
+  assert.match(pipelineSource, /key=\{chip\.id\}/);
+  assert.match(pipelineSource, /canvas\.models\.liveNow/);
+  assert.match(pipelineSource, /canvas\.models\.executionSummary/);
+  assert.match(pipelineSource, /canvas\.models\.latestEvent/);
+  assert.match(pipelineSource, /canvas\.labels\.modelCanvasAria/);
+  assert.match(pipelineSource, /canvas\.labels\.emptyFilterModels/);
+  assert.equal(/\bsetInterval\(|\brequestAnimationFrame\(|animationDelay|eventToken|replayCycle|REPLAY_SECONDS/.test(pipelineSource), false, 'the pipeline must not loop or replay anything');
+  assert.equal(/(?:useQuery|useMutation|\bapi\.|XMLHttpRequest|axios|sendBeacon)/.test(pipelineSource), false, 'pipeline presentation must stay pure');
+  assert.equal(/\bfetch\(/.test(pipelineSource), false);
+  assert.equal(/(?:useQuery|useMutation|\bapi\.|XMLHttpRequest|axios|sendBeacon)/.test(pipelineModelSource), false, 'pipeline model must stay pure');
 
+  // CSS: no @keyframes / animation declarations at all (only real-state transitions);
+  // belt + chip layer share the geometry constants; both themes come from --mp-* vars.
+  assert.equal(/@keyframes|animation(?:-name)?\s*:/.test(pipelineCss), false, 'there must be no looping animation in the pipeline CSS');
+  assert.match(pipelineCss, /\.mp-chip[\s\S]*?transition:[\s\S]*?left 0\.95s cubic-bezier[\s\S]*?top 0\.95s cubic-bezier/);
+  assert.match(pipelineCss, /\.mp-chip-layer[\s\S]*?position:\s*absolute[\s\S]*?pointer-events:\s*none/);
+  assert.match(cssRule(pipelineCss, '.mp-belt'), /left:\s*calc\(10% - 12px\)/);
+  assert.match(pipelineCss, /\[data-theme="dark"\] \.mp \{[\s\S]*?--mp-canvas:\s*#12102c/);
+  assert.equal((pipelineCss.match(/--mp-canvas:/g) ?? []).length, 2);
+  assert.match(pipelineCss, /@media \(prefers-reduced-motion: reduce\)[\s\S]*?transition:\s*none !important/);
   for (const language of ['zh-CN', 'en-US'] as const) {
     const messages = locale(language, 'probeWorkspace');
     for (const key of [
@@ -612,22 +635,23 @@ test('FR-UI-044: the model-flow tab renders one account section per account and 
       'canvas.models.title',
       'canvas.models.tag',
       'canvas.models.subtitle',
+      'canvas.models.liveNow',
+      'canvas.models.chipsAria',
+      'canvas.models.executeHint',
+      'canvas.models.executionSummary',
+      'canvas.models.latestEvent',
+      'canvas.models.noEvents',
       'canvas.labels.modelCanvasAria',
       'canvas.labels.emptyFilterModels',
-      'canvas.flow.statusModels',
-      'canvas.flow.modelInspectorKicker',
       'canvas.flow.accountModels',
-      'canvas.flow.modelOverline',
       'canvas.flow.modelKeys',
       'canvas.filters.summaryModels',
     ]) {
       assert.ok(hasKey(messages, key), `${language}: missing ${key}`);
     }
-    assert.deepEqual(
-      headlinePlaceholders(messages.canvas.filters.summaryModels),
-      ['accounts', 'total', 'visible'],
-    );
-    assert.deepEqual(headlinePlaceholders(messages.canvas.flow.statusModels), ['accounts', 'flows']);
+    assert.deepEqual(headlinePlaceholders(messages.canvas.filters.summaryModels), ['accounts', 'total', 'visible']);
+    assert.deepEqual(headlinePlaceholders(messages.canvas.models.executionSummary), ['events', 'failed', 'passed', 'retry']);
+    assert.deepEqual(headlinePlaceholders(messages.canvas.models.latestEvent), ['model', 'status', 'time']);
   }
 });
 

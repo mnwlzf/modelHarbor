@@ -7,6 +7,7 @@ import { api } from '@/api/endpoints';
 import { useRuntime } from '@/app/runtime';
 import { buildCanvasModel } from '@/features/probe-canvas/canvas-model';
 import type { CanvasModel } from '@/features/probe-canvas/canvas-contract';
+import { ModelPipelineCanvas } from '@/features/probe-canvas/ModelPipelineCanvas';
 import { MultiFlowCanvas } from '@/features/probe-canvas/MultiFlowCanvas';
 import { errorText } from '@/lib/errors';
 import { formatDateTime } from '@/lib/format';
@@ -14,16 +15,19 @@ import { ProbeParamsDrawer } from './ProbeParamsDrawer';
 import { ProcessTabs } from './ProcessTabs';
 import './ProbeCanvasPage.css';
 
-// FR-UI-042 / FR-UI-044: "模型探测 · 流程画布" and "模型全流程" are flow views of the
+// FR-UI-042 / FR-UI-044: "模型探测 · 流程画布" and "模型全流程" are views of the
 // same read-only snapshot as the causal ledger (FR-UI-030). The page reads
 // GET /admin/probe-flow/ledger plus key-sources with the ledger's query keys, derives the
 // canvas view model through `buildCanvasModel`, and filters only the visible flows before
-// handing them to MultiFlowCanvas. The page owns tabs, the site/account filter bar,
-// parameter drawer, header, snapshot and the loading / error / empty states; it never
-// writes to production.
+// handing them to MultiFlowCanvas (account canvas) or ModelPipelineCanvas (real-time
+// model pipeline). The page owns tabs, the site/account filter bar, parameter drawer,
+// header, snapshot and the loading / error / empty states; it never writes to production.
+
+/** FR-UI-044: the model pipeline needs fresher snapshots than the 30s canvas view. */
+export const MODEL_PIPELINE_POLL_MS = 5_000;
 
 export interface ProbeCanvasPageProps {
-  /** 'account' = site/account canvas (FR-UI-042); 'model' = account → model flows (FR-UI-044). */
+  /** 'account' = site/account canvas (FR-UI-042); 'model' = real-time model pipeline (FR-UI-044). */
   view?: 'account' | 'model';
 }
 
@@ -44,7 +48,7 @@ export default function ProbeCanvasPage({ view = 'account' }: ProbeCanvasPagePro
   const ledgerQuery = useQuery({
     queryKey: ['probe-flow-ledger'],
     queryFn: api.probeFlowLedger,
-    refetchInterval: 30_000,
+    refetchInterval: isModelView ? MODEL_PIPELINE_POLL_MS : 30_000,
   });
   const keySourcesQuery = useQuery({
     queryKey: ['key-sources'],
@@ -98,7 +102,7 @@ export default function ProbeCanvasPage({ view = 'account' }: ProbeCanvasPagePro
       ),
     [allModelFlows, siteFilter, accountFilter],
   );
-  const visibleFlows = isModelView ? visibleModelFlows : visibleAccountFlows;
+  const visibleFlows = visibleAccountFlows;
   const filteredModel = useMemo<CanvasModel | null>(
     () => (model ? { ...model, flows: visibleFlows } : null),
     [model, visibleFlows],
@@ -300,7 +304,11 @@ export default function ProbeCanvasPage({ view = 'account' }: ProbeCanvasPagePro
           </div>
           <div className="mh-probe-canvas-stage">
             {filteredModel ? (
-              <MultiFlowCanvas model={filteredModel} view={isModelView ? 'model' : 'account'} />
+              isModelView ? (
+                <ModelPipelineCanvas model={filteredModel} />
+              ) : (
+                <MultiFlowCanvas model={filteredModel} />
+              )
             ) : null}
           </div>
         </>

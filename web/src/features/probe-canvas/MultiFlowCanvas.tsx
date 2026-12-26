@@ -15,7 +15,6 @@ import { useTranslation } from 'react-i18next';
 import type {
   CanvasFlow,
   CanvasModel,
-  CanvasModelFlow,
   CanvasNode,
   CanvasNodeId,
   CanvasSiteBudget,
@@ -26,11 +25,6 @@ import './MultiFlowCanvas.css';
 export interface MultiFlowCanvasProps {
   model: CanvasModel;
   empty?: boolean;
-  /**
-   * FR-UI-044: 'model' renders one section per account and one swimlane per
-   * model under it; the default 'account' view stays the site/account canvas.
-   */
-  view?: 'account' | 'model';
 }
 
 type NodeTextField = 'name' | 'eyebrow' | 'headline' | 'caption' | 'metricUnit';
@@ -114,7 +108,6 @@ const SITE_W = WORLD_W - SITE_X * 2;
 const LANE_X = SITE_X + 14;
 const LANE_W = SITE_W - 28;
 const ACCOUNT_W = 148;
-const MODEL_LABEL_W = 186;
 const STAGE_X: Record<CanvasNodeId, number> = {
   entry: 208,
   queue: 444,
@@ -151,10 +144,7 @@ interface FlowLayout {
 
 interface GroupLayout {
   siteId: number;
-  accountId?: number;
   siteName: string;
-  accountName?: string;
-  modelView?: boolean;
   budget: CanvasSiteBudget | undefined;
   flows: FlowLayout[];
   total: number;
@@ -213,86 +203,6 @@ function buildLayout(
   return { groups, worldHeight: Math.max(560, Math.ceil(y - SITE_GAP + WORLD_PAD_BOTTOM)) };
 }
 
-/**
- * FR-UI-044: group the account's model-level flows by real `(site, account)`.
- * Each group header is one upstream account, each lane is one routing model.
- */
-function buildModelLayout(
-  flows: CanvasFlow[],
-  siteBudgets: CanvasSiteBudget[] | undefined,
-): { groups: GroupLayout[]; worldHeight: number } {
-  void siteBudgets;
-  const byAccount = new Map<
-    string,
-    {
-      siteId: number;
-      accountId: number;
-      siteName: string;
-      accountName: string;
-      flows: CanvasModelFlow[];
-      total: number;
-    }
-  >();
-  for (const flow of flows) {
-    const modelFlow = flow as CanvasModelFlow;
-    if (typeof modelFlow.model !== 'string') continue;
-    const key = `${flow.siteId}:${flow.accountId}`;
-    let group = byAccount.get(key);
-    if (!group) {
-      group = {
-        siteId: flow.siteId,
-        accountId: flow.accountId,
-        siteName: flow.siteName,
-        accountName: flow.accountName,
-        flows: [],
-        total: 0,
-      };
-      byAccount.set(key, group);
-    }
-    group.flows.push(modelFlow);
-    group.total += flow.total;
-  }
-  const seed = [...byAccount.values()].sort(
-    (a, b) => b.total - a.total || a.siteId - b.siteId || a.accountId - b.accountId,
-  );
-  let y = WORLD_PAD_TOP;
-  const groups: GroupLayout[] = seed.map((group, groupIndex) => {
-    const startY = y;
-    const groupFlows: FlowLayout[] = [...group.flows]
-      .sort(
-        (a, b) =>
-          b.total - a.total ||
-          b.recentExecutions - a.recentExecutions ||
-          (a.model < b.model ? -1 : a.model > b.model ? 1 : 0),
-      )
-      .map((flow, flowIndex) => ({
-        flow,
-        y: startY + SITE_HEADER_H + flowIndex * (LANE_H + LANE_GAP),
-        index: flowIndex,
-      }));
-    const height =
-      SITE_HEADER_H +
-      groupFlows.length * LANE_H +
-      Math.max(0, groupFlows.length - 1) * LANE_GAP +
-      SITE_PAD_BOTTOM;
-    y = startY + height + SITE_GAP;
-    return {
-      siteId: group.siteId,
-      accountId: group.accountId,
-      siteName: group.siteName,
-      accountName: group.accountName,
-      modelView: true,
-      budget: undefined,
-      flows: groupFlows,
-      total: group.total,
-      y: startY,
-      height,
-      accent: groupIndex % 6,
-    };
-  });
-  return { groups, worldHeight: Math.max(560, Math.ceil(y - SITE_GAP + WORLD_PAD_BOTTOM)) };
-}
-
 /** Smooth S-curve between the right edge of one stage and the left edge of the next. */
 function stagePath(from: CanvasNodeId, to: CanvasNodeId, laneY: number): string {
   const x1 = STAGE_X[from] + NODE_W;
@@ -323,27 +233,17 @@ function fmt(value: number): string {
   return new Intl.NumberFormat('en-US').format(value);
 }
 
-export function MultiFlowCanvas({ model, empty = false, view: canvasView = 'account' }: MultiFlowCanvasProps) {
+export function MultiFlowCanvas({ model, empty = false }: MultiFlowCanvasProps) {
   const { t, i18n } = useTranslation('probeWorkspace');
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '') || 'mf';
-  const isModelView = canvasView === 'model';
   const flowList = model.flows ?? [];
-  const layout = useMemo(
-    () => (isModelView ? buildModelLayout(flowList, model.siteBudgets) : buildLayout(flowList, model.siteBudgets)),
-    [isModelView, flowList, model.siteBudgets],
-  );
+  const layout = useMemo(() => buildLayout(flowList, model.siteBudgets), [flowList, model.siteBudgets]);
   const { groups, worldHeight } = layout;
   const layoutKey = groups
-    .map(
-      (group) =>
-        `${group.siteId}:${group.accountId ?? ''}:${group.flows.map((flow) => flow.flow.id).join(',')}`,
-    )
+    .map((group) => `${group.siteId}:${group.flows.map((flow) => flow.flow.id).join(',')}`)
     .join('|');
-  const showEmpty = empty || (!isModelView && model.total === 0) || flowList.length === 0;
+  const showEmpty = empty || model.total === 0 || flowList.length === 0;
   const isFilteredEmpty = !empty && model.total > 0 && flowList.length === 0;
-  const filteredEmptyText = isModelView
-    ? t('canvas.labels.emptyFilterModels')
-    : t('canvas.labels.emptyFilter');
 
   const viewportRef = useRef<HTMLDivElement>(null);
   const worldRef = useRef<HTMLDivElement>(null);
@@ -486,8 +386,6 @@ export function MultiFlowCanvas({ model, empty = false, view: canvasView = 'acco
   };
 
   const targetFlow = selected ? flowList.find((flow) => flow.id === selected.flowId) : undefined;
-  const targetModelFlow =
-    targetFlow && isModelView ? (targetFlow as CanvasModelFlow) : undefined;
   const targetNode = selected ? targetFlow?.nodes.find((node) => node.id === selected.nodeId) : undefined;
   const activeState =
     targetNode && selected
@@ -533,13 +431,10 @@ export function MultiFlowCanvas({ model, empty = false, view: canvasView = 'acco
 
   if (showEmpty) {
     return (
-      <section
-        className="mf mf-empty-shell"
-        aria-label={isModelView ? t('canvas.labels.modelCanvasAria') : t('canvas.labels.canvasAria')}
-      >
+      <section className="mf mf-empty-shell" aria-label={t('canvas.labels.canvasAria')}>
         <div className="mf-empty" role="status">
           <span className="mf-empty-mark" aria-hidden="true" />
-          <p>{isFilteredEmpty ? filteredEmptyText : t('canvas.labels.empty')}</p>
+          <p>{t(isFilteredEmpty ? 'canvas.labels.emptyFilter' : 'canvas.labels.empty')}</p>
         </div>
       </section>
     );
@@ -563,7 +458,7 @@ export function MultiFlowCanvas({ model, empty = false, view: canvasView = 'acco
   return (
     <section
       className="mf"
-      aria-label={isModelView ? t('canvas.labels.modelCanvasAria') : t('canvas.labels.canvasAria')}
+      aria-label={t('canvas.labels.canvasAria')}
       onKeyDown={handleKeyDown}
     >
       <div
@@ -644,59 +539,36 @@ export function MultiFlowCanvas({ model, empty = false, view: canvasView = 'acco
             const tone = !known ? 'unknown' : budget?.full ? 'full' : 'open';
             return (
               <section
-                key={`${group.modelView ? 'account' : 'site'}-${group.siteId}-${group.accountId ?? ''}`}
-                className={`mf-site-group mf-site-tone-${group.accent}${group.modelView ? ' mf-model-group' : ''}`}
+                key={`site-${group.siteId}`}
+                className={`mf-site-group mf-site-tone-${group.accent}`}
                 style={{ top: group.y, left: SITE_X, width: SITE_W, height: group.height }}
-                aria-label={group.modelView ? `${group.siteName} / ${group.accountName ?? ''}` : group.siteName}
+                aria-label={group.siteName}
               >
-                {group.modelView ? (
-                  <header className="mf-site-row mf-account-row">
-                    <span className="mf-site-badge" aria-hidden="true">
-                      {String(groupIndex + 1).padStart(2, '0')}
+                <header className="mf-site-row">
+                  <span className="mf-site-badge" aria-hidden="true">
+                    {String(groupIndex + 1).padStart(2, '0')}
+                  </span>
+                  <span className="mf-site-name">{group.siteName}</span>
+                  <span className={`mf-budget mf-budget-${tone}`}>
+                    {t('canvas.flow.siteBudget', {
+                      used: known ? fmt(budget?.hourUsed ?? 0) : DASH,
+                      budget: budget?.hourBudget ?? 30,
+                    })}
+                    <i aria-hidden="true">·</i>
+                    {budgetStatus(budget)}
+                  </span>
+                  <span className="mf-site-counts">
+                    <span className="mf-site-meta">
+                      {t('canvas.flow.siteAccounts', { count: group.flows.length })}
                     </span>
-                    <span className="mf-account-row-overline">
-                      {t('canvas.flow.accountOverline')}
+                    <span className="mf-site-meta">
+                      {t('canvas.flow.siteTotal', { count: fmt(group.total) })}
                     </span>
-                    <span className="mf-site-name">
-                      {group.siteName} / {group.accountName}
-                    </span>
-                    <span className="mf-site-counts">
-                      <span className="mf-site-meta">
-                        {t('canvas.flow.accountModels', { count: group.flows.length })}
-                      </span>
-                      <span className="mf-site-meta">
-                        {t('canvas.flow.siteTotal', { count: fmt(group.total) })}
-                      </span>
-                    </span>
-                  </header>
-                ) : (
-                  <header className="mf-site-row">
-                    <span className="mf-site-badge" aria-hidden="true">
-                      {String(groupIndex + 1).padStart(2, '0')}
-                    </span>
-                    <span className="mf-site-name">{group.siteName}</span>
-                    <span className={`mf-budget mf-budget-${tone}`}>
-                      {t('canvas.flow.siteBudget', {
-                        used: known ? fmt(budget?.hourUsed ?? 0) : DASH,
-                        budget: budget?.hourBudget ?? 30,
-                      })}
-                      <i aria-hidden="true">·</i>
-                      {budgetStatus(budget)}
-                    </span>
-                    <span className="mf-site-counts">
-                      <span className="mf-site-meta">
-                        {t('canvas.flow.siteAccounts', { count: group.flows.length })}
-                      </span>
-                      <span className="mf-site-meta">
-                        {t('canvas.flow.siteTotal', { count: fmt(group.total) })}
-                      </span>
-                    </span>
-                  </header>
-                )}
+                  </span>
+                </header>
 
                 {group.flows.map((flowLayout) => {
                   const { flow, y } = flowLayout;
-                  const modelFlow = isModelView ? (flow as CanvasModelFlow) : null;
                   const nodeMap = new Map(flow.nodes.map((node) => [node.id, node]));
                   const laneActive = selected?.flowId === flow.id;
                   return (
@@ -706,38 +578,18 @@ export function MultiFlowCanvas({ model, empty = false, view: canvasView = 'acco
                       style={{ top: y - group.y, left: LANE_X - SITE_X, width: LANE_W, height: LANE_H }}
                     >
                       <span className="mf-lane-rail" aria-hidden="true" />
-                      {modelFlow ? (
-                        <div
-                          className="mf-account-label mf-model-label"
-                          style={{ top: 66, left: 18, width: MODEL_LABEL_W }}
-                          title={modelFlow.model}
-                        >
-                          <span className="mf-account-overline">
-                            {t('canvas.flow.modelOverline')}
-                          </span>
-                          <span className="mf-account-name">{modelFlow.model}</span>
-                          <span className="mf-model-protocols">
-                            {(modelFlow.protocols ?? []).join(' / ') || DASH}
-                          </span>
-                          <span className="mf-account-total">
-                            {fmt(flow.total)} {t('canvas.labels.evidenceUnit')} ·{' '}
-                            {t('canvas.flow.modelKeys', { count: modelFlow.tokenCount ?? 0 })}
-                          </span>
-                        </div>
-                      ) : (
-                        <div
-                          className="mf-account-label"
-                          style={{ top: 76, left: 18, width: ACCOUNT_W }}
-                        >
-                          <span className="mf-account-overline">
-                            {t('canvas.flow.accountOverline')}
-                          </span>
-                          <span className="mf-account-name">{flow.accountName}</span>
-                          <span className="mf-account-total">
-                            {fmt(flow.total)} {t('canvas.labels.evidenceUnit')}
-                          </span>
-                        </div>
-                      )}
+                      <div
+                        className="mf-account-label"
+                        style={{ top: 76, left: 18, width: ACCOUNT_W }}
+                      >
+                        <span className="mf-account-overline">
+                          {t('canvas.flow.accountOverline')}
+                        </span>
+                        <span className="mf-account-name">{flow.accountName}</span>
+                        <span className="mf-account-total">
+                          {fmt(flow.total)} {t('canvas.labels.evidenceUnit')}
+                        </span>
+                      </div>
                       {STAGE_ORDER.map((stageId) => {
                         const node = nodeMap.get(stageId);
                         if (!node) return null;
@@ -834,15 +686,10 @@ export function MultiFlowCanvas({ model, empty = false, view: canvasView = 'acco
         <div className="mf-status">
           <span className="mf-status-dot" aria-hidden="true" />
           <span>
-            {isModelView
-              ? t('canvas.flow.statusModels', {
-                  flows: flowList.length,
-                  accounts: groups.length,
-                })
-              : t('canvas.flow.statusFlows', {
-                  flows: flowList.length,
-                  sites: groups.length,
-                })}
+            {t('canvas.flow.statusFlows', {
+              flows: flowList.length,
+              sites: groups.length,
+            })}
           </span>
           <span className="mf-status-sep" aria-hidden="true" />
           <span>{t('canvas.labels.snapshot', { time: model.generatedAt ? new Date(model.generatedAt).toLocaleString(i18n.language === 'en-US' ? 'en-US' : 'zh-CN', { timeZone: model.timeZone ?? 'Asia/Shanghai', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) : DASH })}</span>
@@ -851,7 +698,7 @@ export function MultiFlowCanvas({ model, empty = false, view: canvasView = 'acco
         <div className="mf-minimap" aria-label={t('canvas.labels.minimapAria')}>
           {groups.map((group) => (
             <span
-              key={`mini-site-${group.siteId}-${group.accountId ?? ''}`}
+              key={`mini-site-${group.siteId}`}
               className={`mf-mini-site mf-site-tone-${group.accent}`}
               style={{
                 left: SITE_X * miniSx,
@@ -898,9 +745,7 @@ export function MultiFlowCanvas({ model, empty = false, view: canvasView = 'acco
             <header className="mf-inspector-head">
               <div>
                 <div className="mf-inspector-kicker">
-                  {targetModelFlow
-                    ? `${t('canvas.flow.modelInspectorKicker')} · ${targetFlow.siteName} / ${targetFlow.accountName} / ${targetModelFlow.model}`
-                    : `${t('canvas.flow.inspectorKicker')} · ${targetFlow.siteName} / ${targetFlow.accountName}`}
+                  {t('canvas.flow.inspectorKicker')} · {targetFlow.siteName} / {targetFlow.accountName}
                 </div>
                 <h2>
                   {targetNode.num} {nodeText(targetNode, 'name')}

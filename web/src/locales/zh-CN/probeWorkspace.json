@@ -27,8 +27,14 @@
     "emptyAction": "重新读取快照",
     "models": {
       "title": "模型探测 · 模型全流程",
-      "tag": "只读快照 · 账号分区 · 模型泳道",
-      "subtitle": "同一个账号下，每个模型一条独立的五阶段流程：从入口校验、选路排队、共享闸门、执行探测到下一轮；节点数字来自当前主动探测快照，30 秒自动刷新。"
+      "tag": "实时刷新 · 共享流水线 · 模型工位",
+      "subtitle": "每个上游账号一条共享流水线：入口校验 → 选路排队 → 共享闸门 → 执行探测 → 下一轮。模型停在真实所处工位，每 5 秒读取快照；只有状态真的变化时才沿线路移动到新工位，不做循环回放。",
+      "liveNow": "实时刷新",
+      "chipsAria": "模型当前所处工位",
+      "executeHint": "执行完成后驶入下一轮",
+      "executionSummary": "近 1 小时执行 {{events}} 次 · 通过 {{passed}} / 失败 {{failed}} / 重试 {{retry}}",
+      "latestEvent": "最近一次：{{model}} · {{status}} · {{time}}",
+      "noEvents": "近 1 小时暂无执行事件"
     },
     "node": {
       "entry": {
@@ -188,8 +194,8 @@
       "emptyState": "这个状态当前没有实例",
       "snapshot": "快照 {{time}}",
       "emptyFilter": "当前筛选下没有流程，请清空站点或账号筛选",
-      "modelCanvasAria": "模型全流程画布：每个上游账号下按模型展示从入口到下一轮的五阶段流程",
-      "emptyFilterModels": "当前筛选下没有模型流程，请清空站点或账号筛选"
+      "modelCanvasAria": "模型全流程实时流水线：每个上游账号一条共享线路，模型按真实状态停在入口、选路、闸门或下一轮工位",
+      "emptyFilterModels": "当前筛选下没有模型流水线，请清空站点或账号筛选"
     },
     "flow": {
       "siteBudget": "站点预算 {{used}}/{{budget}}",
@@ -199,12 +205,9 @@
       "siteAccounts": "{{count}} 个账号",
       "siteTotal": "{{count}} 条证据",
       "statusFlows": "{{flows}} 条站点/账号流程 · {{sites}} 个站点",
-      "statusModels": "{{flows}} 条模型流程 · {{accounts}} 个账号",
       "inspectorKicker": "站点 / 账号流程",
-      "modelInspectorKicker": "站点 / 账号 / 模型流程",
       "accountOverline": "上游账号",
       "accountModels": "{{count}} 个模型",
-      "modelOverline": "上游模型",
       "modelKeys": "{{count}} 把 Key",
       "loopLabel": "写回结果 · 释放名额 · 下一轮复审"
     },
@@ -216,7 +219,7 @@
       "sitePlaceholder": "全部站点",
       "accountPlaceholder": "全部账号",
       "summary": "显示 {{visible}} / {{total}} 条流程",
-      "summaryModels": "显示 {{visible}} / {{total}} 个模型流程 · {{accounts}} 个账号",
+      "summaryModels": "显示 {{visible}} / {{total}} 个模型 · {{accounts}} 条账号流水线",
       "clear": "清除筛选"
     }
   },

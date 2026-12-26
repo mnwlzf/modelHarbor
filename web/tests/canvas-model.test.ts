@@ -1370,3 +1370,14 @@ test('model flows aggregate several Keys/protocols, include real event-only mode
   assert.ok(unknownModel);
   assert.equal(unknownModel.nodes.find((node) => node.id === 'gates')?.metric, '\u2014', 'unknown budget stays unknown on a model lane');
 });
+
+test('account flows carry their real active last-hour execution records in time order for the live pipeline', () => {
+  const model = normalModel();
+  const account = (model.flows ?? []).find((flow) => flow.id === '1:10');
+  assert.ok(account);
+  assert.deepEqual(account.executions?.map((event) => event.id), [707, 702, 701]);
+  assert.deepEqual(account.executions?.map((event) => event.model), ['beta', 'beta', 'alpha']);
+  assert.deepEqual(account.executions?.map((event) => event.atMs), [AT - HOUR, AT - 20 * MIN, AT - 10 * MIN]);
+  assert.equal(account.executions?.some((event) => event.id === 704), false, 'first-tier execution never enters the live line');
+  assert.equal(account.executions?.some((event) => event.id === 705 || event.id === 706), false, 'old and future events stay out');
+});

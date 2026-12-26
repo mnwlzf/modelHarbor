@@ -26,9 +26,15 @@
     "emptyDescription": "The current probe ledger has no targets to draw yet; come back after the first probe completes or the snapshot updates.",
     "emptyAction": "Reload snapshot",
     "models": {
-      "title": "Model probing · Model flows",
-      "tag": "Read-only snapshot · Account sections · Model lanes",
-      "subtitle": "Under each upstream account every routing model gets its own five-stage flow: entry check, route queue, shared gates, probe execution and next round. Node counts come from the current active-probe snapshot and refresh every 30 seconds."
+      "title": "Model probing · Model pipeline",
+      "tag": "Live refresh · Shared line · Model stations",
+      "subtitle": "Each upstream account is one shared line: entry check → route queue → shared gates → probe execution → next round. Every model sits at its real station and the snapshot refreshes every 5 seconds; a model moves only when its real state changes. No looped replay.",
+      "liveNow": "Live refresh",
+      "chipsAria": "Current model stations",
+      "executeHint": "Moves to the next round when done",
+      "executionSummary": "{{events}} executions in the last hour · {{passed}} passed / {{failed}} failed / {{retry}} retry",
+      "latestEvent": "Latest: {{model}} · {{status}} · {{time}}",
+      "noEvents": "No executions in the last hour"
     },
     "node": {
       "entry": {
@@ -188,8 +194,8 @@
       "emptyState": "No instances in this state",
       "snapshot": "Snapshot {{time}}",
       "emptyFilter": "No flows match the current filter. Clear the site or account filter.",
-      "modelCanvasAria": "Model flow canvas: one five-stage flow per routing model under each upstream account",
-      "emptyFilterModels": "No model flows match the current filter. Clear the site or account filter."
+      "modelCanvasAria": "Real-time model pipeline: one shared line per upstream account, with each model at its real entry, queue, gate or next-round station",
+      "emptyFilterModels": "No model pipelines match the current filter. Clear the site or account filter."
     },
     "flow": {
       "siteBudget": "Site budget {{used}}/{{budget}}",
@@ -199,12 +205,9 @@
       "siteAccounts": "{{count}} accounts",
       "siteTotal": "{{count}} evidence items",
       "statusFlows": "{{flows}} site/account flows · {{sites}} sites",
-      "statusModels": "{{flows}} model flows · {{accounts}} accounts",
       "inspectorKicker": "Site / account flow",
-      "modelInspectorKicker": "Site / account / model flow",
       "accountOverline": "Upstream account",
       "accountModels": "{{count}} models",
-      "modelOverline": "Upstream model",
       "modelKeys": "{{count}} keys",
       "loopLabel": "Write result · release slot · recheck next round"
     },
@@ -216,7 +219,7 @@
       "sitePlaceholder": "All sites",
       "accountPlaceholder": "All accounts",
       "summary": "Showing {{visible}} / {{total}} flows",
-      "summaryModels": "Showing {{visible}} / {{total}} model flows · {{accounts}} accounts",
+      "summaryModels": "Showing {{visible}} / {{total}} models · {{accounts}} account lines",
       "clear": "Clear filters"
     }
   },
