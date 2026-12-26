@@ -17,15 +17,15 @@
     "aria": "运行概况",
     "all": "全部探测目标",
     "firstPending": "首探待执行",
-    "firstRetry": "首探独立重试",
+    "firstRetry": "首探重试等待",
     "activeBlocked": "后续受阻 · 待恢复",
-    "traffic": "流量窗口命中",
+    "traffic": "失败重试暂缓",
     "decisions": "近 24h 调度决策",
     "subAll": "首探 {{first}} · 后续 {{active}}",
     "subFirstPending": "首次验证，尚未有结论",
     "subFirstRetry": "固定 {{minutes}} 分钟 · 最多 {{max}} 次",
     "subActiveBlocked": "账号 {{account}} · 模型 {{model}} · 传输 {{transport}}",
-    "subTraffic": "{{records}} 条记录 · {{targets}} 个目标在窗口内",
+    "subTraffic": "{{records}} 条真实成功记录 · {{targets}} 条失败重试在窗口内",
     "subDecisions": "最高：{{reason}} {{percent}}%",
     "subDecisionsEmpty": "近 24 小时暂无调度决策记录",
     "tooltip": "{{label}}：{{value}} · {{sub}}"
@@ -67,7 +67,7 @@
     "first-retry": "首探重试",
     "first-rate": "首探限速",
     "active-blocked": "后续受阻",
-    "traffic": "流量窗口",
+    "traffic": "失败重试暂缓",
     "backoff": "账号退避"
   },
   "columns": {
@@ -125,7 +125,7 @@
     "labelSuccess7d": "7d 成功请求",
     "labelLastSuccess": "最近真实成功",
     "labelCoverage": "图像自动覆盖",
-    "labelBlock": "当前策略影响",
+    "labelBlock": "当前策略状态",
     "blockNone": "无策略阻断",
     "source": "来自探测类别策略快照；只读"
   },
@@ -164,9 +164,9 @@
       "detail": "队列行超过 TTL；需等待维护重新入队"
     },
     "first-rate": {
-      "title": "首探站点速率已满",
-      "detailHour": "首探小时预算已满 {{used}}/{{limit}}；待窗口回落",
-      "detailMinute": "首探分钟预算已满 {{used}}/{{limit}}；待窗口回落"
+      "title": "首探站点速率已满（旧规则）",
+      "detailHour": "旧规则回退：首探小时预算已满 {{used}}/{{limit}}；仅在 accountBudget.enabled=false 时生效，待窗口回落",
+      "detailMinute": "旧规则回退：首探分钟预算已满 {{used}}/{{limit}}；仅在 accountBudget.enabled=false 时生效，待窗口回落"
     },
     "first-next": {
       "title": "等待下一轮首探",
@@ -177,29 +177,28 @@
       "detail": "已交回后续探测（owner=first 可能是下一次扫描前瞬间）"
     },
     "first-backoff": {
-      "title": "首探独立重试退避",
-      "detail": "失败后固定 {{minutes}} 分钟再试；不写主动探测的账号退避/站点门"
+      "title": "首探重试退避",
+      "detail": "首探失败后按首探重试间隔 {{minutes}} 分钟再试；传输/账户失败也会写账号退避并参与站点门判定"
     },
     "first-retry-ready": {
       "title": "已到重试时间",
-      "detail": "等待下一轮首探检查；每轮每 Key 最多 1 件"
+      "detail": "等待下一轮首探检查；仍受账号退避、站点门、账号预算与首探预留约束"
     },
     "first-ended": {
       "title": "首探已结束",
       "detail": "队列已给出结论，等待或已经移交后续探测"
     },
     "traffic": {
-      "title": "真实流量延后探测",
-      "titleReview": "真实流量延后复审",
-      "detail": "该 (Key, 模型) 最近成功流量在 {{minutes}} 分钟窗口内；manual 档不受此限制"
+      "title": "真实流量暂缓失败重试",
+      "detail": "同一 Key、同一模型、同一种调用方式最近 {{minutes}} 分钟内有真实成功；只暂缓这条失败检查的重试，到期续期、人工复测与首探不受影响"
     },
     "review-due": {
       "title": "复审已到期",
       "detail": "等待后续 worker 检查站点预算、闸门、租约；首探预算不影响"
     },
     "traffic-upcoming": {
-      "title": "即将被真实流量顺延",
-      "detail": "将于 {{dueTime}} 到点，但仍在 {{minutes}} 分钟流量窗口内；到点后预计顺延至 {{untilTime}}（+{{seconds}}秒）"
+      "title": "失败重试将被真实流量顺延",
+      "detail": "这条失败检查将于 {{dueTime}} 到点，但仍在 {{minutes}} 分钟流量窗口内；到点后预计顺延至 {{untilTime}}（+{{seconds}} 秒）"
     },
     "review-wait": {
       "title": "证据有效 · 等待复审",
@@ -207,11 +206,11 @@
     },
     "backoff": {
       "title": "账号退避中",
-      "detail": "同账号所有主动探测暂停；不写站点门、不影响首探；原因 {{reason}}"
+      "detail": "同账号所有自动探测（含首探）暂停；原因 {{reason}}。账号类失败不写站点门；传输类只在同站点多账号失败时写站点门"
     },
     "gate": {
       "title": "站点闸门冷却中",
-      "detail": "传输类失败后的站点短退避；同站点后续探测一起等待"
+      "detail": "v2：最近 1 分钟同站点 ≥2 个不同账号的传输失败才设置站点短退避；同站点后续探测与首探一起等待"
     },
     "backoff-row": {
       "titleTransport": "传输退避中",
@@ -231,10 +230,6 @@
       "title": "类别自动探测已关闭",
       "detail": "图像类开关关闭（或全局主动探测关闭），不自动出网；证据与队列保留，人工复测仍可用"
     },
-    "policy-text-hot": {
-      "title": "文本热门 · 跳过到期复验",
-      "detail": "24h/7d 真实成功请求达到阈值且最近成功新鲜；成功流量继续续期，人工复测不受影响"
-    },
     "policy-coverage": {
       "title": "图像覆盖候补",
       "detail": "同一站点×模型的自动健康槽已由其它目标占用；不标记失败，真实成功流量仍会保留该目标"
@@ -242,6 +237,10 @@
     "policy-recovery": {
       "title": "图像恢复次数已用尽",
       "detail": "连续失败次数超过 maxRecoveryAttempts；停止自动恢复，只保留人工复测和真实流量路径"
+    },
+    "retry-paused": {
+      "title": "自动重试已暂停",
+      "detail": "达到最长等待后再次失败，已暂停自动重试；待人工复测成功或同目标真实成功唤醒，不按普通退避恢复。"
     }
   },
   "rowNext": {
@@ -254,7 +253,9 @@
     "ended": "已交回 active",
     "endedHint": "后续探测接手",
     "disabled": "不参与调度",
-    "disabledHint": "本地启停关闭"
+    "disabledHint": "本地启停关闭",
+    "paused": "待唤醒",
+    "pausedHint": "人工 / 真实成功"
   },
   "countdown": {
     "days": "{{days}}天 {{hours}}小时",
@@ -277,8 +278,8 @@
     "ownerActive": "只处理 active 行",
     "checkKicker": "CHECK / 当前检查",
     "checkRate": "首探自己的站点预算",
-    "checkTraffic": "真实流量窗口命中",
-    "checkGate": "后续探测退避 / 闸门",
+    "checkTraffic": "真实流量暂缓失败重试",
+    "checkGate": "账号退避 / 站点闸门（首探与后续共用）",
     "checkWait": "尚未到下次时间",
     "checkDefault": "当前快照的调度状态",
     "timeKicker": "TIME / 时间条件",
@@ -300,18 +301,21 @@
     "evidenceKicker": "EVIDENCE / 证据",
     "evidencePassed": "有效期至 {{validUntil}}",
     "evidencePending": "从未验证 · 没有证据",
-    "evidenceFailed": "未写健康证据 · {{failureClass}}"
+    "evidenceFailed": "未写健康证据 · {{failureClass}}",
+    "checkPaused": "自动失败重试已暂停",
+    "timePausedTitle": "等待唤醒",
+    "timePausedDesc": "没有自动重试时间；人工复测成功或同目标真实成功才会恢复自动重试"
   },
   "window": {
     "kicker": "REAL TRAFFIC WINDOW / 流量窗口",
     "noMatch": "不命中",
-    "matchMode": "按 Key × 模型",
-    "offTitle": "这条目标没有生效中的流量窗口",
+    "matchMode": "按 Key × 模型 × 调用方式",
+    "offTitle": "这条目标没有生效中的流量暂缓窗口",
     "offFirst": "首探天然不受流量延迟。",
-    "offBody": "只有同一 (Key, 模型) 在最近 {{minutes}} 分钟内有真实成功流量，才会延迟后续探测；协议不参与匹配。",
+    "offBody": "只有之前主动检查失败、正在等待再次尝试的记录才会被暂缓，且只匹配同一 Key、同一模型、同一种调用方式在最近 {{minutes}} 分钟内的真实成功流量。到期续期、人工定向复测与首探不受影响。",
     "titleFirst": "首探不受流量延迟",
-    "titleDue": "真实流量正在延后这次探测",
-    "titleUpcoming": "真实流量会把下次探测顺延",
+    "titleDue": "真实流量正在暂缓这条失败重试",
+    "titleUpcoming": "真实流量会把这条失败重试顺延",
     "titleHit": "真实流量窗口正在生效",
     "summary": "{{model}} · {{key}} 最近真实成功 {{time}}，窗口{{countdown}}。",
     "progressAria": "真实流量窗口时间刻度：{{start}} 至 {{end}}",
@@ -319,12 +323,10 @@
     "now": "现在",
     "legendSuccess": "真实成功",
     "legendDue": "下次到期 {{time}}（窗口内）",
-    "detailFirst": "即使同 Key、同模型有成功真实流量，首探仍由独立队列按自己的预算和重试推进。",
-    "detailUpcoming": "它将在 {{dueTime}} 到点；落入窗口后会等窗口结束，预计顺延 {{seconds}} 秒。",
-    "detailDue": "它的下次时间已经在窗口内，调度器会跳过这条；窗口结束才回到后续检查。",
-    "detailNotDue": "它此刻没有到点。下次时间 {{nextAt}} 晚于窗口结束，窗口不会挡住这条。",
-    "protocolMismatch": "记录协议是 {{recordProtocol}}，当前是 {{currentProtocol}}；延迟键不含协议，所以同样命中。",
-    "protocolSame": "匹配键不含协议；这里同协议只是巧合。"
+    "detailFirst": "首探由独立队列按自己的节拍、并发、租约与重试推进，受账号预算与首探预留约束，不受流量延迟影响。",
+    "detailUpcoming": "这条失败检查将在 {{dueTime}} 到点；落入窗口后会等窗口结束再重试，预计顺延 {{seconds}} 秒。",
+    "detailDue": "这条失败检查的下次时间已经在窗口内，调度器会暂缓这次重试；窗口结束才回到后续检查。",
+    "detailNotDue": "它此刻没有到点。下次时间 {{nextAt}} 晚于窗口结束，窗口不会挡住这条。"
   },
   "sim": {
     "kicker": "WHAT IF / 假设推演",
@@ -388,18 +390,23 @@
     "eventsSource": "{{count}} 条 · 最近在前",
     "eventsEmpty": "暂无与这个目标精确匹配的事件。",
     "boundaryTitle": "调度边界",
-    "boundaryFirst": "首探独立队列：自有扫描、并发、超时、站点速率、每 Key 日额度与租约；不共享后续探测的账号退避/站点门。通过、模型明确失败或次数用尽后交回 active。",
-    "boundaryActive": "后续探测：只调度 owner=active。失败先分账号/模型/传输，再走各自退避；真实流量按 (Key, 模型) 延后 {{minutes}} 分钟，协议不参与延迟键；manual 不受流量延迟。",
+    "boundaryFirst": "首探与后续探测各自独立表、循环、租约与参数；v2 起共用账号预算、同站点互借、账号退避与站点门，账号预算启用时不再使用 firstSiteRate*；首探另有 firstKeyDailyLimit 与首探预留，且不受流量延迟影响。通过、模型明确失败或次数用尽后交回 active。",
+    "boundaryActive": "真实流量只让同一条记录的失败重试暂缓 {{minutes}} 分钟；不影响其他调用方式，也不影响到期续期，人工复测不受影响。",
     "emptyTitle": "没有选中目标",
-    "emptyDescription": "清空筛选后选一行，因果检验器会显示调度、流量窗口与下一步。"
+    "emptyDescription": "清空筛选后选一行，因果检验器会显示调度、流量窗口与下一步。",
+    "nextPaused": "待人工 / 真实成功唤醒",
+    "labelAutoRetry": "自动重试",
+    "autoRetryPaused": "已暂停 · 待人工 / 真实成功唤醒",
+    "labelStagger": "错峰 offset",
+    "staggerValue": "{{seconds}} 秒（已包含在下次到期 dueAt 内）"
   },
   "reasons": {
     "queue_empty": "队列无到期项",
     "not_due": "未到下次时间",
-    "budget_rate": "主动同源速率已满",
+    "budget_rate": "站点预算已满（保护总闸或旧站点速率）",
     "gate_cooldown": "站点闸门冷却中",
     "backoff": "账号退避中",
-    "traffic_fresh": "真实流量窗口内",
+    "traffic_fresh": "真实流量暂缓失败重试",
     "billing": "计费未确认",
     "credential": "凭证不可用",
     "lease_held": "探测租约占用中",
@@ -415,11 +422,73 @@
     "model_class_disabled": "类别自动探测已关闭",
     "coverage_saturated": "图像覆盖候补",
     "recovery_exhausted": "图像恢复次数已用尽",
-    "text_traffic_hot": "文本热门跳过复验"
+    "text_traffic_hot": "热门文本（仅展示，不阻断复核）",
+    "budget_account": "账号基础额度已用尽",
+    "budget_reserved": "账号额度已为续期/首探保留",
+    "retry_paused": "失败重试达到上限，已暂停自动重试"
   },
   "pager": {
     "aria": "台账分页",
     "empty": "0 条结果",
     "summary": "第 {{from}}–{{to}} 条 / 共 {{total}} 条 · 第 {{page}} / {{pages}} 页"
+  },
+  "probeBudget": {
+    "open": "账号预算",
+    "aria": "打开账号预算与最近借账（只读）",
+    "title": "账号预算与借账",
+    "subtitle": "只读观测：每个启用账号的基础额度、自留、可借、借出/借入与最近 1 小时借账。数据来自 GET /probe-flow/ledger 的 probeBudget。",
+    "generatedAt": "账目生成时间 {{time}}（{{timeZone}}）",
+    "generatedUnknown": "快照未提供账目生成时间",
+    "unknownTitle": "当前快照没有账号预算观测",
+    "unknownDesc": "这是旧服务端快照（缺少 probeBudget）。缺失不当作 0：账号预算、自留、可借与借账均未知，请升级后端后刷新。",
+    "accountsTitle": "账号额度",
+    "accountsCount": "{{count}} 个启用账号",
+    "accountsEmpty": "当前没有启用账号的预算行",
+    "accountsUnknown": "快照缺少 accounts 数组，账号额度未知，不按 0 展示。",
+    "entriesTitle": "最近借账",
+    "entriesCount": "最近 1 小时 · 最多 200 条（本快照 {{count}} 条）",
+    "entriesEmpty": "最近 1 小时没有预算借账记录",
+    "entriesUnknown": "快照缺少 entries 数组，最近借账未知，不按空账处理。",
+    "perMinutePerHour": "以下数值均为「每分钟 / 每小时」",
+    "baseLabel": "基础额度",
+    "siteCapLabel": "站点总闸",
+    "metrics": {
+      "usedOwn": "已用（自用+借出）",
+      "selfUsed": "发出（含借入）",
+      "borrowed": "借入",
+      "lent": "借出",
+      "reserved": "到期续期自留",
+      "firstReserved": "首探预留",
+      "lendable": "可借",
+      "firstPending": "待首探"
+    },
+    "borrowersLabel": "借入方",
+    "borrowersNone": "当前无账号借用",
+    "entryColumns": {
+      "at": "时间",
+      "account": "使用账号",
+      "budgetAccount": "额度来源",
+      "target": "目标",
+      "workKind": "类型",
+      "state": "状态",
+      "borrowed": "来源"
+    },
+    "clientProtocol": "客户端 {{protocol}}",
+    "tokenRef": "Key #{{id}}",
+    "workKind": {
+      "renewal": "到期续期",
+      "retry": "失败重试",
+      "conversion": "转换链探测",
+      "first": "首探",
+      "manual": "人工定向"
+    },
+    "state": {
+      "reserved": "已占额",
+      "sent": "已发出",
+      "refunded": "已退还"
+    },
+    "borrowed": "借入",
+    "own": "自有",
+    "footnote": "口径：已用 = 自用 + 借出；自留 = 到期续期自留 + 首探预留；可借 = 基础额度 − 已用 − 自留（不小于 0）。互借仅限同站点、仅当前这一轮；失败重试不借。"
   }
 }

@@ -53,6 +53,25 @@ const SETTINGS: ProbeSettings = {
   firstRetryDelayMinutes: 10,
   firstMaxOutputTokens: 32,
   firstValidityHours: 24,
+  accountBudget: {
+    enabled: true,
+    perMinute: 4,
+    perHour: 60,
+    siteCapPerMinute: 0,
+    siteCapPerHour: 0,
+    lendingEnabled: true,
+    reserveWindowMinutes: 60,
+    firstReservePercent: 10,
+  },
+  scheduling: {
+    staggerEnabled: true,
+    revisitSafetyMinutes: 120,
+    lookaheadHours: 6,
+    adaptiveRetryEnabled: true,
+    priorityRecentUseDays: 7,
+    firstOnboardingBatch: 1,
+    priorityTargets: '',
+  },
 };
 
 function iso(offsetMs: number): string {
@@ -276,8 +295,8 @@ function normalLedger(): TestLedger {
       }),
       // recovery_waiting P1 (transient failure, next_at still in the future)
       failing({ tokenId: 101, model: 'beta3', tokenName: 'key-beta', status: 'retry', nextAt: iso(5 * MIN) }),
-      // traffic_fresh: failed row due, but real traffic on the same (Key, model)
-      // succeeded 2 minutes ago — on a DIFFERENT protocol, proving model-level matching
+      // traffic_fresh: failed row due, but real traffic on the same (Key, model,
+      // protocol) succeeded 2 minutes ago.
       failing({ tokenId: 200, model: 'gamma', siteId: 2, siteName: 'magic', accountId: 20, accountName: 'acct-magic', tokenName: 'key-gamma' }),
       // recovery_waiting P2 (model failure, future next_at)
       failing({
@@ -317,9 +336,9 @@ function normalLedger(): TestLedger {
       probe({ tokenId: 100, model: 'first-only', owner: 'first', status: 'pending', validUntil: undefined, dueAt: undefined, nextAt: undefined }),
     ],
     traffic: [
-      // protocol is deliberately "messages" for the protocol "chat" target: FR-POOL-039
-      // matches by (Key, model) only.
-      { tokenId: 200, model: 'gamma', protocol: 'messages', lastSuccessAt: iso(-2 * MIN) },
+      // FR-POOL-039 v2: the traffic match keys on the same Key, model AND call
+      // protocol as the failed row (gamma is a chat retry).
+      { tokenId: 200, model: 'gamma', protocol: 'chat', lastSuccessAt: iso(-2 * MIN) },
     ],
     accountBackoffs: [{ accountId: 11, nextAt: iso(5 * MIN), reason: 'upstream_forbidden' }],
     gates: [
@@ -909,23 +928,62 @@ test('backoff and gate boundaries: nextAt equal to the snapshot instant is alrea
   assert.deepEqual(titlesFor(liveModel, 'next', 'site_gate'), ['gate-edge']);
 });
 
-test('passed rows enter review when validity is in its last sixth (FR-POOL-042)', () => {
+test('FR-POOL-052: with stagger on, only the row\'s own dueAt triggers a review; last-sixth validity does not pull it earlier', () => {
   const ledger = makeLedger({
     probes: [
-      passing({ tokenId: 100, model: 'sixth-model', validUntil: iso(1 * HOUR), dueAt: iso(12 * HOUR), nextAt: iso(12 * HOUR) }),
+      // dueAt is still 30 minutes ahead even though remaining validity is < validity/6.
+      passing({ tokenId: 100, model: 'stagger-due-later', validUntil: iso(1 * HOUR), dueAt: iso(30 * MIN), nextAt: iso(30 * MIN) }),
+      passing({ tokenId: 100, model: 'stagger-due-now', validUntil: iso(6 * HOUR), dueAt: iso(-MIN), nextAt: iso(-MIN) }),
       passing({ tokenId: 100, model: 'safe-model', validUntil: iso(5 * HOUR), dueAt: iso(12 * HOUR), nextAt: iso(12 * HOUR) }),
     ],
     tokenConfigs: [config(100)],
   });
+  assert.equal(SETTINGS.scheduling.staggerEnabled, true, 'v2 default must be stagger on');
   const model = buildCanvasModel(ledger, makeKeySources(), { timeZone: 'Asia/Shanghai', locale: 'en-US' });
-  assert.deepEqual(titlesFor(model, 'next', 'review_due'), ['sixth-model']);
-  assert.deepEqual(titlesFor(model, 'next', 'healthy'), ['safe-model']);
-  // No verdict about the unknown site budget: due row still carries stage meta.
+  assert.deepEqual(titlesFor(model, 'next', 'review_due'), ['stagger-due-now']);
+  assert.deepEqual(
+    titlesFor(model, 'next', 'healthy'),
+    ['safe-model', 'stagger-due-later'],
+    'a row inside its last sixth of validity stays healthy while its staggered dueAt is ahead',
+  );
+  assert.equal(titlesFor(model, 'next', 'review_due').includes('stagger-due-later'), false);
   assert.equal(model.itemsFor.next.review_due[0]?.meta, 'review_due');
 });
 
-test('traffic delay is (Key, model) only, respects the window, and can be switched off', () => {
-  const trafficRow = (lastSuccessAt: string, protocol = 'messages') => ({
+test('stagger off restores the legacy due_at OR remaining validity < validity/6 trigger and the offset base', () => {
+  const ledger = makeLedger({
+    probes: [
+      passing({ tokenId: 100, model: 'sixth-model', validUntil: iso(1 * HOUR), dueAt: iso(12 * HOUR), nextAt: iso(12 * HOUR) }),
+      passing({ tokenId: 100, model: 'safe-model', validUntil: iso(5 * HOUR), dueAt: iso(12 * HOUR), nextAt: iso(12 * HOUR) }),
+      // offset > 0: legacy base = validUntil - validity/3 = -3h, already reached.
+      passing({
+        tokenId: 100,
+        model: 'offset-base',
+        validUntil: iso(5 * HOUR),
+        dueAt: iso(20 * HOUR),
+        nextAt: iso(20 * HOUR),
+        staggerOffsetSeconds: 60,
+      }),
+      // offset > 0 but legacy base still ahead (+12h - 8h = +4h).
+      passing({
+        tokenId: 100,
+        model: 'offset-later',
+        validUntil: iso(12 * HOUR),
+        dueAt: iso(20 * HOUR),
+        nextAt: iso(20 * HOUR),
+        staggerOffsetSeconds: 60,
+      }),
+    ],
+    tokenConfigs: [config(100)],
+    settings: { ...SETTINGS, scheduling: { ...SETTINGS.scheduling, staggerEnabled: false } },
+  });
+  const model = buildCanvasModel(ledger, makeKeySources(), { timeZone: 'Asia/Shanghai', locale: 'en-US' });
+  assert.deepEqual(titlesFor(model, 'next', 'review_due'), ['offset-base', 'sixth-model']);
+  assert.deepEqual(titlesFor(model, 'next', 'healthy'), ['offset-later', 'safe-model']);
+});
+
+test('traffic delay only postpones the same (Key, model, protocol) failed retry and can be switched off', () => {
+  const trafficRow = (lastSuccessAt: string, protocol = 'chat') => ({
     tokenId: 100,
     model: 'traffic-model',
     protocol,
@@ -934,18 +992,35 @@ test('traffic delay is (Key, model) only, respects the window, and can be switch
   const ledger = makeLedger({
     probes: [
       failing({ tokenId: 100, model: 'traffic-model', protocol: 'chat' }),
+      failing({ tokenId: 100, model: 'traffic-model', protocol: 'messages' }),
       failing({ tokenId: 100, model: 'stale-traffic', protocol: 'chat' }),
+      passing({
+        tokenId: 100,
+        model: 'passed-traffic',
+        protocol: 'chat',
+        dueAt: iso(-MIN),
+        nextAt: iso(-MIN),
+        validUntil: iso(4 * HOUR),
+      }),
     ],
     traffic: [
-      // Different protocol than the target: still counts (FR-POOL-039).
+      // Same Key, model and protocol as the chat retry: it is postponed.
       trafficRow(iso(-2 * MIN)),
       { tokenId: 100, model: 'stale-traffic', protocol: 'chat', lastSuccessAt: iso(-11 * MIN) },
+      // Fresh real traffic on a passed target never skips its due renewal.
+      { tokenId: 100, model: 'passed-traffic', protocol: 'chat', lastSuccessAt: iso(-MIN) },
     ],
     settings: { ...SETTINGS, trafficDelayMinutes: 10 },
   });
   const model = buildCanvasModel(ledger, makeKeySources(), { timeZone: 'Asia/Shanghai', locale: 'en-US' });
   assert.deepEqual(titlesFor(model, 'next', 'traffic_fresh'), ['traffic-model']);
-  assert.deepEqual(titlesFor(model, 'next', 'recovery_due'), ['stale-traffic']);
+  assert.deepEqual(titlesFor(model, 'next', 'recovery_due'), ['stale-traffic', 'traffic-model']);
+  assert.deepEqual(titlesFor(model, 'next', 'review_due'), ['passed-traffic']);
+  assert.equal(
+    model.itemsFor.next.traffic_fresh[0]?.id,
+    'evidence:100|traffic-model|chat',
+    'only the chat retry is postponed; the messages retry stays due',
+  );
   assert.equal(model.itemsFor.next.traffic_fresh[0]?.when, 'today 14:08');
 
   const noDelay = makeLedger({
@@ -1383,19 +1458,40 @@ test('account flows carry their real active last-hour execution records in time 
   assert.equal(account.executions?.some((event) => event.id === 705 || event.id === 706), false, 'old and future events stay out');
 });
 
-test('FR-POOL-048/049: policy-blocked due evidence becomes a visible policy_blocked state', () => {
+test('FR-POOL-048/049 v2: textHot is display-only and never blocks a due review; image coverage still does', () => {
   const ledger = makeLedger({
-    probes: [passing({
-      tokenId: 100, model: 'policy-text', dueAt: iso(-MIN), nextAt: iso(-MIN), validUntil: iso(4 * HOUR),
-    })],
-    policyTargets: [{
-      tokenId: 100, model: 'policy-text', protocol: 'chat', owner: 'active', class: 'text',
-      autoProbeEnabled: true, textHot: true, textSuccess24h: 25, textSuccess7d: 120,
-      lastSuccessAt: iso(-MIN), policyBlockReason: 'text_traffic_hot',
-    }],
+    probes: [
+      passing({
+        tokenId: 100,
+        model: 'policy-text',
+        dueAt: iso(-MIN),
+        nextAt: iso(-MIN),
+        validUntil: iso(4 * HOUR),
+      }),
+      passing({
+        tokenId: 100,
+        model: 'gpt-image-2',
+        dueAt: iso(-MIN),
+        nextAt: iso(-MIN),
+        validUntil: iso(6 * 24 * HOUR),
+      }),
+    ],
+    policyTargets: [
+      {
+        tokenId: 100, model: 'policy-text', protocol: 'chat', owner: 'active', class: 'text',
+        autoProbeEnabled: true, textHot: true, textSuccess24h: 25, textSuccess7d: 120,
+        lastSuccessAt: iso(-MIN), policyBlockReason: 'text_traffic_hot',
+      },
+      {
+        tokenId: 100, model: 'gpt-image-2', protocol: 'chat', owner: 'active', class: 'image',
+        autoProbeEnabled: true, textHot: false, textSuccess24h: 0, textSuccess7d: 0,
+        imageCoverage: 'candidate', policyBlockReason: 'coverage_saturated',
+      },
+    ],
   });
   const model = buildCanvasModel(ledger, makeKeySources(), { timeZone: 'Asia/Shanghai', locale: 'en-US' });
-  assert.deepEqual(titlesFor(model, 'next', 'policy_blocked'), ['policy-text']);
-  assert.equal(titlesFor(model, 'next', 'review_due').includes('policy-text'), false);
+  assert.deepEqual(titlesFor(model, 'next', 'review_due'), ['policy-text']);
+  assert.deepEqual(titlesFor(model, 'next', 'policy_blocked'), ['gpt-image-2']);
+  assert.equal(titlesFor(model, 'next', 'policy_blocked').includes('policy-text'), false);
   assert.equal(stateOf(model, 'next', 'policy_blocked').count, 1);
 });

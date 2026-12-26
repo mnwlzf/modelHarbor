@@ -58,35 +58,35 @@
       "entry": {
         "name": "入口校验",
         "eyebrow": "每把 Key 先过门",
-          "headline": "{{ready}} 可进入 · {{disabled}} 已停用",
+        "headline": "{{ready}} 可进入 · {{disabled}} 已停用",
         "caption": "站点 / 账号 / Key 已启用，探测与自动探测已打开；账号不在退避期。",
         "metricUnit": "可进入"
       },
       "queue": {
         "name": "选路排队",
         "eyebrow": "每把 Key 每轮只挑 1 条",
-          "headline": "P0 {{p0}} · P1 {{p1}} · P2 {{p2}}",
+        "headline": "P0 {{p0}} · P1 {{p1}} · P2 {{p2}}",
         "caption": "先人工点名，再 P0 健康复核，再恢复；同一 Key 有健康证据时，恢复每 4 个机会最多 1 次。",
         "metricUnit": "条待命"
       },
       "gates": {
         "name": "共享闸门",
         "eyebrow": "站点 / 账号 / Key 共用",
-          "headline": "预算挡住 {{budget}} · 可放行 {{pass}} · 等待 {{waiting}}",
-        "caption": "站点短退避、站点访问预算、账号退避与 Key 并发名额共用；人工点名不能跳过短退避。",
+        "headline": "预算挡住 {{budget}} · 可放行 {{pass}} · 等待 {{waiting}}",
+        "caption": "站点短退避、账号预算与同站点互借、站点保护总闸、账号退避与 Key 并发名额共用；人工点名不能跳过短退避。",
         "metricUnit": "条被预算挡住"
       },
       "execute": {
         "name": "执行探测",
         "eyebrow": "真实发请求 · 近 1 小时",
-          "headline": "{{passed}} 通过 · {{failed}} 失败 · {{retry}} 重试",
-        "caption": "主动探测的并发、节拍、超时与站点速率由「全局设置 › 探测策略」控制；新 Key 的首探队列另算，不计入这里的执行次数。",
+        "headline": "{{passed}} 通过 · {{failed}} 失败 · {{retry}} 重试",
+        "caption": "主动探测的账号预算、错峰/重试与并发节拍由「全局设置 › 探测策略」控制；新 Key 的首探队列另算，不计入这里的执行次数。",
         "metricUnit": "次执行"
       },
       "next": {
         "name": "下一轮",
         "eyebrow": "释放名额 · 回到入口",
-          "headline": "健康 {{healthy}} · 到期 {{due}} · 等待 {{waiting}}",
+        "headline": "健康 {{healthy}} · 到期 {{due}} · 等待 {{waiting}}",
         "caption": "写下结果与调度决策 → 释放 Key 探测名额 → 下一轮从入口重新判断；证据池状态就是这一轮的落点。",
         "metricUnit": "条仍有效"
       }
@@ -117,8 +117,8 @@
         "description": "明确能力失败后的再次确认；间隔 24 小时或 7 天。"
       },
       "traffic": {
-        "label": "真实流量续期",
-        "description": "真实成功流量刚续期，恢复暂缓。"
+        "label": "失败重试暂缓",
+        "description": "同一条失败检查在等待重试时命中真实成功流量窗口；只暂缓失败重试，不影响到期续期、其它调用方式与人工复测。"
       },
       "gate_wait": {
         "label": "共享闸门等待",
@@ -150,11 +150,11 @@
       },
       "site_gate": {
         "label": "站点短退避中",
-        "description": "站点刚发生传输问题，所有模型与 Key 共用 1 分钟短退避。"
+        "description": "站点在最近 1 分钟出现多账号传输失败，所有模型与 Key 共用短退避。"
       },
       "waiting": {
         "label": "等待窗口",
-        "description": "失败 / 重试项还在退避，或真实流量刚续期。"
+        "description": "失败 / 重试项还在退避，或真实成功流量暂缓了这条失败检查的重试。"
       },
       "passed": {
         "label": "通过",
@@ -189,12 +189,12 @@
         "description": "失败 / 重试项还没到下次探测时间；继续退避等待。"
       },
       "traffic_fresh": {
-        "label": "流量续期",
-        "description": "失败 / 重试项刚被真实成功流量续期，恢复暂缓。"
+        "label": "失败重试暂缓",
+        "description": "这条失败检查被同 Key、同模型、同调用方式的真实成功流量暂缓重试；不影响到期续期、其它调用方式与首探。"
       },
       "policy_blocked": {
         "label": "策略跳过",
-        "description": "已到调度点，但被类别开关、文本热门、图像覆盖或恢复上限挡住；本轮不进入自动探测，证据与人工复测仍保留。"
+        "description": "已到调度点，但被类别开关、图像覆盖或恢复上限挡住；热门文本仅展示、不再阻断。本轮不进入自动探测，证据与人工复测仍保留。"
       }
     },
     "labels": {
@@ -252,13 +252,13 @@
     "snapshot": "当前快照：{{time}}",
     "current": "当前配置",
     "validityTitle": "证据有效期",
-    "validityEffect": "activeValidityHours：主动探测通过后的健康证据有效期，到期前 1/6 进入复核窗口；影响 05 下一轮与 02 选路排队。首探证据使用 firstValidityHours。",
-    "trafficTitle": "真实流量续期",
-    "trafficEffect": "trafficDelayMinutes：真实成功流量后暂缓恢复的窗口；影响 05 下一轮的流量续期。",
-    "rateTitle": "站点每分钟上限",
-    "rateEffect": "activeSiteRatePerMinute：主动探测每个站点的每分钟访问上限；影响 03 共享闸门中按分钟限速的等待。人工定向复测不受同源速率限制。",
-    "siteTitle": "站点每小时预算",
-    "siteEffect": "activeSiteRatePerHour：同一站点下所有账号流程共享的每小时主动探测上限；影响 03 共享闸门与站点小时预算已满。",
+    "validityEffect": "activeValidityHours：主动探测通过后的健康证据有效期；开启错峰时在有效期内 2/3 处 + 稳定 offset 到期复核，关闭错峰时按 due_at 或剩余有效期 < 1/6。影响 05 下一轮与 02 选路排队。首探证据使用 firstValidityHours。",
+    "trafficTitle": "有流量时的失败检查重试延迟",
+    "trafficEffect": "trafficDelayMinutes：同一 Key、同一模型、同一种调用方式近期有真实成功时，暂缓这条失败检查的重试；不会跳过已通过记录的到期续期，也不影响其它调用方式、人工定向复测与首探。",
+    "rateTitle": "站点每分钟上限（旧规则回退）",
+    "rateEffect": "activeSiteRatePerMinute：旧站点共享规则的每分钟上限，仅在账号预算关闭（accountBudget.enabled=false）时生效。账号预算启用时，站点分钟总闸取 accountBudget.siteCapPerMinute（0 = 启用账号基础额度之和）；实时账目见台账「账号预算」抽屉。",
+    "siteTitle": "站点每小时预算（旧规则回退）",
+    "siteEffect": "activeSiteRatePerHour：旧站点共享规则的每小时上限，仅在账号预算关闭（accountBudget.enabled=false）时生效；账号预算启用时，站点小时总闸取 accountBudget.siteCapPerHour（0 = 启用账号基础额度之和）。",
     "paceTitle": "扫描节拍、并发与超时",
     "paceEffect": "activeIntervalSeconds / activeConcurrency / activeTimeoutSeconds：主动探测每轮扫描间隔、进程内并发与单次访问超时；影响每轮能放行多少条以及推演中的吞吐估算。",
     "paceValue": "并发 {{concurrency}} · 每 {{interval}} 秒 · 超时 {{timeout}} 秒",
@@ -269,7 +269,7 @@
     "usageColumn": "已用 / 规则",
     "stateColumn": "状态",
     "firstTitle": "首探队列策略",
-    "firstEffect": "first* 参数只影响独立首探队列（节拍、并发、超时、站点速率、重试、有效期）；当前画布只显示 active 流程，不包含首探。两套队列的参数都在「全局设置 › 探测策略」中维护。",
+    "firstEffect": "first* 参数只影响独立首探队列（节拍、并发、超时、站点速率（旧规则回退）、重试、有效期）；v2 起首探与主动探测共用账号预算、同站点互借、账号退避与站点门，并受首探预留约束。当前画布只显示 active 流程，不包含首探。两套队列的参数都在「全局设置 › 探测策略」中维护。",
     "firstValue": "仅首探",
     "unknown": "本快照未提供"
   }

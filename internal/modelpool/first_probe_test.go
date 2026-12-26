@@ -73,8 +73,9 @@ func TestActiveWorkerLeavesPendingRowsToFirstQueue(t *testing.T) {
 	}
 }
 
-// 账号类失败（401）：在首探队列内重试，不写主动探测的账号退避与站点门，不写证据、不建路由。
-func TestFirstProbeAccountFailureRetriesWithoutActiveBackoff(t *testing.T) {
+// 账号类失败（401）：在首探队列内重试；FR-POOL-054/056 起与主动探测共用账号退避，
+// 只暂停出问题的账号，不写站点门、不写证据、不建路由。
+func TestFirstProbeAccountFailureRetriesWithSharedAccountBackoff(t *testing.T) {
 	server := jsonServer(t, func(string) (int, string) {
 		return http.StatusUnauthorized, `{"error":{"message":"invalid token"}}`
 	})
@@ -115,9 +116,10 @@ func TestFirstProbeAccountFailureRetriesWithoutActiveBackoff(t *testing.T) {
 		t.Fatalf("queue next_at in %s, want ~10m", d)
 	}
 
-	// 首探不写主动探测的账号退避与站点门。
-	if next, _, err := h.store.GetAccountBackoff(ctx, h.account.ID); err != nil || next != nil {
-		t.Fatalf("first probe must not back off the account: next=%v err=%v", next, err)
+	// 首探账号类失败暂停该账号（与主动探测共用退避），不设站点门。
+	if next, _, err := h.store.GetAccountBackoff(ctx, h.account.ID); err != nil || next == nil ||
+		next.Before(now.Add(9*time.Minute)) || next.After(now.Add(11*time.Minute)) {
+		t.Fatalf("first account failure must back off the account ~10m: next=%v err=%v", next, err)
 	}
 	if gate, err := h.store.GetGate(ctx, siteOriginKey(h.site.ID)); err != nil || gate != nil {
 		t.Fatalf("first probe must not set the site gate: gate=%v err=%v", gate, err)
@@ -236,8 +238,8 @@ func TestFirstProbeGraduatesAfterMaxAttempts(t *testing.T) {
 	}
 }
 
-// 首探只花自己的预算表（model_pool_first_reads），不写主动探测的同源预算与发现额度。
-func TestFirstProbeSpendsOnlyItsOwnBudget(t *testing.T) {
+// 首探仍写自己的历史计数/每日计数，同时 FR-POOL-056 起在共享站点预算表记一笔。
+func TestFirstProbeRecordsOwnCountsAndSharedBudget(t *testing.T) {
 	server := jsonServer(t, chatOK)
 	h := newHarness(t, server.URL, Options{})
 	h.setPoolConfig(t, func(cfg *domain.ModelPoolConfig) { cfg.Protocols = []string{domain.ProtocolChat} })
@@ -261,8 +263,8 @@ func TestFirstProbeSpendsOnlyItsOwnBudget(t *testing.T) {
 		t.Fatalf("first token daily reads = %d err=%v, want 1", tokenDaily, err)
 	}
 	siteProbe, err := h.store.CountOriginReads(ctx, siteOriginKey(h.site.ID), kindProbe, now.Add(-time.Minute))
-	if err != nil || siteProbe != 0 {
-		t.Fatalf("active origin probe reads = %d err=%v, want 0", siteProbe, err)
+	if err != nil || siteProbe != 1 {
+		t.Fatalf("shared origin probe reads = %d err=%v, want 1", siteProbe, err)
 	}
 	discovery, err := h.store.CountOriginReads(ctx, tokenOriginKey(h.token.ID), kindDiscovery, h.clock.StartOfToday())
 	if err != nil || discovery != 0 {

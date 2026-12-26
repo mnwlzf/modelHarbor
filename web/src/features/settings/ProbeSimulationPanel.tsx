@@ -357,6 +357,7 @@ export function ProbeSimulationPanel({
         <ul className="mh-probe-sim-notes">
           <li>{t('probe.simulation.active.notes.usage')}</li>
           <li>{t('probe.simulation.active.notes.traffic')}</li>
+          <li>{t('probe.simulation.active.notes.accountBudget')}</li>
           <li>{t('probe.simulation.active.notes.validity')}</li>
           <li>{t('probe.simulation.active.notes.snapshotOnly')}</li>
         </ul>

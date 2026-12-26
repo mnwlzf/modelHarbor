@@ -240,6 +240,7 @@ func (s *Store) ListSiteFirstReadUsage(ctx context.Context, now time.Time) ([]Pr
 // 与 ListSiteFirstReadUsage 同口径：窗口以 now 切边界，等价于现有
 // CountOriginReads(..., now.Add(-window)) 的 at >= since，按 at_ms 比较真实时刻；
 // 只做一次聚合查询，结果按 siteId 稳定升序，供共享闸门判断站点探测预算。
+// FR-POOL-050：state='refunded' 的预占未发出，不计入站点用量（退款计数口径）。
 func (s *Store) ListSiteProbeUsage(ctx context.Context, now time.Time) ([]ProbeLedgerSiteUsage, error) {
 	minuteSince := now.Add(-ProbeLedgerMinuteWindow)
 	hourSince := now.Add(-ProbeLedgerHourWindow)
@@ -249,7 +250,7 @@ func (s *Store) ListSiteProbeUsage(ctx context.Context, now time.Time) ([]ProbeL
 			       COALESCE(SUM(CASE WHEN at_ms >= ? THEN request_count ELSE 0 END), 0) AS minute_used,
 			       COALESCE(SUM(request_count), 0) AS hour_used
 			FROM model_pool_origin_reads
-			WHERE kind = 'probe' AND at_ms >= ?
+			WHERE kind = 'probe' AND state <> 'refunded' AND at_ms >= ?
 			GROUP BY origin
 		)
 		SELECT s.id, COALESCE(w.minute_used, 0), COALESCE(w.hour_used, 0)

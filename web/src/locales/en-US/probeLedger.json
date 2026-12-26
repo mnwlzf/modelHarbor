@@ -17,15 +17,15 @@
     "aria": "Run overview",
     "all": "All probe targets",
     "firstPending": "First probes waiting",
-    "firstRetry": "First-probe retries",
+    "firstRetry": "First retry waiting",
     "activeBlocked": "Active probes blocked",
-    "traffic": "Traffic window hits",
+    "traffic": "Failed retries postponed",
     "decisions": "Scheduling decisions (24h)",
     "subAll": "First {{first}} · active {{active}}",
     "subFirstPending": "Never verified · no conclusion yet",
     "subFirstRetry": "Fixed {{minutes}} min · up to {{max}} attempts",
     "subActiveBlocked": "Account {{account}} · model {{model}} · transport {{transport}}",
-    "subTraffic": "{{records}} records · {{targets}} targets in window",
+    "subTraffic": "{{records}} real-success records · {{targets}} failed retries in window",
     "subDecisions": "Top: {{reason}} {{percent}}%",
     "subDecisionsEmpty": "No scheduling decisions in the last 24 hours",
     "tooltip": "{{label}}: {{value}} · {{sub}}"
@@ -67,7 +67,7 @@
     "first-retry": "First retry",
     "first-rate": "First rate limit",
     "active-blocked": "Active blocked",
-    "traffic": "Traffic window",
+    "traffic": "Failed retry postponed",
     "backoff": "Account backoff"
   },
   "columns": {
@@ -125,7 +125,7 @@
     "labelSuccess7d": "7d successful requests",
     "labelLastSuccess": "Latest real success",
     "labelCoverage": "Image auto coverage",
-    "labelBlock": "Current policy effect",
+    "labelBlock": "Current policy state",
     "blockNone": "No policy block",
     "source": "Read-only probe policy snapshot"
   },
@@ -164,9 +164,9 @@
       "detail": "The queue row exceeded its TTL; maintenance must enqueue it again."
     },
     "first-rate": {
-      "title": "First-probe site rate is full",
-      "detailHour": "First-probe hourly budget is full ({{used}}/{{limit}}); wait for the window to roll over.",
-      "detailMinute": "First-probe minute budget is full ({{used}}/{{limit}}); wait for the window to roll over."
+      "title": "First-probe site rate is full (legacy)",
+      "detailHour": "Legacy fallback: first-probe hourly budget is full ({{used}}/{{limit}}); only applies when accountBudget.enabled=false. Wait for the window to roll over.",
+      "detailMinute": "Legacy fallback: first-probe minute budget is full ({{used}}/{{limit}}); only applies when accountBudget.enabled=false. Wait for the window to roll over."
     },
     "first-next": {
       "title": "Waiting for the next first-probe scan",
@@ -178,28 +178,27 @@
     },
     "first-backoff": {
       "title": "First-probe retry backoff",
-      "detail": "Retries after a fixed {{minutes}} min; it does not write the active account backoff or site gate."
+      "detail": "Retries after the first-probe retry interval of {{minutes}} min; transport/account failures also write account backoff and count toward the site gate."
     },
     "first-retry-ready": {
       "title": "Retry time reached",
-      "detail": "Waiting for the next first-probe check; at most 1 item per Key per round."
+      "detail": "Waiting for the next first-probe check; account backoff, site gate, account budget and first-probe reserve still apply."
     },
     "first-ended": {
       "title": "First probe ended",
       "detail": "The queue reached a conclusion; handoff to follow-up probing is pending or done."
     },
     "traffic": {
-      "title": "Real traffic delays this probe",
-      "titleReview": "Real traffic delays this review",
-      "detail": "Successful real traffic for this (Key, model) is within the {{minutes}} min window; manual is exempt."
+      "title": "Real traffic postpones this failed retry",
+      "detail": "Real success for the same Key, model and call protocol is within the last {{minutes}} minutes; only this failed check's retry is postponed — due renewals, manual retests and first probes are unaffected."
     },
     "review-due": {
       "title": "Review is due",
       "detail": "Waiting for the follow-up worker to check site budget, gate and lease; the first-probe budget does not apply."
     },
     "traffic-upcoming": {
-      "title": "Will be postponed by real traffic",
-      "detail": "It comes due at {{dueTime}}, still inside the {{minutes}} min traffic window; it should move to {{untilTime}} (+{{seconds}}s)."
+      "title": "This failed retry will be postponed by real traffic",
+      "detail": "This failed check comes due at {{dueTime}}, still inside the {{minutes}} min traffic window; it should wait until {{untilTime}} (+{{seconds}}s)."
     },
     "review-wait": {
       "title": "Evidence valid · awaiting review",
@@ -207,11 +206,11 @@
     },
     "backoff": {
       "title": "Account backoff active",
-      "detail": "All active probes for this account are paused; no site gate is written and first probes are unaffected; reason {{reason}}"
+      "detail": "All automatic probes for this account (including first probes) are paused; reason {{reason}}. Account-class failures do not write the site gate; transport failures only gate the site after failures on multiple accounts."
     },
     "gate": {
       "title": "Site gate cooling down",
-      "detail": "Short site backoff after a transport failure; all follow-up probes for this site wait."
+      "detail": "v2: a short site backoff is set only after transport failures on at least 2 different accounts of the same site within 1 minute; follow-up probes and first probes on that site wait together."
     },
     "backoff-row": {
       "titleTransport": "Transport backoff",
@@ -231,10 +230,6 @@
       "title": "Automatic probing is disabled for this class",
       "detail": "The image class switch (or the global active probe switch) is off, so no automatic outbound probe runs. Evidence and queue rows are kept and manual retests remain available."
     },
-    "policy-text-hot": {
-      "title": "Hot text · review skipped",
-      "detail": "Real 24h/7d successful traffic meets the thresholds and the latest success is fresh. Successful traffic keeps renewing evidence; manual retests are unaffected."
-    },
     "policy-coverage": {
       "title": "Image coverage candidate",
       "detail": "Another target already holds the automatic healthy slot for this site × model. It is not marked failed, and real successful traffic still keeps it."
@@ -242,6 +237,10 @@
     "policy-recovery": {
       "title": "Image recovery attempts exhausted",
       "detail": "Consecutive failures exceed maxRecoveryAttempts. Automatic recovery stops; manual retests and real-traffic evidence paths remain."
+    },
+    "retry-paused": {
+      "title": "Automatic retry paused",
+      "detail": "Failed again after the longest wait, so automatic retry is paused; a successful manual retest or a real success on the same target is needed to wake it — the ordinary backoff will not resume it."
     }
   },
   "rowNext": {
@@ -254,7 +253,9 @@
     "ended": "Handed back to active",
     "endedHint": "Follow-up takes over",
     "disabled": "Not scheduled",
-    "disabledHint": "Local switches off"
+    "disabledHint": "Local switches off",
+    "paused": "Waiting for wake-up",
+    "pausedHint": "manual / real success"
   },
   "countdown": {
     "days": "{{days}}d {{hours}}h",
@@ -277,8 +278,8 @@
     "ownerActive": "Only handles active rows",
     "checkKicker": "CHECK",
     "checkRate": "First-probe site budget",
-    "checkTraffic": "Real traffic window hit",
-    "checkGate": "Follow-up backoff / gate",
+    "checkTraffic": "Real traffic postpones a failed retry",
+    "checkGate": "Account backoff / site gate (shared by first and follow-up probes)",
     "checkWait": "Next time not reached",
     "checkDefault": "Scheduling state in this snapshot",
     "timeKicker": "TIME",
@@ -300,18 +301,21 @@
     "evidenceKicker": "EVIDENCE",
     "evidencePassed": "Valid until {{validUntil}}",
     "evidencePending": "Never verified · no evidence",
-    "evidenceFailed": "No healthy evidence · {{failureClass}}"
+    "evidenceFailed": "No healthy evidence · {{failureClass}}",
+    "checkPaused": "Automatic failure retry is paused",
+    "timePausedTitle": "Waiting for wake-up",
+    "timePausedDesc": "No automatic retry time; a successful manual retest or a real success on the same target resumes automatic retry"
   },
   "window": {
     "kicker": "REAL TRAFFIC WINDOW",
     "noMatch": "No match",
-    "matchMode": "By Key × model",
-    "offTitle": "This target has no active traffic window",
+    "matchMode": "By Key × model × call protocol",
+    "offTitle": "No active traffic delay window for this target",
     "offFirst": "First probes are never delayed by traffic.",
-    "offBody": "Only successful real traffic for the same (Key, model) within the last {{minutes}} minutes delays follow-up probing; protocol is not part of the match.",
+    "offBody": "Only records whose earlier active check failed and that wait to retry can be postponed, and only real success for the same Key, model and call protocol within the last {{minutes}} minutes counts. Due renewals, manual targeted retests and first probes are unaffected.",
     "titleFirst": "First probes ignore the traffic delay",
-    "titleDue": "Real traffic is delaying this probe now",
-    "titleUpcoming": "Real traffic will postpone the next probe",
+    "titleDue": "Real traffic is postponing this failed retry now",
+    "titleUpcoming": "Real traffic will postpone this failed retry",
     "titleHit": "A real traffic window is active",
     "summary": "{{model}} · {{key}} last succeeded at {{time}}; window {{countdown}}.",
     "progressAria": "Real traffic window timeline: {{start}} to {{end}}",
@@ -319,12 +323,10 @@
     "now": "now",
     "legendSuccess": "Real success",
     "legendDue": "Next due {{time}} (in window)",
-    "detailFirst": "Even with successful real traffic for the same Key and model, the first probe advances by its own queue budget and retries.",
-    "detailUpcoming": "It comes due at {{dueTime}}; landing inside the window means it waits until the window ends, expected delay {{seconds}}s.",
-    "detailDue": "Its next time is already inside the window, so the scheduler skips this row; follow-up checks resume when the window ends.",
-    "detailNotDue": "It is not due yet. Its next time {{nextAt}} is after the window ends, so the window will not block this row.",
-    "protocolMismatch": "The record's protocol is {{recordProtocol}} while this row is {{currentProtocol}}; the delay key excludes protocol, so it matches anyway.",
-    "protocolSame": "The match key excludes protocol; sharing a protocol here is a coincidence."
+    "detailFirst": "The first probe runs by its own queue cadence, concurrency, lease and retries, constrained by the account budget and first-probe reserve, and is never delayed by real traffic.",
+    "detailUpcoming": "This failed check comes due at {{dueTime}}; inside the window it waits for the window to end before retrying, about {{seconds}}s later.",
+    "detailDue": "This failed check's next time is already inside the window, so the scheduler postpones this retry; follow-up checks resume when the window ends.",
+    "detailNotDue": "It is not due yet. Its next time {{nextAt}} is after the window ends, so the window will not block this row."
   },
   "sim": {
     "kicker": "WHAT IF",
@@ -388,18 +390,23 @@
     "eventsSource": "{{count}} · newest first",
     "eventsEmpty": "No events exactly match this target yet.",
     "boundaryTitle": "Scheduling boundary",
-    "boundaryFirst": "Independent first-probe queue: own scan, concurrency, timeout, site rate, per-Key daily quota and lease; it does not share the follow-up account backoff or site gate. Passed, clearly failed, or exhausted rows are handed back to active.",
-    "boundaryActive": "Follow-up probing only schedules owner=active. Failures are classified as account/model/transport and back off accordingly; successful real traffic delays by {{minutes}} min per (Key, model), protocol is not in the delay key; manual is exempt from the traffic delay.",
+    "boundaryFirst": "First probes and follow-up probes have separate tables, loops, leases and parameters; in v2 they share the account budget, same-site lending, account backoff and site gate, and firstSiteRate* is no longer used while account budgets are on. First probes also have firstKeyDailyLimit and the first-probe reserve, and are unaffected by traffic delay. Passed, clearly failed or exhausted rows are handed back to active.",
+    "boundaryActive": "Real traffic only postpones retries of the same failed record by {{minutes}} min; other call protocols are unaffected, due renewals are unaffected, and manual retests are exempt.",
     "emptyTitle": "No target selected",
-    "emptyDescription": "Select a row after clearing filters; the causal inspector shows scheduling, the traffic window and the next step."
+    "emptyDescription": "Select a row after clearing filters; the causal inspector shows scheduling, the traffic window and the next step.",
+    "nextPaused": "Waiting for manual / real-success wake-up",
+    "labelAutoRetry": "Automatic retry",
+    "autoRetryPaused": "Paused · waiting for manual / real-success wake-up",
+    "labelStagger": "Stagger offset",
+    "staggerValue": "{{seconds}}s (already included in the next due time)"
   },
   "reasons": {
     "queue_empty": "Queue has no due items",
     "not_due": "Not due yet",
-    "budget_rate": "Active origin rate is full",
+    "budget_rate": "Site budget full (protection cap or legacy site rate)",
     "gate_cooldown": "Site gate cooling down",
     "backoff": "Account backoff active",
-    "traffic_fresh": "Inside real traffic window",
+    "traffic_fresh": "Real traffic postpones failed retries",
     "billing": "Billing unconfirmed",
     "credential": "Credential unavailable",
     "lease_held": "Probe lease held",
@@ -415,11 +422,73 @@
     "model_class_disabled": "Automatic probing disabled for this class",
     "coverage_saturated": "Image coverage candidate",
     "recovery_exhausted": "Image recovery attempts exhausted",
-    "text_traffic_hot": "Hot text review skipped"
+    "text_traffic_hot": "Hot text (display only; no longer blocks due reviews)",
+    "budget_account": "Account base budget exhausted",
+    "budget_reserved": "Account budget reserved for renewals/first probes",
+    "retry_paused": "Automatic retry paused after maximum wait"
   },
   "pager": {
     "aria": "Ledger pagination",
     "empty": "0 results",
     "summary": "Rows {{from}}–{{to}} of {{total}} · page {{page}} / {{pages}}"
+  },
+  "probeBudget": {
+    "open": "Account budgets",
+    "aria": "Open account budgets and recent lending (read-only)",
+    "title": "Account budgets & lending",
+    "subtitle": "Read-only observation: per enabled account base budget, reservation, lendable, borrowed/lent and the last hour's budget entries. Source: probeBudget in GET /probe-flow/ledger.",
+    "generatedAt": "Ledger generated at {{time}} ({{timeZone}})",
+    "generatedUnknown": "The snapshot does not provide a budget generation time",
+    "unknownTitle": "This snapshot has no account-budget observation",
+    "unknownDesc": "This is an older server snapshot (no probeBudget). Absence is not treated as 0: account budgets, reservations, lendable amounts and entries are unknown until the backend is upgraded and the snapshot refreshes.",
+    "accountsTitle": "Account budgets",
+    "accountsCount": "{{count}} enabled accounts",
+    "accountsEmpty": "No budget rows for enabled accounts",
+    "accountsUnknown": "The snapshot has no accounts array; account budgets are unknown and are not shown as 0.",
+    "entriesTitle": "Recent budget entries",
+    "entriesCount": "Last hour · up to 200 ({{count}} in this snapshot)",
+    "entriesEmpty": "No budget entries in the last hour",
+    "entriesUnknown": "The snapshot has no entries array; recent entries are unknown, not an empty ledger.",
+    "perMinutePerHour": "Values are per minute / per hour.",
+    "baseLabel": "Base budget",
+    "siteCapLabel": "Site cap",
+    "metrics": {
+      "usedOwn": "Used (own + lent)",
+      "selfUsed": "Issued (incl. borrowed)",
+      "borrowed": "Borrowed",
+      "lent": "Lent",
+      "reserved": "Due-renewal reserve",
+      "firstReserved": "First-probe reserve",
+      "lendable": "Lendable",
+      "firstPending": "First pending"
+    },
+    "borrowersLabel": "Borrowers",
+    "borrowersNone": "No account is borrowing",
+    "entryColumns": {
+      "at": "Time",
+      "account": "Using account",
+      "budgetAccount": "Budget source",
+      "target": "Target",
+      "workKind": "Kind",
+      "state": "State",
+      "borrowed": "Source"
+    },
+    "clientProtocol": "client {{protocol}}",
+    "tokenRef": "Key #{{id}}",
+    "workKind": {
+      "renewal": "Due renewal",
+      "retry": "Failed retry",
+      "conversion": "Conversion probe",
+      "first": "First probe",
+      "manual": "Manual target"
+    },
+    "state": {
+      "reserved": "Reserved",
+      "sent": "Sent",
+      "refunded": "Refunded"
+    },
+    "borrowed": "Borrowed",
+    "own": "Own",
+    "footnote": "Definitions: used = own use + lent; reserve = due-renewal reserve + first-probe reserve; lendable = base budget − used − reserve (not below 0). Lending is same-site and this-round only; failed retries never borrow."
   }
 }

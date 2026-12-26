@@ -55,6 +55,25 @@ export const PROBE_SETTING_DEFAULTS: ProbeSettings = {
   firstRetryDelayMinutes: 10,
   firstMaxOutputTokens: 32,
   firstValidityHours: 24,
+  accountBudget: {
+    enabled: true,
+    perMinute: 4,
+    perHour: 60,
+    siteCapPerMinute: 0,
+    siteCapPerHour: 0,
+    lendingEnabled: true,
+    reserveWindowMinutes: 60,
+    firstReservePercent: 10,
+  },
+  scheduling: {
+    staggerEnabled: true,
+    revisitSafetyMinutes: 120,
+    lookaheadHours: 6,
+    adaptiveRetryEnabled: true,
+    priorityRecentUseDays: 7,
+    firstOnboardingBatch: 1,
+    priorityTargets: '',
+  },
 };
 
 function numberOr(value: unknown, fallback: number): number {
@@ -104,6 +123,31 @@ export function normalizeProbeSettings(input?: Partial<ProbeSettings> | null): P
     firstRetryDelayMinutes: numberOr(raw.firstRetryDelayMinutes, d.firstRetryDelayMinutes),
     firstMaxOutputTokens: numberOr(raw.firstMaxOutputTokens, d.firstMaxOutputTokens),
     firstValidityHours: numberOr(raw.firstValidityHours, d.firstValidityHours),
+    // FR-POOL-050/051: old snapshots may lack the whole nested policy; fill the
+    // documented defaults without turning a real false/0 into the default.
+    accountBudget: {
+      enabled: boolOr(raw.accountBudget?.enabled, d.accountBudget.enabled),
+      perMinute: numberOr(raw.accountBudget?.perMinute, d.accountBudget.perMinute),
+      perHour: numberOr(raw.accountBudget?.perHour, d.accountBudget.perHour),
+      siteCapPerMinute: numberOr(raw.accountBudget?.siteCapPerMinute, d.accountBudget.siteCapPerMinute),
+      siteCapPerHour: numberOr(raw.accountBudget?.siteCapPerHour, d.accountBudget.siteCapPerHour),
+      lendingEnabled: boolOr(raw.accountBudget?.lendingEnabled, d.accountBudget.lendingEnabled),
+      reserveWindowMinutes: numberOr(raw.accountBudget?.reserveWindowMinutes, d.accountBudget.reserveWindowMinutes),
+      firstReservePercent: numberOr(raw.accountBudget?.firstReservePercent, d.accountBudget.firstReservePercent),
+    },
+    // FR-POOL-052/053: stagger/adaptive retry policy defaults.
+    scheduling: {
+      staggerEnabled: boolOr(raw.scheduling?.staggerEnabled, d.scheduling.staggerEnabled),
+      revisitSafetyMinutes: numberOr(raw.scheduling?.revisitSafetyMinutes, d.scheduling.revisitSafetyMinutes),
+      lookaheadHours: numberOr(raw.scheduling?.lookaheadHours, d.scheduling.lookaheadHours),
+      adaptiveRetryEnabled: boolOr(raw.scheduling?.adaptiveRetryEnabled, d.scheduling.adaptiveRetryEnabled),
+      priorityRecentUseDays: numberOr(raw.scheduling?.priorityRecentUseDays, d.scheduling.priorityRecentUseDays),
+      firstOnboardingBatch: numberOr(raw.scheduling?.firstOnboardingBatch, d.scheduling.firstOnboardingBatch),
+      priorityTargets:
+        typeof raw.scheduling?.priorityTargets === 'string'
+          ? raw.scheduling.priorityTargets
+          : d.scheduling.priorityTargets,
+    },
   };
 }
 
@@ -122,6 +166,8 @@ export function mergeProbeDraft(
         dst[key] = value;
       } else if (typeof value === 'number' && Number.isFinite(value) && typeof dst[key] === 'number') {
         dst[key] = value;
+      } else if (typeof value === 'string' && typeof dst[key] === 'string') {
+        dst[key] = value;
       } else if (
         value && typeof value === 'object' && !Array.isArray(value) &&
         dst[key] && typeof dst[key] === 'object' && !Array.isArray(dst[key])
@@ -132,6 +178,76 @@ export function mergeProbeDraft(
   };
   overlay(target, draft as unknown as Record<string, unknown>);
   return merged;
+}
+
+export const PRIORITY_TARGETS_MAX_LINES = 100;
+export const PRIORITY_TARGETS_MAX_LINE_LENGTH = 512;
+
+export type PriorityTargetsIssueCode = 'tooManyLines' | 'lineTooLong' | 'badFormat';
+
+export interface PriorityTargetsIssue {
+  code: PriorityTargetsIssueCode;
+  /** 1-based physical line number for per-line problems. */
+  line?: number;
+  /** Number of non-empty lines seen so far. */
+  count?: number;
+}
+
+export interface PriorityTargetsValidation {
+  ok: boolean;
+  count: number;
+  issue: PriorityTargetsIssue | null;
+}
+
+/**
+ * FR-POOL-053: validate the multiline `tokenId|model|protocol` priority list the
+ * same way the backend PUT contract does (domain.ParseProbePriorityTargets):
+ * blank lines are ignored, each trimmed line is <=512 chars, tokenId parses as a
+ * positive int64, model / protocol are non-empty after trimming, duplicates keep
+ * the first and at most 100 unique entries are allowed.
+ */
+export function validatePriorityTargets(value: unknown): PriorityTargetsValidation {
+  const text = typeof value === 'string' ? value : '';
+  const lines = text.split(/\r?\n/);
+  let count = 0;
+  const seen = new Set<string>();
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index].trim();
+    if (line === '') continue;
+    if (line.length > PRIORITY_TARGETS_MAX_LINE_LENGTH) {
+      return { ok: false, count, issue: { code: 'lineTooLong', line: index + 1 } };
+    }
+    const parts = line.split('|');
+    if (parts.length !== 3) {
+      return { ok: false, count, issue: { code: 'badFormat', line: index + 1 } };
+    }
+    const [tokenId, model, protocol] = parts.map((part) => part.trim());
+    let parsedTokenId: bigint | null = null;
+    if (/^[+-]?\d+$/.test(tokenId)) {
+      try {
+        parsedTokenId = BigInt(tokenId);
+      } catch {
+        parsedTokenId = null;
+      }
+    }
+    if (
+      parsedTokenId === null ||
+      parsedTokenId <= 0n ||
+      parsedTokenId > 9223372036854775807n ||
+      model === '' ||
+      protocol === ''
+    ) {
+      return { ok: false, count, issue: { code: 'badFormat', line: index + 1 } };
+    }
+    const key = `${parsedTokenId.toString()}\u0000${model}\u0000${protocol}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    count += 1;
+    if (count > PRIORITY_TARGETS_MAX_LINES) {
+      return { ok: false, count, issue: { code: 'tooManyLines', count } };
+    }
+  }
+  return { ok: true, count, issue: null };
 }
 
 export interface ProbeThroughputProjection {
@@ -398,25 +514,9 @@ function imageCoveredByDraft(targets: LedgerTarget[], draft: ProbeSettings, at: 
   return covered;
 }
 
-function isTextHotByDraft(target: LedgerTarget, draft: ProbeSettings, at: number): boolean {
-  const policy = target.policy;
-  if (!policy || policy.class !== 'text' || !draft.textHot.enabled) return false;
-  const last = finiteMs(policy.lastSuccessAt);
-  const within24 = Number.isFinite(last) && last <= at && at - last <= 24 * HOUR_MS;
-  const freshHours = Math.max(1, Math.floor(numberOr(draft.textHot.freshHours, 6)));
-  const withinFresh = Number.isFinite(last) && last <= at && at - last <= freshHours * HOUR_MS;
-  const min24 = Math.max(1, Math.floor(numberOr(draft.textHot.min24hSuccess, 20)));
-  const min7 = Math.max(1, Math.floor(numberOr(draft.textHot.min7dSuccess, 100)));
-  if (policy.textHot) {
-    return policy.textSuccess24h >= Math.max(1, Math.floor(min24 / 2)) && within24;
-  }
-  return policy.textSuccess24h >= min24 && policy.textSuccess7d >= min7 && withinFresh;
-}
-
 function isPolicyBlockedByDraft(
   target: LedgerTarget,
   draft: ProbeSettings,
-  at: number,
   coveredImage: Set<string> | null,
 ): boolean {
   const policy = target.policy;
@@ -427,7 +527,8 @@ function isPolicyBlockedByDraft(
     if (target.status !== 'passed' && max > 0 && (target.failCount ?? 0) > max) return true;
     return coveredImage !== null && !coveredImage.has(target.key);
   }
-  return target.status === 'passed' && isTextHotByDraft(target, draft, at);
+  // FR-POOL-049 v2: hot-text is display-only and never skips a due review.
+  return false;
 }
 
 /**
@@ -678,7 +779,7 @@ function projectActive(
       if (acc) acc.blocked += 1;
       continue;
     }
-    if (isPolicyBlockedByDraft(target, draft, at, coveredImage)) {
+    if (isPolicyBlockedByDraft(target, draft, coveredImage)) {
       blockedByPolicy += 1;
       if (acc) acc.blocked += 1;
       continue;

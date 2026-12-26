@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -31,6 +32,9 @@ type Store struct {
 	path                   string
 	vault                  *secure.Vault
 	billingFirstReadJitter time.Duration // set at startup before workers start
+	// budgetMu 串行化 FR-POOL-050/051 的"读计数→算自留→选来源→插入 reserved 行"。
+	// SQLite 单写连接本身串行写，但读-算-写跨多条语句仍需进程内互斥才能避免超发。
+	budgetMu sync.Mutex
 }
 
 // SetBillingFirstReadJitter configures the startup fallback before work begins.
@@ -204,10 +208,42 @@ func (s *Store) migrate(ctx context.Context) error {
 	}
 	// FR-POOL-038（DEC-014）：旧库的 model_pool_probes 补 owner 列；旧行默认 active，
 	// 其中仍为 pending 的行由 modelpool.Maintain 收养进首探队列。
+	// FR-POOL-052/053：同时补错峰偏移与自动重试暂停；旧行 offset=-1 表示"待铺开"，
+	// 不改变旧 due_at/valid_until，由 BackfillStaggerSchedules 一次性补齐。
 	if err := ensureColumns(ctx, tx, "model_pool_probes", []columnDef{
 		{"owner", "TEXT NOT NULL DEFAULT 'active'"},
+		{"stagger_offset_seconds", "INTEGER NOT NULL DEFAULT -1"},
+		{"auto_retry_paused", "INTEGER NOT NULL DEFAULT 0"},
 	}); err != nil {
 		return fmt.Errorf("migrate probe owner: %w", err)
+	}
+	if err := ensureColumns(ctx, tx, "model_pool_conversion_probes", []columnDef{
+		{"auto_retry_paused", "INTEGER NOT NULL DEFAULT 0"},
+	}); err != nil {
+		return fmt.Errorf("migrate conversion probe pause: %w", err)
+	}
+	// FR-POOL-050/051：账号预算账列。旧行默认 account_id=0、state='sent'，
+	// 即只计入站点总用量、不计入任何账号的 usedOwn；AddOriginRead 旧调用保持兼容。
+	if err := ensureColumns(ctx, tx, "model_pool_origin_reads", []columnDef{
+		{"account_id", "INTEGER NOT NULL DEFAULT 0"},
+		{"budget_account_id", "INTEGER NOT NULL DEFAULT 0"},
+		{"token_id", "INTEGER NOT NULL DEFAULT 0"},
+		{"work_kind", "TEXT NOT NULL DEFAULT ''"},
+		{"model", "TEXT NOT NULL DEFAULT ''"},
+		{"protocol", "TEXT NOT NULL DEFAULT ''"},
+		{"client_protocol", "TEXT NOT NULL DEFAULT ''"},
+		{"state", "TEXT NOT NULL DEFAULT 'sent'"},
+		{"round_id", "TEXT NOT NULL DEFAULT ''"},
+		{"borrowed", "INTEGER NOT NULL DEFAULT 0"},
+	}); err != nil {
+		return fmt.Errorf("migrate origin read budget columns: %w", err)
+	}
+	// 新表 model_pool_transport_failures 已由 schemaV1 建出；这里再幂等补 at_ms，
+	// 兼容未来旧结构/手工建表的库。
+	if err := ensureColumns(ctx, tx, "model_pool_transport_failures", []columnDef{
+		{"at_ms", "INTEGER GENERATED ALWAYS AS (CAST(strftime('%s', substr(at,1,19)) AS INTEGER)*1000 + CAST(substr(CASE WHEN instr(at,'.')>0 THEN replace(substr(at,instr(at,'.')+1,3),'Z','') ELSE '' END || '000',1,3) AS INTEGER)) VIRTUAL"},
+	}); err != nil {
+		return fmt.Errorf("migrate transport failure millis column: %w", err)
 	}
 	// FR-POOL-043：探测决策从仅记 Key 级原因扩展到可追溯到具体模型/协议与是否执行。
 	if err := ensureColumns(ctx, tx, "model_pool_probe_decisions", []columnDef{
@@ -225,7 +261,7 @@ func (s *Store) migrate(ctx context.Context) error {
 	// SQLite 实现间可能差 1 毫秒，不能用作持久索引键。
 	const millisExpr = "INTEGER GENERATED ALWAYS AS (CAST(strftime('%s', substr(at,1,19)) AS INTEGER)*1000 + CAST(substr(CASE WHEN instr(at,'.')>0 THEN replace(substr(at,instr(at,'.')+1,3),'Z','') ELSE '' END || '000',1,3) AS INTEGER)) VIRTUAL"
 	for _, table := range []string{"model_pool_probe_decisions", "model_pool_probe_events",
-		"model_pool_first_reads", "model_pool_origin_reads"} {
+		"model_pool_first_reads", "model_pool_origin_reads", "model_pool_transport_failures"} {
 		if err := ensureColumns(ctx, tx, table, []columnDef{{"at_ms", millisExpr}}); err != nil {
 			return fmt.Errorf("migrate %s millis column: %w", table, err)
 		}
@@ -284,6 +320,13 @@ func (s *Store) migrate(ctx context.Context) error {
 			ON model_pool_first_reads(origin, kind, at_ms)`,
 		`CREATE INDEX IF NOT EXISTS idx_pool_origin_reads_origin_kind_ms
 			ON model_pool_origin_reads(origin, kind, at_ms)`,
+		// FR-POOL-050/051：预算账按使用方/额度来源聚合滚动窗口。
+		`CREATE INDEX IF NOT EXISTS idx_pool_origin_reads_account_kind_state_ms
+			ON model_pool_origin_reads(account_id, kind, state, at_ms)`,
+		`CREATE INDEX IF NOT EXISTS idx_pool_origin_reads_budget_account_kind_state_ms
+			ON model_pool_origin_reads(budget_account_id, kind, state, at_ms)`,
+		`CREATE INDEX IF NOT EXISTS idx_transport_failures_site_at_ms
+			ON model_pool_transport_failures(site_id, at_ms)`,
 		`CREATE INDEX IF NOT EXISTS idx_proxy_requests_key_started_ms_id
 			ON proxy_requests(key_id, started_at_ms DESC, id DESC)`,
 		`CREATE INDEX IF NOT EXISTS idx_proxy_requests_started_ms_id

@@ -78,7 +78,7 @@ func TestRevalidationUsesEarliestDeadlineFirst(t *testing.T) {
 		{Model: "a-earlier", Protocol: domain.ProtocolResponses, Status: domain.ProbePassed,
 			ValidUntil: &earlier, DueAt: &past, NextAt: &past},
 	}
-	work, skip := chooseWork(probes, now, 24*time.Hour, nil)
+	work, skip := legacyChooseWork(probes, now, 24*time.Hour, nil)
 	if work == nil {
 		t.Fatalf("expected revalidation work, skip=%q", skip)
 	}

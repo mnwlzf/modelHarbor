@@ -222,6 +222,11 @@ func (h *harness) makeFirstItemDue(t *testing.T, model, protocol string) {
 	if err := h.store.SaveFirstQueueItem(context.Background(), item); err != nil {
 		t.Fatalf("make first item due: %v", err)
 	}
+	// 首探的账号类失败现在与主动探测共用账号退避；把退避拨到过去，模拟等待到期。
+	if err := h.store.SetAccountBackoff(context.Background(), h.account.ID,
+		h.clock.Now().Add(-time.Minute), ""); err != nil {
+		t.Fatalf("clear first account backoff: %v", err)
+	}
 }
 
 // jsonServer 起一个按路径分发的 mock 上游。
@@ -308,8 +313,16 @@ func TestProbePassedCreatesRouteChannelAndEvidence(t *testing.T) {
 	if d := probe.ValidUntil.Sub(now); d < 23*time.Hour || d > 25*time.Hour {
 		t.Fatalf("valid_until in %s, want ~24h (firstValidityHours 默认 24h)", d)
 	}
-	if d := probe.DueAt.Sub(now); d < 15*time.Hour || d > 17*time.Hour {
-		t.Fatalf("due_at in %s, want ~16h (有效期 2/3 处)", d)
+	// FR-POOL-052：下一次开始检查 = 有效期 2/3 处（16h）+ 这条记录自己的错峰偏移。
+	if probe.StaggerOffsetSeconds < 0 || probe.StaggerOffsetSeconds >= 6*3600 {
+		t.Fatalf("stagger offset = %d, want within [0, 6h)", probe.StaggerOffsetSeconds)
+	}
+	wantDue := probe.TestedAt.Add(16*time.Hour + time.Duration(probe.StaggerOffsetSeconds)*time.Second)
+	if !probe.DueAt.Equal(wantDue) || probe.NextAt == nil || !probe.NextAt.Equal(wantDue) {
+		t.Fatalf("due_at/next_at = %v/%v, want %v (16h + stagger offset %ds)", probe.DueAt, probe.NextAt, wantDue, probe.StaggerOffsetSeconds)
+	}
+	if d := probe.DueAt.Sub(now); d < 15*time.Hour || d > 23*time.Hour {
+		t.Fatalf("due_at in %s, want within 16h..22h window", d)
 	}
 
 	evidence, err := h.store.ListProtocolEvidence(ctx, h.token.ID)
@@ -468,7 +481,7 @@ func TestMissingEndpointMarksProtocolUnsupported(t *testing.T) {
 	}
 }
 
-func TestTransportFailureRetriesAndSetsSiteGate(t *testing.T) {
+func TestTransportFailureRetriesAndPausesOnlyAccount(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		time.Sleep(300 * time.Millisecond)
 		w.Header().Set("Content-Type", "application/json")
@@ -504,12 +517,13 @@ func TestTransportFailureRetriesAndSetsSiteGate(t *testing.T) {
 	if d := probe.NextAt.Sub(h.clock.Now()); d < 9*time.Minute || d > 11*time.Minute {
 		t.Fatalf("first retry backoff = %s, want ~10m (FR-POOL-017)", d)
 	}
-	gate, err := h.store.GetGate(ctx, siteOriginKey(h.site.ID))
-	if err != nil {
-		t.Fatalf("get gate: %v", err)
+	// FR-POOL-054：单账号传输错误只暂停该账号，不牵连同站点其他账号。
+	if gate, err := h.store.GetGate(ctx, siteOriginKey(h.site.ID)); err != nil || gate != nil {
+		t.Fatalf("single-account transport failure must not set site gate: gate=%v err=%v", gate, err)
 	}
-	if gate == nil || !gate.After(h.clock.Now().Add(-time.Second)) {
-		t.Fatalf("site gate not set after transport failure: %v", gate)
+	if next, _, err := h.store.GetAccountBackoff(ctx, h.account.ID); err != nil || next == nil ||
+		next.Before(h.clock.Now().Add(50*time.Second)) || next.After(h.clock.Now().Add(70*time.Second)) {
+		t.Fatalf("transport failure must pause the account ~1m: next=%v err=%v", next, err)
 	}
 }
 
@@ -664,7 +678,10 @@ func TestSiteRateGateBlocksProbing(t *testing.T) {
 		// 这里故意放宽到 60，闸门只认全局 activeSiteRatePerMinute=1。
 		cfg.ProbeRatePerMinute = 60
 	})
-	h.setProbeSettings(t, func(s *domain.ProbeSettings) { s.ActiveSiteRatePerMinute = 1 })
+	h.setProbeSettings(t, func(s *domain.ProbeSettings) {
+		s.AccountBudget.Enabled = false
+		s.ActiveSiteRatePerMinute = 1
+	})
 	past := h.clock.Now().Add(-time.Minute)
 	h.seedActiveProbe(t, domain.Probe{
 		Model: "gpt-test", Protocol: domain.ProtocolChat, Status: domain.ProbeRetry, NextAt: &past,
@@ -846,7 +863,7 @@ func TestRevalidationTierSelectedWhilePendingStaysInFirstQueue(t *testing.T) {
 		t.Fatalf("seed first-owned pending probe: %v", err)
 	}
 
-	work, skip := chooseWork(mustProbes(t, h), h.clock.Now(), 24*time.Hour, nil)
+	work, skip := legacyChooseWork(mustProbes(t, h), h.clock.Now(), 24*time.Hour, nil)
 	if work == nil {
 		t.Fatalf("expected work, got skip=%q", skip)
 	}
@@ -862,7 +879,7 @@ func TestRevalidationTierSelectedWhilePendingStaysInFirstQueue(t *testing.T) {
 	if err != nil {
 		t.Fatalf("probe missing: %v", err)
 	}
-	work, skip = chooseWork([]domain.Probe{only}, h.clock.Now(), 24*time.Hour, nil)
+	work, skip = legacyChooseWork([]domain.Probe{only}, h.clock.Now(), 24*time.Hour, nil)
 	if work != nil || skip != reasonQueueEmpty {
 		t.Fatalf("first-owned rows must not be scheduled by the active worker, got work=%v skip=%q", work, skip)
 	}
@@ -940,7 +957,7 @@ func TestChooseWorkTiers(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			work, skip := chooseWork(tc.probes, now, 24*time.Hour, tc.delayed)
+			work, skip := legacyChooseWork(tc.probes, now, 24*time.Hour, tc.delayed)
 			if tc.skip != "" {
 				if work != nil || skip != tc.skip {
 					t.Fatalf("want skip %q, got work=%v skip=%q", tc.skip, work, skip)
@@ -1066,6 +1083,16 @@ func mustProbes(t *testing.T, h *harness) []domain.Probe {
 		t.Fatalf("list probes: %v", err)
 	}
 	return out
+}
+
+// legacyChooseWork 以旧的“单一有效期 + 可选延迟”参数调用新 chooseWork；
+// 错峰默认关闭，用于保留原调度优先级测试的输入语义。
+func legacyChooseWork(probes []domain.Probe, now time.Time, validity time.Duration,
+	delayed func(domain.Probe) bool) (*probeWork, string) {
+	return chooseWork(probes, now, chooseWorkOptions{
+		validityFor: func(string) time.Duration { return validity },
+		delayed:     delayed,
+	})
 }
 
 func ptrTime(t time.Time) *time.Time { return &t }

@@ -22,6 +22,7 @@ import {
   CopyOutlined,
   ReloadOutlined,
   SearchOutlined,
+  WalletOutlined,
 } from '@ant-design/icons';
 import { api } from '@/api/endpoints';
 import { useRuntime } from '@/app/runtime';
@@ -29,6 +30,7 @@ import i18n from '@/i18n';
 import { errorText } from '@/lib/errors';
 import { DASH, formatDateTime, formatNumber, formatShortTime } from '@/lib/format';
 import { ProcessTabs } from '@/features/probe-workspace/ProcessTabs';
+import { ProbeBudgetDrawer } from './ProbeBudgetDrawer';
 import {
   LEDGER_ISSUES,
   LEDGER_SORTS,
@@ -164,9 +166,9 @@ const REASON_TITLE_KEYS: Record<LedgerReasonCode, string> = {
   backoff: 'reason.backoff.title',
   gate: 'reason.gate.title',
   'backoff-row': 'reason.backoff-row.titleDefault',
+  'retry-paused': 'reason.retry-paused.title',
   'queued-check': 'reason.queued-check.title',
   'policy-class-disabled': 'reason.policy-class-disabled.title',
-  'policy-text-hot': 'reason.policy-text-hot.title',
   'policy-coverage': 'reason.policy-coverage.title',
   'policy-recovery': 'reason.policy-recovery.title',
 };
@@ -188,9 +190,9 @@ const REASON_DETAIL_KEYS: Record<LedgerReasonCode, string> = {
   backoff: 'reason.backoff.detail',
   gate: 'reason.gate.detail',
   'backoff-row': 'reason.backoff-row.detailDefault',
+  'retry-paused': 'reason.retry-paused.detail',
   'queued-check': 'reason.queued-check.detail',
   'policy-class-disabled': 'reason.policy-class-disabled.detail',
-  'policy-text-hot': 'reason.policy-text-hot.detail',
   'policy-coverage': 'reason.policy-coverage.detail',
   'policy-recovery': 'reason.policy-recovery.detail',
 };
@@ -218,6 +220,9 @@ const DECISION_REASON_KEYS: Record<string, string> = {
   coverage_saturated: 'reasons.coverage_saturated',
   recovery_exhausted: 'reasons.recovery_exhausted',
   text_traffic_hot: 'reasons.text_traffic_hot',
+  budget_account: 'reasons.budget_account',
+  budget_reserved: 'reasons.budget_reserved',
+  retry_paused: 'reasons.retry_paused',
 };
 
 function protocolLabel(protocol: string, t: TKey): string {
@@ -272,9 +277,6 @@ function reasonLabel(raw: string, t: TKey): string {
 }
 
 function reasonTitle(row: LedgerRow, t: TKey): string {
-  if (row.why.code === 'traffic') {
-    return t(row.target.status === 'passed' ? 'reason.traffic.titleReview' : 'reason.traffic.title');
-  }
   if (row.why.code === 'backoff-row') {
     switch (row.target.failureClass) {
       case 'transport':
@@ -403,6 +405,8 @@ function nextActionText(
       return { main: t('rowNext.worker'), sub: t('rowNext.workerHint') };
     case 'first-ended':
       return { main: t('rowNext.ended'), sub: t('rowNext.endedHint') };
+    case 'retry-paused':
+      return { main: t('rowNext.paused'), sub: t('rowNext.pausedHint') };
     case 'disabled':
       return { main: t('rowNext.disabled'), sub: t('rowNext.disabledHint') };
     default:
@@ -558,6 +562,9 @@ function LedgerInspector({
       naturalDue: formatShortTime(naturalDue, locale, timeZone),
       until: formatShortTime(why.until, locale, timeZone),
     });
+  } else if (why.code === 'retry-paused') {
+    timeTitle = t('causal.timePausedTitle');
+    timeDesc = t('causal.timePausedDesc');
   } else if (why.until) {
     timeTitle = formatShortTime(why.until, locale, timeZone);
     timeDesc = t('causal.timeUntilDesc', { dateTime: formatDateTime(why.until, locale, timeZone) });
@@ -581,6 +588,7 @@ function LedgerInspector({
   let checkDesc: string;
   if (why.code === 'first-rate') checkDesc = t('causal.checkRate');
   else if (trafficBlocking) checkDesc = t('causal.checkTraffic');
+  else if (why.code === 'retry-paused') checkDesc = t('causal.checkPaused');
   else if (why.code === 'backoff' || why.code === 'backoff-row' || why.code === 'gate') checkDesc = t('causal.checkGate');
   else if (why.code === 'review-wait') checkDesc = t('causal.checkWait');
   else checkDesc = t('causal.checkDefault');
@@ -638,13 +646,6 @@ function LedgerInspector({
         nextAt: formatShortTime(target.nextAt, locale, timeZone),
       });
     }
-    const protocolNote =
-      traffic.protocol !== target.protocol
-        ? t('window.protocolMismatch', {
-            recordProtocol: protocolLabel(traffic.protocol, t),
-            currentProtocol: protocolLabel(target.protocol, t),
-          })
-        : t('window.protocolSame');
     windowBlock = (
       <div className="mh-ledger-window">
         <div className="mh-ledger-window-head">
@@ -700,7 +701,6 @@ function LedgerInspector({
         </div>
         <div className="mh-ledger-window-detail">
           <p>{target.phase === 'first' ? t('window.detailFirst') : windowDetail}</p>
-          {target.phase !== 'first' ? <p>{protocolNote}</p> : null}
         </div>
       </div>
     );
@@ -711,13 +711,15 @@ function LedgerInspector({
 
   const nextField = why.until
     ? `${formatDateTime(why.until, locale, timeZone)} · ${countdownText(why.until, now, t, locale)}`
-    : why.code === 'first-rate' || why.code === 'first-expired'
-      ? t('inspector.nextRate')
-      : why.code === 'first-next' || why.code === 'first-retry-ready'
-        ? t('inspector.nextScan')
-        : why.code === 'review-due' || why.code === 'queued-check'
-          ? t('inspector.nextWorker')
-          : DASH;
+    : why.code === 'retry-paused'
+      ? t('inspector.nextPaused')
+      : why.code === 'first-rate' || why.code === 'first-expired'
+        ? t('inspector.nextRate')
+        : why.code === 'first-next' || why.code === 'first-retry-ready'
+          ? t('inspector.nextScan')
+          : why.code === 'review-due' || why.code === 'queued-check'
+            ? t('inspector.nextWorker')
+            : DASH;
   const attemptsText =
     target.phase === 'first'
       ? target.queue
@@ -1006,6 +1008,22 @@ function LedgerInspector({
                 <dt>{t('inspector.labelNext')}</dt>
                 <dd className="is-mono">{nextField}</dd>
               </div>
+              {target.autoRetryPaused ? (
+                <div className="mh-ledger-field">
+                  <dt>{t('inspector.labelAutoRetry')}</dt>
+                  <dd className="is-warn">{t('inspector.autoRetryPaused')}</dd>
+                </div>
+              ) : null}
+              {target.staggerOffsetSeconds !== null ? (
+                <div className="mh-ledger-field">
+                  <dt>{t('inspector.labelStagger')}</dt>
+                  <dd className="is-mono">
+                    {t('inspector.staggerValue', {
+                      seconds: formatNumber(target.staggerOffsetSeconds, locale),
+                    })}
+                  </dd>
+                </div>
+              ) : null}
               <div className="mh-ledger-field">
                 <dt>
                   {target.phase === 'first' ? t('inspector.labelAttempts') : t('inspector.labelFailCount')}
@@ -1114,6 +1132,7 @@ export default function ProbeLedgerPage() {
   const [simulating, setSimulating] = useState(false);
   const [copied, setCopied] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [budgetOpen, setBudgetOpen] = useState(false);
   const [innerHeight, setInnerHeight] = useState(() => window.innerHeight);
   const inspectorRef = useRef<HTMLElement | null>(null);
   const copiedTimer = useRef<number | null>(null);
@@ -1227,6 +1246,16 @@ export default function ProbeLedgerPage() {
         <p className="mh-ledger-sub">{tr('page.subtitle')}</p>
       </div>
       <div className="mh-ledger-head-actions">
+        <Button
+          size="small"
+          icon={<WalletOutlined aria-hidden="true" />}
+          className="mh-ledger-budget-open"
+          aria-label={tr('probeBudget.aria')}
+          disabled={!ledgerQuery.data}
+          onClick={() => setBudgetOpen(true)}
+        >
+          {tr('probeBudget.open')}
+        </Button>
         {ledgerQuery.data ? (
           <span
             className="mh-ledger-snapshot"
@@ -1841,6 +1870,13 @@ export default function ProbeLedgerPage() {
           )}
         </aside>
       </div>
+      <ProbeBudgetDrawer
+        open={budgetOpen}
+        onClose={() => setBudgetOpen(false)}
+        budget={ledgerQuery.data?.probeBudget}
+        locale={locale}
+        timeZone={timeZone}
+      />
     </div>
   );
 }

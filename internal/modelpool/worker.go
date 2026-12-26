@@ -14,6 +14,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"sort"
 	"strconv"
 	"sync"
 	"time"
@@ -420,6 +421,9 @@ func (w *Worker) clearManualConversionTarget(key manualConversionTarget) {
 
 // RunOnce 执行一轮：幂等补建 → 目录对账 → 逐 Key 取一件到期工作 → 并发探测。
 // 它是测试入口，同时被 Start 的 ticker 与 Trigger 调用（FR-POOL-015）。
+//
+// FR-POOL-050：AccountBudget.Enabled=true 时走账号预算/互借/错峰的新调度；
+// 关闭时完整回到旧的站点共享 activeSiteRate* 规则（仍遵守独立的错峰/重试开关）。
 func (w *Worker) RunOnce(ctx context.Context) error {
 	if !w.runMu.TryLock() {
 		// 上一轮还在跑：本轮直接跳过，避免同一 Key 被重复调度。
@@ -467,77 +471,275 @@ func (w *Worker) RunOnce(ctx context.Context) error {
 		return errors.Join(append(errs, err)...)
 	}
 
-	tasks := make([]probeTask, 0, len(tokens))
+	// FR-POOL-052：旧记录一次性铺开（只处理 offset<0 的 passed active 行，不改有效期）。
+	if settings.Scheduling.StaggerEnabled {
+		if _, err := w.store.BackfillStaggerSchedules(ctx, settings, now); err != nil {
+			w.logger.Warn("model pool stagger backfill failed", "error", err.Error())
+			errs = append(errs, err)
+		}
+	}
+
+	if !settings.AccountBudget.Enabled {
+		tasks := make([]probeTask, 0, len(tokens))
+		for _, token := range tokens {
+			task, err := w.planTokenLegacy(ctx, token, siteByID, accounts, now, settings, plan, cycle)
+			if err != nil {
+				w.logger.Warn("model pool schedule failed", "tokenId", token.ID, "error", err.Error())
+				errs = append(errs, err)
+				continue
+			}
+			if task != nil {
+				tasks = append(tasks, *task)
+			}
+		}
+		// 最多 plan.Concurrency 个探测并发（FR-POOL-010）；每个 Key 一件工作且串行领取。
+		return errors.Join(append(errs, w.runTasks(ctx, tasks, plan.Concurrency)...)...)
+	}
+
+	errs = append(errs, w.runAccountBudgetOnce(ctx, now, settings, plan, cycle, tokens, siteByID, accounts)...)
+	return errors.Join(errs...)
+}
+
+// budgetCandidate 是本轮已通过静态准入与策略过滤、尚未占用预算/租约的候选。
+type budgetCandidate struct {
+	token    domain.UpstreamToken
+	site     domain.Site
+	account  domain.Account
+	work     *probeWork
+	meta     candidateMeta
+	planned  decisionDetail
+	workKind string
+}
+
+// runAccountBudgetOnce 执行 FR-POOL-050/051/052 的账号预算调度：
+// 先按全局优先级排序候选，再逐件拿租约、原子占预算（含同站点借入）并执行。
+func (w *Worker) runAccountBudgetOnce(ctx context.Context, now time.Time,
+	settings domain.ProbeSettings, plan activePlan, cycle probePolicyCycle,
+	tokens []domain.UpstreamToken, siteByID map[int64]domain.Site,
+	accounts map[int64]domain.Account) []error {
+	var errs []error
+	probes, err := w.store.ListAllProbes(ctx)
+	if err != nil {
+		return []error{err}
+	}
+	probesByToken := make(map[int64][]domain.Probe, len(tokens))
+	for _, p := range probes {
+		probesByToken[p.TokenID] = append(probesByToken[p.TokenID], p)
+	}
+	early := computeEarlyReviews(probes, tokens, accounts, siteByID, settings, now)
+
+	uses := map[string]time.Time{}
+	if days := settings.Scheduling.PriorityRecentUseDays; days > 0 {
+		found, err := w.store.ListRecentTargetUses(ctx, now.Add(-time.Duration(days)*24*time.Hour))
+		if err != nil {
+			w.logger.Warn("model pool recent target uses failed", "error", err.Error())
+			errs = append(errs, err)
+		} else {
+			uses = found
+		}
+	}
+	routes, err := w.store.ListRoutes(ctx)
+	if err != nil {
+		w.logger.Warn("model pool route priorities failed", "error", err.Error())
+		errs = append(errs, err)
+	}
+	deps := routeDependencies(routes)
+	operator := candidatePriorityTargets(settings.Scheduling.PriorityTargets)
+
+	candidates := make([]budgetCandidate, 0, len(tokens))
 	for _, token := range tokens {
-		task, err := w.planToken(ctx, token, siteByID, accounts, now, settings, plan, cycle)
+		work, skip, err := w.selectWork(ctx, token, siteByID, accounts, now, settings, plan, cycle,
+			probesByToken[token.ID], early)
 		if err != nil {
 			w.logger.Warn("model pool schedule failed", "tokenId", token.ID, "error", err.Error())
 			errs = append(errs, err)
 			continue
 		}
-		if task != nil {
-			tasks = append(tasks, *task)
+		if work == nil {
+			if skip != "" {
+				if err := w.recordDecision(ctx, token.ID, decisionSkipped, skip, "", now); err != nil {
+					errs = append(errs, err)
+				}
+			}
+			continue
 		}
+		site, ok := siteByID[token.SiteID]
+		if !ok {
+			continue
+		}
+		account, ok := accounts[token.AccountID]
+		if !ok {
+			continue
+		}
+		kind := probeWorkKind(work)
+		target := probeTargetOf(work.probe)
+		recentKey := targetStorageKey(target.TokenID, target.Model, target.Protocol)
+		lastUse, hasUse := uses[recentKey]
+		meta := candidateMeta{
+			rank: candidateClassRank(work), early: work.early, kind: kind,
+			protect: isRecentUse(lastUse, hasUse, settings.Scheduling.PriorityRecentUseDays, now) ||
+				routeDependencyOf(deps, target),
+			operator:  operator[target],
+			failCount: work.probe.FailCount,
+			model:     work.probe.Model, protocol: work.probe.Protocol,
+			client: work.clientProtocol, tokenID: token.ID,
+		}
+		switch kind {
+		case "renewal":
+			if work.probe.DueAt != nil {
+				meta.deadline = *work.probe.DueAt
+			} else if work.probe.ValidUntil != nil {
+				meta.deadline = *work.probe.ValidUntil
+			}
+		case "retry", "conversion":
+			if work.probe.NextAt != nil {
+				meta.deadline = *work.probe.NextAt
+			}
+		}
+		candidates = append(candidates, budgetCandidate{
+			token: token, site: site, account: account, work: work, meta: meta,
+			planned: workDetail(work, now, false), workKind: kind,
+		})
 	}
-	// 最多 plan.Concurrency 个探测并发（FR-POOL-010）；每个 Key 一件工作且串行领取。
-	return errors.Join(append(errs, w.runTasks(ctx, tasks, plan.Concurrency)...)...)
+	sort.SliceStable(candidates, func(i, j int) bool { return candidateLess(candidates[i].meta, candidates[j].meta) })
+
+	roundID := "active:" + strconv.FormatInt(now.UnixNano(), 10)
+	gates := make(map[int64]*time.Time)
+	gateLoaded := make(map[int64]bool)
+	tasks := make([]probeTask, 0, len(candidates))
+	for _, cand := range candidates {
+		if !gateLoaded[cand.site.ID] {
+			gate, err := w.store.GetGate(ctx, siteOriginKey(cand.site.ID))
+			if err != nil {
+				errs = append(errs, err)
+				continue
+			}
+			gates[cand.site.ID] = gate
+			gateLoaded[cand.site.ID] = true
+		}
+		if gate := gates[cand.site.ID]; gate != nil && gate.After(now) {
+			if err := w.recordDecisionDetail(ctx, cand.token.ID, decisionSkipped, reasonGateCooldown,
+				cand.work.tier, now, cand.planned); err != nil {
+				errs = append(errs, err)
+			}
+			continue
+		}
+		acquired, err := w.store.AcquirePoolLease(ctx, cand.token.ID, now.Add(leaseTTL))
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if !acquired {
+			if err := w.recordDecisionDetail(ctx, cand.token.ID, decisionSkipped, reasonLeaseHeld,
+				cand.work.tier, now, cand.planned); err != nil {
+				errs = append(errs, err)
+			}
+			continue
+		}
+		res, err := w.store.ReserveProbeBudget(ctx, persistence.ProbeBudgetRequest{
+			Token: cand.token, Site: cand.site, Account: cand.account,
+			WorkKind: cand.workKind, Model: cand.work.probe.Model,
+			Protocol: cand.work.probe.Protocol, ClientProtocol: cand.work.clientProtocol,
+			Now: now, Settings: settings, RoundID: roundID,
+		})
+		if err != nil {
+			_ = w.store.ReleasePoolLease(context.WithoutCancel(ctx), cand.token.ID)
+			errs = append(errs, err)
+			continue
+		}
+		if !res.OK {
+			_ = w.store.ReleasePoolLease(context.WithoutCancel(ctx), cand.token.ID)
+			reason := res.Reason
+			if reason == "" {
+				reason = reasonBudgetAccount
+			}
+			if err := w.recordDecisionDetail(ctx, cand.token.ID, decisionSkipped, reason,
+				cand.work.tier, now, cand.planned); err != nil {
+				errs = append(errs, err)
+			}
+			continue
+		}
+		if cand.work.manualNative != nil {
+			w.clearManualTarget(*cand.work.manualNative)
+		}
+		if cand.work.manualConversion != nil {
+			w.clearManualConversionTarget(*cand.work.manualConversion)
+		}
+		tasks = append(tasks, probeTask{
+			token: cand.token, site: cand.site, probe: cand.work.probe, tier: cand.work.tier,
+			clientProtocol: cand.work.clientProtocol, timeout: plan.Timeout,
+			validity:      modelValidity(settings, cand.work.probe.Model, plan.Validity),
+			reservationID: res.ID, budgetSourceID: res.SourceAccountID,
+			budgetBorrowed: res.Borrowed, workKind: cand.workKind, early: cand.work.early,
+			roundID: roundID,
+		})
+	}
+	return append(errs, w.runTasks(ctx, tasks, plan.Concurrency)...)
 }
 
-// planToken 为单个上游 Key 选出一件本轮工作（每 Key 每轮最多 1 件，FR-POOL-015）。
-func (w *Worker) planToken(ctx context.Context, token domain.UpstreamToken,
+// selectWork 为单个上游 Key 选出本轮候选工作，但暂不检查站点 gate、不占预算、不拿租约。
+// 它覆盖静态准入、计费/治理/账号退避、定向人工、类别/覆盖/恢复上限过滤与正常排期。
+//
+// 返回 (nil, "", nil) 表示该 Key 当前不参与自动调度（启停/计费未就绪等），
+// 返回 (nil, reason, nil) 表示需要落一条 skipped 决策。
+func (w *Worker) selectWork(ctx context.Context, token domain.UpstreamToken,
 	siteByID map[int64]domain.Site, accounts map[int64]domain.Account,
-	now time.Time, probeSettings domain.ProbeSettings, plan activePlan, cycle probePolicyCycle) (*probeTask, error) {
+	now time.Time, probeSettings domain.ProbeSettings, plan activePlan, cycle probePolicyCycle,
+	probes []domain.Probe, early map[probeTarget]bool) (*probeWork, string, error) {
 
 	site, ok := siteByID[token.SiteID]
 	if !ok || !site.Enabled || !token.Enabled {
 		// 三层启停是运行时判定，不级联写库（MH-SPEC-01 不变量 9 / FR-POOL-002）。
-		return nil, nil
+		return nil, "", nil
 	}
 	account, ok := accounts[token.AccountID]
 	if !ok || !account.Enabled {
-		return nil, nil
+		return nil, "", nil
 	}
 
 	state, err := w.store.GetPoolState(ctx, token.ID)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	cfg := state.Config
 	if !cfg.Enabled || !cfg.AutoProbe {
-		return nil, nil
+		return nil, "", nil
 	}
 
 	// 只探余额型来源：订阅/未确认不参与（FR-POOL-008）。
 	settings, err := w.store.GetTokenSettings(ctx, token.ID)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if ready, _ := settings.BillingReady(now); !ready {
-		return nil, nil
+		return nil, "", nil
 	}
 	// FR-POOL-046：余额耗尽、管理快照过期、上游 Key 不可用等治理阻塞不是健康事实，
-	// 不花探测预算反复试；等余额/快照/凭证恢复后下一轮自动重新评估并按健康租约决定是否复核。
+	// 不花探测预算反复试；等余额/快照/凭证恢复后下一轮自动重新评估。
 	if blocked, err := w.store.UpstreamStatusReason(ctx, token.ID, now); err != nil {
-		return nil, err
+		return nil, "", err
 	} else if blocked != "" {
-		return nil, w.recordDecision(ctx, token.ID, decisionSkipped, blocked, "", now)
+		return nil, blocked, nil
 	}
 
-	// 账号级退避未到期 → 整账号暂停（FR-POOL-011）。
+	// 账号级退避未到期 → 整账号暂停（FR-POOL-011/054）。
 	backoff, _, err := w.store.GetAccountBackoff(ctx, token.AccountID)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if backoff != nil && backoff.After(now) {
-		return nil, w.recordDecision(ctx, token.ID, decisionSkipped, reasonBackoff, "", now)
+		return nil, reasonBackoff, nil
 	}
 
-	probes, err := w.store.ListProbesByToken(ctx, token.ID)
-	if err != nil {
-		return nil, err
+	if probes == nil {
+		probes, err = w.store.ListProbesByToken(ctx, token.ID)
+		if err != nil {
+			return nil, "", err
+		}
 	}
+
 	// FR-POOL-042/044：人工只按定向目标临时优先；普通轮次始终按
-	// 健康复核(P0) → 瞬态恢复(P1，限额) → 能力休眠复验(P2) → 转换探测 的顺序选择。
+	// 健康复核/提前 → 瞬态恢复（限额）→ 能力休眠复验 → 转换探测 的顺序选择。
 	var work *probeWork
 	var skip string
 	nativeTargets, conversionTargets := w.manualTargetsFor(token.ID, now)
@@ -559,12 +761,13 @@ func (w *Worker) planToken(ctx context.Context, token domain.UpstreamToken,
 	if work == nil && len(conversionTargets) > 0 {
 		conversions, err = w.store.ListConversionProbesByToken(ctx, token.ID)
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		for _, target := range conversionTargets {
 			for i := range conversions {
 				row := conversions[i]
-				if row.Model == target.Model && row.ClientProtocol == target.ClientProtocol && row.UpstreamProtocol == target.UpstreamProtocol {
+				if row.Model == target.Model && row.ClientProtocol == target.ClientProtocol &&
+					row.UpstreamProtocol == target.UpstreamProtocol {
 					targetCopy := target
 					work = conversionWork(row, TierManual)
 					work.manualConversion = &targetCopy
@@ -577,10 +780,11 @@ func (w *Worker) planToken(ctx context.Context, token domain.UpstreamToken,
 		}
 	}
 	if work == nil {
-		// FR-POOL-048/049：类别开关、图像覆盖 K、恢复上限和文本热门都只作用于
-		// 普通自动档；定向人工复测已在上方处理，不能被这些自动策略挡住。
+		// FR-POOL-048：类别开关、图像覆盖 K、恢复上限只作用于普通自动档；
+		// 定向人工复测在上方处理，不被这些自动策略挡住。
+		// FR-POOL-055：textHot 只保留观测，不再跳过已到期的复核。
 		scheduledProbes := make([]domain.Probe, 0, len(probes))
-		var classDisabled, coverageSaturated, hotSkipped, recoveryExhausted bool
+		var classDisabled, coverageSaturated, recoveryExhausted bool
 		for _, p := range probes {
 			if p.Owner != "" && p.Owner != domain.ProbeOwnerActive {
 				// pending 行归首探队列；类别/覆盖限制只判断主动探测的行。
@@ -595,10 +799,6 @@ func (w *Worker) planToken(ctx context.Context, token domain.UpstreamToken,
 				coverageSaturated = true
 				continue
 			}
-			if p.Status == domain.ProbePassed && cycle.textHot[targetOfProbe(p)] {
-				hotSkipped = true
-				continue
-			}
 			if p.Status != domain.ProbePassed && policy.MaxRecoveryAttempts > 0 &&
 				p.FailCount > policy.MaxRecoveryAttempts {
 				recoveryExhausted = true
@@ -606,19 +806,26 @@ func (w *Worker) planToken(ctx context.Context, token domain.UpstreamToken,
 			}
 			scheduledProbes = append(scheduledProbes, p)
 		}
-		// 流量延迟（FR-POOL-039）：仍只作用于普通档；定向人工探测已在上方单独处理。
+		// FR-POOL-055：流量延迟按同一 Key+模型+同一种调用方式判断；只对失败重试生效，
+		// passed 到期续期先于延迟并被 chooseWork 优先选出。
 		delayed := func(p domain.Probe) bool {
 			delay := modelPolicy(probeSettings, p.Model).TrafficDelayMinutes
 			if delay <= 0 {
 				return false
 			}
-			last, err := w.store.LastModelSuccess(ctx, p.TokenID, p.Model)
-			if err != nil {
-				return false
-			}
-			return last != nil && last.After(now.Add(-time.Duration(delay)*time.Minute))
+			last, ok := cycle.lastTraffic[domain.ProbeTrafficTarget{
+				TokenID: p.TokenID, Model: p.Model, Protocol: p.Protocol,
+			}]
+			return ok && last.After(now.Add(-time.Duration(delay)*time.Minute))
 		}
-		work, skip = chooseWork(scheduledProbes, now, plan.Validity, delayed)
+		work, skip = chooseWork(scheduledProbes, now, chooseWorkOptions{
+			validityFor: func(model string) time.Duration {
+				return modelValidity(probeSettings, model, plan.Validity)
+			},
+			staggerEnabled: probeSettings.Scheduling.StaggerEnabled,
+			delayed:        delayed,
+			early:          early,
+		})
 		if work != nil && work.tier == TierRecovery && !w.allowRecovery(token.ID, probes) {
 			work = nil
 			skip = reasonRecoveryBudget
@@ -627,7 +834,7 @@ func (w *Worker) planToken(ctx context.Context, token domain.UpstreamToken,
 			if conversions == nil {
 				conversions, err = w.store.ListConversionProbesByToken(ctx, token.ID)
 				if err != nil {
-					return nil, err
+					return nil, "", err
 				}
 			}
 			scheduledConversions := make([]domain.ConversionProbe, 0, len(conversions))
@@ -659,10 +866,9 @@ func (w *Worker) planToken(ctx context.Context, token domain.UpstreamToken,
 				}
 			}
 		}
-		if work == nil && (skip == "" || skip == reasonQueueEmpty || skip == reasonNotDue) {
+		if work == nil && (skip == "" || skip == reasonQueueEmpty || skip == reasonNotDue ||
+			skip == reasonTrafficFresh || skip == reasonRetryPaused) {
 			switch {
-			case hotSkipped:
-				skip = reasonTextTrafficHot
 			case classDisabled:
 				skip = reasonModelClassDisabled
 			case coverageSaturated:
@@ -672,13 +878,30 @@ func (w *Worker) planToken(ctx context.Context, token domain.UpstreamToken,
 			}
 		}
 	}
+	return work, skip, nil
+}
+
+// planTokenLegacy 是 AccountBudget.Enabled=false 时的旧站点共享预算调度（FR-POOL-050 回退）。
+// 自动策略（错峰/自适应重试/账号级错误隔离）仍由各自开关独立控制。
+func (w *Worker) planTokenLegacy(ctx context.Context, token domain.UpstreamToken,
+	siteByID map[int64]domain.Site, accounts map[int64]domain.Account,
+	now time.Time, probeSettings domain.ProbeSettings, plan activePlan, cycle probePolicyCycle) (*probeTask, error) {
+
+	work, skip, err := w.selectWork(ctx, token, siteByID, accounts, now, probeSettings, plan, cycle, nil, nil)
+	if err != nil {
+		return nil, err
+	}
 	if work == nil {
+		if skip == "" {
+			return nil, nil
+		}
 		return nil, w.recordDecision(ctx, token.ID, decisionSkipped, skip, "", now)
 	}
 	planned := workDetail(work, now, false)
 
-	origin := siteOriginKey(token.SiteID)
-	// 站点访问间隔：传输类失败后的短退避（FR-POOL-010/011）。
+	site := siteByID[token.SiteID]
+	origin := siteOriginKey(site.ID)
+	// 站点访问间隔：传输类失败达到多账号阈值后的短退避（FR-POOL-054）。
 	gate, err := w.store.GetGate(ctx, origin)
 	if err != nil {
 		return nil, err
@@ -687,14 +910,12 @@ func (w *Worker) planToken(ctx context.Context, token domain.UpstreamToken,
 		return nil, w.recordDecisionDetail(ctx, token.ID, decisionSkipped, reasonGateCooldown, work.tier, now, planned)
 	}
 
-	// 站点闸门：先扣预算再联网（FR-POOL-010）；人工触发不受同源速率限制（FR-POOL-016）。
+	// 旧站点闸门：先扣预算再联网（legacy 模式使用 activeSiteRate*）。
 	if work.tier != TierManual {
 		minuteCount, err := w.store.CountOriginReads(ctx, origin, kindProbe, now.Add(-time.Minute))
 		if err != nil {
 			return nil, err
 		}
-		// 主动探测的同源上限取本轮有效设置（全局 activeSiteRatePerMinute/PerHour），
-		// per-key 的 probeRatePerMinute 不再驱动调度。
 		if minuteCount >= plan.SiteRatePerMinute {
 			return nil, w.recordDecisionDetail(ctx, token.ID, decisionSkipped, reasonBudgetRate, work.tier, now, planned)
 		}
@@ -715,7 +936,6 @@ func (w *Worker) planToken(ctx context.Context, token domain.UpstreamToken,
 	if !acquired {
 		return nil, w.recordDecisionDetail(ctx, token.ID, decisionSkipped, reasonLeaseHeld, work.tier, now, planned)
 	}
-	// 定向人工请求是一次性的：只在确实拿到租约、即将执行时消费，预算不足时留到 TTL。
 	if work.manualNative != nil {
 		w.clearManualTarget(*work.manualNative)
 	}
@@ -724,10 +944,9 @@ func (w *Worker) planToken(ctx context.Context, token domain.UpstreamToken,
 	}
 	return &probeTask{
 		token: token, site: site, probe: work.probe, tier: work.tier,
-		// clientProtocol 非空表示转换链探测：probe.Protocol 是上游协议 P。
 		clientProtocol: work.clientProtocol,
-		// 本轮有效超时/证据有效期随任务携带，保证计划与执行使用同一份设置。
-		timeout: plan.Timeout, validity: modelValidity(probeSettings, work.probe.Model, plan.Validity),
+		timeout:        plan.Timeout, validity: modelValidity(probeSettings, work.probe.Model, plan.Validity),
+		workKind: probeWorkKind(work), early: work.early,
 	}, nil
 }
 
@@ -744,6 +963,9 @@ func modelValidity(settings domain.ProbeSettings, model string, fallback time.Du
 type probeWork struct {
 	probe domain.Probe
 	tier  string
+	// early 表示 FR-POOL-052 的错峰提前：本行尚未到自己的 due_at，但因未来小时过载，
+	// 已进入最早复审窗口（通过 + validity - validity/3）并被提前到本轮。
+	early bool
 	// clientProtocol 非空表示这是一件转换链探测：probe.Model 是模型、probe.Protocol 是上游协议 P，
 	// clientProtocol 是客户端协议 C（plan-m3 §3.2/§3.3）。原生工作为空串。
 	clientProtocol   string
@@ -772,72 +994,6 @@ func (w *Worker) allowRecovery(tokenID int64, probes []domain.Probe) bool {
 	}
 	w.recoveryDenied[tokenID]++
 	return false
-}
-
-// chooseWork 按健康优先的顺序选出一件普通自动工作（FR-POOL-042）：
-//  1. P0 revalidation：已通过且进入复核窗口的行，按最晚完成时间（valid_until）升序（EDF）；
-//     不再被同 Key 其它模型/协议的失败恢复抢占。
-//  2. P1 recovery：到期的瞬态 failed/retry（账号/传输类）。
-//  3. P2 recovery：到期的能力类休眠复验（failure_class=model）。
-//
-// pending 行归首探队列（FR-POOL-038），主动探测不再有 discovery 档。
-// 只看 owner=active 的行；delayed 返回 true 的行（FR-POOL-039）被跳过，
-// 全部候选都被延迟时返回 reasonTrafficFresh。
-func chooseWork(probes []domain.Probe, now time.Time, validity time.Duration,
-	delayed func(domain.Probe) bool) (*probeWork, string) {
-	owned := activeProbes(probes)
-	if len(owned) == 0 {
-		return nil, reasonQueueEmpty
-	}
-	// P0：健康复核永远先于恢复与探索。同桶按 valid_until 最早者优先，
-	// 同截止时间用 model/protocol 稳定决胜，避免切片顺序改变调度结果。
-	var reval *domain.Probe
-	for i := range owned {
-		p := &owned[i]
-		if p.Status != domain.ProbePassed || !revalidateDue(*p, now, validity) {
-			continue
-		}
-		if reval == nil || earlierDeadline(*p, *reval) {
-			reval = p
-		}
-	}
-	if reval != nil {
-		return &probeWork{probe: *reval, tier: TierRevalidation}, ""
-	}
-	delayedAny := false
-	skip := func(p domain.Probe) bool {
-		if delayed != nil && delayed(p) {
-			delayedAny = true
-			return true
-		}
-		return false
-	}
-	// P1：瞬态恢复（账号/传输/未知旧分类）。
-	for i := range owned {
-		p := owned[i]
-		if (p.Status == domain.ProbeFailed || p.Status == domain.ProbeRetry) &&
-			p.FailureClass != failureModel && due(p.NextAt, now) {
-			if skip(p) {
-				continue
-			}
-			return &probeWork{probe: p, tier: TierRecovery}, ""
-		}
-	}
-	// P2：能力类失败已按 24h/7d 阶梯休眠，到期后只占剩余额度做一次确认复验。
-	for i := range owned {
-		p := owned[i]
-		if (p.Status == domain.ProbeFailed || p.Status == domain.ProbeRetry) &&
-			p.FailureClass == failureModel && due(p.NextAt, now) {
-			if skip(p) {
-				continue
-			}
-			return &probeWork{probe: p, tier: TierRecovery}, ""
-		}
-	}
-	if delayedAny {
-		return nil, reasonTrafficFresh
-	}
-	return nil, reasonNotDue
 }
 
 // earlierDeadline 比较健康复核的截止时间：valid_until 越早越先做；
@@ -881,11 +1037,23 @@ func chooseConversionWork(rows []domain.ConversionProbe, now time.Time) (*probeW
 	if len(rows) == 0 {
 		return nil, reasonQueueEmpty
 	}
+	var best *domain.ConversionProbe
+	pausedAny := false
 	for i := range rows {
-		row := rows[i]
-		if (row.Status == domain.ConversionProbeFailed || row.Status == domain.ConversionProbeRetry) && due(row.NextAt, now) {
-			return conversionWork(row, TierRecovery), ""
+		row := &rows[i]
+		if (row.Status != domain.ConversionProbeFailed && row.Status != domain.ConversionProbeRetry) || !due(row.NextAt, now) {
+			continue
 		}
+		if row.AutoRetryPaused {
+			pausedAny = true
+			continue
+		}
+		if best == nil || conversionRetryEarlier(*row, *best) {
+			best = row
+		}
+	}
+	if best != nil {
+		return conversionWork(*best, TierRecovery), ""
 	}
 	for i := range rows {
 		row := rows[i]
@@ -893,7 +1061,36 @@ func chooseConversionWork(rows []domain.ConversionProbe, now time.Time) (*probeW
 			return conversionWork(row, TierDiscovery), ""
 		}
 	}
+	if pausedAny {
+		return nil, reasonRetryPaused
+	}
 	return nil, reasonNotDue
+}
+
+// conversionRetryEarlier 按等待最久（next_at 最早）、失败次数更少、稳定身份排序，
+// 让与原生恢复一样遵守 FR-POOL-052/053 的失败重试公平与自适应。
+func conversionRetryEarlier(a, b domain.ConversionProbe) bool {
+	if a.NextAt != nil || b.NextAt != nil {
+		if a.NextAt == nil && b.NextAt != nil {
+			return true
+		}
+		if a.NextAt != nil && b.NextAt == nil {
+			return false
+		}
+		if !a.NextAt.Equal(*b.NextAt) {
+			return a.NextAt.Before(*b.NextAt)
+		}
+	}
+	if a.FailCount != b.FailCount {
+		return a.FailCount < b.FailCount
+	}
+	if a.Model != b.Model {
+		return a.Model < b.Model
+	}
+	if a.ClientProtocol != b.ClientProtocol {
+		return a.ClientProtocol < b.ClientProtocol
+	}
+	return a.UpstreamProtocol < b.UpstreamProtocol
 }
 
 // conversionWork 把一条转换探测行包装成探测工作：probe.Protocol 记上游协议 P，
@@ -906,17 +1103,6 @@ func conversionWork(row domain.ConversionProbe, tier string) *probeWork {
 		tier:           tier,
 		clientProtocol: row.ClientProtocol,
 	}
-}
-
-// revalidateDue 判定通过证据是否临期：due_at 已到，或剩余有效期 < 有效期 1/6（FR-POOL-016/017）。
-func revalidateDue(p domain.Probe, now time.Time, validity time.Duration) bool {
-	if due(p.DueAt, now) {
-		return true
-	}
-	if p.ValidUntil != nil && validity > 0 && p.ValidUntil.Sub(now) < validity/6 {
-		return true
-	}
-	return false
 }
 
 func (w *Worker) recordDecision(ctx context.Context, tokenID int64, decision, reason, tier string, now time.Time) error {

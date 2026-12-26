@@ -76,19 +76,25 @@ func newEnv(t *testing.T) *env {
 	return e
 }
 
-// relaxFirstQueueLimits 放宽首探队列的站点同源上限（FR-POOL-038 / DEC-014）。
-// e2e 在测试内手动驱动 First.RunOnce，而首探每 Key 每轮只探 1 件；默认 4 次/分会让
-// "2 模型 × 3 协议" 的 pending 在 30 秒内探不完。这里只调测试环境的调度参数，
-// 不改任何判定、预算表或断言。
+// relaxFirstQueueLimits 放宽测试环境的探测额度（FR-POOL-050/056）。
+// e2e 在测试内手动驱动 First/Active worker；默认每账号 4 次/分会让
+// "2 模型 × 3 协议" 的 pending 与随后转换探测在 30 秒内被额度挡住。
+// 这里同时放宽旧站点参数（legacy 回退路径）与新账号基础额度；不改判定/断言。
 func (e *env) relaxFirstQueueLimits(t *testing.T) {
 	t.Helper()
 	var out domain.ProbeSettings
 	mustOK(t, e.admin(t, http.MethodPut, "/api/v1/admin/settings/probe", map[string]any{
 		"firstSiteRatePerMinute": 60,
 		"firstSiteRatePerHour":   600,
+		"accountBudget": map[string]any{
+			"perMinute": 60, "perHour": 600,
+		},
 	}, &out), nil)
 	if out.FirstSiteRatePerMinute != 60 || out.FirstSiteRatePerHour != 600 {
 		t.Fatalf("probe settings not applied: %+v", out)
+	}
+	if out.AccountBudget.PerMinute != 60 || out.AccountBudget.PerHour != 600 {
+		t.Fatalf("account budget settings not applied: %+v", out)
 	}
 }
 
@@ -224,15 +230,20 @@ func TestMainChain(t *testing.T) {
 		}
 		mustOK(t, e.admin(t, http.MethodGet, "/api/v1/admin/routes", nil, &routesResp), nil)
 		routes = routesResp.Routes
-		// 每个模型都要有 channel，且 chat 证据已通过（主链路用 chat 验收）。
+		// 每个模型都要有 channel，且 chat 证据已通过；FR-POOL-056 起首探首批优先 chat，
+		// 后面的同协议 messages 用例还需要 deepseek-v4-pro 的 messages 首探先通过。
 		probes, _ := e.app.Store.ListProbesByToken(ctx, tokenID)
 		chatPassed := map[string]bool{}
+		messagesPassed := map[string]bool{}
 		for _, p := range probes {
 			if p.Protocol == domain.ProtocolChat && p.Status == domain.ProbePassed {
 				chatPassed[p.Model] = true
 			}
+			if p.Protocol == domain.ProtocolMessages && p.Status == domain.ProbePassed {
+				messagesPassed[p.Model] = true
+			}
 		}
-		ready := len(routes) == 2
+		ready := len(routes) == 2 && messagesPassed["deepseek-v4-pro"]
 		for _, r := range routes {
 			if len(r.Channels) == 0 || !chatPassed[r.Name] {
 				ready = false

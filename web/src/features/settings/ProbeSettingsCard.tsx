@@ -6,6 +6,7 @@ import {
   Empty,
   Flex,
   Form,
+  Input,
   InputNumber,
   Skeleton,
   Switch,
@@ -15,7 +16,11 @@ import { useTranslation } from 'react-i18next';
 import { api } from '@/api/endpoints';
 import type { ProbeSettings } from '@/api/types';
 import { errorText } from '@/lib/errors';
-import { mergeProbeDraft, normalizeProbeSettings } from './probe-simulation';
+import {
+  mergeProbeDraft,
+  normalizeProbeSettings,
+  validatePriorityTargets,
+} from './probe-simulation';
 import { ProbeSimulationPanel } from './ProbeSimulationPanel';
 import { SettingsCard } from './SettingsCard';
 import { SettingsErrorAlert } from './SettingsErrorAlert';
@@ -26,15 +31,19 @@ export const PROBE_LEDGER_QUERY_KEY = ['probe-flow-ledger'] as const;
 export const PROBE_KEY_SOURCES_QUERY_KEY = ['key-sources'] as const;
 
 type ProbeFormValues = ProbeSettings;
-type NumericProbeField = Exclude<keyof ProbeSettings, 'firstEnabled' | 'activeEnabled'>;
+type FieldName = string | (string | number)[];
 
 interface NumberFieldSpec {
-  name: NumericProbeField;
+  name: FieldName;
   label: string;
   help: string;
   unit: string;
   min: number;
   max: number;
+  /** Re-validate this field when one of these sibling values changes. */
+  dependencies?: FieldName[];
+  /** Extra validation after the integer range check; return the localized error or null. */
+  validate?: (value: number | undefined) => string | null;
 }
 
 // FR-POOL-038/039/047 + FR-UI-043: both probe queues are configured here. The
@@ -67,8 +76,11 @@ export function ProbeSettingsCard() {
 
   useEffect(() => {
     if (!probeQuery.data) return;
-    form.setFieldsValue(probeQuery.data);
-    setDraftValues(probeQuery.data);
+    // Older snapshots may lack accountBudget/scheduling (or imagePolicy/textHot);
+    // fill the documented defaults in the form instead of leaving blank inputs.
+    const normalized = normalizeProbeSettings(probeQuery.data);
+    form.setFieldsValue(normalized);
+    setDraftValues(normalized);
   }, [form, probeQuery.data]);
 
   const saved = useMemo(
@@ -84,10 +96,11 @@ export function ProbeSettingsCard() {
   const save = useMutation<ProbeSettings, unknown, ProbeFormValues>({
     mutationFn: (input) => api.updateProbeSettings(input),
     onSuccess: (data) => {
+      const normalized = normalizeProbeSettings(data);
       setSaveError(null);
-      form.setFieldsValue(data);
-      setDraftValues(data);
-      queryClient.setQueryData(PROBE_SETTINGS_QUERY_KEY, data);
+      form.setFieldsValue(normalized);
+      setDraftValues(normalized);
+      queryClient.setQueryData(PROBE_SETTINGS_QUERY_KEY, normalized);
       void message.success(t('probe.saveSuccess'));
       void queryClient.invalidateQueries({ queryKey: PROBE_SETTINGS_QUERY_KEY });
       void queryClient.invalidateQueries({ queryKey: PROBE_LEDGER_QUERY_KEY });
@@ -152,6 +165,12 @@ export function ProbeSettingsCard() {
       unit: t('probe.unit.times'),
       min: 1,
       max: 1000,
+      dependencies: ['activeSiteRatePerMinute'],
+      validate: (value) => {
+        const perMinute = form.getFieldValue('activeSiteRatePerMinute') as number | undefined;
+        if (typeof value !== 'number' || typeof perMinute !== 'number') return null;
+        return value < perMinute ? t('probe.activeHourlyBelowMinute') : null;
+      },
     },
     {
       name: 'activeValidityHours',
@@ -211,6 +230,12 @@ export function ProbeSettingsCard() {
       unit: t('probe.unit.times'),
       min: 1,
       max: 1000,
+      dependencies: ['firstSiteRatePerMinute'],
+      validate: (value) => {
+        const perMinute = form.getFieldValue('firstSiteRatePerMinute') as number | undefined;
+        if (typeof value !== 'number' || typeof perMinute !== 'number') return null;
+        return value < perMinute ? t('probe.hourlyBelowMinute') : null;
+      },
     },
     {
       name: 'firstKeyDailyLimit',
@@ -262,25 +287,119 @@ export function ProbeSettingsCard() {
     },
   ];
 
-  const hourlyMinuteOf: Partial<Record<NumericProbeField, NumericProbeField>> = {
-    activeSiteRatePerHour: 'activeSiteRatePerMinute',
-    firstSiteRatePerHour: 'firstSiteRatePerMinute',
-  };
+  // FR-POOL-050/051: per-account base budget, reservation and same-site lending.
+  const accountBudgetFields: NumberFieldSpec[] = [
+    {
+      name: ['accountBudget', 'perMinute'],
+      label: t('probe.fields.accountBudgetPerMinute.label'),
+      help: t('probe.fields.accountBudgetPerMinute.help'),
+      unit: t('probe.unit.times'),
+      min: 1,
+      max: 60,
+    },
+    {
+      name: ['accountBudget', 'perHour'],
+      label: t('probe.fields.accountBudgetPerHour.label'),
+      help: t('probe.fields.accountBudgetPerHour.help'),
+      unit: t('probe.unit.times'),
+      min: 1,
+      max: 1000,
+      dependencies: [['accountBudget', 'perMinute']],
+      validate: (value) => {
+        const perMinute = form.getFieldValue(['accountBudget', 'perMinute']) as number | undefined;
+        if (typeof value !== 'number' || typeof perMinute !== 'number') return null;
+        return value < perMinute ? t('probe.accountBudgetPerHourBelowMinute') : null;
+      },
+    },
+    {
+      name: ['accountBudget', 'siteCapPerMinute'],
+      label: t('probe.fields.accountBudgetSiteCapPerMinute.label'),
+      help: t('probe.fields.accountBudgetSiteCapPerMinute.help'),
+      unit: t('probe.unit.times'),
+      min: 0,
+      max: 600,
+    },
+    {
+      name: ['accountBudget', 'siteCapPerHour'],
+      label: t('probe.fields.accountBudgetSiteCapPerHour.label'),
+      help: t('probe.fields.accountBudgetSiteCapPerHour.help'),
+      unit: t('probe.unit.times'),
+      min: 0,
+      max: 10000,
+      dependencies: [['accountBudget', 'siteCapPerMinute']],
+      validate: (value) => {
+        const perMinute = form.getFieldValue(['accountBudget', 'siteCapPerMinute']) as number | undefined;
+        if (typeof value !== 'number' || typeof perMinute !== 'number') return null;
+        if (value <= 0 || perMinute <= 0) return null;
+        return value < perMinute ? t('probe.siteCapHourBelowMinute') : null;
+      },
+    },
+    {
+      name: ['accountBudget', 'reserveWindowMinutes'],
+      label: t('probe.fields.accountBudgetReserveWindowMinutes.label'),
+      help: t('probe.fields.accountBudgetReserveWindowMinutes.help'),
+      unit: t('probe.unit.minutes'),
+      min: 1,
+      max: 1440,
+    },
+    {
+      name: ['accountBudget', 'firstReservePercent'],
+      label: t('probe.fields.accountBudgetFirstReservePercent.label'),
+      help: t('probe.fields.accountBudgetFirstReservePercent.help'),
+      unit: t('probe.unit.percent'),
+      min: 0,
+      max: 100,
+    },
+  ];
+
+  // FR-POOL-052/053: stagger, early review and adaptive retry/pause. priorityTargets
+  // is rendered separately as a full-width multiline text control.
+  const schedulingFields: NumberFieldSpec[] = [
+    {
+      name: ['scheduling', 'revisitSafetyMinutes'],
+      label: t('probe.fields.schedulingRevisitSafetyMinutes.label'),
+      help: t('probe.fields.schedulingRevisitSafetyMinutes.help'),
+      unit: t('probe.unit.minutes'),
+      min: 0,
+      max: 1440,
+    },
+    {
+      name: ['scheduling', 'lookaheadHours'],
+      label: t('probe.fields.schedulingLookaheadHours.label'),
+      help: t('probe.fields.schedulingLookaheadHours.help'),
+      unit: t('probe.unit.hours'),
+      min: 0,
+      max: 72,
+    },
+    {
+      name: ['scheduling', 'priorityRecentUseDays'],
+      label: t('probe.fields.schedulingPriorityRecentUseDays.label'),
+      help: t('probe.fields.schedulingPriorityRecentUseDays.help'),
+      unit: t('probe.unit.days'),
+      min: 0,
+      max: 90,
+    },
+    {
+      name: ['scheduling', 'firstOnboardingBatch'],
+      label: t('probe.fields.schedulingFirstOnboardingBatch.label'),
+      help: t('probe.fields.schedulingFirstOnboardingBatch.help'),
+      unit: t('probe.unit.times'),
+      min: 0,
+      max: 50,
+    },
+  ];
 
   const renderNumberField = (field: NumberFieldSpec) => {
-    const minuteField = hourlyMinuteOf[field.name];
-    const hourlyMessage =
-      field.name === 'activeSiteRatePerHour'
-        ? t('probe.activeHourlyBelowMinute')
-        : t('probe.hourlyBelowMinute');
+    const validate = field.validate;
+    const key = Array.isArray(field.name) ? field.name.join('.') : String(field.name);
     return (
       <Form.Item
-        key={field.name}
+        key={key}
         className="mh-probe-field"
         label={field.label}
         name={field.name}
         extra={field.help}
-        dependencies={minuteField ? [minuteField] : undefined}
+        dependencies={field.dependencies}
         rules={[
           { required: true, message: t('common:validation.required') },
           {
@@ -289,13 +408,12 @@ export function ProbeSettingsCard() {
             max: field.max,
             message: t('common:validation.range', { min: field.min, max: field.max }),
           },
-          ...(minuteField
+          ...(validate
             ? [
                 {
                   validator: async (_rule: unknown, value: number | undefined) => {
-                    const perMinute = form.getFieldValue(minuteField) as number | undefined;
-                    if (typeof value !== 'number' || typeof perMinute !== 'number') return;
-                    if (value < perMinute) throw new Error(hourlyMessage);
+                    const message = validate(value);
+                    if (message) throw new Error(message);
                   },
                 },
               ]
@@ -320,26 +438,7 @@ export function ProbeSettingsCard() {
     unit: string,
     min: number,
     max: number,
-  ) => (
-    <Form.Item
-      key={name.join('.')}
-      className="mh-probe-field"
-      label={label}
-      name={name}
-      extra={help}
-      rules={[
-        { required: true, message: t('common:validation.required') },
-        {
-          type: 'integer',
-          min,
-          max,
-          message: t('common:validation.range', { min, max }),
-        },
-      ]}
-    >
-      <InputNumber min={min} max={max} precision={0} step={1} addonAfter={unit} />
-    </Form.Item>
-  );
+  ) => renderNumberField({ name, label, help, unit, min, max });
 
   const retrySimulation = () => {
     void ledgerQuery.refetch();
@@ -385,6 +484,90 @@ export function ProbeSettingsCard() {
                       <Switch />
                     </Form.Item>
                     {activeFields.map(renderNumberField)}
+                  </div>
+                </SettingsCard>
+                <SettingsCard
+                  title={t('probe.accountBudget.title')}
+                  description={t('probe.accountBudget.description')}
+                >
+                  <div className="mh-probe-field-grid">
+                    <Form.Item
+                      className="mh-probe-field mh-probe-field-switch"
+                      label={t('probe.fields.accountBudgetEnabled.label')}
+                      name={['accountBudget', 'enabled']}
+                      valuePropName="checked"
+                      extra={t('probe.fields.accountBudgetEnabled.help')}
+                    >
+                      <Switch />
+                    </Form.Item>
+                    {accountBudgetFields.slice(0, 4).map(renderNumberField)}
+                    <Form.Item
+                      className="mh-probe-field mh-probe-field-switch"
+                      label={t('probe.fields.accountBudgetLendingEnabled.label')}
+                      name={['accountBudget', 'lendingEnabled']}
+                      valuePropName="checked"
+                      extra={t('probe.fields.accountBudgetLendingEnabled.help')}
+                    >
+                      <Switch />
+                    </Form.Item>
+                    {accountBudgetFields.slice(4).map(renderNumberField)}
+                  </div>
+                </SettingsCard>
+                <SettingsCard
+                  title={t('probe.scheduling.title')}
+                  description={t('probe.scheduling.description')}
+                >
+                  <div className="mh-probe-field-grid">
+                    <Form.Item
+                      className="mh-probe-field mh-probe-field-switch"
+                      label={t('probe.fields.schedulingStaggerEnabled.label')}
+                      name={['scheduling', 'staggerEnabled']}
+                      valuePropName="checked"
+                      extra={t('probe.fields.schedulingStaggerEnabled.help')}
+                    >
+                      <Switch />
+                    </Form.Item>
+                    {schedulingFields.slice(0, 2).map(renderNumberField)}
+                    <Form.Item
+                      className="mh-probe-field mh-probe-field-switch"
+                      label={t('probe.fields.schedulingAdaptiveRetryEnabled.label')}
+                      name={['scheduling', 'adaptiveRetryEnabled']}
+                      valuePropName="checked"
+                      extra={t('probe.fields.schedulingAdaptiveRetryEnabled.help')}
+                    >
+                      <Switch />
+                    </Form.Item>
+                    {schedulingFields.slice(2).map(renderNumberField)}
+                    <Form.Item
+                      className="mh-probe-field mh-probe-field-wide"
+                      label={t('probe.fields.schedulingPriorityTargets.label')}
+                      name={['scheduling', 'priorityTargets']}
+                      extra={t('probe.fields.schedulingPriorityTargets.help')}
+                      rules={[
+                        {
+                          validator: async (_rule: unknown, value: string | undefined) => {
+                            const result = validatePriorityTargets(value);
+                            const issue = result.issue;
+                            if (result.ok || !issue) return;
+                            if (issue.code === 'tooManyLines') {
+                              throw new Error(
+                                t('probe.priorityTargetsTooManyLines', { count: issue.count ?? result.count }),
+                              );
+                            }
+                            if (issue.code === 'lineTooLong') {
+                              throw new Error(t('probe.priorityTargetsLineTooLong', { line: issue.line ?? 0 }));
+                            }
+                            throw new Error(t('probe.priorityTargetsBadFormat', { line: issue.line ?? 0 }));
+                          },
+                        },
+                      ]}
+                    >
+                      <Input.TextArea
+                        className="mh-probe-priority-targets"
+                        autoSize={{ minRows: 3, maxRows: 8 }}
+                        placeholder={t('probe.fields.schedulingPriorityTargets.placeholder')}
+                      />
+                    </Form.Item>
                   </div>
                 </SettingsCard>
                 <SettingsCard

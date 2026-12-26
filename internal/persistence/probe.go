@@ -139,16 +139,18 @@ func (s *Store) UpsertProbe(ctx context.Context, p domain.Probe) error {
 	}
 	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO model_pool_probes(token_id, model, protocol, status, tested_at, valid_until, due_at, next_at,
-			error_code, failure_class, http_status, fail_count, owner)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+			error_code, failure_class, http_status, fail_count, owner, stagger_offset_seconds, auto_retry_paused)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(token_id, model, protocol) DO UPDATE SET
 			status=excluded.status, tested_at=excluded.tested_at, valid_until=excluded.valid_until,
 			due_at=excluded.due_at, next_at=excluded.next_at, error_code=excluded.error_code,
 			failure_class=excluded.failure_class, http_status=excluded.http_status, fail_count=excluded.fail_count,
-			owner=excluded.owner`,
+			owner=excluded.owner, stagger_offset_seconds=excluded.stagger_offset_seconds,
+			auto_retry_paused=excluded.auto_retry_paused`,
 		p.TokenID, p.Model, p.Protocol, p.Status,
 		nullTime(p.TestedAt), nullTime(p.ValidUntil), nullTime(p.DueAt), nullTime(p.NextAt),
-		nullString(p.ErrorCode), nullString(p.FailureClass), p.HTTPStatus, p.FailCount, owner)
+		nullString(p.ErrorCode), nullString(p.FailureClass), p.HTTPStatus, p.FailCount, owner,
+		p.StaggerOffsetSeconds, boolInt(p.AutoRetryPaused))
 	return wrap("upsert probe", err)
 }
 
@@ -165,12 +167,15 @@ func (s *Store) GetProbe(ctx context.Context, tokenID int64, model, protocol str
 		tested, valid, due, next sql.NullString
 		errCode, failClass       sql.NullString
 	)
+	var autoRetryPaused int
 	err := s.db.QueryRowContext(ctx, `
 		SELECT token_id, model, protocol, status, tested_at, valid_until, due_at, next_at,
-		       error_code, failure_class, http_status, fail_count, owner
+		       error_code, failure_class, http_status, fail_count, owner,
+		       stagger_offset_seconds, auto_retry_paused
 		FROM model_pool_probes WHERE token_id=? AND model=? AND protocol=?`, tokenID, model, protocol).
 		Scan(&p.TokenID, &p.Model, &p.Protocol, &p.Status, &tested, &valid, &due, &next,
-			&errCode, &failClass, &p.HTTPStatus, &p.FailCount, &p.Owner)
+			&errCode, &failClass, &p.HTTPStatus, &p.FailCount, &p.Owner,
+			&p.StaggerOffsetSeconds, &autoRetryPaused)
 	if err != nil {
 		return p, wrap("get probe", err)
 	}
@@ -180,13 +185,15 @@ func (s *Store) GetProbe(ctx context.Context, tokenID int64, model, protocol str
 	p.NextAt = parseTimePtr(next)
 	p.ErrorCode = errCode.String
 	p.FailureClass = failClass.String
+	p.AutoRetryPaused = intBool(autoRetryPaused)
 	return p, nil
 }
 
 func (s *Store) ListProbesByToken(ctx context.Context, tokenID int64) ([]domain.Probe, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT token_id, model, protocol, status, tested_at, valid_until, due_at, next_at,
-		       error_code, failure_class, http_status, fail_count, owner
+		       error_code, failure_class, http_status, fail_count, owner,
+		       stagger_offset_seconds, auto_retry_paused
 		FROM model_pool_probes WHERE token_id=? ORDER BY model, protocol`, tokenID)
 	if err != nil {
 		return nil, wrap("list probes", err)
@@ -208,6 +215,7 @@ func (s *Store) ListAllProbes(ctx context.Context) ([]domain.Probe, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT p.token_id, p.model, p.protocol, p.status, p.tested_at, p.valid_until, p.due_at, p.next_at,
 		       p.error_code, p.failure_class, p.http_status, p.fail_count, p.owner,
+		       p.stagger_offset_seconds, p.auto_retry_paused,
 		       s.id, s.name, a.id, a.name, t.name
 		FROM model_pool_probes p
 		JOIN account_tokens t ON t.id = p.token_id
@@ -222,8 +230,10 @@ func (s *Store) ListAllProbes(ctx context.Context) ([]domain.Probe, error) {
 	for rows.Next() {
 		var p domain.Probe
 		var tested, valid, due, next, errCode, failClass sql.NullString
+		var autoRetryPaused int
 		if err := rows.Scan(&p.TokenID, &p.Model, &p.Protocol, &p.Status, &tested, &valid, &due, &next,
 			&errCode, &failClass, &p.HTTPStatus, &p.FailCount, &p.Owner,
+			&p.StaggerOffsetSeconds, &autoRetryPaused,
 			&p.SiteID, &p.SiteName, &p.AccountID, &p.AccountName, &p.TokenName); err != nil {
 			return nil, wrap("scan probe", err)
 		}
@@ -233,6 +243,7 @@ func (s *Store) ListAllProbes(ctx context.Context) ([]domain.Probe, error) {
 		p.NextAt = parseTimePtr(next)
 		p.ErrorCode = errCode.String
 		p.FailureClass = failClass.String
+		p.AutoRetryPaused = intBool(autoRetryPaused)
 		out = append(out, p)
 	}
 	return out, wrap("list all probes", rows.Err())
@@ -241,8 +252,10 @@ func (s *Store) ListAllProbes(ctx context.Context) ([]domain.Probe, error) {
 func scanProbe(row rowScanner) (domain.Probe, error) {
 	var p domain.Probe
 	var tested, valid, due, next, errCode, failClass sql.NullString
+	var autoRetryPaused int
 	if err := row.Scan(&p.TokenID, &p.Model, &p.Protocol, &p.Status, &tested, &valid, &due, &next,
-		&errCode, &failClass, &p.HTTPStatus, &p.FailCount, &p.Owner); err != nil {
+		&errCode, &failClass, &p.HTTPStatus, &p.FailCount, &p.Owner,
+		&p.StaggerOffsetSeconds, &autoRetryPaused); err != nil {
 		return p, wrap("scan probe", err)
 	}
 	p.TestedAt = parseTimePtr(tested)
@@ -251,6 +264,7 @@ func scanProbe(row rowScanner) (domain.Probe, error) {
 	p.NextAt = parseTimePtr(next)
 	p.ErrorCode = errCode.String
 	p.FailureClass = failClass.String
+	p.AutoRetryPaused = intBool(autoRetryPaused)
 	return p, nil
 }
 
@@ -396,54 +410,6 @@ func (s *Store) HasProtocolSupport(ctx context.Context, tokenID int64, model, pr
 
 // ----------------------------- 流量与预算 -----------------------------
 
-func (s *Store) TouchTraffic(ctx context.Context, tokenID int64, model, protocol string, at time.Time) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return wrap("begin touch traffic", err)
-	}
-	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO model_pool_traffic(token_id, model, protocol, last_success_at) VALUES(?,?,?,?)
-		ON CONFLICT(token_id, model, protocol) DO UPDATE SET last_success_at=excluded.last_success_at`,
-		tokenID, model, protocol, FormatTime(at)); err != nil {
-		return wrap("touch traffic", err)
-	}
-
-	// FR-POOL-042：真实成功流量续期同一 (Key, 上游模型, 上游协议) 的健康租约。
-	// 只延长仍然 passed 的行；retry/failed 不能借流量绕过能力判定，旧时间戳也不能覆盖更新的探测。
-	// FR-POOL-048：TTL 按模型类别取（文本沿用 activeValidityHours，图像取
-	// imagePolicy.validityHours，默认 168h）。per-key 的 probeValidityHours 仍不驱动续期。
-	settings := domain.DefaultProbeSettings()
-	var raw string
-	err = tx.QueryRowContext(ctx, `SELECT settings FROM probe_settings WHERE id=1`).Scan(&raw)
-	if err != nil && err != sql.ErrNoRows {
-		return wrap("read probe settings for traffic renewal", err)
-	}
-	if err == nil {
-		// 在默认值上解码：旧 JSON 缺失 activeValidityHours 时保留默认 24h，
-		// 缺失 imagePolicy 时按默认图像 168h 处理。
-		_ = decodeJSON(raw, &settings)
-	}
-	validityHours := settings.PolicyForModel(model).ValidityHours
-	if validityHours <= 0 {
-		validityHours = domain.DefaultProbeSettings().PolicyForModel(model).ValidityHours
-	}
-	validity := time.Duration(validityHours) * time.Hour
-	validUntil := at.Add(validity)
-	dueAt := validUntil.Add(-validity / 3)
-	if _, err := tx.ExecContext(ctx, `
-		UPDATE model_pool_probes
-		SET tested_at=?, valid_until=?, due_at=?, next_at=?, fail_count=0, error_code=NULL,
-		    failure_class=NULL, http_status=200
-		WHERE token_id=? AND model=? AND protocol=? AND status=?
-		  AND (tested_at IS NULL OR julianday(tested_at) <= julianday(?))`,
-		FormatTime(at), FormatTime(validUntil), FormatTime(dueAt), FormatTime(dueAt),
-		tokenID, model, protocol, domain.ProbePassed, FormatTime(at)); err != nil {
-		return wrap("renew health evidence from traffic", err)
-	}
-	return wrap("commit touch traffic", tx.Commit())
-}
-
 func (s *Store) LastTokenSuccess(ctx context.Context, tokenID int64) (*time.Time, error) {
 	var last sql.NullString
 	err := s.db.QueryRowContext(ctx, `SELECT MAX(last_success_at) FROM model_pool_traffic WHERE token_id=?`, tokenID).Scan(&last)
@@ -478,7 +444,8 @@ func (s *Store) CountOriginReads(ctx context.Context, origin, kind string, since
 	var n int
 	err := s.db.QueryRowContext(ctx, `
 		SELECT COALESCE(SUM(request_count),0) FROM model_pool_origin_reads
-		WHERE origin=? AND kind=? AND at_ms >= ?`, origin, kind, since.UnixMilli()).Scan(&n)
+		WHERE origin=? AND kind=? AND at_ms >= ? AND state <> 'refunded'`,
+		origin, kind, since.UnixMilli()).Scan(&n)
 	return n, wrap("count origin reads", err)
 }
 

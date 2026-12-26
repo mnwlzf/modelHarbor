@@ -53,6 +53,25 @@ const SETTINGS: ProbeSettings = {
   firstRetryDelayMinutes: 10,
   firstMaxOutputTokens: 32,
   firstValidityHours: 24,
+  accountBudget: {
+    enabled: true,
+    perMinute: 4,
+    perHour: 60,
+    siteCapPerMinute: 0,
+    siteCapPerHour: 0,
+    lendingEnabled: true,
+    reserveWindowMinutes: 60,
+    firstReservePercent: 10,
+  },
+  scheduling: {
+    staggerEnabled: true,
+    revisitSafetyMinutes: 120,
+    lookaheadHours: 6,
+    adaptiveRetryEnabled: true,
+    priorityRecentUseDays: 7,
+    firstOnboardingBatch: 1,
+    priorityTargets: '',
+  },
 };
 
 function iso(ms: number): string {
@@ -235,28 +254,58 @@ test('ownership: owner=first maps to the first queue, everything else is active'
   assert.equal(byModel.get('active-no-owner')?.stage.code, 'active-passed');
 });
 
-test('first-probe is isolated from traffic delay, account backoff and the site gate', () => {
-  const model = modelOf({
-    probes: [probe({ model: 'first-isolated', owner: 'first', status: 'pending' })],
-    firstQueue: [queue({ model: 'first-isolated', status: 'pending', attempts: 0 })],
-    traffic: [{ tokenId: 100, model: 'first-isolated', protocol: 'chat', lastSuccessAt: iso(AT - MIN) }],
+test('first probes ignore traffic delay but share account backoff and the site gate in v2', () => {
+  const base = {
+    probes: [probe({ model: 'first-shared', owner: 'first', status: 'pending' })],
+    firstQueue: [queue({ model: 'first-shared', status: 'pending', attempts: 0 })],
+    traffic: [{ tokenId: 100, model: 'first-shared', protocol: 'chat', lastSuccessAt: iso(AT - MIN) }],
+  };
+  const trafficOnly = modelOf(base);
+  let row = buildLedgerRows(trafficOnly, AT)[0];
+  assert.equal(row.why.code, 'first-next');
+  // FR-POOL-039 v2: traffic delay only ever applies to failed/retry rows, never
+  // to a first probe (the pure window lookup still matches the same target key).
+  assert.equal(row.traffic, null, 'first probes never get a traffic delay window');
+  assert.equal(row.trafficHit, false);
+  assert.ok(trafficWindowFor(trafficOnly, 100, 'first-shared', 'chat', AT));
+  assert.equal(trafficUpcoming(trafficOnly, row.target, AT), null);
+
+  // FR-POOL-054/056: v2 first probes share the account backoff...
+  const backedOff = modelOf({
+    ...base,
     accountBackoffs: [{ accountId: 10, nextAt: iso(AT + 5 * MIN), reason: 'upstream_forbidden' }],
+  });
+  row = buildLedgerRows(backedOff, AT)[0];
+  assert.equal(row.why.code, 'backoff', 'v2 first probes share the account backoff');
+  assert.equal(row.why.until, iso(AT + 5 * MIN));
+  assert.equal(row.why.params.reason, 'upstream_forbidden');
+
+  // ...and the site gate, while an expired row is history and no longer blocks.
+  const gated = modelOf({
+    ...base,
+    accountBackoffs: [{ accountId: 11, nextAt: iso(AT + 5 * MIN), reason: 'other_account' }],
     gates: [{ origin: 'site:1', nextAt: iso(AT + 5 * MIN) }],
   });
-  const row = buildLedgerRows(model, AT)[0];
-  assert.equal(row.why.code, 'first-next');
-  // The traffic window still matches the (Key, model) for display, but it is not a reason.
-  assert.ok(row.traffic, 'traffic window is still reported for the window block');
-  assert.equal(trafficUpcoming(model, row.target, AT), null);
+  row = buildLedgerRows(gated, AT)[0];
+  assert.equal(row.why.code, 'gate', 'v2 first probes share the site gate');
+  assert.equal(row.why.until, iso(AT + 5 * MIN));
 });
 
-test('traffic matches on (tokenId, model) only: protocol is display metadata', () => {
+test('traffic matches the same (tokenId, model, protocol); other protocols and passed rows are unaffected', () => {
   const traffic = { tokenId: 100, model: 'DeepSeek-V4.1-Flash', protocol: 'chat', lastSuccessAt: iso(AT - 2 * MIN) };
   const rows = [
     probe({ model: 'DeepSeek-V4.1-Flash', protocol: 'chat', status: 'retry', failureClass: 'transport', nextAt: iso(AT + 5 * MIN) }),
     probe({ model: 'DeepSeek-V4.1-Flash', protocol: 'responses', status: 'retry', failureClass: 'transport', nextAt: iso(AT + 5 * MIN) }),
     probe({ model: 'Another-Model', protocol: 'chat', status: 'retry', failureClass: 'transport', nextAt: iso(AT + 5 * MIN) }),
     probe({ tokenId: 101, model: 'DeepSeek-V4.1-Flash', protocol: 'chat', status: 'retry', failureClass: 'transport', nextAt: iso(AT + 5 * MIN) }),
+    probe({
+      model: 'DeepSeek-V4.1-Flash',
+      protocol: 'chat',
+      status: 'passed',
+      dueAt: iso(AT - MIN),
+      nextAt: iso(AT - MIN),
+      validUntil: iso(AT + 20 * HOUR),
+    }),
   ];
   const model = modelOf({
     probes: rows,
@@ -271,35 +320,41 @@ test('traffic matches on (tokenId, model) only: protocol is display metadata', (
   const responses = derived.find((row) => row.target.protocol === 'responses' && row.target.tokenId === 100)!;
   const otherModel = derived.find((row) => row.target.model === 'Another-Model')!;
   const otherToken = derived.find((row) => row.target.tokenId === 101)!;
+  const passed = derived.find((row) => row.target.status === 'passed')!;
 
-  // Record protocol is `chat`; the `responses` target still matches because protocol is ignored.
-  assert.equal(responses.traffic?.protocol, 'chat');
   assert.equal(chat.why.code, 'traffic-upcoming');
-  assert.equal(responses.why.code, 'traffic-upcoming');
   assert.equal(chat.trafficHit, true);
-  assert.equal(responses.trafficHit, true);
+  // Same Key and model, different call protocol: no inherit, no delay.
+  assert.equal(responses.traffic, null);
+  assert.equal(responses.trafficHit, false);
+  assert.equal(responses.why.code, 'backoff-row');
   assert.equal(otherModel.trafficHit, false);
   assert.equal(otherToken.trafficHit, false);
   assert.equal(whyOf(model, otherModel.target, AT).code, 'backoff-row');
   assert.equal(whyOf(model, otherToken.target, AT).code, 'backoff-row');
+  // A passed row is due for renewal, never skipped by real traffic.
+  assert.equal(passed.traffic, null);
+  assert.equal(passed.trafficHit, false);
+  assert.equal(passed.why.code, 'review-due');
 
-  assert.ok(trafficWindowFor(model, 100, 'DeepSeek-V4.1-Flash', AT));
-  assert.equal(trafficWindowFor(model, 100, 'deepseek-v4.1-flash', AT), null, 'model match is exact');
-  assert.equal(trafficWindowFor(model, 100, 'DeepSeek-V4.1-Flash', AT + 8 * MIN + 1), null, 'expired window does not count');
+  assert.ok(trafficWindowFor(model, 100, 'DeepSeek-V4.1-Flash', 'chat', AT));
+  assert.equal(trafficWindowFor(model, 100, 'DeepSeek-V4.1-Flash', 'responses', AT), null, 'protocol is part of the key');
+  assert.equal(trafficWindowFor(model, 100, 'deepseek-v4.1-flash', 'chat', AT), null, 'model match is exact');
+  assert.equal(trafficWindowFor(model, 100, 'DeepSeek-V4.1-Flash', 'chat', AT + 8 * MIN + 1), null, 'expired window does not count');
 
   const disabledDelay = buildLedgerModel(
     ledger({ settings: { ...SETTINGS, trafficDelayMinutes: 0 }, probes: rows.slice(0, 2), traffic: [traffic] }),
     keySources(),
   );
-  assert.equal(trafficWindowFor(disabledDelay, 100, 'DeepSeek-V4.1-Flash', AT), null);
+  assert.equal(trafficWindowFor(disabledDelay, 100, 'DeepSeek-V4.1-Flash', 'chat', AT), null);
   assert.equal(buildLedgerRows(disabledDelay, AT)[0].why.code, 'backoff-row');
 });
 
-test('traffic upcoming: nextAt inside the window is postponed, due work is blocked now', () => {
+test('traffic upcoming: only a failed retry inside the same-protocol window is postponed; passed reviews are never delayed', () => {
   const lastSuccessAt = iso(AT);
   const upcoming = buildLedgerModel(
     ledger({
-      probes: [probe({ model: 'soon', protocol: 'responses', status: 'retry', failureClass: 'transport', nextAt: iso(AT + 48_000) })],
+      probes: [probe({ model: 'soon', protocol: 'chat', status: 'retry', failureClass: 'transport', nextAt: iso(AT + 48_000) })],
       traffic: [{ tokenId: 100, model: 'soon', protocol: 'chat', lastSuccessAt }],
     }),
     keySources(),
@@ -326,6 +381,18 @@ test('traffic upcoming: nextAt inside the window is postponed, due work is block
   assert.equal(dueRow.why.until, iso(AT + 10 * MIN));
   assert.equal(dueRow.upcoming, null);
 
+  // A failed retry whose protocol differs from the success does not match.
+  const otherProtocol = buildLedgerModel(
+    ledger({
+      probes: [probe({ model: 'other-proto', protocol: 'responses', status: 'retry', failureClass: 'transport', nextAt: iso(AT + 48_000) })],
+      traffic: [{ tokenId: 100, model: 'other-proto', protocol: 'chat', lastSuccessAt }],
+    }),
+    keySources(),
+  );
+  const otherProtocolRow = buildLedgerRows(otherProtocol, AT)[0];
+  assert.equal(otherProtocolRow.traffic, null);
+  assert.equal(otherProtocolRow.why.code, 'backoff-row');
+
   // Not due, nextAt after window end: the window hits the target but will not postpone it.
   const late = buildLedgerModel(
     ledger({
@@ -339,7 +406,8 @@ test('traffic upcoming: nextAt inside the window is postponed, due work is block
   assert.equal(lateRow.trafficHit, true);
   assert.equal(lateRow.upcoming, null);
 
-  // A passed row whose dueAt falls inside the window is also "upcoming".
+  // A passed row whose dueAt falls inside the window is never "upcoming" or delayed;
+  // traffic only renews passed evidence, due reviews stay due.
   const passed = buildLedgerModel(
     ledger({
       probes: [
@@ -356,13 +424,14 @@ test('traffic upcoming: nextAt inside the window is postponed, due work is block
     keySources(),
   );
   const passedRow = buildLedgerRows(passed, AT)[0];
-  assert.equal(passedRow.why.code, 'traffic-upcoming');
-  assert.equal(passedRow.upcoming?.dueAt, iso(AT + 5 * MIN));
+  assert.equal(passedRow.traffic, null);
+  assert.equal(passedRow.upcoming, null);
+  assert.equal(passedRow.why.code, 'review-wait');
 });
 
 test('manual simulation: active bypasses nextAt/traffic, first cannot switch, hard gates remain', () => {
   const rowsProbe = [
-    probe({ model: 'traffic-upcoming', protocol: 'responses', status: 'retry', failureClass: 'transport', nextAt: iso(AT + 48_000) }),
+    probe({ model: 'traffic-upcoming', protocol: 'chat', status: 'retry', failureClass: 'transport', nextAt: iso(AT + 48_000) }),
     probe({ model: 'plain', status: 'failed', failureClass: 'model', nextAt: iso(AT + 5 * MIN) }),
     probe({ model: 'first', owner: 'first', status: 'pending' }),
     probe({ model: 'blocked', status: 'failed', failureClass: 'account', nextAt: iso(AT + 5 * MIN) }),
@@ -376,7 +445,7 @@ test('manual simulation: active bypasses nextAt/traffic, first cannot switch, ha
   };
 
   const open = buildLedgerModel(ledger(base), keySources());
-  const upcomingTarget = open.targetByKey.get(targetKey(100, 'traffic-upcoming', 'responses'))!;
+  const upcomingTarget = open.targetByKey.get(targetKey(100, 'traffic-upcoming', 'chat'))!;
   assert.deepEqual(simulationFor(open, upcomingTarget, AT), {
     state: 'ok',
     variant: 'traffic-upcoming',
@@ -511,13 +580,17 @@ test('disabled site/account/Key and config-off targets are not listed or counted
   assert.equal(stats.firstPending, 0);
 });
 
-test('first-probe site budget: minute/hour limits come from settings.first* and siteUsage', () => {
+test('legacy first-probe site budget: firstSiteRate* + siteUsage only applies when accountBudget.enabled=false', () => {
+  const legacySettings: ProbeSettings = {
+    ...SETTINGS,
+    accountBudget: { ...SETTINGS.accountBudget, enabled: false },
+  };
   const base = {
     probes: [probe({ model: 'first', owner: 'first', status: 'pending' })],
     firstQueue: [queue({ model: 'first', status: 'pending', attempts: 0 })],
   };
   const hourFull = buildLedgerModel(
-    ledger({ ...base, siteUsage: [{ siteId: 1, minuteUsed: 0, hourUsed: 60 }] }),
+    ledger({ ...base, settings: legacySettings, siteUsage: [{ siteId: 1, minuteUsed: 0, hourUsed: 60 }] }),
     keySources(),
   );
   const hourRow = buildLedgerRows(hourFull, AT)[0];
@@ -537,7 +610,7 @@ test('first-probe site budget: minute/hour limits come from settings.first* and 
   });
 
   const minuteFull = buildLedgerModel(
-    ledger({ ...base, siteUsage: [{ siteId: 1, minuteUsed: 4, hourUsed: 59 }] }),
+    ledger({ ...base, settings: legacySettings, siteUsage: [{ siteId: 1, minuteUsed: 4, hourUsed: 59 }] }),
     keySources(),
   );
   assert.equal(buildLedgerRows(minuteFull, AT)[0].why.code, 'first-rate');
@@ -545,7 +618,7 @@ test('first-probe site budget: minute/hour limits come from settings.first* and 
   assert.equal(buildLedgerRows(minuteFull, AT)[0].why.params.used, 4);
 
   const below = buildLedgerModel(
-    ledger({ ...base, siteUsage: [{ siteId: 1, minuteUsed: 3, hourUsed: 59 }] }),
+    ledger({ ...base, settings: legacySettings, siteUsage: [{ siteId: 1, minuteUsed: 3, hourUsed: 59 }] }),
     keySources(),
   );
   const belowRow = buildLedgerRows(below, AT)[0];
@@ -557,6 +630,7 @@ test('first-probe site budget: minute/hour limits come from settings.first* and 
     ledger({
       probes: [probe({ tokenId: 200, model: 'first-other', owner: 'first', status: 'pending' })],
       firstQueue: [queue({ tokenId: 200, model: 'first-other', status: 'pending' })],
+      settings: legacySettings,
       siteUsage: [{ siteId: 1, minuteUsed: 0, hourUsed: 100 }, { siteId: 2, minuteUsed: 0, hourUsed: 0 }],
     }),
     keySources(),
@@ -568,6 +642,7 @@ test('first-probe site budget: minute/hour limits come from settings.first* and 
     ledger({
       probes: [probe({ model: 'first-retry', owner: 'first', status: 'failed' })],
       firstQueue: [queue({ model: 'first-retry', status: 'failed', attempts: 1, nextAt: iso(AT - MIN) })],
+      settings: legacySettings,
       siteUsage: [{ siteId: 1, minuteUsed: 0, hourUsed: 60 }],
     }),
     keySources(),
@@ -578,6 +653,7 @@ test('first-probe site budget: minute/hour limits come from settings.first* and 
     ledger({
       probes: [probe({ model: 'first-retry', owner: 'first', status: 'failed' })],
       firstQueue: [queue({ model: 'first-retry', status: 'failed', attempts: 1, nextAt: iso(AT - MIN) })],
+      settings: legacySettings,
       siteUsage: [{ siteId: 1, minuteUsed: 0, hourUsed: 0 }],
     }),
     keySources(),
@@ -608,6 +684,94 @@ test('first-probe site budget: minute/hour limits come from settings.first* and 
     keySources(),
   );
   assert.equal(buildLedgerRows(queued, AT)[0].why.code, 'first-queued');
+});
+
+test('v2 first probes do not use firstSiteRate*: account backoff/site gate win and old snapshots default to v2', () => {
+  const base = {
+    probes: [probe({ model: 'first', owner: 'first', status: 'pending' })],
+    firstQueue: [queue({ model: 'first', status: 'pending', attempts: 0 })],
+  };
+  const fullUsage = [{ siteId: 1, minuteUsed: 4, hourUsed: 60 }];
+  const legacySettings: ProbeSettings = {
+    ...SETTINGS,
+    accountBudget: { ...SETTINGS.accountBudget, enabled: false },
+  };
+
+  // Default SETTINGS: accountBudget.enabled=true, so full legacy siteUsage no longer blocks.
+  const v2 = buildLedgerModel(ledger({ ...base, siteUsage: fullUsage }), keySources());
+  assert.equal(buildLedgerRows(v2, AT)[0].why.code, 'first-next');
+
+  // An older snapshot without accountBudget is normalised to the v2 default (enabled).
+  const missingBudget = { ...SETTINGS } as Partial<ProbeSettings>;
+  delete missingBudget.accountBudget;
+  const oldShape = buildLedgerModel(
+    ledger({ ...base, settings: missingBudget as ProbeSettings, siteUsage: fullUsage }),
+    keySources(),
+  );
+  assert.equal(
+    buildLedgerRows(oldShape, AT)[0].why.code,
+    'first-next',
+    'missing accountBudget must not fall back to firstSiteRate* blocking',
+  );
+
+  // Explicit legacy opt-out still shows the firstSiteRate* block.
+  const legacy = buildLedgerModel(
+    ledger({ ...base, settings: legacySettings, siteUsage: fullUsage }),
+    keySources(),
+  );
+  assert.equal(buildLedgerRows(legacy, AT)[0].why.code, 'first-rate');
+
+  // v2: an unexpired account backoff wins over the next first scan / legacy rate.
+  const backedOff = buildLedgerModel(
+    ledger({
+      ...base,
+      siteUsage: fullUsage,
+      accountBackoffs: [{ accountId: 10, nextAt: iso(AT + 5 * MIN), reason: 'upstream_forbidden' }],
+    }),
+    keySources(),
+  );
+  const backoffRow = buildLedgerRows(backedOff, AT)[0];
+  assert.equal(backoffRow.why.code, 'backoff');
+  assert.equal(backoffRow.why.until, iso(AT + 5 * MIN));
+
+  // v2: an unexpired site gate also blocks the first probe.
+  const gated = buildLedgerModel(
+    ledger({ ...base, siteUsage: fullUsage, gates: [{ origin: 'site:1', nextAt: iso(AT + 2 * MIN) }] }),
+    keySources(),
+  );
+  assert.equal(buildLedgerRows(gated, AT)[0].why.code, 'gate');
+
+  // Failed first retry due now: v2 is retry-ready (no legacy rate), legacy is rate-blocked,
+  // and a shared account backoff still wins when the row is otherwise ready.
+  const retry = {
+    probes: [probe({ model: 'first-retry', owner: 'first', status: 'failed' })],
+    firstQueue: [queue({ model: 'first-retry', status: 'failed', attempts: 1, nextAt: iso(AT - MIN) })],
+    siteUsage: fullUsage,
+  };
+  assert.equal(
+    buildLedgerRows(buildLedgerModel(ledger(retry), keySources()), AT)[0].why.code,
+    'first-retry-ready',
+  );
+  assert.equal(
+    buildLedgerRows(
+      buildLedgerModel(ledger({ ...retry, settings: legacySettings }), keySources()),
+      AT,
+    )[0].why.code,
+    'first-rate',
+  );
+  assert.equal(
+    buildLedgerRows(
+      buildLedgerModel(
+        ledger({
+          ...retry,
+          accountBackoffs: [{ accountId: 10, nextAt: iso(AT + MIN), reason: 'upstream_forbidden' }],
+        }),
+        keySources(),
+      ),
+      AT,
+    )[0].why.code,
+    'backoff',
+  );
 });
 
 test('overview strip, issue chips and decision aggregation derive from the same rows', () => {
@@ -668,8 +832,12 @@ test('overview strip, issue chips and decision aggregation derive from the same 
   assert.equal(allIssues['active-blocked'], 3);
   assert.equal(allIssues.traffic, 1);
   assert.equal(Object.hasOwn(allIssues, 'disabled'), false, 'the disabled chip is gone');
-  assert.equal(allIssues.backoff, 2, 'every active row of the backed-off account reports backoff');
-  assert.equal(allIssues.attention, 4);
+  assert.equal(
+    allIssues.backoff,
+    3,
+    'v2: the backed-off account also holds its pending first probe (acct + mdl + fp-1)',
+  );
+  assert.equal(allIssues.attention, 5);
 
   // Default urgency order puts the traffic-upcoming row first, then account backoff.
   const sorted = filterLedgerRows(rows, { phase: 'all', issue: 'all', query: '', sort: 'urgency' });
@@ -786,7 +954,7 @@ test('selection resolution picks a valid target, follows it across pages and sur
   assert.deepEqual(resolveSelection(rows, keys[9], 1, 6), { selectedKey: keys[9], page: 2 });
 });
 
-test('FR-POOL-047: global activeValidityHours drives the near-expiry recheck threshold; old snapshots fall back per Key', () => {
+test('FR-POOL-047 legacy (stagger off): global activeValidityHours drives the near-expiry recheck threshold; old snapshots fall back per Key', () => {
   const passed = {
     tokenId: 100,
     model: 'near-expiry',
@@ -799,6 +967,7 @@ test('FR-POOL-047: global activeValidityHours drives the near-expiry recheck thr
   };
   const withValidity = (validityHours: number | undefined, perKey: number) => {
     const settings = { ...SETTINGS } as Partial<ProbeSettings>;
+    settings.scheduling = { ...SETTINGS.scheduling, staggerEnabled: false };
     if (validityHours === undefined) delete settings.activeValidityHours;
     else settings.activeValidityHours = validityHours;
     const model = buildLedgerModel(
@@ -821,7 +990,148 @@ test('FR-POOL-047: global activeValidityHours drives the near-expiry recheck thr
   assert.equal(withValidity(undefined, 24), false);
 });
 
-test('FR-POOL-048/049: policy snapshot drives hot/coverage/disabled reasons in the ledger', () => {
+test('FR-POOL-052: stagger on makes dueAt the only review trigger; validity threshold and offset base only apply when stagger is off', () => {
+  const rows = [
+    probe({
+      model: 'future-due',
+      status: 'passed',
+      dueAt: iso(AT + 2 * HOUR),
+      nextAt: iso(AT + 2 * HOUR),
+      validUntil: iso(AT + 5 * HOUR),
+    }),
+    probe({
+      model: 'due-now',
+      status: 'passed',
+      dueAt: iso(AT - MIN),
+      nextAt: iso(AT - MIN),
+      validUntil: iso(AT + 5 * HOUR),
+    }),
+    probe({
+      model: 'due-missing',
+      status: 'passed',
+      dueAt: undefined,
+      nextAt: undefined,
+      validUntil: iso(AT + 5 * HOUR),
+    }),
+    probe({
+      model: 'offset-base',
+      status: 'passed',
+      dueAt: iso(AT + 10 * HOUR),
+      nextAt: iso(AT + 10 * HOUR),
+      validUntil: iso(AT + 5 * HOUR),
+      staggerOffsetSeconds: 60,
+    }),
+  ];
+  const build = (staggerEnabled: boolean) => {
+    const settings: ProbeSettings = {
+      ...SETTINGS,
+      activeValidityHours: 36,
+      scheduling: { ...SETTINGS.scheduling, staggerEnabled },
+    };
+    return buildLedgerModel(
+      ledger({
+        probes: rows,
+        settings,
+        tokenConfigs: [{ tokenId: 100, config: { enabled: true, autoProbe: true, probeValidityHours: 24 } }],
+      }),
+      keySources(),
+    );
+  };
+  const due = (model: ReturnType<typeof build>, name: string) => {
+    const target = model.targets.find((item) => item.model === name);
+    assert.ok(target, `missing target ${name}`);
+    return activePassedDue(model, target, AT);
+  };
+
+  const on = build(true);
+  // 36h validity → remaining 5h < 6h, but the row's own dueAt is still 2h ahead.
+  assert.equal(due(on, 'future-due'), false, 'stagger on must not pull a row in by the last-sixth rule');
+  assert.equal(due(on, 'due-now'), true, 'dueAt reached');
+  assert.equal(due(on, 'due-missing'), true, 'missing dueAt is immediately due');
+  assert.equal(due(on, 'offset-base'), false, 'offset is already inside dueAt; it must not create an extra trigger');
+  assert.equal(on.targets.find((item) => item.model === 'offset-base')?.staggerOffsetSeconds, 60);
+
+  const off = build(false);
+  assert.equal(due(off, 'future-due'), true, 'stagger off restores remaining validity < validity/6');
+  assert.equal(due(off, 'due-now'), true);
+  assert.equal(due(off, 'due-missing'), true);
+  assert.equal(
+    due(off, 'offset-base'),
+    true,
+    'stagger off restores the legacy validUntil - validity/3 base for rows with offset > 0',
+  );
+
+  // Old snapshots without scheduling normalise to the v2 default (stagger on).
+  const legacyShape = { ...SETTINGS } as Partial<ProbeSettings>;
+  delete legacyShape.scheduling;
+  legacyShape.activeValidityHours = 36;
+  const missingScheduling = buildLedgerModel(
+    ledger({
+      probes: rows,
+      settings: legacyShape as ProbeSettings,
+      tokenConfigs: [{ tokenId: 100, config: { enabled: true, autoProbe: true, probeValidityHours: 24 } }],
+    }),
+    keySources(),
+  );
+  assert.equal(due(missingScheduling, 'future-due'), false);
+
+  // The column default -1 means "not backfilled yet": treat it as unknown, not as a negative offset.
+  const unbackfilled = buildLedgerModel(
+    ledger({
+      probes: [
+        probe({
+          model: 'unbackfilled',
+          status: 'passed',
+          dueAt: iso(AT + HOUR),
+          validUntil: iso(AT + 5 * HOUR),
+          staggerOffsetSeconds: -1,
+        }),
+      ],
+      tokenConfigs: [{ tokenId: 100, config: { enabled: true, autoProbe: true, probeValidityHours: 24 } }],
+    }),
+    keySources(),
+  );
+  assert.equal(
+    unbackfilled.targets.find((item) => item.model === 'unbackfilled')?.staggerOffsetSeconds,
+    null,
+    'the DB default -1 must not render as a negative stagger offset',
+  );
+});
+
+test('FR-POOL-053: autoRetryPaused shows retry-paused instead of ordinary backoff and never inherits traffic delay', () => {
+  const pausedProbe = probe({
+    model: 'paused',
+    status: 'retry',
+    failureClass: 'transport',
+    failCount: 5,
+    nextAt: iso(AT + 30 * MIN),
+    autoRetryPaused: true,
+  });
+  const shared = {
+    traffic: [{ tokenId: 100, model: 'paused', protocol: 'chat', lastSuccessAt: iso(AT - MIN) }],
+    accountBackoffs: [{ accountId: 10, nextAt: iso(AT + 10 * MIN), reason: 'upstream_forbidden' }],
+    gates: [{ origin: 'site:1', nextAt: iso(AT + 10 * MIN) }],
+  };
+  const pausedModel = modelOf({ probes: [pausedProbe], ...shared });
+  const row = buildLedgerRows(pausedModel, AT)[0];
+  assert.equal(row.target.autoRetryPaused, true);
+  assert.equal(row.why.code, 'retry-paused');
+  assert.equal(row.why.until, null, 'auto retry does not promise a next time; it waits for wake-up');
+  assert.equal(row.traffic, null, 'a paused retry is not delayed by the traffic window');
+  assert.equal(row.upcoming, null);
+  const issues = countIssues([row]);
+  assert.equal(issues.attention, 1, 'paused rows still need attention');
+  assert.equal(issues.backoff, 0, 'paused rows are no longer counted as ordinary account backoff');
+  assert.equal(issues['active-blocked'], 1);
+
+  // Once woken (auto_retry_paused=0), the ordinary precedence applies again.
+  const awakeModel = modelOf({ probes: [{ ...pausedProbe, autoRetryPaused: false }], ...shared });
+  const awake = buildLedgerRows(awakeModel, AT)[0];
+  assert.equal(awake.why.code, 'backoff');
+  assert.ok(awake.traffic, 'an unpaused retry can again be matched by the same-protocol traffic window');
+});
+
+test('FR-POOL-048/049 v2: textHot stays visible but never blocks; image coverage/disabled still drive policy reasons', () => {
   const passedDue = probe({
     model: 'text-hot', status: 'passed',
     testedAt: iso(AT - 20 * HOUR), dueAt: iso(AT - MIN), nextAt: iso(AT - MIN), validUntil: iso(AT + 4 * HOUR),
@@ -857,7 +1167,10 @@ test('FR-POOL-048/049: policy snapshot drives hot/coverage/disabled reasons in t
   const rows = buildLedgerRows(model, AT);
   const byModel = new Map(rows.map((row) => [row.target.model, row]));
   assert.equal(byModel.get('text-hot')?.target.policy?.textHot, true);
-  assert.equal(byModel.get('text-hot')?.why.code, 'policy-text-hot');
+  // Stale snapshots may still carry policyBlockReason=text_traffic_hot; v2 ignores it
+  // as a blocker and the due passed row falls through to the normal review reason.
+  assert.equal(byModel.get('text-hot')?.target.policy?.policyBlockReason, 'text_traffic_hot');
+  assert.equal(byModel.get('text-hot')?.why.code, 'review-due');
   assert.equal(byModel.get('gpt-image-2')?.why.code, 'policy-coverage');
   assert.equal(byModel.get('gpt-image-3')?.why.code, 'policy-class-disabled');
   assert.equal(byModel.get('text-hot')?.target.policy?.textSuccess24h, 25);

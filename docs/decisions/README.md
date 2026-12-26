@@ -95,6 +95,7 @@ docs/decisions/DEC-001-<短标题>.md
 | DEC-049 | [公告年表与本地已读标记](DEC-049-公告年表与本地已读标记.md) | 已采纳 |
 | DEC-050 | [探测类别策略解耦](DEC-050-探测类别策略解耦.md) | 已采纳 |
 | DEC-051 | [倒挂事件独立归档与当前展示口径](DEC-051-倒挂事件独立归档与当前展示口径.md) | 已采纳 |
+| DEC-052 | [探测预算归账号与自适应调度](DEC-052-探测预算归账号与自适应调度.md) | 已采纳 |
 
 DEC-050（2026-12-26，已采纳）记录按模型类别的探测策略解耦：图像类默认 168h 有效期（主动/首探/流量续期）、独立开关、流量延迟、恢复上限 3、传输退避 1h→6h→24h、每站点×模型覆盖 K=1（24h 真实成功流量命中豁免）；文本类保持旧调度。可选文本热门默认关闭，按 24h/7d 去重成功流量与新鲜期做滞回判定，仅跳过热门 passed 目标到期复验（FR-POOL-048/049）。
 
@@ -111,5 +112,7 @@ DEC-048（2026-12-24，已采纳）记录探测调度公平与失败分级（FR-
 DEC-049（2026-12-25，已采纳）记录公告页采用方案 03「公告年表」并新增本地已读标记（FR-UP-045、FR-UI-040、FR-FE-006）：新增 `announcement_local_reads(site_id,announcement_id,local_read_at)` 只记录管理员在本项目首次展开时间；`GET /api/v1/admin/announcements` 附加可选 `localReadAt`，`POST /api/v1/admin/announcements/read {siteId,id}` 幂等写本地，不调用上游、不改变账号 `readAt`；有效待读=本地未读且上游非全读，展开成功才标已读，失败不误标，未读筛选刚读完保留至收起；标题行内 Markdown 窄白名单。此前 DEC-048 记录探测调度公平与失败分级。
 
 DEC-051（2026-12-26，已采纳）记录倒挂事件独立归档与当前展示口径（FR-BILL-050、FR-BILL-051、FR-UI-045）：`/pricing/downstream-check` 保留原始窗口统计/金额，追加 `currentStatus/currentInverted/currentInvertedClasses/currentWeightedInvertedClasses/releasedModels` 及 summary/keys 当前计数；已释放/观察中的倒挂默认不再显示红色标志、不计当前倒挂 KPI，只认水位后新证据再次写入生效 `blocked` 后恢复。新增独立、追加式、永久保留的 `inversion_incidents`/`inversion_incident_events`：每次实际生效禁用周期一条事件，写入时冻结当时名称/窗口/口径/完整 pair/本模型逐价类/verdict 快照，释放只追加生命周期流水；自动巡检/手动禁用解除与运行时状态同事务写入；查询仅读归档两表，不随 Key 删除改名、改价、账单或日志清理变化；已释放记录/既有 `observing` 不补造历史。新增 `/pricing?tab=archive` 倒挂归档页签与详情，运行时半开保护语义不变。
+
+DEC-052（2026-12-27，已采纳）记录探测预算归账号与自适应调度（FR-POOL-050~056 新增，FR-POOL-010/015/017/039/042/045/048/049 修订，FR-UI-030/043、NFR-OPS-001/REL-005/PERF-006）：探测预算归启用账号（默认每账号 `4/min、60/h`），站点只保留上游保护总闸（`siteCap*=0` 时等于启用账号基础额度之和、仅观测，不做站点前置拒绝；显式 `>0` 超限才 `budget_rate`）；`ReserveProbeBudget` 进程内互斥先占后发、未发 `refunded`（`reserved→sent→refunded`），`manual` 不因额度被拒但仍记账占额；每账号 `dueReserved`/`firstReserved` 自留永不借出，余量仅同站点短借给 `renewal`/`first`，`retry`/`conversion` 不借；候选顺序 `manual > due renewal > early renewal > retry > conversion`（保护优先级 = 近期真实使用或路由依赖 > 运营重点清单 > 普通，同级 EDF），错峰 `W=max(0,validity/3−R)`、稳定 offset 分桶+负载均衡并铺开旧记录，低峰提前只作候选、逐件占额；主动探测（原生+转换）失败重试自适应并在最长等待后暂停（`auto_retry_paused`；路径级 403 第 3→24h/第 4→7d/第 5 暂停；转换链能力失败同阶梯且 `valid_until=next_at`；首探仍按 `firstRetryDelayMinutes`、不置 `auto_retry_paused`），人工/真实成功唤醒；传输失败只退该账号≥1 分钟、同站点 1 分钟内 ≥2 个不同账号失败才设 1 分钟站点门；流量延时收窄为 `(Key,模型,协议)` 且只挡失败重试，`textHot` 仅展示不再跳过到期复核；新 Key 首探并入同一预算并保障首批接入。新增 `accountBudget`/`scheduling`（无新环境变量）、`model_pool_transport_failures` 与 origin_reads/probes/conversion_probes 新列、ledger `probeBudget`、原因码 `budget_account`/`budget_reserved`/`retry_paused`。总名额第一版仅人工调整（GAP-67），登记 GAP-68~72；同步 MH-SPEC-04 1.16、08 2.16、09 1.16、10 1.58、11 2.10、13 1.39、15 1.63。
 
 下一条从 ent 迁移、11 维能力矩阵、倍率漂移门等待决事项中产生。

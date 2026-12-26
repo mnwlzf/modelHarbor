@@ -62,6 +62,21 @@ const POLICY_FIELD_KEYS = [
   'textHotMin24hSuccess',
   'textHotMin7dSuccess',
   'textHotFreshHours',
+  'accountBudgetEnabled',
+  'accountBudgetPerMinute',
+  'accountBudgetPerHour',
+  'accountBudgetSiteCapPerMinute',
+  'accountBudgetSiteCapPerHour',
+  'accountBudgetLendingEnabled',
+  'accountBudgetReserveWindowMinutes',
+  'accountBudgetFirstReservePercent',
+  'schedulingStaggerEnabled',
+  'schedulingRevisitSafetyMinutes',
+  'schedulingLookaheadHours',
+  'schedulingAdaptiveRetryEnabled',
+  'schedulingPriorityRecentUseDays',
+  'schedulingFirstOnboardingBatch',
+  'schedulingPriorityTargets',
 ];
 
 // FR-UI-043: the settings tab carries a live projection for both queues.
@@ -135,8 +150,24 @@ const SIMULATION_KEYS = [
   'active.sitesEmpty',
   'active.notes.usage',
   'active.notes.traffic',
+  'active.notes.accountBudget',
   'active.notes.validity',
   'active.notes.snapshotOnly',
+];
+
+const NEW_GROUP_KEYS = [
+  'probe.accountBudget.title',
+  'probe.accountBudget.description',
+  'probe.scheduling.title',
+  'probe.scheduling.description',
+  'probe.fields.schedulingPriorityTargets.placeholder',
+  'probe.unit.percent',
+  'probe.unit.days',
+  'probe.accountBudgetPerHourBelowMinute',
+  'probe.siteCapHourBelowMinute',
+  'probe.priorityTargetsTooManyLines',
+  'probe.priorityTargetsLineTooLong',
+  'probe.priorityTargetsBadFormat',
 ];
 
 test('both languages ship the tabs and probe keys with identical key sets', () => {
@@ -175,6 +206,7 @@ test('both languages ship the tabs and probe keys with identical key sets', () =
       'probe.reset',
       'probe.saveSuccess',
       'probe.saveFailed',
+      ...NEW_GROUP_KEYS,
     );
     for (const key of SIMULATION_KEYS) expected.push(`probe.simulation.${key}`);
     const actual = flatten({ tabs: settings.tabs, probe: settings.probe }).sort();
@@ -282,5 +314,133 @@ test('the settings page mounts probe and profit cards on their URL-backed tabs',
     const index = page.indexOf(card);
     assert.ok(index > cursor, `${card} must stay in order`);
     cursor = index;
+  }
+});
+
+test('FR-POOL-050/051/052/053: types and ledger declare the accountBudget / scheduling / probeBudget contracts', () => {
+  const types = readFileSync(join(srcRoot, 'api/types.ts'), 'utf8');
+  const accountStart = types.indexOf('export interface ProbeAccountBudgetPolicy {');
+  const accountEnd = types.indexOf('\n}', accountStart);
+  const accountPolicy = types.slice(accountStart, accountEnd);
+  assert.ok(accountStart >= 0 && accountEnd > accountStart, 'missing ProbeAccountBudgetPolicy');
+  for (const field of [
+    'enabled: boolean',
+    'perMinute: number',
+    'perHour: number',
+    'siteCapPerMinute: number',
+    'siteCapPerHour: number',
+    'lendingEnabled: boolean',
+    'reserveWindowMinutes: number',
+    'firstReservePercent: number',
+  ]) {
+    assert.ok(accountPolicy.includes(field), `ProbeAccountBudgetPolicy missing ${field}`);
+  }
+
+  const scheduleStart = types.indexOf('export interface ProbeSchedulingPolicy {');
+  const scheduleEnd = types.indexOf('\n}', scheduleStart);
+  const schedulePolicy = types.slice(scheduleStart, scheduleEnd);
+  assert.ok(scheduleStart >= 0 && scheduleEnd > scheduleStart, 'missing ProbeSchedulingPolicy');
+  for (const field of [
+    'staggerEnabled: boolean',
+    'revisitSafetyMinutes: number',
+    'lookaheadHours: number',
+    'adaptiveRetryEnabled: boolean',
+    'priorityRecentUseDays: number',
+    'firstOnboardingBatch: number',
+    'priorityTargets: string',
+  ]) {
+    assert.ok(schedulePolicy.includes(field), `ProbeSchedulingPolicy missing ${field}`);
+  }
+
+  const settingsStart = types.indexOf('export interface ProbeSettings {');
+  const settingsEnd = types.indexOf('\n}', settingsStart);
+  const probeSettings = types.slice(settingsStart, settingsEnd);
+  assert.ok(probeSettings.includes('accountBudget: ProbeAccountBudgetPolicy;'));
+  assert.ok(probeSettings.includes('scheduling: ProbeSchedulingPolicy;'));
+
+  const ledgerStart = types.indexOf('export interface ProbeFlowLedger {');
+  const ledgerEnd = types.indexOf('\n}', ledgerStart);
+  const probeLedger = types.slice(ledgerStart, ledgerEnd);
+  assert.ok(probeLedger.includes('probeBudget?: ProbeBudgetSnapshot;'), 'probeBudget must stay optional for old snapshots');
+  for (const field of [
+    'baseMinute', 'baseHour', 'siteCapMinute', 'siteCapHour',
+    'usedOwnMinute', 'usedOwnHour', 'selfUsedMinute', 'selfUsedHour',
+    'borrowedMinute', 'borrowedHour', 'lentMinute', 'lentHour',
+    'reservedMinute', 'reservedHour', 'firstReservedMinute', 'firstReservedHour',
+    'lendableMinute', 'lendableHour', 'firstPending', 'borrowers',
+  ]) {
+    assert.match(types, new RegExp(`\\b${field}:`), `probeBudget account view missing ${field}`);
+  }
+  assert.match(types, /export interface ProbeBudgetEntry \{[\s\S]*?workKind: string;[\s\S]*?borrowed: boolean;/);
+});
+
+test('the card renders both new editable groups with full ranges, cross-field rules and the multiline priorityTargets control', () => {
+  const card = stripComments(readFileSync(join(srcRoot, 'features/settings/ProbeSettingsCard.tsx'), 'utf8'));
+  assert.ok(card.includes("title={t('probe.accountBudget.title')}"), 'missing account budget group');
+  assert.ok(card.includes("title={t('probe.scheduling.title')}"), 'missing scheduling group');
+  for (const field of [
+    'accountBudgetEnabled',
+    'accountBudgetPerMinute',
+    'accountBudgetPerHour',
+    'accountBudgetSiteCapPerMinute',
+    'accountBudgetSiteCapPerHour',
+    'accountBudgetLendingEnabled',
+    'accountBudgetReserveWindowMinutes',
+    'accountBudgetFirstReservePercent',
+    'schedulingStaggerEnabled',
+    'schedulingRevisitSafetyMinutes',
+    'schedulingLookaheadHours',
+    'schedulingAdaptiveRetryEnabled',
+    'schedulingPriorityRecentUseDays',
+    'schedulingFirstOnboardingBatch',
+    'schedulingPriorityTargets',
+  ]) {
+    assert.ok(card.includes(`probe.fields.${field}.label`), `card missing field ${field}`);
+  }
+  for (const name of [
+    "['accountBudget', 'enabled']",
+    "['accountBudget', 'lendingEnabled']",
+    "['scheduling', 'staggerEnabled']",
+    "['scheduling', 'adaptiveRetryEnabled']",
+    "['scheduling', 'priorityTargets']",
+  ]) {
+    assert.ok(card.includes(name), `card missing control ${name}`);
+  }
+  // Ranges from the design §2.
+  for (const [group, field, min, max] of [
+    ['accountBudget', 'perMinute', 1, 60],
+    ['accountBudget', 'perHour', 1, 1000],
+    ['accountBudget', 'siteCapPerMinute', 0, 600],
+    ['accountBudget', 'siteCapPerHour', 0, 10000],
+    ['accountBudget', 'reserveWindowMinutes', 1, 1440],
+    ['accountBudget', 'firstReservePercent', 0, 100],
+    ['scheduling', 'revisitSafetyMinutes', 0, 1440],
+    ['scheduling', 'lookaheadHours', 0, 72],
+    ['scheduling', 'priorityRecentUseDays', 0, 90],
+    ['scheduling', 'firstOnboardingBatch', 0, 50],
+  ] as const) {
+    const pattern = new RegExp(
+      `name: \\['${group}', '${field}'\\][\\s\\S]*?min: ${min},[\\s\\S]*?max: ${max},`,
+    );
+    assert.match(card, pattern, `card range for ${group}.${field} must be ${min}–${max}`);
+  }
+  assert.ok(card.includes("t('probe.accountBudgetPerHourBelowMinute')"), 'perHour >= perMinute validation is missing');
+  assert.ok(card.includes("t('probe.siteCapHourBelowMinute')"), 'siteCap hour >= minute validation is missing');
+  assert.ok(card.includes('validatePriorityTargets'), 'priorityTargets must be validated before save');
+  assert.ok(card.includes('Input.TextArea'), 'priorityTargets must be a multiline text control');
+  assert.ok(card.includes('mh-probe-field-wide'), 'priorityTargets textarea must span the full form row');
+  assert.ok(card.includes('mh-probe-field-switch'), 'switches keep the shared switch layout');
+
+  for (const language of ['zh-CN', 'en-US']) {
+    const settings = locale(language, 'settings');
+    for (const field of ['activeSiteRatePerMinute', 'activeSiteRatePerHour', 'firstSiteRatePerMinute', 'firstSiteRatePerHour']) {
+      assert.ok(
+        settings.probe.fields[field].help.includes('accountBudget.enabled=false'),
+        `${language}: ${field} help must mark it as the legacy fallback`,
+      );
+      const label = settings.probe.fields[field].label;
+      if (language === 'zh-CN') assert.ok(label.includes('旧规则回退'), `${language}: ${field} label must say legacy fallback`);
+      else assert.ok(label.toLowerCase().includes('legacy fallback'), `${language}: ${field} label must say legacy fallback`);
+    }
   }
 });

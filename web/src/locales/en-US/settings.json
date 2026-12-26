@@ -14,24 +14,85 @@
   "probe": {
     "active": {
       "title": "Follow-up active probe queue",
-      "description": "Cadence, concurrency, timeout and site rates are global for the active queue; evidence validity and traffic delay below apply to text models only. Image models have their own policy below. Traffic delay is judged per (Key, model), and neither manual targeted retests nor the first-probe queue are delayed by it. Saved values apply from the next round."
+      "description": "Traffic delay only postpones retries of failed checks; due renewals are not postponed and real successful traffic still renews passed evidence as usual. Active cadence, concurrency and timeout are configured below; text and image evidence validity are configured separately; account budgets/lending, stagger and adaptive retry are also independent groups below. Saved values apply from the next round."
     },
     "first": {
       "title": "First-probe queue",
-      "description": "First probes use their own queue, budget, concurrency and leases and share no rate limit with active probing. Changes apply on the next read."
+      "description": "First probes use their own queue, concurrency, leases and retry parameters; in v2 they share the account budget, same-site lending, account backoff and site gate with active probing, and firstSiteRate* only applies as the legacy rule when account budgets are off; first probes also keep firstKeyDailyLimit and the first-probe reserve. Changes apply on the next read."
     },
     "imagePolicy": {
       "title": "Image model probe policy",
       "description": "Image models are configured independently from text: evidence defaults to 7 days and automatic probing can be disabled. Disabling stops outbound image probes without deleting evidence; manual targeted retests remain available. Automatic coverage keeps at most K healthy targets per site × model."
     },
     "textHot": {
-      "title": "Hot text models (optional)",
-      "description": "When enabled, hot text targets are classified from real successful traffic: due revalidation is skipped while 24-hour and 7-day successes meet the thresholds and the latest success is fresh. Leaving the state uses hysteresis. Off by default so text behavior is unchanged."
+      "title": "Hot text models (display statistics only)",
+      "description": "When enabled, hot text targets are classified from real successful traffic: targets meeting the 24-hour and 7-day success thresholds with a fresh latest success are marked hot for display and observation only — they no longer skip due reviews. Leaving the state uses hysteresis. Passed evidence is still renewed by real successful traffic for its validity window and is reviewed when due. Off by default."
     },
     "fields": {
+      "accountBudgetEnabled": {
+        "label": "Enable account budgets (v2)",
+        "help": "On by default. Each enabled account gets its own base budget, reservation and same-site short-term lending. Turn off to fall back to the legacy shared activeSiteRate*/firstSiteRate* rules; lending and account budgets are disabled."
+      },
+      "accountBudgetPerMinute": {
+        "label": "Base budget per account / minute",
+        "help": "Base per-minute budget for each enabled account, default 4. Range 1–60; the hourly budget must be at least the per-minute budget."
+      },
+      "accountBudgetPerHour": {
+        "label": "Base budget per account / hour",
+        "help": "Base per-hour budget for each enabled account, default 60. Range 1–1000; must be at least the per-minute budget."
+      },
+      "accountBudgetSiteCapPerMinute": {
+        "label": "Site protection cap · per minute",
+        "help": "Site-wide v2 protection cap: maximum active probes per minute. 0 = automatic (sum of enabled accounts' per-minute base budgets); range 0–600. When both caps are above 0, the hourly cap must be at least the per-minute cap."
+      },
+      "accountBudgetSiteCapPerHour": {
+        "label": "Site protection cap · per hour",
+        "help": "Site-wide v2 protection cap: maximum active probes per hour. 0 = automatic (sum of enabled accounts' per-hour base budgets); range 0–10000. When both caps are above 0, the hourly cap must be at least the per-minute cap."
+      },
+      "accountBudgetLendingEnabled": {
+        "label": "Enable same-site account lending",
+        "help": "On by default. When an account lacks budget for a renewal or first probe, it may borrow the lendable budget of another enabled account on the same site (for this round only); failed retries do not borrow."
+      },
+      "accountBudgetReserveWindowMinutes": {
+        "label": "Due-renewal reserve window (minutes)",
+        "help": "How many minutes ahead to reserve budget for due (or already overdue) passed records, default 60. Range 1–1440 minutes."
+      },
+      "accountBudgetFirstReservePercent": {
+        "label": "First-probe reserve share",
+        "help": "Share of each account's base budget reserved for its pending first probes, rounded up, default 10; 0 = no reservation. Range 0–100."
+      },
+      "schedulingStaggerEnabled": {
+        "label": "Enable staggered scheduling",
+        "help": "On by default. Passed records get a stable per (Key, model, protocol) offset inside the validity window (due at 2/3 of validity + offset); off returns to the legacy rule (due_at or remaining validity < 1/6)."
+      },
+      "schedulingRevisitSafetyMinutes": {
+        "label": "Renewal safety margin R (minutes)",
+        "help": "Stagger window W = max(0, validity/3 − R), default 120 minutes. Range 0–1440 minutes."
+      },
+      "schedulingLookaheadHours": {
+        "label": "Early-review lookahead (hours)",
+        "help": "Re-check future hourly demand this many hours ahead and run early reviews when a future hour is overloaded; 0 disables early review, default 6. Range 0–72 hours."
+      },
+      "schedulingAdaptiveRetryEnabled": {
+        "label": "Enable adaptive failure retry & pause",
+        "help": "On by default. Transport backs off 10/20/40/60 minutes, capability 24 hours/7 days, account 15 minutes through 6 hours; after the longest wait fails again, automatic retry pauses until a manual success or a real success on the same target wakes it. Off keeps the legacy ladders without pausing."
+      },
+      "schedulingPriorityRecentUseDays": {
+        "label": "Recent real-use priority window (days)",
+        "help": "Targets with real user traffic within this many days win renewal trade-offs, default 7; 0 = only route dependency and the priority list. Range 0–90 days."
+      },
+      "schedulingFirstOnboardingBatch": {
+        "label": "New-Key first onboarding batch",
+        "help": "When a Key has no passed evidence yet, only the first N pending first-probe targets are released in the first batch; passing one lifts the limit. 0 = unlimited, default 1. Range 0–50."
+      },
+      "schedulingPriorityTargets": {
+        "label": "Operations priority list (priorityTargets)",
+        "help": "One tokenId|model|protocol per line (for example 12|gpt-4o|chat). Blank lines are ignored; at most 100 lines, each up to 512 characters; tokenId is a positive integer and model/protocol must be non-empty; duplicates keep the first. Invalid lines are rejected on save.",
+        "placeholder": "12|gpt-4o|chat\n34|gpt-4o-mini|responses"
+      },
       "trafficDelayMinutes": {
-        "label": "Delay probing of models with traffic",
-        "help": "Text models: per (key, model), a model is delayed only when it has successful real traffic inside the window; models without traffic under the same key stay scheduled. Image models use the separate setting below. 0 disables the delay; the manual tier and first probes are not affected. Range 0–1440."
+        "label": "Postpone retries of failed checks after real user successes (minutes)",
+        "help": "Only affects records whose earlier active check failed and that are waiting to retry; due renewals are unaffected. When the same Key, model and call protocol has a successful real user request within the configured minutes, this failed check waits before retrying; other protocols of the same model and other models on the same Key are unaffected. Passed records are renewed by real successful traffic for the current validity (currently 24 hours for text) and still need an active renewal before expiry. Manual targeted retests and first probes are not affected. 0 disables; range 0–1440."
       },
       "activeEnabled": {
         "label": "Enable active probe queue",
@@ -50,12 +111,12 @@
         "help": "Timeout for one active-probe visit. Range 5–120 seconds."
       },
       "activeSiteRatePerMinute": {
-        "label": "Site per-minute limit",
-        "help": "Per-site origin budget for automatic active probing: maximum visits per minute. Manual targeted retests are not throttled by it. Range 1–60."
+        "label": "Site per-minute cap (legacy fallback)",
+        "help": "Legacy shared-site rule: only used for active probing when the account budget is off (accountBudget.enabled=false); ignored while the account budget is enabled. Maximum active probes per site per minute; manual targeted retests are exempt. Range 1–60."
       },
       "activeSiteRatePerHour": {
-        "label": "Site hourly limit",
-        "help": "Per-site origin budget for active probing: maximum visits per hour; must not be lower than the per-minute limit. Range 1–1000."
+        "label": "Site per-hour cap (legacy fallback)",
+        "help": "Legacy shared-site rule: only used for active probing when the account budget is off (accountBudget.enabled=false); ignored while the account budget is enabled. Maximum active probes per site per hour; must be at least the per-minute cap. Range 1–1000."
       },
       "activeValidityHours": {
         "label": "Evidence validity",
@@ -78,12 +139,12 @@
         "help": "Timeout of a single first-probe call. Range 5–120 seconds."
       },
       "firstSiteRatePerMinute": {
-        "label": "Site limit per minute",
-        "help": "Independent per-site budget: first probes allowed per minute. Range 1–60."
+        "label": "Site per-minute cap (legacy fallback)",
+        "help": "Legacy shared-site rule: only used for first probes when the account budget is off (accountBudget.enabled=false); ignored while the account budget is enabled. Maximum first probes per site per minute. Range 1–60."
       },
       "firstSiteRatePerHour": {
-        "label": "Site limit per hour",
-        "help": "Independent per-site budget: first probes allowed per hour; must not be below the per-minute limit. Range 1–1000."
+        "label": "Site per-hour cap (legacy fallback)",
+        "help": "Legacy shared-site rule: only used for first probes when the account budget is off (accountBudget.enabled=false); ignored while the account budget is enabled. Maximum first probes per site per hour; must be at least the per-minute cap. Range 1–1000."
       },
       "firstKeyDailyLimit": {
         "label": "Per-key daily limit",
@@ -122,8 +183,8 @@
         "help": "Health evidence validity after an image first probe passes. Defaults to 168 hours. Range 1–720."
       },
       "imagePolicyTrafficDelayMinutes": {
-        "label": "Image traffic delay",
-        "help": "Successful-traffic delay window for image models per (key, model); 0 disables it. Range 0–1440."
+        "label": "Image class: postpone retries of failed checks after real user successes (minutes)",
+        "help": "Image class only: only affects records whose earlier active check failed and that are waiting to retry; due renewals are unaffected. When the same Key, model and call protocol has a successful real user request within the configured minutes, this failed check waits before retrying; other protocols of the same model and other models on the same Key are unaffected. Passed image records are renewed by real successful traffic for the current validity (168 hours by default) and still need an active renewal before expiry. Manual targeted retests and first probes are not affected. 0 disables; range 0–1440."
       },
       "imagePolicyMaxRecoveryAttempts": {
         "label": "Image recovery failure limit",
@@ -134,20 +195,20 @@
         "help": "Number of healthy targets automatically kept per site × model; targets with real successful traffic are not capped. 0 means unlimited, default 1."
       },
       "textHotEnabled": {
-        "label": "Enable hot-text traffic tiering",
-        "help": "Off by default. When on, qualifying passed text targets skip timed revalidation; real traffic still renews them."
+        "label": "Enable hot-text traffic statistics",
+        "help": "Off by default. When on, qualifying passed text targets are marked hot for display and observation only; due reviews are no longer skipped and real successful traffic still renews them."
       },
       "textHotMin24hSuccess": {
         "label": "24-hour successful requests threshold",
-        "help": "Minimum distinct successful requests in the last 24 hours before a text target can become hot. Range 1–10000000."
+        "help": "Minimum distinct successful requests in the last 24 hours before a text target is counted as hot. Range 1–10000000."
       },
       "textHotMin7dSuccess": {
         "label": "7-day successful requests threshold",
-        "help": "Minimum distinct successful requests in the last 7 days before a text target can become hot; cannot be below the 24-hour threshold. Range 1–100000000."
+        "help": "Minimum distinct successful requests in the last 7 days before a text target is counted as hot; cannot be below the 24-hour threshold. Range 1–100000000."
       },
       "textHotFreshHours": {
         "label": "Latest-success freshness",
-        "help": "How recently the last real success must have happened to enter the hot state (exit uses 24-hour hysteresis). Range 1–168 hours."
+        "help": "How recently the last real success must have happened to count as hot (exit uses 24-hour hysteresis). Range 1–168 hours."
       }
     },
     "unit": {
@@ -156,7 +217,9 @@
       "hours": "h",
       "times": "runs",
       "tokens": "tokens",
-      "concurrency": "parallel"
+      "concurrency": "parallel",
+      "percent": "%",
+      "days": "days"
     },
     "hourlyBelowMinute": "The hourly limit cannot be below the per-minute limit",
     "save": "Save probe strategy",
@@ -190,7 +253,7 @@
         "drainSingle": "approx. {{value}}",
         "drainEmpty": "No immediately runnable backlog",
         "slots": "Parallel slots {{slots}} = min(configured concurrency {{concurrency}}, Keys with runnable work {{readyKeys}})",
-          "formula": "Basis: at most one item per Key per round. Cadence ceiling = slots × 60 ÷ cadence seconds; conservative rate = slots × 60 ÷ (cadence seconds + timeout seconds). Network jitter, retry backoff, per-Key recovery quota, lease/concurrency queues and governance blocks outside this ledger are not modelled; runtime results prevail."
+        "formula": "Basis: at most one item per Key per round. Cadence ceiling = slots × 60 ÷ cadence seconds; conservative rate = slots × 60 ÷ (cadence seconds + timeout seconds). Network jitter, retry backoff, per-Key recovery quota, lease/concurrency queues and governance blocks outside this ledger are not modelled; runtime results prevail."
       },
       "sites": {
         "title": "Site budget check (current usage → new limit)",
@@ -221,7 +284,7 @@
         "foot": "Also excluded: {{expired}} expired · {{exhausted}} attempts exhausted · {{ended}} ended · {{disabled}} targets on disabled chains.",
         "sitesEmpty": "No enabled live first-probe rows need a site budget row right now.",
         "notes": {
-          "usage": "Site minute/hour usage comes from the first-probe budget siteUsage; per-Key usage today comes from firstKeyUsage.",
+          "usage": "Site minute/hour usage comes from the independent first-probe siteUsage; this projection still estimates first limits with this page's firstSiteRate* (legacy fallback fields) and does not simulate account budgets, the first-probe reserve, lending, or the shared account backoff/site gate; per-Key daily usage comes from firstKeyUsage.",
           "dailyUnknown": "This older snapshot has no firstKeyUsage: with a per-Key daily cap on, {{count}} rows cannot be judged and are shown as not blocked (unknown is neither 0 nor full).",
           "stored": "firstQueueTtlHours and firstRetryDelayMinutes only affect future enqueues/failures; current rows keep their stored expiresAt / nextAt. firstMaxAttempts immediately re-judges exhausted attempts.",
           "futureOnly": "firstValidityHours and firstMaxOutputTokens only affect future first-probe outcomes and request bodies; they do not change current queue timing."
@@ -236,21 +299,35 @@
         "due": "Due now",
         "dueHint": "Health recheck {{review}} · recovery {{recovery}}",
         "ready": "Cleared to run",
-        "readyHint": "Not held by backoff, traffic window, site gate or rate",
+        "readyHint": "Not held by backoff, the failure-retry traffic delay, site gate or rate",
         "blocked": "Held by gates",
-              "blockedHint": "Account backoff {{account}} · policy skip {{policy}} · site short backoff {{gate}} · traffic delay {{traffic}} · site rate {{rate}}",
+        "blockedHint": "Account backoff {{account}} · image policy skip {{policy}} · site short backoff {{gate}} · failure-retry traffic delay {{traffic}} · site rate {{rate}}",
         "notDue": "Not due yet",
         "notDueHint": "Evidence still valid or row backoff not elapsed",
         "foot": "{{evidence}} active evidence rows on enabled chains · {{disabled}} targets on disabled chains excluded.",
         "sitesEmpty": "No enabled active evidence is due right now, so there is no site budget row to show.",
         "notes": {
-          "usage": "Site minute/hour usage comes from the active budget siteProbeUsage; limits come from activeSiteRatePerMinute / activeSiteRatePerHour on this page.",
-          "traffic": "trafficDelayMinutes only postpones due recovery rows (failed/retry); P0 health rechecks are selected before the traffic filter and are not delayed.",
-          "validity": "activeValidityHours immediately re-judges the near-expiry threshold for passed rows (remaining lifetime < 1/6); stored dueAt / nextAt / backoff and traffic timestamps are not rewritten.",
-          "snapshotOnly": "Account backoff, site short backoff and traffic windows come from the snapshot. \"Cleared to run\" only means static gates pass; actual selection is still limited by the per-Key recovery quota, leases and concurrency slots. In-memory manual targeted retests and conversion-chain probes are not in the ledger and are not projected."
+          "usage": "Site minute/hour usage comes from the active-probe siteProbeUsage; limits come from this page's activeSiteRatePerMinute / activeSiteRatePerHour (legacy fallback fields).",
+          "traffic": "trafficDelayMinutes only postpones records whose earlier active check failed and that wait to retry, and only matches the same Key, model and call protocol; due renewals are not postponed, and manual targeted retests and first probes are unaffected.",
+          "validity": "activeValidityHours only re-judges the near-expiry threshold for passed rows (remaining validity < 1/6) and the legacy base for rows with offset > 0 when stagger is off (scheduling.staggerEnabled=false); with stagger on, each row's own dueAt is the only trigger and nothing is pulled in early. Stored dueAt / nextAt / backoff and traffic timestamps are not rewritten.",
+          "snapshotOnly": "Account backoff, site short backoff and traffic windows come from the snapshot. \"Cleared to run\" only means static gates pass; actual selection is still limited by the per-Key recovery quota, leases and concurrency slots. In-memory manual targeted retests and conversion-chain probes are not in the ledger and are not projected.",
+          "accountBudget": "Live account-budget and lending entries are in the ledger's Account budgets drawer; this projection still estimates the site rate caps with the legacy activeSiteRatePerMinute / activeSiteRatePerHour fields and does not simulate account budgets, stagger or adaptive retry."
         }
       }
-    }
+    },
+    "accountBudget": {
+      "title": "Account budgets & same-site lending",
+      "description": "Each enabled account owns a base budget; it first reserves for due renewals and first probes, then lends to peers on the same site (this round only). Turning the account budget off falls back to the legacy shared-site rules (only activeSiteRate*/firstSiteRate* apply); lending and account budgets are disabled."
+    },
+    "scheduling": {
+      "title": "Stagger, early review & adaptive retry",
+      "description": "Stagger spreads check start times stably across the validity window; upcoming overload can trigger an early review; failed retries back off adaptively and pause automatic retry after the longest wait."
+    },
+    "accountBudgetPerHourBelowMinute": "The per-account hourly base budget must be at least the per-minute base budget.",
+    "siteCapHourBelowMinute": "The site hourly cap must be at least the site per-minute cap when both are above 0.",
+    "priorityTargetsTooManyLines": "priorityTargets allows at most 100 lines (currently {{count}}).",
+    "priorityTargetsLineTooLong": "priorityTargets line {{line}} exceeds 512 characters.",
+    "priorityTargetsBadFormat": "priorityTargets line {{line}} is invalid: use tokenId|model|protocol with a positive integer tokenId and non-empty model and protocol."
   },
   "gateway": {
     "title": "Gateway settings",

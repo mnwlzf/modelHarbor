@@ -6,6 +6,9 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"sort"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -58,6 +61,11 @@ type FirstWorker struct {
 
 	pauseMu    sync.Mutex
 	pauseUntil map[string]time.Time
+
+	// FR-POOL-056：首探首批排序的站点模型热度短缓存，避免 2 秒节拍反复扫描调用日志。
+	heatMu     sync.Mutex
+	heatAt     time.Time
+	heatBySite map[int64]map[string]time.Time
 }
 
 // NewFirst 构造首探队列执行器；logger/clock 为空时取安全默认值。
@@ -121,8 +129,13 @@ func (f *FirstWorker) runOnceLogged(ctx context.Context) {
 type firstTask struct {
 	token    domain.UpstreamToken
 	site     domain.Site
+	account  domain.Account
 	item     persistence.FirstQueueItem
 	settings domain.ProbeSettings
+	// FR-POOL-056：v2 首探与主动探测共用账号预算/互借，成功预占后携带该记录。
+	reservationID  int64
+	budgetSourceID int64
+	budgetBorrowed bool
 }
 
 // RunOnce 跑一轮首探队列：每 Key 最多 1 件，按首探自己的预算/租约/并发执行。
@@ -148,6 +161,8 @@ func (f *FirstWorker) RunOnce(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// FR-POOL-056：站点近期真实使用热度（仅用于新 Key 首批目标排序，不改变证据）。
+	modelHeat := f.siteModelHeat(ctx, now, tokens, accounts)
 
 	tasks := make([]firstTask, 0, len(tokens))
 	var errs []error
@@ -157,7 +172,7 @@ func (f *FirstWorker) RunOnce(ctx context.Context) error {
 			// 反复做设置/队列/预算查询。最多暂停一分钟，设置调整后不会久等。
 			continue
 		}
-		task, err := f.planToken(ctx, token, siteByID, accounts, now, settings, cycle)
+		task, err := f.planToken(ctx, token, siteByID, accounts, now, settings, cycle, modelHeat[token.SiteID])
 		if err != nil {
 			errs = append(errs, err)
 			continue
@@ -167,6 +182,60 @@ func (f *FirstWorker) RunOnce(ctx context.Context) error {
 		}
 	}
 	return errors.Join(append(errs, f.runTasks(ctx, tasks, settings.FirstConcurrency)...)...)
+}
+
+// siteModelHeat 返回每个站点按上游模型名记录的最近真实使用时间。
+// 数据来自近期真实调用尝试（proxy_attempts），只做首批排序提示；读取失败不影响探测。
+func (f *FirstWorker) siteModelHeat(ctx context.Context, now time.Time, tokens []domain.UpstreamToken,
+	accounts map[int64]domain.Account) map[int64]map[string]time.Time {
+	f.heatMu.Lock()
+	if !f.heatAt.IsZero() && now.Sub(f.heatAt) < 30*time.Second {
+		cached := f.heatBySite
+		f.heatMu.Unlock()
+		return cached
+	}
+	f.heatMu.Unlock()
+
+	out := make(map[int64]map[string]time.Time)
+	tokenSite := make(map[int64]int64, len(tokens))
+	for _, t := range tokens {
+		if a, ok := accounts[t.AccountID]; ok {
+			tokenSite[t.ID] = a.SiteID
+		}
+	}
+	uses, err := f.store.ListRecentTargetUses(ctx, now.Add(-7*24*time.Hour))
+	if err != nil {
+		f.heatMu.Lock()
+		f.heatAt = now
+		f.heatBySite = out
+		f.heatMu.Unlock()
+		return out
+	}
+	for key, at := range uses {
+		parts := strings.SplitN(key, "\x00", 3)
+		if len(parts) != 3 || parts[1] == "" {
+			continue
+		}
+		tokenID, err := strconv.ParseInt(parts[0], 10, 64)
+		if err != nil {
+			continue
+		}
+		siteID, ok := tokenSite[tokenID]
+		if !ok {
+			continue
+		}
+		if out[siteID] == nil {
+			out[siteID] = make(map[string]time.Time)
+		}
+		if prev, ok := out[siteID][parts[1]]; !ok || at.After(prev) {
+			out[siteID][parts[1]] = at
+		}
+	}
+	f.heatMu.Lock()
+	f.heatAt = now
+	f.heatBySite = out
+	f.heatMu.Unlock()
+	return out
 }
 
 func (f *FirstWorker) runTasks(ctx context.Context, tasks []firstTask, concurrency int) []error {
@@ -203,9 +272,13 @@ func (f *FirstWorker) runTasks(ctx context.Context, tasks []firstTask, concurren
 }
 
 // planToken 为单个 Key 选出一件到期的首探工作；没有可做的事时返回 nil。
+//
+// FR-POOL-056：v2 模式下首探与主动探测共用同一份账号预算与同站点互借；
+// 新 Key 尚无 passed 证据时按 FirstOnboardingBatch 先只放行少量优先目标。
 func (f *FirstWorker) planToken(ctx context.Context, token domain.UpstreamToken,
 	siteByID map[int64]domain.Site, accounts map[int64]domain.Account,
-	now time.Time, settings domain.ProbeSettings, cycle firstProbePolicyCycle) (*firstTask, error) {
+	now time.Time, settings domain.ProbeSettings, cycle firstProbePolicyCycle,
+	heat map[string]time.Time) (*firstTask, error) {
 
 	site, ok := siteByID[token.SiteID]
 	if !ok || !site.Enabled || !token.Enabled {
@@ -231,6 +304,23 @@ func (f *FirstWorker) planToken(ctx context.Context, token domain.UpstreamToken,
 	if ready, _ := tokenSettings.BillingReady(now); !ready {
 		return nil, f.recordDecision(ctx, token.ID, decisionSkipped, "billing", now)
 	}
+	// FR-POOL-054/056：首探与主动探测共用账号级错误退避与站点闸门；
+	// 一次传输/账号错误只暂停出问题的账号，多账号同类传输错误才关站点闸门。
+	if blocked, err := f.store.UpstreamStatusReason(ctx, token.ID, now); err != nil {
+		return nil, err
+	} else if blocked != "" {
+		return nil, f.recordDecision(ctx, token.ID, decisionSkipped, blocked, now)
+	}
+	if backoff, _, err := f.store.GetAccountBackoff(ctx, token.AccountID); err != nil {
+		return nil, err
+	} else if backoff != nil && backoff.After(now) {
+		return nil, f.recordDecision(ctx, token.ID, decisionSkipped, reasonBackoff, now)
+	}
+	if gate, err := f.store.GetGate(ctx, siteOriginKey(token.SiteID)); err != nil {
+		return nil, err
+	} else if gate != nil && gate.After(now) {
+		return nil, f.recordDecision(ctx, token.ID, decisionSkipped, reasonGateCooldown, now)
+	}
 
 	items, err := f.store.ListFirstQueueByToken(ctx, token.ID)
 	if err != nil {
@@ -244,9 +334,35 @@ func (f *FirstWorker) planToken(ctx context.Context, token domain.UpstreamToken,
 		return nil, err
 	}
 	probeByKey := make(map[string]domain.Probe, len(probes))
+	onboardingBatch := settings.Scheduling.FirstOnboardingBatch
+	onboardingActive := onboardingBatch > 0
 	for _, p := range probes {
 		probeByKey[probeKey(p.Model, p.Protocol)] = p
+		if p.Status == domain.ProbePassed {
+			onboardingActive = false // 一旦该 Key 有已通过证据，其余目标全部放开。
+		}
 	}
+	// 优先 chat，再按站点近期使用热度与模型/协议稳定顺序；首批只放行 N 个目标，
+	// 避免新 Key 一次铺开全部模型（0=不限时仍按优先顺序稳定排序）。
+	sort.SliceStable(items, func(i, j int) bool {
+		ri := onboardingProtocolRank(items[i].Protocol)
+		rj := onboardingProtocolRank(items[j].Protocol)
+		if ri != rj {
+			return ri < rj
+		}
+		hi, oki := heat[items[i].Model]
+		hj, okj := heat[items[j].Model]
+		if oki != okj {
+			return oki
+		}
+		if oki && !hi.Equal(hj) {
+			return hi.After(hj)
+		}
+		if items[i].Model != items[j].Model {
+			return items[i].Model < items[j].Model
+		}
+		return items[i].Protocol < items[j].Protocol
+	})
 
 	var (
 		pick              *persistence.FirstQueueItem
@@ -254,6 +370,7 @@ func (f *FirstWorker) planToken(ctx context.Context, token domain.UpstreamToken,
 		expiredAny        bool
 		classDisabled     bool
 		coverageSaturated bool
+		onboardingChosen  int
 	)
 	for i := range items {
 		item := items[i]
@@ -297,6 +414,13 @@ func (f *FirstWorker) planToken(ctx context.Context, token domain.UpstreamToken,
 			}
 			continue
 		}
+		if onboardingActive {
+			if onboardingChosen >= onboardingBatch {
+				// 首批之外的 pending 保留，等首批通过/耗尽后再轮到。
+				continue
+			}
+			onboardingChosen++
+		}
 		if !due(&item.NextAt, now) {
 			continue
 		}
@@ -316,27 +440,30 @@ func (f *FirstWorker) planToken(ctx context.Context, token domain.UpstreamToken,
 		if expiredAny {
 			return nil, f.recordDecision(ctx, token.ID, decisionSkipped, reasonFirstExpired, now)
 		}
-		// 全部未到期：首探节拍远快于主动探测（默认 2 秒），未到期不值得每轮落一条决策。
+		// 全部未到期/首批之外：首探节拍远快于主动探测（默认 2 秒），不每轮落决策。
 		return nil, nil
 	}
 
-	// 首探自己的同源预算（先扣预算再联网由 runFirstProbe 负责，这里只做闸门判定）。
+	v2 := settings.AccountBudget.Enabled
 	origin := siteOriginKey(token.SiteID)
-	minute, err := f.store.CountFirstReads(ctx, origin, firstKindProbe, now.Add(-time.Minute))
-	if err != nil {
-		return nil, err
-	}
-	if minute >= settings.FirstSiteRatePerMinute {
-		f.pauseOrigin(origin, now)
-		return nil, f.recordDecision(ctx, token.ID, decisionSkipped, reasonFirstRateLimited, now)
-	}
-	hour, err := f.store.CountFirstReads(ctx, origin, firstKindProbe, now.Add(-time.Hour))
-	if err != nil {
-		return nil, err
-	}
-	if hour >= settings.FirstSiteRatePerHour {
-		f.pauseOrigin(origin, now)
-		return nil, f.recordDecision(ctx, token.ID, decisionSkipped, reasonFirstRateLimited, now)
+	if !v2 {
+		// 旧规则：首探有自己的站点同源预算（FR-POOL-038）；v2 下由账号预算/互借替代。
+		minute, err := f.store.CountFirstReads(ctx, origin, firstKindProbe, now.Add(-time.Minute))
+		if err != nil {
+			return nil, err
+		}
+		if minute >= settings.FirstSiteRatePerMinute {
+			f.pauseOrigin(origin, now)
+			return nil, f.recordDecision(ctx, token.ID, decisionSkipped, reasonFirstRateLimited, now)
+		}
+		hour, err := f.store.CountFirstReads(ctx, origin, firstKindProbe, now.Add(-time.Hour))
+		if err != nil {
+			return nil, err
+		}
+		if hour >= settings.FirstSiteRatePerHour {
+			f.pauseOrigin(origin, now)
+			return nil, f.recordDecision(ctx, token.ID, decisionSkipped, reasonFirstRateLimited, now)
+		}
 	}
 	if settings.FirstKeyDailyLimit > 0 {
 		used, err := f.store.CountFirstReads(ctx, tokenOriginKey(token.ID), firstKindDaily, f.clock.StartOfToday())
@@ -348,14 +475,59 @@ func (f *FirstWorker) planToken(ctx context.Context, token domain.UpstreamToken,
 		}
 	}
 
+	var reservation persistence.ProbeBudgetReservation
+	if v2 {
+		reservation, err = f.store.ReserveProbeBudget(ctx, persistence.ProbeBudgetRequest{
+			Token: token, Site: site, Account: account, WorkKind: "first",
+			Model: pick.Model, Protocol: pick.Protocol, Now: now, Settings: settings,
+			RoundID: "first:" + strconv.FormatInt(now.UnixNano(), 10),
+		})
+		if err != nil {
+			return nil, err
+		}
+		if !reservation.OK {
+			reason := reservation.Reason
+			if reason == "" {
+				reason = reasonBudgetAccount
+			}
+			return nil, f.recordDecision(ctx, token.ID, decisionSkipped, reason, now)
+		}
+	}
+
 	acquired, err := f.store.AcquireFirstLease(ctx, token.ID, now.Add(firstLeaseTTL))
 	if err != nil {
+		if reservation.ID != 0 {
+			_ = f.store.RefundProbeBudget(context.WithoutCancel(ctx), reservation.ID, now)
+		}
 		return nil, err
 	}
 	if !acquired {
+		if reservation.ID != 0 {
+			_ = f.store.RefundProbeBudget(context.WithoutCancel(ctx), reservation.ID, now)
+		}
 		return nil, f.recordDecision(ctx, token.ID, decisionSkipped, reasonFirstLeaseHeld, now)
 	}
-	return &firstTask{token: token, site: site, item: *pick, settings: settings}, nil
+	return &firstTask{
+		token: token, site: site, account: account, item: *pick, settings: settings,
+		reservationID: reservation.ID, budgetSourceID: reservation.SourceAccountID,
+		budgetBorrowed: reservation.Borrowed,
+	}, nil
+}
+
+// onboardingProtocolRank 是首探首批的协议优先序：最常用的对话入口先试。
+func onboardingProtocolRank(protocol string) int {
+	switch protocol {
+	case domain.ProtocolChat:
+		return 0
+	case domain.ProtocolMessages:
+		return 1
+	case domain.ProtocolResponses:
+		return 2
+	case domain.ProtocolGemini:
+		return 3
+	default:
+		return 9
+	}
 }
 
 func (f *FirstWorker) pauseOrigin(origin string, now time.Time) {
@@ -397,6 +569,12 @@ func (f *FirstWorker) runFirstProbe(ctx context.Context, task firstTask) error {
 		if err := f.store.ReleaseFirstLease(cleanup, task.token.ID); err != nil {
 			f.logger.Warn("first probe lease release failed", "tokenId", task.token.ID, "error", err.Error())
 		}
+		// FR-POOL-056：预占后未真正发包（停用/凭证/请求构造失败等）要退还给账号预算。
+		if task.reservationID != 0 {
+			if err := f.store.RefundProbeBudget(cleanup, task.reservationID, f.clock.Now()); err != nil {
+				f.logger.Warn("first probe budget refund failed", "tokenId", task.token.ID, "error", err.Error())
+			}
+		}
 	}()
 
 	// FR-UP-006：排队期间被本地停用的 Key 必须在发包前退出首探流程。
@@ -416,14 +594,6 @@ func (f *FirstWorker) runFirstProbe(ctx context.Context, task firstTask) error {
 		return f.recordDecision(ctx, task.token.ID, decisionSkipped, reasonCredential, now)
 	}
 
-	// 先扣预算再联网，失败也计次（FR-POOL-010 的同一原则，但记在首探自己的预算表里）。
-	if err := f.store.AddFirstRead(ctx, siteOriginKey(task.site.ID), firstKindProbe, now, 1); err != nil {
-		return err
-	}
-	if err := f.store.AddFirstRead(ctx, tokenOriginKey(task.token.ID), firstKindDaily, now, 1); err != nil {
-		return err
-	}
-
 	ch := newChallenge()
 	req, err := buildProbeRequest(task.item.Protocol, task.item.Model, ch.Prompt, task.settings.FirstMaxOutputTokens)
 	if err != nil {
@@ -441,6 +611,21 @@ func (f *FirstWorker) runFirstProbe(ctx context.Context, task firstTask) error {
 	forwardCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	started := time.Now()
+	// 首探自己的历史计数与每 Key 每日上限仍保留（FR-POOL-038/056）。
+	if err := f.store.AddFirstRead(ctx, siteOriginKey(task.site.ID), firstKindProbe, now, 1); err != nil {
+		return err
+	}
+	if err := f.store.AddFirstRead(ctx, tokenOriginKey(task.token.ID), firstKindDaily, now, 1); err != nil {
+		return err
+	}
+	// 先扣/确认预算再联网，失败也计次（FR-POOL-010/050/056）。
+	// v2 的账号预算已在 planToken 原子预占；真正发包前才把预占转成 sent，
+	// 这样上面任一写入失败都会走 defer 退还，不会出现“没发包却计次”。
+	if task.reservationID != 0 {
+		if err := f.store.MarkProbeBudgetSent(ctx, task.reservationID, now); err != nil {
+			return err
+		}
+	}
 	resp, err := f.adapter.Forward(forwardCtx, task.site, credential, req)
 	durationMS := time.Since(started).Milliseconds()
 	if err != nil {
@@ -501,6 +686,8 @@ func (f *FirstWorker) applyFirstOutcome(ctx context.Context, task firstTask, out
 		FailureClass: outcome.failureClass,
 		ErrorCode:    outcome.errorCode,
 		FailCount:    attempts,
+		// 首次通过尚未分配错峰偏移；由 scheduleReviewAfterPass 分配并持久化。
+		StaggerOffsetSeconds: -1,
 	}
 	item := task.item
 	item.TestedAt = &now
@@ -512,13 +699,14 @@ func (f *FirstWorker) applyFirstOutcome(ctx context.Context, task firstTask, out
 	switch outcome.failureClass {
 	case failureNone:
 		validUntil := now.Add(validity)
-		dueAt := validUntil.Add(-validity / 3) // FR-POOL-017：有效期 2/3 处复审
 		probe.Status = domain.ProbePassed
 		probe.ValidUntil = &validUntil
-		probe.DueAt = &dueAt
-		probe.NextAt = &dueAt
 		probe.FailCount = 0
 		probe.ErrorCode = ""
+		// FR-POOL-052：首探通过也使用同一个错峰公式。
+		if err := scheduleReviewAfterPass(ctx, f.store, &probe, now, validity, settings); err != nil {
+			return err
+		}
 		item.Status = domain.FirstQueueDone
 		item.Attempts = 0
 		item.LastError = ""
@@ -541,8 +729,16 @@ func (f *FirstWorker) applyFirstOutcome(ctx context.Context, task firstTask, out
 		probe.NextAt = &next
 		if outcome.failureClass == failureAccount {
 			probe.Status = domain.ProbeFailed
+			// FR-POOL-054：账号类错误同步暂停该账号（与主动探测共用退避），不牵连同站点其他账号。
+			if err := f.store.ExtendAccountBackoff(ctx, task.token.AccountID, next, outcome.errorCode); err != nil {
+				return err
+			}
 		} else {
 			probe.Status = domain.ProbeRetry
+			// 传输错误只暂停该账号 1 分钟；同站点 >=2 个账号同类错误才设站点闸门。
+			if err := noteTransportFailure(ctx, f.store, task.site.ID, task.token.AccountID, now, outcome.errorCode); err != nil {
+				return err
+			}
 		}
 		item.Status = domain.FirstQueueFailed
 		item.NextAt = next

@@ -228,7 +228,10 @@
     "first_rate_limited": "First-probe site rate reached",
     "first_daily_limit": "First-probe daily limit per key reached",
     "first_lease_held": "First-probe lease held",
-    "first_expired": "First-probe queue item expired"
+    "first_expired": "First-probe queue item expired",
+    "budget_account": "Account base budget exhausted",
+    "budget_reserved": "Account budget reserved for renewals/first probes",
+    "retry_paused": "Automatic failure retry paused"
   },
   "errorClass": {
     "auth": "Authentication",

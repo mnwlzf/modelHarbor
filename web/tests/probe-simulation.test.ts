@@ -5,6 +5,7 @@ import {
   mergeProbeDraft,
   normalizeProbeSettings,
   simulateProbeQueues,
+  validatePriorityTargets,
 } from '../src/features/settings/probe-simulation.ts';
 import type { KeySources, ProbeFlowLedger, ProbeSettings } from '../src/api/types.ts';
 
@@ -326,7 +327,7 @@ test('active-queue projection mirrors due, P0 vs recovery traffic, account, gate
   });
 });
 
-test('FR-POOL-048/049: draft class policy accounts for hot-text and image coverage blocks', () => {
+test('FR-POOL-048/049: draft class policy blocks image coverage; textHot is display-only and never blocks a due review', () => {
   const ledger = baseLedger({
     probes: [],
     policyTargets: [
@@ -367,8 +368,8 @@ test('FR-POOL-048/049: draft class policy accounts for hot-text and image covera
     keySources: keySources(),
     draft: { ...base, textHot: { ...base.textHot, enabled: true } },
   });
-  assert.equal(hotOn.active.blockedByPolicy, 2, 'enabling textHot blocks the due hot text target');
-  assert.equal(hotOn.active.readyNow, 1);
+  assert.equal(hotOn.active.blockedByPolicy, 1, 'enabling textHot no longer blocks the due hot text target');
+  assert.equal(hotOn.active.readyNow, 2, 'the hot passed target still runs its due review');
 
   const imageOff = simulateProbeQueues({
     ledger,
@@ -390,15 +391,37 @@ test('active-queue draft changes move traffic, validity, pacing, concurrency and
   assert.equal(noDelay.active.throughput.slots, 2);
   assert.equal(noDelay.active.throughput.optimisticPerMinute, 8);
 
+  // FR-POOL-052: with stagger on (v2 default), a longer validity does not pull a
+  // row whose own dueAt is still ahead into review by the last-sixth rule.
   const longValidity = simulateProbeQueues({ ledger, keySources: sources, draft: { ...base, activeValidityHours: 36 } });
-  assert.equal(longValidity.active.reviewDue, 4);
-  assert.equal(longValidity.active.due, 6);
-  assert.equal(longValidity.active.notDue, 0);
-  assert.equal(longValidity.active.readyNow, 3);
-  assert.equal(longValidity.active.throughput.readyKeys, 3);
-  assert.equal(longValidity.active.throughput.slots, 3);
-  assert.equal(longValidity.active.throughput.optimisticPerMinute, 12);
-  assert.equal(longValidity.active.throughput.conservativePerMinute, 3);
+  assert.equal(base.scheduling.staggerEnabled, true);
+  assert.equal(longValidity.active.reviewDue, 3);
+  assert.equal(longValidity.active.due, 5);
+  assert.equal(longValidity.active.notDue, 1);
+  assert.equal(longValidity.active.readyNow, 2);
+  assert.equal(longValidity.active.throughput.readyKeys, 2);
+  assert.equal(longValidity.active.throughput.slots, 2);
+  assert.equal(longValidity.active.throughput.optimisticPerMinute, 8);
+  assert.equal(longValidity.active.throughput.conservativePerMinute, 2);
+
+  // Explicit stagger off restores the legacy validity/6 trigger (near-expiry comes due).
+  const legacyValidity = simulateProbeQueues({
+    ledger,
+    keySources: sources,
+    draft: {
+      ...base,
+      activeValidityHours: 36,
+      scheduling: { ...base.scheduling, staggerEnabled: false },
+    },
+  });
+  assert.equal(legacyValidity.active.reviewDue, 4);
+  assert.equal(legacyValidity.active.due, 6);
+  assert.equal(legacyValidity.active.notDue, 0);
+  assert.equal(legacyValidity.active.readyNow, 3);
+  assert.equal(legacyValidity.active.throughput.readyKeys, 3);
+  assert.equal(legacyValidity.active.throughput.slots, 3);
+  assert.equal(legacyValidity.active.throughput.optimisticPerMinute, 12);
+  assert.equal(legacyValidity.active.throughput.conservativePerMinute, 3);
 
   const narrow = simulateProbeQueues({
     ledger,
@@ -418,6 +441,52 @@ test('active-queue draft changes move traffic, validity, pacing, concurrency and
   assert.equal(paused.active.due, 5, 'due facts stay visible while paused');
   assert.equal(paused.active.throughput.slots, 0);
   assert.equal(paused.active.throughput.conservativeDrainMinutes, null);
+});
+
+test('FR-POOL-052: stagger on/off moves due rows and therefore the blockedByPolicy projection', () => {
+  const ledger = baseLedger({
+    probes: [
+      {
+        tokenId: 101,
+        model: 'gpt-image-2',
+        protocol: 'chat',
+        status: 'passed',
+        owner: 'active',
+        validUntil: iso(AT + 5 * HOUR),
+        dueAt: iso(AT + 2 * HOUR),
+        nextAt: iso(AT + 2 * HOUR),
+      },
+    ],
+    policyTargets: [
+      {
+        tokenId: 101, model: 'gpt-image-2', protocol: 'chat', owner: 'active', class: 'image',
+        autoProbeEnabled: true, textHot: false, textSuccess24h: 0, textSuccess7d: 0,
+        imageCoverage: 'candidate', policyBlockReason: 'coverage_saturated',
+      },
+    ],
+  });
+  // Disabling the image class makes the due row policy-blocked; remaining validity is
+  // 5h < 168h/6, but stagger on must keep it not-due until its own dueAt (+2h).
+  const base = {
+    ...ledger.settings,
+    imagePolicy: { ...ledger.settings.imagePolicy, enabled: false },
+  };
+  const sources = keySources();
+  const on = simulateProbeQueues({ ledger, keySources: sources, draft: base });
+  assert.equal(on.active.evidence, 1);
+  assert.equal(on.active.due, 0, 'dueAt +2h is authoritative while stagger is on');
+  assert.equal(on.active.notDue, 1);
+  assert.equal(on.active.blockedByPolicy, 0, 'a not-due row is not counted as policy-blocked');
+  assert.equal(on.active.readyNow, 0);
+
+  const off = simulateProbeQueues({
+    ledger,
+    keySources: sources,
+    draft: { ...base, scheduling: { ...base.scheduling, staggerEnabled: false } },
+  });
+  assert.equal(off.active.due, 1, 'stagger off restores the remaining < validity/6 trigger');
+  assert.equal(off.active.blockedByPolicy, 1);
+  assert.equal(off.active.readyNow, 0);
 });
 
 test('active-queue projection applies draft site minute/hour rates to current siteProbeUsage', () => {
@@ -473,6 +542,25 @@ test('settings normalisation and draft merge preserve real zero/false, never inv
   assert.equal(defaults.activeEnabled, true);
   assert.equal(defaults.activeIntervalSeconds, 15);
   assert.equal(defaults.activeSiteRatePerHour, 30);
+  assert.deepEqual(defaults.accountBudget, {
+    enabled: true,
+    perMinute: 4,
+    perHour: 60,
+    siteCapPerMinute: 0,
+    siteCapPerHour: 0,
+    lendingEnabled: true,
+    reserveWindowMinutes: 60,
+    firstReservePercent: 10,
+  });
+  assert.deepEqual(defaults.scheduling, {
+    staggerEnabled: true,
+    revisitSafetyMinutes: 120,
+    lookaheadHours: 6,
+    adaptiveRetryEnabled: true,
+    priorityRecentUseDays: 7,
+    firstOnboardingBatch: 1,
+    priorityTargets: '',
+  });
 
   const zeroes = normalizeProbeSettings({
     trafficDelayMinutes: 0,
@@ -522,4 +610,90 @@ test('settings normalisation and draft merge preserve real zero/false, never inv
   assert.equal(normalized.imagePolicy.trafficDelayMinutes, 0);
   assert.equal(normalized.imagePolicy.coverageK, PROBE_SETTING_DEFAULTS.imagePolicy.coverageK);
   assert.equal(normalized.textHot.enabled, false, 'missing textHot uses the default off state');
+});
+
+test('old snapshots without accountBudget/scheduling normalise to defaults; real zero/false/string drafts are preserved', () => {
+  const legacy = normalizeProbeSettings({ trafficDelayMinutes: 0, activeConcurrency: 5 });
+  assert.deepEqual(legacy.accountBudget, PROBE_SETTING_DEFAULTS.accountBudget);
+  assert.deepEqual(legacy.scheduling, PROBE_SETTING_DEFAULTS.scheduling);
+  assert.equal(legacy.accountBudget.enabled, true);
+  assert.equal(legacy.accountBudget.siteCapPerMinute, 0, 'a real configured zero is kept');
+  assert.equal(legacy.scheduling.staggerEnabled, true);
+
+  const nested = normalizeProbeSettings({
+    accountBudget: {
+      enabled: false,
+      perMinute: 7,
+      perHour: 0,
+      siteCapPerMinute: 3,
+      siteCapPerHour: 0,
+      lendingEnabled: false,
+      reserveWindowMinutes: 0,
+      firstReservePercent: 0,
+    },
+    scheduling: {
+      staggerEnabled: false,
+      revisitSafetyMinutes: 0,
+      lookaheadHours: 0,
+      adaptiveRetryEnabled: false,
+      priorityRecentUseDays: 0,
+      firstOnboardingBatch: 0,
+      priorityTargets: '12|gpt-4o|chat',
+    },
+  });
+  assert.equal(nested.accountBudget.enabled, false, 'false is preserved');
+  assert.equal(nested.accountBudget.perMinute, 7);
+  assert.equal(nested.accountBudget.lendingEnabled, false);
+  assert.equal(nested.accountBudget.siteCapPerHour, 0, 'zero is preserved');
+  assert.equal(nested.scheduling.staggerEnabled, false);
+  assert.equal(nested.scheduling.adaptiveRetryEnabled, false);
+  assert.equal(nested.scheduling.lookaheadHours, 0);
+  assert.equal(nested.scheduling.priorityRecentUseDays, 0);
+  assert.equal(nested.scheduling.firstOnboardingBatch, 0);
+  assert.equal(nested.scheduling.priorityTargets, '12|gpt-4o|chat');
+
+  // Draft merge recurses into the new nested policies and accepts string edits.
+  const saved: ProbeSettings = { ...PROBE_SETTING_DEFAULTS, activeConcurrency: 5 };
+  const merged = mergeProbeDraft(saved, {
+    accountBudget: { ...saved.accountBudget, enabled: false, siteCapPerMinute: 12 },
+    scheduling: { ...saved.scheduling, staggerEnabled: false, priorityTargets: '34|m|responses' },
+  });
+  assert.equal(merged.accountBudget.enabled, false);
+  assert.equal(merged.accountBudget.siteCapPerMinute, 12);
+  assert.equal(merged.accountBudget.perHour, saved.accountBudget.perHour);
+  assert.equal(merged.scheduling.staggerEnabled, false);
+  assert.equal(merged.scheduling.priorityTargets, '34|m|responses');
+  assert.equal(merged.scheduling.revisitSafetyMinutes, saved.scheduling.revisitSafetyMinutes);
+});
+
+test('priorityTargets accepts tokenId|model|protocol lines, ignores blanks, and reports the first invalid line', () => {
+  assert.deepEqual(validatePriorityTargets(''), { ok: true, count: 0, issue: null });
+  assert.deepEqual(validatePriorityTargets('\n  \n'), { ok: true, count: 0, issue: null });
+  assert.deepEqual(validatePriorityTargets('12|gpt-4o|chat\n\n34|gpt-4o-mini|responses'), {
+    ok: true,
+    count: 2,
+    issue: null,
+  });
+  assert.equal(validatePriorityTargets('12|gpt-4o|chat\n12|gpt-4o|chat').ok, true, 'duplicates are accepted; backend keeps first');
+  assert.equal(validatePriorityTargets('+12|gpt-4o|chat').ok, true, 'backend ParseInt accepts a leading plus');
+  assert.equal(validatePriorityTargets('012|gpt-4o|chat').ok, true, 'backend ParseInt accepts leading zeros');
+  assert.equal(validatePriorityTargets('  12 | gpt-4o | chat  ').ok, true, 'parts are trimmed like the backend');
+  assert.equal(validatePriorityTargets('9223372036854775808|gpt-4o|chat').issue?.code, 'badFormat', 'tokenId must fit int64');
+  assert.equal(validatePriorityTargets('0|gpt-4o|chat').issue?.code, 'badFormat');
+  assert.equal(validatePriorityTargets('abc|gpt-4o|chat').issue?.code, 'badFormat');
+  assert.equal(validatePriorityTargets('12||chat').issue?.code, 'badFormat');
+  assert.equal(validatePriorityTargets('12|gpt-4o|').issue?.code, 'badFormat');
+  assert.equal(validatePriorityTargets('12|gpt-4o|chat|extra').issue?.code, 'badFormat');
+  assert.equal(validatePriorityTargets('12|gpt-4o|chat\nbad').issue?.line, 2);
+  assert.equal(validatePriorityTargets(`12|${'m'.repeat(510)}|chat`).issue?.code, 'lineTooLong');
+  const tooMany = Array.from({ length: 101 }, (_, index) => `${index + 1}|m|chat`).join('\n');
+  const tooManyResult = validatePriorityTargets(tooMany);
+  assert.equal(tooManyResult.ok, false);
+  assert.equal(tooManyResult.issue?.code, 'tooManyLines');
+  assert.equal(tooManyResult.count, 101);
+  // The backend dedups before counting the 100-entry cap.
+  const hundredWithDuplicate = [...Array.from({ length: 100 }, (_, index) => `${index + 1}|m|chat`), '1|m|chat'].join('\n');
+  const dedupedResult = validatePriorityTargets(hundredWithDuplicate);
+  assert.equal(dedupedResult.ok, true);
+  assert.equal(dedupedResult.count, 100);
 });

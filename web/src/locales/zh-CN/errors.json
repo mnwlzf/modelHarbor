@@ -229,11 +229,12 @@
   "modelsdev_sync_failed": "标准价同步失败，已保留上次成功目录",
   "announcements_fetch_failed": "公告读取失败，请检查该账号的管理凭证或稍后重试",
   "invalid_announcement_read": "公告标识非法：siteId 与 id 必须为正整数",
-  "invalid_probe_target": "定向复测目标非法：请检查模型与协议组合",
-  "probe_target_not_found": "该上游 Key 下不存在指定的探测目标",
+  "invalid_probe_target": "定向复测目标非法：请提供模型与合法的上游协议；转换探测还需提供与上游协议不同的客户端协议",
+  "probe_target_not_found": "该上游 Key 下不存在指定的原生或转换探测目标",
   "invalid_inversion_block": "禁用项非法：需要存在的上游 Key 与现有路由模型名",
   "inversion_blocked": "倒挂保护：该上游 Key 的该模型已被暂时禁用，请等待到期或手动解除",
   "inversion_incident_not_found": "倒挂归档事件不存在，请刷新归档列表后重试",
-  "invalid_probe_target": "定向复测目标非法：请提供模型与合法的上游协议；转换探测还需提供与上游协议不同的客户端协议",
-  "probe_target_not_found": "该上游 Key 下不存在指定的原生或转换探测目标"
+  "budget_account": "账号探测基础额度已用尽，本次跳过；可在「全局设置 › 探测策略 › 账号预算」调整，或等待窗口回落。",
+  "budget_reserved": "账号探测额度已为到期续期和首探保留，本次失败重试跳过。",
+  "retry_paused": "自动失败重试已达最长等待并暂停；需要人工复测成功或同目标真实成功唤醒。"
 }

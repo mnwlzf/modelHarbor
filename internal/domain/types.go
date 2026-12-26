@@ -479,7 +479,13 @@ type Probe struct {
 	ErrorCode    string     `json:"errorCode,omitempty"`
 	FailureClass string     `json:"failureClass,omitempty"`
 	HTTPStatus   int        `json:"httpStatus,omitempty"`
-	FailCount    int        `json:"failCount,omitempty"`
+	// failCount 始终返回：FR-POOL-053 真实流量唤醒后 failed 行会归零，0 不是“未知”。
+	FailCount int `json:"failCount"`
+	// FR-POOL-052：错峰复审偏移量（秒，基于 Key+模型+协议稳定分配，-1 表示尚未分配）。
+	// due_at/next_at 已包含该偏移；本字段只用于重算与观测，不改变有效期。
+	StaggerOffsetSeconds int `json:"staggerOffsetSeconds"`
+	// FR-POOL-053：达到最长重试等待后再次失败，自动重试暂停；人工成功/同目标真实成功唤醒。
+	AutoRetryPaused bool `json:"autoRetryPaused,omitempty"`
 	// 以下为查询时联表带出的静态事实，不落库。
 	SiteID      int64  `json:"siteId,omitempty"`
 	AccountID   int64  `json:"accountId,omitempty"`

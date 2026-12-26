@@ -34,6 +34,16 @@
   margin-bottom: 10px;
 }
 
+.mh-probe-field-wide.ant-form-item {
+  grid-column: 1 / -1;
+}
+
+.mh-probe-field .mh-probe-priority-targets {
+  font-family: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+  font-size: 11px;
+  line-height: 1.55;
+}
+
 .mh-probe-field .ant-form-item-label {
   padding-bottom: 3px;
 }

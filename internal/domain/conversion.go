@@ -36,6 +36,8 @@ type ConversionProbe struct {
 	NextAt           *time.Time `json:"nextAt,omitempty"`
 	FailCount        int        `json:"failCount,omitempty"`
 	ErrorCode        string     `json:"errorCode,omitempty"`
+	// FR-POOL-053：转换链自动重试达到最长等待后再次失败时暂停。
+	AutoRetryPaused bool `json:"autoRetryPaused,omitempty"`
 }
 
 // ConversionChainSupported 报告该转换链证据是否有效（FR-POOL-024/025）。

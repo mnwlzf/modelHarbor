@@ -68,9 +68,9 @@ export type LedgerReasonCode =
   | 'backoff'
   | 'gate'
   | 'backoff-row'
+  | 'retry-paused'
   | 'queued-check'
   | 'policy-class-disabled'
-  | 'policy-text-hot'
   | 'policy-coverage'
   | 'policy-recovery';
 
@@ -130,6 +130,10 @@ export interface LedgerTarget {
   failureClass: string | null;
   httpStatus: number | null;
   failCount: number | null;
+  /** FR-POOL-052: persisted stagger offset (seconds); null when an old snapshot omits it. */
+  staggerOffsetSeconds: number | null;
+  /** FR-POOL-053: automatic retry paused after the longest wait; waits for manual/real success. */
+  autoRetryPaused: boolean;
   queue: ProbeFlowLedgerFirstQueueRow | null;
   token: LedgerTokenInfo | null;
   siteId: number | null;
@@ -182,7 +186,7 @@ export interface LedgerRow {
   target: LedgerTarget;
   why: LedgerReason;
   stage: LedgerStage;
-  /** Window that matches (tokenId, model) and is still open at `at`; protocol is ignored. */
+  /** Open window that matches the same (tokenId, model, protocol) on a failed/retry row. */
   traffic: TrafficWindow | null;
   upcoming: TrafficUpcoming | null;
   workDue: boolean;
@@ -366,6 +370,13 @@ export function buildLedgerModel(
       failureClass: nullable(probe.failureClass),
       httpStatus: typeof probe.httpStatus === 'number' ? probe.httpStatus : null,
       failCount: typeof probe.failCount === 'number' ? probe.failCount : null,
+      staggerOffsetSeconds:
+        typeof probe.staggerOffsetSeconds === 'number' &&
+        Number.isFinite(probe.staggerOffsetSeconds) &&
+        probe.staggerOffsetSeconds >= 0
+          ? probe.staggerOffsetSeconds
+          : null,
+      autoRetryPaused: probe.autoRetryPaused === true,
       queue: queueByKey.get(key) ?? null,
       token,
       siteId: token?.siteId ?? (typeof probe.siteId === 'number' ? probe.siteId : null),
@@ -450,6 +461,53 @@ export function firstSiteRate(model: LedgerModel, target: LedgerTarget): FirstSi
   };
 }
 
+/**
+ * FR-POOL-050/056: first probes only use the legacy firstSiteRate* limits when
+ * the account budget is explicitly off. Missing accountBudget (old snapshot) or
+ * the default `enabled=true` means v2, where the account budget / first-probe
+ * reserve / lending replaces the shared first-probe site rate.
+ */
+function firstLegacySiteRateActive(model: LedgerModel): boolean {
+  return model.settings?.accountBudget?.enabled === false;
+}
+
+function firstLegacySiteRateReason(model: LedgerModel, target: LedgerTarget): LedgerReason | null {
+  if (!firstLegacySiteRateActive(model)) return null;
+  const rate = firstSiteRate(model, target);
+  if (!rate.anyFull) return null;
+  return {
+    code: 'first-rate',
+    tone: 'amber',
+    until: null,
+    params: rate.hourFull
+      ? { window: 'hour', used: rate.hourUsed, limit: rate.hourLimit }
+      : { window: 'minute', used: rate.minuteUsed, limit: rate.minuteLimit },
+  };
+}
+
+/**
+ * FR-POOL-054/056: v2 first probes share the account-level backoff and sites
+ * gate with active probes; only traffic delay stays active-probe-only.
+ */
+function firstSharedGateReason(model: LedgerModel, target: LedgerTarget, at: number): LedgerReason | null {
+  const accountId = target.token?.accountId ?? target.accountId;
+  const siteId = target.token?.siteId ?? target.siteId;
+  const backoff = accountBackoffFor(model, accountId, at);
+  if (backoff) {
+    return {
+      code: 'backoff',
+      tone: 'red',
+      until: backoff.nextAt,
+      params: { reason: backoff.reason || '' },
+    };
+  }
+  const gate = gateFor(model, siteId, at);
+  if (gate) {
+    return { code: 'gate', tone: 'amber', until: gate.nextAt, params: {} };
+  }
+  return null;
+}
+
 /** Only an unexpired account backoff counts; expired rows are history, not a gate. */
 export function accountBackoffFor(
   model: LedgerModel,
@@ -492,17 +550,23 @@ export function gateFor(
 }
 
 /**
- * FR-POOL-039: real successful traffic delays active probes by (Key, model) only.
- * `protocol` is display metadata and never part of the match. `trafficDelayMinutes=0`
- * switches the delay off. Expired windows (until <= now) do not count.
+ * FR-POOL-039 v2: real successful traffic only postpones a failed/retry row and
+ * must match the same (Key, model, call protocol). Other protocols or models do
+ * not inherit this success. `trafficDelayMinutes=0` switches the delay off;
+ * expired windows (until <= now) do not count. Whether the target is the right
+ * kind of row (failed/retry, never first/passed) is enforced by `trafficForTarget`.
  */
 export function trafficWindowFor(
   model: LedgerModel,
   tokenId: number,
   modelName: string,
+  protocol: string,
   at: number,
 ): TrafficWindow | null {
-  const policy = model.targets.find((item) => item.tokenId === tokenId && item.model === modelName)?.policy;
+  const policy =
+    model.targets.find((item) => item.tokenId === tokenId && item.model === modelName && item.protocol === protocol)
+      ?.policy ??
+    model.targets.find((item) => item.tokenId === tokenId && item.model === modelName)?.policy;
   const targetClass = targetModelClassOfModel(modelName, policy);
   const delay = trafficDelayMinutesFor(model, targetClass);
   const delayMinutes = delay;
@@ -510,7 +574,7 @@ export function trafficWindowFor(
   let best: ProbeFlowLedgerTrafficRow | null = null;
   let bestMs = Number.NEGATIVE_INFINITY;
   for (const row of model.traffic) {
-    if (row.tokenId !== tokenId || row.model !== modelName) continue;
+    if (row.tokenId !== tokenId || row.model !== modelName || row.protocol !== protocol) continue;
     const ms = parseMs(row.lastSuccessAt);
     if (Number.isFinite(ms) && ms > bestMs) {
       best = row;
@@ -531,13 +595,23 @@ export function trafficWindowFor(
   };
 }
 
-/** Convenience wrapper: matches on the target's (Key, model); protocol is not passed. */
+/**
+ * Convenience wrapper for a target: traffic delay only applies to active rows
+ * that previously failed and wait for a retry, and only when the same Key,
+ * model and call protocol has a recent real success. Passed rows are renewed by
+ * real traffic, never postponed/skipped by the failure-retry window.
+ */
 export function trafficForTarget(
   model: LedgerModel,
   target: LedgerTarget,
   at: number,
 ): TrafficWindow | null {
-  return trafficWindowFor(model, target.tokenId, target.model, at);
+  if (target.phase !== 'active') return null;
+  if (target.status !== 'failed' && target.status !== 'retry') return null;
+  // Paused retries wait for a manual/real-success wake-up; they are not merely
+  // postponed by the traffic window (TouchTraffic clears the pause on success).
+  if (target.autoRetryPaused) return null;
+  return trafficWindowFor(model, target.tokenId, target.model, target.protocol, at);
 }
 
 function modelLooksImage(modelName: string): boolean {
@@ -573,17 +647,40 @@ function validityHoursFor(model: LedgerModel, target: LedgerTarget): number {
 }
 
 /**
- * A passed active row is due for review when its dueAt is reached/missing, or when
- * the validity evidence enters its last sixth (validUntil - now < validity/6).
+ * FR-POOL-052: stagger is on by default (v2) and off only when explicitly set to
+ * false (or when a legacy snapshot carries the old shape; missing = v2 default).
+ */
+export function staggerEnabledFor(model: LedgerModel): boolean {
+  return model.settings?.scheduling?.staggerEnabled !== false;
+}
+
+/**
+ * A passed active row is due for review:
+ * - stagger on (v2 default): only when its own dueAt is reached/missing; the old
+ *   "remaining validity < validity/6" trigger must not pull rows in earlier than
+ *   the staggered dueAt (off is allowed to run close to the end of the window).
+ * - stagger off (legacy): dueAt reached/missing, or the row carries a positive
+ *   stagger offset and is past `validUntil - validity/3`, or remaining validity
+ *   is below validity/6.
  */
 export function activePassedDue(model: LedgerModel, target: LedgerTarget, at: number): boolean {
   if (target.status !== 'passed') return false;
   if (!target.dueAt) return true;
   const dueMs = parseMs(target.dueAt);
   if (!Number.isFinite(dueMs) || dueMs <= at) return true;
+  if (staggerEnabledFor(model)) return false;
+  const window = validityHoursFor(model, target) * 3_600_000;
+  const validMs = target.validUntil ? parseMs(target.validUntil) : Number.NaN;
+  if (
+    target.staggerOffsetSeconds !== null &&
+    target.staggerOffsetSeconds > 0 &&
+    Number.isFinite(validMs) &&
+    window > 0 &&
+    validMs - window / 3 <= at
+  ) {
+    return true;
+  }
   if (target.validUntil) {
-    const validMs = parseMs(target.validUntil);
-    const window = validityHoursFor(model, target) * 3_600_000;
     if (Number.isFinite(validMs) && validMs - at < window / 6) return true;
   }
   return false;
@@ -610,7 +707,8 @@ export function trafficUpcoming(
   target: LedgerTarget,
   at: number,
 ): TrafficUpcoming | null {
-  if (target.phase !== 'active' || isWorkDue(model, target, at)) return null;
+  // Only failed/retry rows can be postponed; a due renewal is never held back.
+  if (target.phase !== 'active' || target.status === 'passed' || isWorkDue(model, target, at)) return null;
   const traffic = trafficForTarget(model, target, at);
   if (!traffic) return null;
   const rawDue = target.status === 'passed' ? target.dueAt || target.nextAt : target.nextAt;
@@ -642,10 +740,11 @@ function upcomingReason(upcoming: TrafficUpcoming, delayMinutes: number): Ledger
 
 /**
  * "Why not probed yet" for one target. The precedence mirrors the scheduler:
- * first queue = enabled → queue row → TTL → pending rate/next scan → failed retry →
- * exhausted → done; active = enabled → passed (traffic → review due → upcoming →
- * wait) / failed-retry (traffic → account backoff → site gate → upcoming → row
- * backoff → queued check).
+ * first queue = enabled → queue row → TTL / exhausted → account backoff → site
+ * gate → legacy firstSiteRate* (only accountBudget.enabled=false) → next scan or
+ * retry-ready; active = enabled → passed (review due → upcoming → wait; never
+ * traffic-delayed) / failed-retry (traffic → account backoff → site gate → upcoming
+ * → row backoff → queued check).
  */
 export function whyOf(model: LedgerModel, target: LedgerTarget, at: number): LedgerReason {
   if (target.phase === 'first') {
@@ -665,17 +764,10 @@ export function whyOf(model: LedgerModel, target: LedgerTarget, at: number): Led
     }
     const maxAttempts = firstMaxAttempts(model);
     if (queue.status === 'pending') {
-      const rate = firstSiteRate(model, target);
-      if (rate.anyFull) {
-        return {
-          code: 'first-rate',
-          tone: 'amber',
-          until: null,
-          params: rate.hourFull
-            ? { window: 'hour', used: rate.hourUsed, limit: rate.hourLimit }
-            : { window: 'minute', used: rate.minuteUsed, limit: rate.minuteLimit },
-        };
-      }
+      const shared = firstSharedGateReason(model, target, at);
+      if (shared) return shared;
+      const rate = firstLegacySiteRateReason(model, target);
+      if (rate) return rate;
       return {
         code: 'first-next',
         tone: 'blue',
@@ -697,17 +789,10 @@ export function whyOf(model: LedgerModel, target: LedgerTarget, at: number): Led
           params: { minutes: finiteNumber(model.settings?.firstRetryDelayMinutes) },
         };
       }
-      const rate = firstSiteRate(model, target);
-      if (rate.anyFull) {
-        return {
-          code: 'first-rate',
-          tone: 'amber',
-          until: null,
-          params: rate.hourFull
-            ? { window: 'hour', used: rate.hourUsed, limit: rate.hourLimit }
-            : { window: 'minute', used: rate.minuteUsed, limit: rate.minuteLimit },
-        };
-      }
+      const shared = firstSharedGateReason(model, target, at);
+      if (shared) return shared;
+      const rate = firstLegacySiteRateReason(model, target);
+      if (rate) return rate;
       return { code: 'first-retry-ready', tone: 'blue', until: null, params: {} };
     }
     return { code: 'first-ended', tone: 'muted', until: null, params: {} };
@@ -725,11 +810,18 @@ export function whyOf(model: LedgerModel, target: LedgerTarget, at: number): Led
     if (policyCode) {
       return {
         code: policyCode,
-        tone: policyCode === 'policy-text-hot' ? 'violet' : 'amber',
+        tone: 'amber',
         until: null,
         params: {},
       };
     }
+  }
+  // FR-POOL-053: a row paused after the longest retry wait is no longer waiting
+  // for an ordinary backoff window; it waits for a manual success or a real
+  // success on the same target (which clears auto_retry_paused). Checked before
+  // traffic/off gates so the reason column says "paused", not "backoff".
+  if (target.status !== 'passed' && target.autoRetryPaused) {
+    return { code: 'retry-paused', tone: 'amber', until: null, params: {} };
   }
 
   const accountId = target.token?.accountId ?? target.accountId;
@@ -741,9 +833,6 @@ export function whyOf(model: LedgerModel, target: LedgerTarget, at: number): Led
   const upcoming = trafficUpcoming(model, target, at);
 
   if (target.status === 'passed') {
-    if (traffic) {
-      return { code: 'traffic', tone: 'violet', until: traffic.until, params: { minutes: delayMinutes } };
-    }
     if (activePassedDue(model, target, at)) {
       return { code: 'review-due', tone: 'blue', until: null, params: {} };
     }
@@ -777,13 +866,15 @@ export function whyOf(model: LedgerModel, target: LedgerTarget, at: number): Led
   return { code: 'queued-check', tone: 'blue', until: null, params: {} };
 }
 
-/** Map a backend FR-POOL-048/049 policy block to the ledger's read-only reason code. */
+/**
+ * Map a backend FR-POOL-048/049 policy block to the ledger's read-only reason code.
+ * v2 keeps `textHot` as display-only classification, so `text_traffic_hot` is
+ * deliberately not a blocking reason even if an older snapshot still reports it.
+ */
 export function policyReasonCode(reason: string | null | undefined): LedgerReasonCode | null {
   switch (reason) {
     case 'model_class_disabled':
       return 'policy-class-disabled';
-    case 'text_traffic_hot':
-      return 'policy-text-hot';
     case 'coverage_saturated':
       return 'policy-coverage';
     case 'recovery_exhausted':
@@ -829,6 +920,7 @@ const URGENCY_ORDER: Partial<Record<LedgerReasonCode, number>> = {
   traffic: 0,
   'traffic-upcoming': 1,
   backoff: 2,
+  'retry-paused': 2.5,
   gate: 3,
   'first-rate': 4,
   'backoff-row': 5,
@@ -843,7 +935,6 @@ const URGENCY_ORDER: Partial<Record<LedgerReasonCode, number>> = {
   'policy-class-disabled': 14,
   'policy-coverage': 15,
   'policy-recovery': 16,
-  'policy-text-hot': 17,
 };
 
 export function urgencyOf(code: LedgerReasonCode): number {
@@ -865,7 +956,6 @@ const NORMAL_CODES: ReadonlySet<LedgerReasonCode> = new Set([
   'policy-class-disabled',
   'policy-coverage',
   'policy-recovery',
-  'policy-text-hot',
 ]);
 
 /** Status chip membership — the exact mockup issue definitions. */
@@ -901,7 +991,7 @@ export function passesIssue(row: LedgerRow, issue: LedgerIssue): boolean {
 export function buildLedgerRows(model: LedgerModel, at: number): LedgerRow[] {
   return model.targets.map((target) => {
     const why = whyOf(model, target, at);
-    const traffic = trafficWindowFor(model, target.tokenId, target.model, at);
+    const traffic = trafficForTarget(model, target, at);
     return {
       target,
       why,

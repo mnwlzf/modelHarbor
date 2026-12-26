@@ -250,40 +250,38 @@ func TestFirstQueueOneItemPerRound(t *testing.T) {
 	}
 }
 
-func TestFirstQueueBudgetIsIndependentFromActive(t *testing.T) {
+func TestFirstQueueSharesAccountBudgetWithActive(t *testing.T) {
 	server := firstJSONServer(t, firstChatOK)
 	h := newFirstHarness(t, server.URL)
-	h.setModels(t, "gpt-test")
+	h.setModels(t, "gpt-test", "other-model")
+	h.setProbeSettings(t, func(s *domain.ProbeSettings) {
+		// 一个账号每分钟/每小时只有 1 次基础额度；首探占用后第二个目标必须等额度，
+		// 不能再像旧实现那样走独立的 firstSiteRate* 钱包。
+		s.AccountBudget.PerMinute = 1
+		s.AccountBudget.PerHour = 1
+	})
 	h.maintain(t)
 
-	// 主动探测的同源预算已满：首探有自己的预算表，不受影响。
-	if err := h.store.AddOriginRead(context.Background(), siteOriginKey(h.site.ID), kindProbe, h.clock.Now(), 10); err != nil {
-		t.Fatalf("add origin read: %v", err)
-	}
+	// 本轮首探占用账号唯一一份基础额度。
 	h.runFirst(t)
 	if got := h.adapter.callCount(); got != 1 {
-		t.Fatalf("active budget must not block the first queue, got %d calls", got)
+		t.Fatalf("first probe should run on the account's base budget, got %d calls", got)
 	}
 
-	// 首探自己的每分钟上限：预扣满额后不再探测。
-	h.setModels(t, "gpt-test", "other-model")
-	h.maintain(t)
-	if err := h.store.AddFirstRead(context.Background(), siteOriginKey(h.site.ID), firstKindProbe, h.clock.Now(), 10); err != nil {
-		t.Fatalf("add first read: %v", err)
-	}
+	// 第二个目标仍需自动探测，但账号额度已用尽且无其它账号可借 → 记 budget_account。
 	before := h.adapter.callCount()
 	h.runFirst(t)
 	if got := h.adapter.callCount(); got != before {
-		t.Fatalf("first rate gate must block probing, got %d extra calls", got-before)
+		t.Fatalf("shared account budget must block the second first probe, got %d extra calls", got-before)
 	}
 	found := false
 	for _, d := range firstDecisions(t, h) {
-		if d.Reason == reasonFirstRateLimited {
+		if d.Reason == reasonBudgetAccount {
 			found = true
 		}
 	}
 	if !found {
-		t.Fatalf("expected a first_rate_limited decision, got %+v", firstDecisions(t, h))
+		t.Fatalf("expected a budget_account decision, got %+v", firstDecisions(t, h))
 	}
 }
 
@@ -363,12 +361,13 @@ func TestFirstQueueRetriesThenGraduates(t *testing.T) {
 	if d := probe.NextAt.Sub(h.clock.Now()); d < 9*time.Minute || d > 11*time.Minute {
 		t.Fatalf("first retry delay = %s, want ~10m (firstRetryDelayMinutes)", d)
 	}
-	// 首探不写主动探测的站点门与账号退避。
+	// FR-POOL-054/056：首探传输错误只暂停该账号 1 分钟，不写站点门。
 	if gate, err := h.store.GetGate(context.Background(), siteOriginKey(h.site.ID)); err != nil || gate != nil {
-		t.Fatalf("first queue must not write the active site gate, gate=%v err=%v", gate, err)
+		t.Fatalf("single-account first transport failure must not write the site gate, gate=%v err=%v", gate, err)
 	}
-	if next, _, err := h.store.GetAccountBackoff(context.Background(), h.account.ID); err != nil || next != nil {
-		t.Fatalf("first queue must not write account backoff, next=%v err=%v", next, err)
+	if next, _, err := h.store.GetAccountBackoff(context.Background(), h.account.ID); err != nil || next == nil ||
+		next.Before(h.clock.Now().Add(50*time.Second)) || next.After(h.clock.Now().Add(70*time.Second)) {
+		t.Fatalf("first transport failure must pause the account ~1m, next=%v err=%v", next, err)
 	}
 }
 

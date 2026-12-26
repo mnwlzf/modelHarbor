@@ -223,7 +223,7 @@ func seedSuccessfulTraffic(t *testing.T, h *harness, model, protocol string, cou
 	}
 }
 
-func TestTextHotSkipsDueRevalidationOnlyWhenEnabled(t *testing.T) {
+func TestTextHotDoesNotSkipDueRevalidation(t *testing.T) {
 	server := jsonServer(t, chatOK)
 	h := newHarness(t, server.URL, Options{})
 	h.setPoolConfig(t, func(cfg *domain.ModelPoolConfig) {
@@ -243,19 +243,15 @@ func TestTextHotSkipsDueRevalidationOnlyWhenEnabled(t *testing.T) {
 	})
 
 	h.run(t)
-	if got := h.adapter.callCount(); got != 0 {
-		t.Fatalf("hot text target should skip due revalidation, got %d calls", got)
+	// FR-POOL-055：热门保留为展示/观测，但不能再把已到期的复核拖到过期。
+	if got := h.adapter.callCount(); got != 1 {
+		t.Fatalf("hot text target must still revalidate when due, got %d calls", got)
 	}
 	decisions := h.decisionsSince(t, now.Add(-time.Minute))
-	found := false
 	for _, decision := range decisions {
 		if decision.Reason == reasonTextTrafficHot {
-			found = true
-			break
+			t.Fatalf("text_traffic_hot must no longer block due revalidation: %+v", decisions)
 		}
-	}
-	if !found {
-		t.Fatalf("missing reason %s in decisions: %+v", reasonTextTrafficHot, decisions)
 	}
 }
 
@@ -304,8 +300,9 @@ func TestTextHotStaysWhenPreviouslyHotAboveExitThreshold(t *testing.T) {
 		TestedAt: &tested, ValidUntil: &valid, DueAt: &due, NextAt: &due,
 	})
 	h.run(t)
-	if got := h.adapter.callCount(); got != 0 {
-		t.Fatalf("previously hot target above exit threshold should stay hot and skip, got %d calls", got)
+	// 热门状态仅作观测；已到期的复核照常执行，避免热门把记录拖到过期。
+	if got := h.adapter.callCount(); got != 1 {
+		t.Fatalf("previously hot target must still revalidate when due, got %d calls", got)
 	}
 }
 
@@ -345,6 +342,10 @@ func TestImageTransportRetryUsesClassBackoffAndStopsAfterLimit(t *testing.T) {
 		// 每个失败会写 1 分钟的传输类站点闸门；测试里让它到期，不实际等待。
 		if err := h.store.SetGate(ctx, siteOriginKey(h.site.ID), h.clock.Now().Add(-time.Minute)); err != nil {
 			t.Fatalf("clear site gate: %v", err)
+		}
+		// 单账号传输错误会暂停该账号 1 分钟；同样拨到过去模拟时间推进。
+		if err := h.store.SetAccountBackoff(ctx, h.account.ID, h.clock.Now().Add(-time.Minute), ""); err != nil {
+			t.Fatalf("clear account backoff: %v", err)
 		}
 		before := h.adapter.callCount()
 		h.run(t)
@@ -394,8 +395,8 @@ func TestProbePolicySnapshotReflectsTextHotWithoutWriting(t *testing.T) {
 		t.Fatalf("policy snapshot missing text target: %+v", rows)
 	}
 	if found.Class != domain.ProbeModelClassText || !found.TextHot || found.TextSuccess24h < 3 ||
-		found.TextSuccess7d < 3 || found.PolicyBlockReason != reasonTextTrafficHot {
-		t.Fatalf("text policy row = %+v, want hot with counts and text_traffic_hot", found)
+		found.TextSuccess7d < 3 || found.PolicyBlockReason != "" {
+		t.Fatalf("text policy row = %+v, want hot display with counts and no scheduling block", found)
 	}
 	hotTargets, err := h.store.ListTextHotTargets(ctx)
 	if err != nil {

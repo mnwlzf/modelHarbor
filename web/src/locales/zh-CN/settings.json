@@ -14,24 +14,85 @@
   "probe": {
     "active": {
       "title": "后续主动探测队列",
-      "description": "主动探测的节拍、并发、超时与站点速率是全局设置；下列证据有效期和流量延迟仅用于文本类，图像类在下方独立设置。按 (Key, 模型) 粒度判断流量延迟，人工定向复测与首探队列不受延迟影响。保存后下一轮读取即生效。"
+      "description": "流量延迟只暂缓失败后的重试；到期续期不延后，真实成功流量对已通过记录的续期照常进行。主动探测的节拍、并发、超时在下方设置；文本与图像类的证据有效期各自独立；账号预算/互借、错峰与失败重试策略也在下方独立设置。保存后下一轮读取即生效。"
     },
     "first": {
       "title": "首探队列",
-      "description": "首次探测使用独立队列、独立预算、独立并发与独立租约，不与主动探测共享任何限流。保存后下一轮读取即生效。"
+      "description": "首次探测使用独立队列、独立并发、独立租约与独立重试参数；v2 起与主动探测共用账号预算、同站点互借、账号退避与站点门，账号预算关闭时才使用 firstSiteRate* 旧规则；首探另有 firstKeyDailyLimit 与首探预留。保存后下一轮读取即生效。"
     },
     "imagePolicy": {
       "title": "图像类探测策略",
       "description": "图像类独立于文本类：默认证据有效期 7 天，可关闭自动探测；关闭后不出网、不删除证据，人工定向复测仍可用。自动巡检按站点×模型最多保留覆盖数量 K。"
     },
     "textHot": {
-      "title": "文本热门模型（可选）",
-      "description": "开启后按真实成功流量判定热门文本目标：24 小时与 7 天成功请求数达标且最近成功在新鲜期内时跳过到期复验；退出使用滞回。默认关闭，开启前文本行为不变。"
+      "title": "文本热门模型（仅展示统计）",
+      "description": "开启后按真实成功流量统计热门文本目标：24 小时与 7 天成功请求数达标且最近成功在新鲜期内时标记为热门，仅用于展示与观测，不再跳过到期复核；退出使用滞回。已通过记录仍由真实成功流量按有效期续期，到期前照常主动续期。默认关闭。"
     },
     "fields": {
+      "accountBudgetEnabled": {
+        "label": "启用账号预算（v2）",
+        "help": "默认开启。开启后按账号计算基础额度、自留与同站点短借；关闭后回到旧站点共享 activeSiteRate*/firstSiteRate* 规则，互借/账号预算关闭。"
+      },
+      "accountBudgetPerMinute": {
+        "label": "每账号每分钟基础额度",
+        "help": "每个启用账号的每分钟基础额度，默认 4。范围 1–60；小时额度必须不小于分钟额度。"
+      },
+      "accountBudgetPerHour": {
+        "label": "每账号每小时基础额度",
+        "help": "每个启用账号的每小时基础额度，默认 60。范围 1–1000；必须不小于每分钟额度。"
+      },
+      "accountBudgetSiteCapPerMinute": {
+        "label": "站点保护总闸 · 每分钟",
+        "help": "站点 v2 保护总闸：每分钟最多主动探测次数。0 = 自动（启用账号的每分钟基础额度之和）；范围 0–600。与小时总闸都大于 0 时，小时必须不小于分钟。"
+      },
+      "accountBudgetSiteCapPerHour": {
+        "label": "站点保护总闸 · 每小时",
+        "help": "站点 v2 保护总闸：每小时最多主动探测次数。0 = 自动（启用账号的每小时基础额度之和）；范围 0–10000。与分钟总闸都大于 0 时，小时必须不小于分钟。"
+      },
+      "accountBudgetLendingEnabled": {
+        "label": "启用同站点账号互借",
+        "help": "默认开启。续期和首探在自己额度不足时，可借同站点其它启用账号的可借额度（仅当前这一轮）；失败重试不借。"
+      },
+      "accountBudgetReserveWindowMinutes": {
+        "label": "到期续期自留窗口",
+        "help": "提前多少分钟为即将到期/已过期的 passed 记录预留额度，默认 60。范围 1–1440 分钟。"
+      },
+      "accountBudgetFirstReservePercent": {
+        "label": "首探自留比例",
+        "help": "每个账号基础额度中预留给本账号待首探目标的百分比，向上取整，默认 10；0 = 不预留。范围 0–100。"
+      },
+      "schedulingStaggerEnabled": {
+        "label": "启用错峰调度",
+        "help": "默认开启。通过后按 (Key, 模型, 调用方式) 稳定分摊开始检查时间（有效期内 2/3 处 + offset）；关闭后按旧规则（due_at 或剩余有效期 < 1/6）。"
+      },
+      "schedulingRevisitSafetyMinutes": {
+        "label": "续期安全余量 R（分钟）",
+        "help": "错峰窗口 W = max(0, validity/3 − R)，默认 120 分钟。范围 0–1440 分钟。"
+      },
+      "schedulingLookaheadHours": {
+        "label": "提前复核预看小时数",
+        "help": "每轮预看未来多少小时的小时桶需求，未来过载时提前复核；0 = 关闭提前，默认 6。范围 0–72 小时。"
+      },
+      "schedulingAdaptiveRetryEnabled": {
+        "label": "启用失败重试自适应与暂停",
+        "help": "默认开启。传输 10/20/40/60 分钟、能力 24 小时/7 天、账户 15 分钟到 6 小时阶梯；到最长等待后再次失败则暂停自动重试，人工成功或同目标真实成功唤醒。关闭后按旧阶梯循环、不暂停。"
+      },
+      "schedulingPriorityRecentUseDays": {
+        "label": "近期真实使用优先窗口（天）",
+        "help": "最近多少天内有真实用户使用的目标在续期取舍中优先，默认 7；0 = 仅按路由依赖与运营重点清单。范围 0–90 天。"
+      },
+      "schedulingFirstOnboardingBatch": {
+        "label": "新 Key 首批首探目标数",
+        "help": "Key 尚无任何 passed 证据时，首轮只放行排序前 N 个待首探目标，通过后解除限制；0 = 不限，默认 1。范围 0–50。"
+      },
+      "schedulingPriorityTargets": {
+        "label": "运营重点清单（priorityTargets）",
+        "help": "多行文本，每行一个 tokenId|model|protocol（例如 12|gpt-4o|chat）。空行忽略，最多 100 行、每行不超过 512 字符；tokenId 为正整数，model 与 protocol 非空；重复项保留首次。格式错误或越界会被拒绝保存。",
+        "placeholder": "12|gpt-4o|chat\n34|gpt-4o-mini|responses"
+      },
       "trafficDelayMinutes": {
-        "label": "有流量的模型延迟探测",
-        "help": "文本类按 (Key, 模型) 粒度：窗口内有成功真实流量才延后该模型的探测；同一 Key 下没有流量的模型照常排期。图像类使用下方独立设置。0 = 关闭延迟；manual 档与首探不受影响。范围 0–1440。"
+        "label": "真实用户请求成功后，暂缓失败检查的重试（分钟）",
+        "help": "只影响之前主动检查失败、正在等待再次尝试的记录，不影响到期续期。同一 Key、同一模型、同一种调用方式在设定分钟内有真实用户请求成功时，这条失败检查先不重试；同模型其它调用方式、同 Key 其它模型不受影响。已经通过的记录由真实成功流量按当前有效期续期（文本当前 24 小时），到期前仍然要做主动续期。人工定向复测和首探不受此设置影响。0 = 关闭；范围 0–1440。"
       },
       "activeEnabled": {
         "label": "启用主动探测队列",
@@ -50,12 +111,12 @@
         "help": "单次主动探测访问的超时时间。范围 5–120 秒。"
       },
       "activeSiteRatePerMinute": {
-        "label": "站点每分钟上限",
-        "help": "主动探测站点同源预算，每分钟最多访问次数；人工定向复测不受此限。范围 1–60。"
+        "label": "站点每分钟上限（旧规则回退）",
+        "help": "旧站点共享规则：仅在账号预算关闭（accountBudget.enabled=false）时用于主动探测；账号预算启用时不使用。每站点每分钟最多主动探测次数；人工定向复测不受此限。范围 1–60。"
       },
       "activeSiteRatePerHour": {
-        "label": "站点每小时上限",
-        "help": "主动探测站点同源预算，每小时最多访问次数；必须不小于每分钟上限。范围 1–1000。"
+        "label": "站点每小时上限（旧规则回退）",
+        "help": "旧站点共享规则：仅在账号预算关闭（accountBudget.enabled=false）时用于主动探测；账号预算启用时不使用。每站点每小时最多主动探测次数；必须不小于每分钟上限。范围 1–1000。"
       },
       "activeValidityHours": {
         "label": "证据有效期",
@@ -78,12 +139,12 @@
         "help": "单次首探访问的超时时间。范围 5–120 秒。"
       },
       "firstSiteRatePerMinute": {
-        "label": "站点每分钟上限",
-        "help": "站点同源独立预算，每分钟最多首探次数。范围 1–60。"
+        "label": "站点每分钟上限（旧规则回退）",
+        "help": "旧站点共享规则：仅在账号预算关闭（accountBudget.enabled=false）时用于首探；账号预算启用时不使用。每站点每分钟最多首探次数。范围 1–60。"
       },
       "firstSiteRatePerHour": {
-        "label": "站点每小时上限",
-        "help": "站点同源独立预算，每小时最多首探次数；必须不小于每分钟上限。范围 1–1000。"
+        "label": "站点每小时上限（旧规则回退）",
+        "help": "旧站点共享规则：仅在账号预算关闭（accountBudget.enabled=false）时用于首探；账号预算启用时不使用。每站点每小时最多首探次数；必须不小于每分钟上限。范围 1–1000。"
       },
       "firstKeyDailyLimit": {
         "label": "每 Key 每日上限",
@@ -122,8 +183,8 @@
         "help": "图像类首探通过后的证据有效期，默认 168 小时。范围 1–720。"
       },
       "imagePolicyTrafficDelayMinutes": {
-        "label": "图像类流量延迟",
-        "help": "图像类按 (Key, 模型) 的成功流量延迟窗口；0 关闭。范围 0–1440。"
+        "label": "图像类：真实用户请求成功后，暂缓失败检查的重试（分钟）",
+        "help": "仅用于图像类：只影响之前主动检查失败、正在等待再次尝试的记录，不影响到期续期。同一 Key、同一模型、同一种调用方式在设定分钟内有真实用户请求成功时，这条失败检查先不重试；同模型其它调用方式、同 Key 其它模型不受影响。已经通过的图像记录由真实成功流量按当前有效期续期（默认 168 小时），到期前仍然要做主动续期。人工定向复测和首探不受此设置影响。0 = 关闭；范围 0–1440。"
       },
       "imagePolicyMaxRecoveryAttempts": {
         "label": "图像类恢复失败上限",
@@ -134,20 +195,20 @@
         "help": "每个站点×模型自动保留的健康目标数；真实成功流量命中的目标不受限。0 不限，默认 1。"
       },
       "textHotEnabled": {
-        "label": "启用文本热门流量分层",
-        "help": "默认关闭。开启后满足阈值的文本 passed 目标暂缓定时复验；真实流量继续续期。"
+        "label": "启用文本热门流量统计",
+        "help": "默认关闭。开启后满足阈值的文本 passed 目标标记为热门，仅用于展示与观测，不再跳过到期复核；真实成功流量续期照常进行。"
       },
       "textHotMin24hSuccess": {
         "label": "24 小时成功请求数门槛",
-        "help": "文本目标最近 24 小时去重成功请求数达到该值才可能进入热门。范围 1–10000000。"
+        "help": "文本目标最近 24 小时去重成功请求数达到该值才会计为热门。范围 1–10000000。"
       },
       "textHotMin7dSuccess": {
         "label": "7 天成功请求数门槛",
-        "help": "文本目标最近 7 天去重成功请求数达到该值才可能进入热门；不能小于 24 小时门槛。范围 1–100000000。"
+        "help": "文本目标最近 7 天去重成功请求数达到该值才会计为热门；不能小于 24 小时门槛。范围 1–100000000。"
       },
       "textHotFreshHours": {
         "label": "最近成功新鲜期",
-        "help": "最近一次真实成功必须在多少小时内才可进入热门（退出另有 24 小时滞回）。范围 1–168 小时。"
+        "help": "最近一次真实成功必须在多少小时内才会计为热门（退出另有 24 小时滞回）。范围 1–168 小时。"
       }
     },
     "unit": {
@@ -156,7 +217,9 @@
       "hours": "小时",
       "times": "次",
       "tokens": "token",
-      "concurrency": "并发"
+      "concurrency": "并发",
+      "percent": "%",
+      "days": "天"
     },
     "hourlyBelowMinute": "每小时上限不能小于每分钟上限",
     "save": "保存探测策略",
@@ -190,7 +253,7 @@
         "drainSingle": "约 {{value}}",
         "drainEmpty": "当前没有可立即执行的积压",
         "slots": "可并行槽位 {{slots}} = min(配置并发 {{concurrency}}, 有可执行项的 Key {{readyKeys}} 个)",
-          "formula": "口径：每 Key 每轮最多 1 条。节拍上限 = 槽位 × 60 ÷ 节拍秒；保守吞吐 = 槽位 × 60 ÷（节拍秒 + 超时秒）。未计网络抖动、失败后的退避重试、同 Key 恢复配额、租约/并发排队与账本外的治理阻塞，实际以运行结果为准。"
+        "formula": "口径：每 Key 每轮最多 1 条。节拍上限 = 槽位 × 60 ÷ 节拍秒；保守吞吐 = 槽位 × 60 ÷（节拍秒 + 超时秒）。未计网络抖动、失败后的退避重试、同 Key 恢复配额、租约/并发排队与账本外的治理阻塞，实际以运行结果为准。"
       },
       "sites": {
         "title": "站点额度对照（当前用量 → 新上限）",
@@ -221,7 +284,7 @@
         "foot": "另有已过期 {{expired}} 条 · 次数用尽 {{exhausted}} 条 · 已结束 {{ended}} 条 · 停用目标 {{disabled}} 条不参与推演。",
         "sitesEmpty": "当前没有启用且在队的首探项需要展示站点额度。",
         "notes": {
-          "usage": "站点分钟/小时用量取首探独立预算 siteUsage；每 Key 今日已用次数取 firstKeyUsage。",
+          "usage": "站点分钟/小时用量取首探独立预算 siteUsage；首探上限在本推演中仍按本页 firstSiteRate* 估算（旧规则回退字段），不模拟账号预算、首探预留、互借与共享账号退避/站点门；每 Key 今日已用次数取 firstKeyUsage。",
           "dailyUnknown": "旧快照不含 firstKeyUsage：开启每 Key 每日上限时，{{count}} 条无法判断日限，暂按不阻挡展示（未知不当作 0 或已满）。",
           "stored": "firstQueueTtlHours 与 firstRetryDelayMinutes 只影响之后新入队或新失败的项，当前行沿用快照已存的 expiresAt / nextAt；firstMaxAttempts 会立即重判尝试次数是否用尽。",
           "futureOnly": "firstValidityHours 与 firstMaxOutputTokens 只影响之后的首探结果与请求体，不改变当前在队排期。"
@@ -236,21 +299,35 @@
         "due": "当前到点",
         "dueHint": "健康复核 {{review}} · 恢复 {{recovery}}",
         "ready": "可放行待执行",
-        "readyHint": "未被退避、流量窗口、站点门或速率挡住",
+        "readyHint": "未被退避、失败重试流量暂缓、站点门或速率挡住",
         "blocked": "被挡在门外",
-              "blockedHint": "账号退避 {{account}} · 策略跳过 {{policy}} · 站点短退避 {{gate}} · 流量延迟 {{traffic}} · 站点速率 {{rate}}",
+        "blockedHint": "账号退避 {{account}} · 图像策略跳过 {{policy}} · 站点短退避 {{gate}} · 失败重试暂缓 {{traffic}} · 站点速率 {{rate}}",
         "notDue": "尚未到点",
         "notDueHint": "证据仍有效或行退避未到期",
         "foot": "启用中的主动证据 {{evidence}} 条 · 停用目标 {{disabled}} 条不参与推演。",
         "sitesEmpty": "当前没有到点的启用主动证据需要展示站点额度。",
         "notes": {
-          "usage": "站点分钟/小时用量取主动探测独立预算 siteProbeUsage；上限取本页 activeSiteRatePerMinute / activeSiteRatePerHour。",
-          "traffic": "trafficDelayMinutes 只顺延到点的恢复类（失败/重试）行；P0 健康复核先于流量延迟，不会被推后。",
-          "validity": "activeValidityHours 会立即重算当前 passed 行的临期阈值（剩余有效期 < 1/6）；快照已写入的 dueAt / nextAt / 退避与流量时间不回写。",
-          "snapshotOnly": "账号退避、站点短退避与流量窗口取当前快照。可放行只表示通过静态闸门，实际选中还受同 Key 恢复配额、租约与并发槽位限制；仅存于进程内的人工定向复测请求和转换链探测不在快照中，不纳入推演。"
+          "usage": "站点分钟/小时用量取主动探测独立预算 siteProbeUsage；上限取本页 activeSiteRatePerMinute / activeSiteRatePerHour（旧规则回退字段）。",
+          "traffic": "trafficDelayMinutes 只暂缓之前主动检查失败、正在等待重试的记录，且只匹配同一 Key、同一模型、同一种调用方式；到期续期不延后，人工定向复测与首探不受影响。",
+          "validity": "activeValidityHours 仅在错峰关闭（scheduling.staggerEnabled=false）时重算当前 passed 行的临期阈值（剩余有效期 < 1/6）与错峰 offset>0 行的旧起点；错峰开启时按每行自己的 dueAt 判断，不提前触发。快照已写入的 dueAt / nextAt / 退避与流量时间不回写。",
+          "snapshotOnly": "账号退避、站点短退避与流量窗口取当前快照。可放行只表示通过静态闸门，实际选中还受同 Key 恢复配额、租约与并发槽位限制；仅存于进程内的人工定向复测请求和转换链探测不在快照中，不纳入推演。",
+          "accountBudget": "账号预算与互借的实时账目见台账「账号预算」抽屉；本推演仍按旧 activeSiteRatePerMinute / activeSiteRatePerHour 估算站点速率上限，不模拟账号预算、错峰或自适应重试。"
         }
       }
-    }
+    },
+    "accountBudget": {
+      "title": "账号预算与同站点互借",
+      "description": "每个启用账号拥有独立的基础额度；先留足到期续期与首探，再在同站点账号之间短借（仅当前这一轮）。关闭账号预算后回到旧站点共享规则（仅 activeSiteRate*/firstSiteRate* 生效），互借与账号预算关闭。"
+    },
+    "scheduling": {
+      "title": "错峰、提前与失败重试",
+      "description": "错峰把开始检查时间在有效期内稳定摊开；未来过载时可以提前复核；失败重试按结果自适应退避，到最长等待后暂停自动重试。"
+    },
+    "accountBudgetPerHourBelowMinute": "每账号每小时基础额度不能小于每分钟基础额度",
+    "siteCapHourBelowMinute": "站点每小时总闸必须不小于站点每分钟总闸（两者都大于 0 时）",
+    "priorityTargetsTooManyLines": "priorityTargets 最多 100 行（当前 {{count}} 行）",
+    "priorityTargetsLineTooLong": "priorityTargets 第 {{line}} 行超过 512 个字符",
+    "priorityTargetsBadFormat": "priorityTargets 第 {{line}} 行格式无效：应为 tokenId|model|protocol，tokenId 为正整数，model 与 protocol 非空"
   },
   "gateway": {
     "title": "网关设置",

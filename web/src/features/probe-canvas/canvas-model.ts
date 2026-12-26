@@ -17,7 +17,7 @@ import {
   buildLedgerModel,
   gateFor,
   targetKey,
-  trafficWindowFor,
+  trafficForTarget,
   whyOf,
 } from '../probe-ledger/probe-ledger-model.ts';
 import type { LedgerModel, LedgerTarget } from '../probe-ledger/probe-ledger-model.ts';
@@ -412,7 +412,9 @@ function enabledEvidence(
   const siteId = target.token?.siteId ?? target.siteId;
   const backoff = accountBackoffFor(base, accountId, at);
   const gate = gateFor(base, siteId, at);
-  const traffic = trafficWindowFor(base, target.tokenId, target.model, at);
+  // FR-POOL-039 v2: only the same failed/retry row (Key + model + protocol) can
+  // be postponed by real traffic; due renewals of passed rows are never skipped.
+  const traffic = trafficForTarget(base, target, at);
 
   let stage: EvidenceStage = 'other';
   let whenMs = Number.POSITIVE_INFINITY;
@@ -457,7 +459,8 @@ function enabledEvidence(
       whenMs = nextMs;
       when = formatWhen(ctx, whenMs, false);
     } else if (traffic) {
-      // FR-POOL-039: real successful traffic delays by (Key, model); protocol is display metadata.
+      // FR-POOL-039 v2: real successful traffic only delays this failed/retry row
+      // when the same Key, model and call protocol succeeded inside the window.
       stage = 'traffic_fresh';
       whenMs = traffic.untilMs;
       when = formatWhen(ctx, whenMs, false);

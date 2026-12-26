@@ -6,6 +6,7 @@ import (
 
 	"modelharbor/internal/domain"
 	"modelharbor/internal/modelpool"
+	"modelharbor/internal/persistence"
 )
 
 // probe_ledger.go 组装《探测因果台账》的一次加载快照（FR-POOL-034/035/038/039）。
@@ -97,6 +98,14 @@ type probeLedgerDecisionCountItem struct {
 	Count  int    `json:"count"`
 }
 
+// probeLedgerProbeBudget 是 FR-POOL-050/051 的只读账号预算与互借账本。
+// 旧响应没有该字段；读取方不得把缺失当成 0/无预算。
+type probeLedgerProbeBudget struct {
+	GeneratedAt time.Time                            `json:"generatedAt"`
+	Accounts    []persistence.ProbeBudgetAccountView `json:"accounts"`
+	Entries     []persistence.ProbeBudgetEntryView   `json:"entries"`
+}
+
 // probeLedgerResponse 是 GET /api/v1/admin/probe-flow/ledger 的完整响应。
 type probeLedgerResponse struct {
 	GeneratedAt     time.Time                       `json:"generatedAt"`
@@ -115,6 +124,8 @@ type probeLedgerResponse struct {
 	// FR-POOL-048/049：按目标展示类别、文本热门/成功数、图像覆盖与策略阻断原因。
 	// 只读推导，不回写 textHot 状态；旧前端可忽略该字段。
 	PolicyTargets []modelpool.ProbePolicyTargetView `json:"policyTargets"`
+	// FR-POOL-050/051：账号预算/自留/借入借出与最近借账（只读，不改变预算）。
+	ProbeBudget *probeLedgerProbeBudget `json:"probeBudget"`
 }
 
 // handleProbeFlowLedger 一次返回正式页面 /runtime/probe 的本地快照。
@@ -200,6 +211,16 @@ func (d Deps) handleProbeFlowLedger(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, domain.CodeStorageError, "读取类别策略观测失败")
 		return
 	}
+	budgetAccounts, err := d.Store.ListProbeBudgetAccounts(ctx, now, settings)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, domain.CodeStorageError, "读取探测预算观测失败")
+		return
+	}
+	budgetEntries, err := d.Store.ListProbeBudgetEntries(ctx, now.Add(-time.Hour), 200)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, domain.CodeStorageError, "读取探测借账观测失败")
+		return
+	}
 
 	// 所有数组显式初始化为非 nil 空切片，保证 JSON 输出 [] 而非 null。
 	resp := probeLedgerResponse{
@@ -217,6 +238,11 @@ func (d Deps) handleProbeFlowLedger(w http.ResponseWriter, r *http.Request) {
 		RecentEvents:    make([]probeLedgerEventItem, 0, len(events)),
 		Decisions24h:    make([]probeLedgerDecisionCountItem, 0, len(decisions)),
 		PolicyTargets:   make([]modelpool.ProbePolicyTargetView, 0, len(policyTargets)),
+		ProbeBudget: &probeLedgerProbeBudget{
+			GeneratedAt: now,
+			Accounts:    make([]persistence.ProbeBudgetAccountView, 0, len(budgetAccounts)),
+			Entries:     make([]persistence.ProbeBudgetEntryView, 0, len(budgetEntries)),
+		},
 	}
 	resp.Probes = append(resp.Probes, probes...)
 	for _, item := range firstQueue {
@@ -273,5 +299,7 @@ func (d Deps) handleProbeFlowLedger(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	resp.PolicyTargets = append(resp.PolicyTargets, policyTargets...)
+	resp.ProbeBudget.Accounts = append(resp.ProbeBudget.Accounts, budgetAccounts...)
+	resp.ProbeBudget.Entries = append(resp.ProbeBudget.Entries, budgetEntries...)
 	writeOK(w, resp)
 }

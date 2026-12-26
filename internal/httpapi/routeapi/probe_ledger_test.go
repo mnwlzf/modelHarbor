@@ -450,13 +450,17 @@ func TestProbeFlowLedgerFullSnapshot(t *testing.T) {
 		t.Fatalf("probe[0] timestamps missing: %+v", p0)
 	}
 	p1 := resp.Probes[1]
+	// FR-POOL-053：同一目标的真实成功流量会把 failed/retry 唤醒（next_at=成功时刻、
+	// fail_count=0），但不会把它伪造为 passed；本 fixture 的 traffic 恰好在 -5m 命中该目标。
 	if p1.TokenID != f.token.ID || p1.Model != f.model || p1.Protocol != domain.ProtocolMessages ||
 		p1.Status != domain.ProbeFailed || p1.Owner != domain.ProbeOwnerFirst ||
 		p1.ErrorCode != "upstream_model_not_found" || p1.FailureClass != "model" ||
-		p1.HTTPStatus != 404 || p1.FailCount != 2 ||
-		p1.TestedAt == nil || !p1.TestedAt.Equal(probeAt) || p1.NextAt == nil || !p1.NextAt.Equal(probeNext) {
+		p1.HTTPStatus != 404 || p1.FailCount != 0 ||
+		p1.TestedAt == nil || !p1.TestedAt.Equal(probeAt) || p1.NextAt == nil ||
+		!p1.NextAt.Equal(seedNow.Add(-5*time.Minute)) || p1.AutoRetryPaused {
 		t.Fatalf("probe[1] = %+v", p1)
 	}
+	_ = probeNext
 	if p1.SiteName != "site" || p1.AccountName != "account" || p1.TokenName != "key-0" ||
 		p1.SiteID != f.site.ID || p1.AccountID != f.token.AccountID {
 		t.Fatalf("probe[1] static facts = %+v", p1)

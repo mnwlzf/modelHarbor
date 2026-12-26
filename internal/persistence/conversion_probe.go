@@ -15,21 +15,23 @@ import (
 //   - 时间统一 UTC RFC3339Nano（与 model_pool_probes / protocol_evidence 同一口径）。
 
 const conversionProbeColumns = `token_id, model, client_protocol, upstream_protocol, status,
-	tested_at, next_at, fail_count, error_code`
+	tested_at, next_at, fail_count, error_code, auto_retry_paused`
 
 func scanConversionProbe(row rowScanner) (domain.ConversionProbe, error) {
 	var (
-		p            domain.ConversionProbe
-		tested, next sql.NullString
-		errorCode    sql.NullString
+		p               domain.ConversionProbe
+		tested, next    sql.NullString
+		errorCode       sql.NullString
+		autoRetryPaused int
 	)
 	if err := row.Scan(&p.TokenID, &p.Model, &p.ClientProtocol, &p.UpstreamProtocol, &p.Status,
-		&tested, &next, &p.FailCount, &errorCode); err != nil {
+		&tested, &next, &p.FailCount, &errorCode, &autoRetryPaused); err != nil {
 		return p, wrap("scan conversion probe", err)
 	}
 	p.TestedAt = parseTimePtr(tested)
 	p.NextAt = parseTimePtr(next)
 	p.ErrorCode = errorCode.String
+	p.AutoRetryPaused = intBool(autoRetryPaused)
 	return p, nil
 }
 
@@ -42,11 +44,11 @@ func (s *Store) EnsureConversionProbe(ctx context.Context, p domain.ConversionPr
 	}
 	res, err := s.db.ExecContext(ctx, `
 		INSERT INTO model_pool_conversion_probes(token_id, model, client_protocol, upstream_protocol, status,
-			tested_at, next_at, fail_count, error_code)
-		VALUES(?,?,?,?,?,?,?,?,?)
+			tested_at, next_at, fail_count, error_code, auto_retry_paused)
+		VALUES(?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(token_id, model, client_protocol, upstream_protocol) DO NOTHING`,
 		p.TokenID, p.Model, p.ClientProtocol, p.UpstreamProtocol, p.Status,
-		nullTime(p.TestedAt), nullTime(p.NextAt), p.FailCount, nullString(p.ErrorCode))
+		nullTime(p.TestedAt), nullTime(p.NextAt), p.FailCount, nullString(p.ErrorCode), boolInt(p.AutoRetryPaused))
 	if err != nil {
 		return false, wrap("ensure conversion probe", err)
 	}
@@ -64,13 +66,14 @@ func (s *Store) UpsertConversionProbe(ctx context.Context, p domain.ConversionPr
 	}
 	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO model_pool_conversion_probes(token_id, model, client_protocol, upstream_protocol, status,
-			tested_at, next_at, fail_count, error_code)
-		VALUES(?,?,?,?,?,?,?,?,?)
+			tested_at, next_at, fail_count, error_code, auto_retry_paused)
+		VALUES(?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(token_id, model, client_protocol, upstream_protocol) DO UPDATE SET
 			status=excluded.status, tested_at=excluded.tested_at, next_at=excluded.next_at,
-			fail_count=excluded.fail_count, error_code=excluded.error_code`,
+			fail_count=excluded.fail_count, error_code=excluded.error_code,
+			auto_retry_paused=excluded.auto_retry_paused`,
 		p.TokenID, p.Model, p.ClientProtocol, p.UpstreamProtocol, p.Status,
-		nullTime(p.TestedAt), nullTime(p.NextAt), p.FailCount, nullString(p.ErrorCode))
+		nullTime(p.TestedAt), nullTime(p.NextAt), p.FailCount, nullString(p.ErrorCode), boolInt(p.AutoRetryPaused))
 	return wrap("upsert conversion probe", err)
 }
 

@@ -806,6 +806,9 @@ export interface ProbeFlowLedgerProbe {
   failureClass?: string;
   httpStatus?: number;
   failCount?: number;
+  // FR-POOL-052/053: stagger offset and adaptive-retry pause state; old snapshots omit both.
+  staggerOffsetSeconds?: number;
+  autoRetryPaused?: boolean;
   siteId?: number;
   siteName?: string;
   accountId?: number;
@@ -915,6 +918,65 @@ export interface ProbeFlowLedgerDecisionCount {
   count: number;
 }
 
+// FR-POOL-050/051: read-only account-budget observation carried by the ledger
+// snapshot. The whole `probeBudget` object is optional so older servers stay
+// renderable; the page shows "unknown" instead of inventing zeros.
+export interface ProbeBudgetBorrower {
+  accountId: number;
+  accountName: string;
+  count: number;
+}
+
+export interface ProbeBudgetAccount {
+  siteId: number;
+  siteName: string;
+  accountId: number;
+  accountName: string;
+  baseMinute: number;
+  baseHour: number;
+  siteCapMinute: number;
+  siteCapHour: number;
+  /** The account's own base budget consumed by itself or lent to peers. */
+  usedOwnMinute: number;
+  usedOwnHour: number;
+  /** Tasks issued by this account, including borrowed budget. */
+  selfUsedMinute: number;
+  selfUsedHour: number;
+  borrowedMinute: number;
+  borrowedHour: number;
+  lentMinute: number;
+  lentHour: number;
+  reservedMinute: number;
+  reservedHour: number;
+  firstReservedMinute: number;
+  firstReservedHour: number;
+  lendableMinute: number;
+  lendableHour: number;
+  firstPending: number;
+  borrowers: ProbeBudgetBorrower[];
+}
+
+export interface ProbeBudgetEntry {
+  id: number;
+  at: string;
+  siteId: number;
+  accountId: number;
+  budgetAccountId: number;
+  tokenId: number;
+  workKind: string;
+  model: string;
+  protocol: string;
+  clientProtocol: string;
+  state: string;
+  borrowed: boolean;
+}
+
+export interface ProbeBudgetSnapshot {
+  accounts: ProbeBudgetAccount[];
+  entries: ProbeBudgetEntry[];
+  generatedAt: string;
+}
+
 export interface ProbeFlowLedger {
   generatedAt: string;
   settings: ProbeSettings;
@@ -932,6 +994,8 @@ export interface ProbeFlowLedger {
   recentEvents: ProbeFlowLedgerEvent[];
   decisions24h: ProbeFlowLedgerDecisionCount[];
   policyTargets?: ProbeFlowLedgerPolicyTarget[];
+  // FR-POOL-050/051: 账号预算/自助借账观测；旧服务端快照不含此字段。
+  probeBudget?: ProbeBudgetSnapshot;
 }
 
 export interface Usage {
@@ -1142,6 +1206,41 @@ export interface ProbeSettings {
   firstRetryDelayMinutes: number;
   firstMaxOutputTokens: number;
   firstValidityHours: number;
+  // FR-POOL-050/051: account-scoped budget, reservation and same-site lending.
+  accountBudget: ProbeAccountBudgetPolicy;
+  // FR-POOL-052/053: stagger, early review and adaptive retry/pause.
+  scheduling: ProbeSchedulingPolicy;
+}
+
+/** FR-POOL-050/051: per-account base budget, reservation and same-site lending. */
+export interface ProbeAccountBudgetPolicy {
+  /** false falls back to the legacy shared activeSiteRate and firstSiteRate rules. */
+  enabled: boolean;
+  perMinute: number;
+  perHour: number;
+  /** 0 = automatic (sum of enabled accounts' base budget); 1–600. */
+  siteCapPerMinute: number;
+  /** 0 = automatic (sum of enabled accounts' base budget); 1–10000. */
+  siteCapPerHour: number;
+  lendingEnabled: boolean;
+  reserveWindowMinutes: number;
+  firstReservePercent: number;
+}
+
+/** FR-POOL-052/053: stagger/early-review and adaptive retry policy. */
+export interface ProbeSchedulingPolicy {
+  staggerEnabled: boolean;
+  /** R minutes: window W = max(0, validity/3 - R). */
+  revisitSafetyMinutes: number;
+  /** 0 = no early review; 0–72 hours. */
+  lookaheadHours: number;
+  adaptiveRetryEnabled: boolean;
+  /** 0 = only route dependency / priority list; 0–90 days. */
+  priorityRecentUseDays: number;
+  /** 0 = unlimited; 0–50 targets. */
+  firstOnboardingBatch: number;
+  /** Newline-separated `tokenId|model|protocol`; <=100 lines, <=512 chars each. */
+  priorityTargets: string;
 }
 
 /** FR-POOL-048: independently configurable probe policy for one model class. */

@@ -228,7 +228,10 @@
     "first_rate_limited": "首探站点速率已满",
     "first_daily_limit": "首探每 Key 每日上限已用尽",
     "first_lease_held": "首探租约被占用",
-    "first_expired": "首探队列行已过期"
+    "first_expired": "首探队列行已过期",
+    "budget_account": "账号基础额度已用尽",
+    "budget_reserved": "账号额度已为续期/首探保留",
+    "retry_paused": "失败重试已暂停"
   },
   "errorClass": {
     "auth": "鉴权失败",

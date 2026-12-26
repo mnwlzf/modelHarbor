@@ -8,6 +8,32 @@ const (
 	ProbeOwnerActive = "active"
 )
 
+// ProbeAccountBudgetPolicy 是 FR-POOL-050/051 的账号预算与同站点互借策略。
+// 默认开启：每个启用账号拥有自己的 perMinute/perHour 基础额度，站点只保留
+// 可选的上游保护总闸（SiteCap*=0 表示随启用账号数自动增长）。
+type ProbeAccountBudgetPolicy struct {
+	Enabled              bool `json:"enabled"`
+	PerMinute            int  `json:"perMinute"`
+	PerHour              int  `json:"perHour"`
+	SiteCapPerMinute     int  `json:"siteCapPerMinute"`
+	SiteCapPerHour       int  `json:"siteCapPerHour"`
+	LendingEnabled       bool `json:"lendingEnabled"`
+	ReserveWindowMinutes int  `json:"reserveWindowMinutes"`
+	FirstReservePercent  int  `json:"firstReservePercent"`
+}
+
+// ProbeSchedulingPolicy 是 FR-POOL-052/053 的错峰、提前与失败重试自适应策略。
+type ProbeSchedulingPolicy struct {
+	StaggerEnabled        bool `json:"staggerEnabled"`
+	RevisitSafetyMinutes  int  `json:"revisitSafetyMinutes"`
+	LookaheadHours        int  `json:"lookaheadHours"`
+	AdaptiveRetryEnabled  bool `json:"adaptiveRetryEnabled"`
+	PriorityRecentUseDays int  `json:"priorityRecentUseDays"`
+	FirstOnboardingBatch  int  `json:"firstOnboardingBatch"`
+	// PriorityTargets 每行一个 `tokenId|model|protocol`；保持 string 让 ProbeSettings 可比较。
+	PriorityTargets string `json:"priorityTargets"`
+}
+
 // 首探队列行状态（model_pool_first_queue.status）。
 const (
 	FirstQueuePending = "pending"
@@ -70,6 +96,11 @@ type ProbeSettings struct {
 	ImagePolicy ProbeClassPolicy `json:"imagePolicy"`
 	// TextHot 是文本类真实流量分层的独立开关（FR-POOL-049）；默认关闭。
 	TextHot ProbeHotPolicy `json:"textHot"`
+
+	// AccountBudget 是账号预算/互借策略（FR-POOL-050/051）。
+	AccountBudget ProbeAccountBudgetPolicy `json:"accountBudget"`
+	// Scheduling 是错峰/提前/失败重试自适应策略（FR-POOL-052/053）。
+	Scheduling ProbeSchedulingPolicy `json:"scheduling"`
 }
 
 // 探测策略的取值范围（FR-POOL-038 参数表）。越界由管理面明确拒绝（invalid_probe_settings）。
@@ -126,6 +157,30 @@ const (
 
 	ProbeActiveValidityMin = 1
 	ProbeActiveValidityMax = 720
+
+	// FR-POOL-050/051/052/053 新策略边界。
+	ProbeAccountPerMinuteMin       = 1
+	ProbeAccountPerMinuteMax       = 60
+	ProbeAccountPerHourMin         = 1
+	ProbeAccountPerHourMax         = 1000
+	ProbeAccountSiteCapMinuteMin   = 0
+	ProbeAccountSiteCapMinuteMax   = 600
+	ProbeAccountSiteCapHourMin     = 0
+	ProbeAccountSiteCapHourMax     = 10000
+	ProbeAccountReserveWindowMin   = 1
+	ProbeAccountReserveWindowMax   = 1440
+	ProbeAccountFirstReservePctMin = 0
+	ProbeAccountFirstReservePctMax = 100
+	ProbeSchedulingSafetyMin       = 0
+	ProbeSchedulingSafetyMax       = 1440
+	ProbeSchedulingLookaheadMin    = 0
+	ProbeSchedulingLookaheadMax    = 72
+	ProbeSchedulingRecentUseMin    = 0
+	ProbeSchedulingRecentUseMax    = 90
+	ProbeSchedulingOnboardingMin   = 0
+	ProbeSchedulingOnboardingMax   = 50
+	ProbeSchedulingTargetsMaxLines = 100
+	ProbeSchedulingTargetMaxLength = 512
 )
 
 // DefaultProbeSettings 是未保存任何设置时的默认值。
@@ -153,6 +208,25 @@ func DefaultProbeSettings() ProbeSettings {
 		ActiveValidityHours:     24,
 		ImagePolicy:             DefaultImageProbePolicy(),
 		TextHot:                 DefaultProbeHotPolicy(),
+		AccountBudget: ProbeAccountBudgetPolicy{
+			Enabled:              true,
+			PerMinute:            4,
+			PerHour:              60,
+			SiteCapPerMinute:     0,
+			SiteCapPerHour:       0,
+			LendingEnabled:       true,
+			ReserveWindowMinutes: 60,
+			FirstReservePercent:  10,
+		},
+		Scheduling: ProbeSchedulingPolicy{
+			StaggerEnabled:        true,
+			RevisitSafetyMinutes:  120,
+			LookaheadHours:        6,
+			AdaptiveRetryEnabled:  true,
+			PriorityRecentUseDays: 7,
+			FirstOnboardingBatch:  1,
+			PriorityTargets:       "",
+		},
 	}
 }
 

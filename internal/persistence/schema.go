@@ -171,6 +171,10 @@ CREATE TABLE IF NOT EXISTS model_pool_probes (
 	http_status   INTEGER NOT NULL DEFAULT 0,
 	fail_count    INTEGER NOT NULL DEFAULT 0,
 	last_event_id INTEGER NOT NULL DEFAULT 0,
+	-- FR-POOL-052：错峰复审偏移量（秒，-1 表示尚未分配），不改变有效期。
+	stagger_offset_seconds INTEGER NOT NULL DEFAULT -1,
+	-- FR-POOL-053：达到最长重试等待后再次失败，自动重试暂停。
+	auto_retry_paused      INTEGER NOT NULL DEFAULT 0,
 	PRIMARY KEY (token_id, model, protocol)
 );
 
@@ -186,6 +190,8 @@ CREATE TABLE IF NOT EXISTS model_pool_conversion_probes (
 	next_at           TEXT,
 	fail_count        INTEGER NOT NULL DEFAULT 0,
 	error_code        TEXT,
+	-- FR-POOL-053：转换链自动重试达到最长等待后再次失败时暂停。
+	auto_retry_paused INTEGER NOT NULL DEFAULT 0,
 	PRIMARY KEY (token_id, model, client_protocol, upstream_protocol)
 );
 
@@ -281,10 +287,35 @@ CREATE TABLE IF NOT EXISTS model_pool_origin_reads (
 	at            TEXT NOT NULL,
 	kind          TEXT NOT NULL,
 	request_count INTEGER NOT NULL DEFAULT 1,
+	-- FR-POOL-050/051：账号预算账。account_id 是使用方（含借用方），
+	-- budget_account_id 是额度来源（自用=同 account_id，借用=借出方）。
+	account_id        INTEGER NOT NULL DEFAULT 0,
+	budget_account_id INTEGER NOT NULL DEFAULT 0,
+	token_id          INTEGER NOT NULL DEFAULT 0,
+	work_kind         TEXT NOT NULL DEFAULT '',
+	model             TEXT NOT NULL DEFAULT '',
+	protocol          TEXT NOT NULL DEFAULT '',
+	client_protocol   TEXT NOT NULL DEFAULT '',
+	-- reserved = 已占名额未发；sent = 已发；refunded = 未发而退还（不计入用量）。
+	state             TEXT NOT NULL DEFAULT 'sent',
+	round_id          TEXT NOT NULL DEFAULT '',
+	borrowed          INTEGER NOT NULL DEFAULT 0,
 	at_ms         INTEGER GENERATED ALWAYS AS (CAST(strftime('%s', substr(at,1,19)) AS INTEGER)*1000 + CAST(substr(CASE WHEN instr(at,'.')>0 THEN replace(substr(at,instr(at,'.')+1,3),'Z','') ELSE '' END || '000',1,3) AS INTEGER)) VIRTUAL
 );
 
 CREATE INDEX IF NOT EXISTS idx_pool_origin_reads ON model_pool_origin_reads(origin, at);
+
+-- FR-POOL-050/051：传输类失败隔离。最近 1 分钟内同站点 >=2 个不同账号失败才升级为站点 gate；
+-- 单账号只做账号退避。error_code 为稳定原因码，不含上游错误原文。
+CREATE TABLE IF NOT EXISTS model_pool_transport_failures (
+	id         INTEGER PRIMARY KEY AUTOINCREMENT,
+	site_id    INTEGER NOT NULL,
+	account_id INTEGER NOT NULL,
+	at         TEXT NOT NULL,
+	error_code TEXT NOT NULL DEFAULT '',
+	at_ms      INTEGER GENERATED ALWAYS AS (CAST(strftime('%s', substr(at,1,19)) AS INTEGER)*1000 + CAST(substr(CASE WHEN instr(at,'.')>0 THEN replace(substr(at,instr(at,'.')+1,3),'Z','') ELSE '' END || '000',1,3) AS INTEGER)) VIRTUAL
+);
+-- 索引由 migrate 在幂等补列之后创建（便于旧库/手工建表缺 at_ms 时先补列再建索引）。
 
 CREATE TABLE IF NOT EXISTS model_pool_gates (
 	origin  TEXT PRIMARY KEY,

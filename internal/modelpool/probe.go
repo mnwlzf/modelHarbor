@@ -78,6 +78,13 @@ type probeTask struct {
 	probe          domain.Probe
 	tier           string
 	clientProtocol string
+	// FR-POOL-050：v2 账号预算的预占记录；0 表示旧站点预算/未经过分配器。
+	reservationID  int64
+	budgetSourceID int64
+	budgetBorrowed bool
+	workKind       string
+	early          bool
+	roundID        string
 	// timeout / validity 是规划时解析出的本轮有效值（持久化 active* + Options 覆盖）：
 	// 单次访问超时与通过后的证据有效期。直接构造的任务留零值时，
 	// 执行前回退到当前设置/默认值，避免误用 45 秒或零值。
@@ -146,6 +153,12 @@ func (w *Worker) runProbe(ctx context.Context, task probeTask) error {
 		if err := w.store.ReleasePoolLease(cleanup, task.token.ID); err != nil {
 			w.logger.Warn("model pool lease release failed", "tokenId", task.token.ID, "error", err.Error())
 		}
+		// FR-POOL-050：预占后没有真正发出去的，退还给原账号；已 sent 的记录不退款。
+		if task.reservationID != 0 {
+			if err := w.store.RefundProbeBudget(cleanup, task.reservationID, w.clock.Now()); err != nil {
+				w.logger.Warn("model pool budget refund failed", "tokenId", task.token.ID, "error", err.Error())
+			}
+		}
 	}()
 
 	// FR-UP-006：任务可能在信号量排队期间遇到本地停用；发包前重读开关，
@@ -166,9 +179,12 @@ func (w *Worker) runProbe(ctx context.Context, task probeTask) error {
 		return w.recordDecision(ctx, task.token.ID, decisionSkipped, reasonCredential, task.tier, now)
 	}
 
-	// 先扣预算再联网，失败也计次（FR-POOL-010）。
-	if err := w.store.AddOriginRead(ctx, siteOriginKey(task.site.ID), kindProbe, now, 1); err != nil {
-		return err
+	// 旧站点预算路径继续在发包前记一次同源读；v2 的额度已在规划阶段原子预占，
+	// 这里改由 MarkProbeBudgetSent 把预占转成已使用（失败也计次，FR-POOL-010/050）。
+	if task.reservationID == 0 {
+		if err := w.store.AddOriginRead(ctx, siteOriginKey(task.site.ID), kindProbe, now, 1); err != nil {
+			return err
+		}
 	}
 	// 主动探测不再有原生 discovery 档（pending 归首探队列，FR-POOL-038），
 	// 转换探测也不占发现额度（plan-m3 §3.2）：这里不再写 kindDiscovery 计数。
@@ -192,6 +208,11 @@ func (w *Worker) runProbe(ctx context.Context, task probeTask) error {
 	forwardCtx, cancel := context.WithTimeout(ctx, w.resolveTimeout(ctx, task))
 	defer cancel()
 	started := time.Now()
+	if task.reservationID != 0 {
+		if err := w.store.MarkProbeBudgetSent(ctx, task.reservationID, now); err != nil {
+			return err
+		}
+	}
 	resp, err := w.adapter.Forward(forwardCtx, task.site, credential, req)
 	durationMS := time.Since(started).Milliseconds()
 	if err != nil {
@@ -272,6 +293,11 @@ func (w *Worker) runConversionProbe(ctx context.Context, task probeTask, ch chal
 	forwardCtx, cancel := context.WithTimeout(ctx, w.resolveTimeout(ctx, task))
 	defer cancel()
 	started := time.Now()
+	if task.reservationID != 0 {
+		if err := w.store.MarkProbeBudgetSent(ctx, task.reservationID, now); err != nil {
+			return err
+		}
+	}
 	resp, err := w.adapter.Forward(forwardCtx, task.site, credential, upstreamReq)
 	durationMS := time.Since(started).Milliseconds()
 	if err != nil {
@@ -332,6 +358,7 @@ func (w *Worker) applyConversionOutcome(ctx context.Context, task probeTask, out
 	client := task.clientProtocol
 	upstream := task.probe.Protocol
 	model := task.probe.Model
+	settings := w.currentProbeSettings(ctx)
 	// FR-POOL-045：同一路径连续 403 达到阈值后按路径级能力拒绝休眠，而不是继续账号级恢复。
 	if outcome.failureClass == failureAccount && outcome.httpStatus == http.StatusForbidden &&
 		task.probe.FailCount+1 >= pathRejectThreshold {
@@ -360,33 +387,32 @@ func (w *Worker) applyConversionOutcome(ctx context.Context, task probeTask, out
 		evidenceStatus = domain.SupportSupported
 		evidenceValidUntil = permanentUntil
 	case failureAccount:
-		// 只退该账号 15 分钟；不写链证据（plan-m3 §3.3 / FR-POOL-011）。
-		next := now.Add(accountBackoff)
+		// 只退该账号；不写链证据（plan-m3 §3.3 / FR-POOL-011/053）。
+		next, paused := nextFailureRetry(settings, model, failureAccount, false, task.probe.FailCount, now)
 		row.Status = domain.ConversionProbeRetry
 		row.NextAt = &next
 		row.FailCount = task.probe.FailCount + 1
-		if err := w.store.SetAccountBackoff(ctx, task.token.AccountID, next, outcome.errorCode); err != nil {
+		row.AutoRetryPaused = paused
+		if err := w.store.ExtendAccountBackoff(ctx, task.token.AccountID, next, outcome.errorCode); err != nil {
 			return err
 		}
 	case failureTransport:
-		// 文本类退避阶梯 10→20→40→60 分钟；图像类按类别 1h→6h→24h
-		// （FR-POOL-017/027/048），并加站点级短退避；不写链证据。
-		delay := transportRetryDelay(task.probe.FailCount)
-		if domain.ProbeModelClassOf(task.probe.Model) == domain.ProbeModelClassImage {
-			delay = imageTransportRetryDelay(task.probe.FailCount)
-		}
-		next := now.Add(delay)
+		// 文本类 10→20→40→60 分钟；图像类 1h→6h→24h；最长等待后暂停（FR-POOL-017/048/053）。
+		// 单账号错误只暂停该账号，多账号同类错误才设站点门（FR-POOL-054）；不写链证据。
+		next, paused := nextFailureRetry(settings, model, failureTransport, false, task.probe.FailCount, now)
 		row.Status = domain.ConversionProbeRetry
 		row.NextAt = &next
 		row.FailCount = task.probe.FailCount + 1
-		if err := w.store.SetGate(ctx, siteOriginKey(task.site.ID), now.Add(transportGateBackoff)); err != nil {
+		row.AutoRetryPaused = paused
+		if err := noteTransportFailure(ctx, w.store, task.site.ID, task.token.AccountID, now, outcome.errorCode); err != nil {
 			return err
 		}
 	default: // failureModel：明确不可用，24h 后复审
-		next := now.Add(conversionUnsupportedRetryAfter)
+		next, paused := nextFailureRetry(settings, model, failureModel, false, task.probe.FailCount, now)
 		row.Status = domain.ConversionProbeFailed
 		row.NextAt = &next
 		row.FailCount = task.probe.FailCount + 1
+		row.AutoRetryPaused = paused
 		writeEvidence = true
 		evidenceStatus = domain.SupportUnsupported
 		evidenceValidUntil = next
@@ -632,6 +658,7 @@ func (w *Worker) applyOutcome(ctx context.Context, task probeTask, outcome probe
 	probe := task.probe
 	probe.TestedAt = &now
 	probe.HTTPStatus = outcome.httpStatus
+	probe.AutoRetryPaused = false
 	priorFails := task.probe.FailCount
 	pathScopedReject := false
 	// 401/402/429 保持账号级；同一路径上连续 403 达到阈值后，按路径级能力拒绝休眠。
@@ -650,31 +677,34 @@ func (w *Worker) applyOutcome(ctx context.Context, task probeTask, outcome probe
 	if validity <= 0 {
 		validity = w.resolveValidity(ctx, task.probe.Model)
 	}
+	settings := w.currentProbeSettings(ctx)
 	unsupportedEndpoint := false
 
 	switch outcome.failureClass {
 	case failureNone:
 		validUntil := now.Add(validity)
-		dueAt := validUntil.Add(-validity / 3) // FR-POOL-017：有效期 2/3 处复审
 		probe.Status = domain.ProbePassed
 		probe.ValidUntil = &validUntil
-		probe.DueAt = &dueAt
-		probe.NextAt = &dueAt
 		probe.FailCount = 0
 		probe.ErrorCode = ""
+		// FR-POOL-052：通过后按记录自己的错峰偏移排下一次开始检查（文本 16h+off）。
+		if err := w.applyReviewSchedule(ctx, &probe, now, validity, settings); err != nil {
+			return err
+		}
 	case failureAccount:
-		// 只退该账号；不写站点门、不占同源共享额度（FR-POOL-011）。
-		next := now.Add(accountBackoff)
+		// 只退该账号；不写站点门、不占同源共享额度（FR-POOL-011/054）。
+		next, paused := nextFailureRetry(settings, task.probe.Model, failureAccount, false, priorFails, now)
 		probe.Status = domain.ProbeFailed
 		probe.ValidUntil, probe.DueAt = nil, nil
 		probe.NextAt = &next
-		probe.FailCount = task.probe.FailCount + 1
-		if err := w.store.SetAccountBackoff(ctx, task.token.AccountID, next, outcome.errorCode); err != nil {
+		probe.FailCount = priorFails + 1
+		probe.AutoRetryPaused = paused
+		if err := w.store.ExtendAccountBackoff(ctx, task.token.AccountID, next, outcome.errorCode); err != nil {
 			return err
 		}
 	case failureModel:
 		// 只退 (token, model, protocol)；同账号其他模型继续（FR-POOL-006）。
-		// FR-POOL-045：能力失败不按 10 分钟无限重试，而是 24h → 7d 阶梯休眠。
+		// FR-POOL-045/053：能力失败按 24h → 7d 阶梯休眠，最长等待后仍失败则暂停自动重试。
 		probe.Status = domain.ProbeFailed
 		probe.ValidUntil, probe.DueAt = nil, nil
 		probe.FailCount = priorFails + 1
@@ -683,26 +713,22 @@ func (w *Worker) applyOutcome(ctx context.Context, task probeTask, outcome probe
 			next := now.Add(unsupportedRetryAfter)
 			probe.NextAt = &next
 			unsupportedEndpoint = true
-		} else if pathScopedReject {
-			next := now.Add(pathRejectRetryAfter)
-			probe.NextAt = &next
 		} else {
-			next := now.Add(capabilityBackoff(probe.FailCount))
+			next, paused := nextFailureRetry(settings, task.probe.Model, failureModel, pathScopedReject, priorFails, now)
 			probe.NextAt = &next
+			probe.AutoRetryPaused = paused
 		}
 	case failureTransport:
-		// 结果不可用但不应摘除证据：文本类保持 10→20→40→60 分钟（FR-POOL-017）；
-		// 图像类按 FR-POOL-048 使用 1h→6h→24h，并受类别恢复上限约束。
+		// 结果不可用但不应摘除证据：文本类 10→20→40→60 分钟（FR-POOL-017）；
+		// 图像类 1h→6h→24h；最长等待后仍失败则暂停（FR-POOL-053）。
 		// 传输类失败是暂时性的，保留同来源仍在有效期内的成功证据（FR-POOL-027）。
-		delay := transportRetryDelay(task.probe.FailCount)
-		if domain.ProbeModelClassOf(task.probe.Model) == domain.ProbeModelClassImage {
-			delay = imageTransportRetryDelay(task.probe.FailCount)
-		}
-		next := now.Add(delay)
+		next, paused := nextFailureRetry(settings, task.probe.Model, failureTransport, false, priorFails, now)
 		probe.Status = domain.ProbeRetry
 		probe.NextAt = &next
-		probe.FailCount = task.probe.FailCount + 1
-		if err := w.store.SetGate(ctx, siteOriginKey(task.site.ID), now.Add(transportGateBackoff)); err != nil {
+		probe.FailCount = priorFails + 1
+		probe.AutoRetryPaused = paused
+		// FR-POOL-054：单账号传输错误只暂停该账号；同站点多账号同时同类错误才拉站点闸门。
+		if err := noteTransportFailure(ctx, w.store, task.site.ID, task.token.AccountID, now, outcome.errorCode); err != nil {
 			return err
 		}
 	}

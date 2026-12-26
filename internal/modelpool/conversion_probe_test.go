@@ -655,12 +655,14 @@ func TestConversionProbeTransportFailureRetriesWithLadder(t *testing.T) {
 		if ev := h.evidenceByProtocol(t, domain.ProtocolMessages, domain.ProtocolChat); ev != nil {
 			t.Fatalf("transport failure must not write conversion evidence: %+v", *ev)
 		}
+		// FR-POOL-054：单账号传输失败只暂停该账号 1 分钟，不直接关站点闸门。
 		gate, err := h.store.GetGate(ctx, siteOriginKey(h.site.ID))
-		if err != nil || gate == nil || !gate.After(now.Add(-time.Second)) {
-			t.Fatalf("site gate not set after transport failure: gate=%v err=%v", gate, err)
+		if err != nil || gate != nil {
+			t.Fatalf("single-account transport failure must not set site gate: gate=%v err=%v", gate, err)
 		}
-		if next, _, err := h.store.GetAccountBackoff(ctx, h.account.ID); err != nil || next != nil {
-			t.Fatalf("transport failure must not back off account: next=%v err=%v", next, err)
+		if next, _, err := h.store.GetAccountBackoff(ctx, h.account.ID); err != nil || next == nil ||
+			next.Before(now.Add(50*time.Second)) || next.After(now.Add(70*time.Second)) {
+			t.Fatalf("transport failure must pause only the account for ~1m: next=%v err=%v", next, err)
 		}
 		events, err := h.store.ListProbeEvents(ctx, h.token.ID, 10)
 		if err != nil || len(events) != 1 {
@@ -698,8 +700,11 @@ func TestConversionProbeTransportFailureRetriesWithLadder(t *testing.T) {
 		if ev := h.evidenceByProtocol(t, domain.ProtocolMessages, domain.ProtocolChat); ev != nil {
 			t.Fatalf("timeout must not write conversion evidence: %+v", *ev)
 		}
-		if gate, err := h.store.GetGate(ctx, siteOriginKey(h.site.ID)); err != nil || gate == nil {
-			t.Fatalf("site gate not set after timeout: gate=%v err=%v", gate, err)
+		if gate, err := h.store.GetGate(ctx, siteOriginKey(h.site.ID)); err != nil || gate != nil {
+			t.Fatalf("single-account timeout must not set site gate: gate=%v err=%v", gate, err)
+		}
+		if next, _, err := h.store.GetAccountBackoff(ctx, h.account.ID); err != nil || next == nil {
+			t.Fatalf("timeout must pause only the account: next=%v err=%v", next, err)
 		}
 	})
 }

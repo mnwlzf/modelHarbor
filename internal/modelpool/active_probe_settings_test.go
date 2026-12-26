@@ -195,6 +195,8 @@ func TestActiveSiteRatePerHourBlocksProbing(t *testing.T) {
 			cfg.ProbeRatePerMinute = 60
 		})
 		h.setProbeSettings(t, func(s *domain.ProbeSettings) {
+			// 该用例验证旧站点共享预算的回退路径，显式关闭账号预算。
+			s.AccountBudget.Enabled = false
 			s.ActiveSiteRatePerMinute = 60
 			s.ActiveSiteRatePerHour = 1
 		})
@@ -235,6 +237,7 @@ func TestActiveSiteRatePerHourBlocksProbing(t *testing.T) {
 			cfg.ProbeRatePerMinute = 1
 		})
 		h.setProbeSettings(t, func(s *domain.ProbeSettings) {
+			s.AccountBudget.Enabled = false
 			s.ActiveSiteRatePerMinute = 60
 			s.ActiveSiteRatePerHour = 2
 		})
@@ -271,7 +274,10 @@ func TestActiveValidityHoursDrivesPassedEvidence(t *testing.T) {
 		// per-key 有效期故意设成 72h：新调度只认全局 activeValidityHours=6。
 		cfg.ProbeValidityHours = 72
 	})
-	h.setProbeSettings(t, func(s *domain.ProbeSettings) { s.ActiveValidityHours = 6 })
+	h.setProbeSettings(t, func(s *domain.ProbeSettings) {
+		s.ActiveValidityHours = 6
+		s.Scheduling.StaggerEnabled = false // 旧临期阈值只在错峰关闭时作为兼容路径保留。
+	})
 	ctx := context.Background()
 	past := h.clock.Now().Add(-time.Minute)
 	h.seedActiveProbe(t, domain.Probe{
@@ -314,7 +320,10 @@ func TestActiveValidityHoursDrivesRevalidateThreshold(t *testing.T) {
 	})
 
 	// activeValidityHours=6 → 临期阈值 1h；剩余 2h > 1h 且 due_at 未到，不复审。
-	h.setProbeSettings(t, func(s *domain.ProbeSettings) { s.ActiveValidityHours = 6 })
+	h.setProbeSettings(t, func(s *domain.ProbeSettings) {
+		s.ActiveValidityHours = 6
+		s.Scheduling.StaggerEnabled = false
+	})
 	h.run(t)
 	if got := h.adapter.callCount(); got != 0 {
 		t.Fatalf("剩余 2h / 有效期 6h 不应临期复审，got %d calls", got)
@@ -328,7 +337,10 @@ func TestActiveValidityHoursDrivesRevalidateThreshold(t *testing.T) {
 	}
 
 	// activeValidityHours=24 → 临期阈值 4h；剩余 2h < 4h，立即进入 revalidation 复审。
-	h.setProbeSettings(t, func(s *domain.ProbeSettings) { s.ActiveValidityHours = 24 })
+	h.setProbeSettings(t, func(s *domain.ProbeSettings) {
+		s.ActiveValidityHours = 24
+		s.Scheduling.StaggerEnabled = false
+	})
 	h.run(t)
 	if got := h.adapter.callCount(); got != 1 {
 		t.Fatalf("剩余 2h / 有效期 24h 应临期复审，got %d calls", got)

@@ -146,7 +146,8 @@
   white-space: nowrap;
 }
 
-.mh-ledger-refresh.ant-btn {
+.mh-ledger-refresh.ant-btn,
+.mh-ledger-budget-open.ant-btn {
   height: 28px;
   padding: 0 9px;
   border-radius: 8px;
@@ -464,6 +465,7 @@ button.mh-ledger-strip-cell:focus-visible {
 .mh-ledger-chip.ant-btn:focus-visible,
 .mh-ledger-clear.ant-btn:focus-visible,
 .mh-ledger-refresh.ant-btn:focus-visible,
+.mh-ledger-budget-open.ant-btn:focus-visible,
 .mh-ledger-icon-btn.ant-btn:focus-visible,
 .mh-ledger-sim-btn.ant-btn:focus-visible {
   outline: 2px solid var(--mh-brand);

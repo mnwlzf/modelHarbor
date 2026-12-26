@@ -25,6 +25,9 @@ const (
 
 type probePolicyCycle struct {
 	settings domain.ProbeSettings
+	// lastTraffic 是每个 (Key, 模型, 协议) 最近一次真实成功流量时间（FR-POOL-055：
+	// 30 分钟延时只看同一 Key+模型+调用方式）。缺失表示没有成功流量。
+	lastTraffic map[domain.ProbeTrafficTarget]time.Time
 	// textHot 只包含本轮仍判定为热门的文本目标（T = Key/模型/协议）。
 	textHot map[domain.ProbeTrafficTarget]bool
 	// imageCovered 包含图像类允许进入自动调度的目标；只有覆盖数 K>0
@@ -90,7 +93,10 @@ func imageTransportRetryDelay(failCount int) time.Duration {
 // 代理请求统计与文本热门状态，避免默认文本行为产生额外开销。
 func (w *Worker) buildPolicyCycle(ctx context.Context, now time.Time, settings domain.ProbeSettings,
 	tokens []domain.UpstreamToken, siteByID map[int64]domain.Site, accounts map[int64]domain.Account) (probePolicyCycle, error) {
-	cycle := probePolicyCycle{settings: settings, textHot: map[domain.ProbeTrafficTarget]bool{}, imageCovered: map[domain.ProbeTrafficTarget]bool{}}
+	cycle := probePolicyCycle{
+		settings: settings, lastTraffic: map[domain.ProbeTrafficTarget]time.Time{},
+		textHot: map[domain.ProbeTrafficTarget]bool{}, imageCovered: map[domain.ProbeTrafficTarget]bool{},
+	}
 
 	allowToken := allowedTokenIDs(tokens, siteByID, accounts)
 
@@ -98,8 +104,8 @@ func (w *Worker) buildPolicyCycle(ctx context.Context, now time.Time, settings d
 	if err != nil {
 		return cycle, err
 	}
-	lastTraffic := make(map[domain.ProbeTrafficTarget]time.Time)
-	if settings.TextHot.Enabled || anyImageCoverageLimited(settings) {
+	lastTraffic := cycle.lastTraffic
+	if anyTrafficDelayEnabled(settings) || anyImageCoverageLimited(settings) {
 		list, err := w.store.ListAllTraffic(ctx)
 		if err != nil {
 			return cycle, err
@@ -137,6 +143,13 @@ func allowedTokenIDs(tokens []domain.UpstreamToken, siteByID map[int64]domain.Si
 func anyImageCoverageLimited(settings domain.ProbeSettings) bool {
 	// 目前仅图像类拥有覆盖数；文本类保持原样。
 	return settings.ImagePolicy.CoverageK > 0
+}
+
+func anyTrafficDelayEnabled(settings domain.ProbeSettings) bool {
+	if settings.TrafficDelayMinutes > 0 || settings.TextHot.Enabled {
+		return true
+	}
+	return settings.ImagePolicy.TrafficDelayMinutes > 0
 }
 
 // buildFirstPolicyCycle 给首探队列应用图像类的覆盖 K：同一 (站点, 模型)
@@ -508,8 +521,6 @@ func LoadProbePolicySnapshot(ctx context.Context, store *persistence.Store, now 
 		}
 		if !policy.Enabled || (owner == domain.ProbeOwnerActive && !settings.ActiveEnabled) {
 			view.PolicyBlockReason = reasonModelClassDisabled
-		} else if owner == domain.ProbeOwnerActive && class == domain.ProbeModelClassText && view.TextHot && p.Status == domain.ProbePassed {
-			view.PolicyBlockReason = reasonTextTrafficHot
 		} else if owner == domain.ProbeOwnerActive && class == domain.ProbeModelClassImage && policy.CoverageK > 0 && !covered[target] {
 			view.PolicyBlockReason = reasonCoverageSaturated
 		} else if owner == domain.ProbeOwnerActive && class == domain.ProbeModelClassImage &&
