@@ -9,6 +9,7 @@
 export const FLUSH_ROUTES: readonly string[] = [
   '/requests',
   '/upstream',
+  '/upstream/keys',
   '/routing',
   '/keys',
   '/key-model-mappings',

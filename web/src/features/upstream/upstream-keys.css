@@ -1,0 +1,265 @@
+/* FR-UI-046: upstream key overview (/upstream/keys).
+   Reuses the shared upstream page root, hero, summary strip and antd pager
+   (upstream-split.css); this file only adds the single panel, the seven-column
+   table and its cells. Every colour comes from a semantic --mh-* token so the
+   light and dark themes stay in step. */
+
+.mh-dp-page.mh-us-page.mh-uk-page {
+  gap: 10px;
+  padding: 10px 0;
+  /* FR-UX-019: the table body owns overflow; the page itself never scrolls. */
+  overflow: hidden;
+}
+
+.mh-uk-page .mh-us-hero { padding: 8px 16px 9px; }
+.mh-uk-page .mh-us-strip { border-radius: 15px; }
+.mh-uk-page .mh-us-strip-item { padding: 6px 15px 7px; }
+
+.mh-uk-page .mh-us-quiet-btn.ant-btn {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--mh-text-secondary);
+}
+.mh-uk-page .mh-us-quiet-btn.ant-btn:hover,
+.mh-uk-page .mh-us-quiet-btn.ant-btn:focus-visible {
+  border-color: var(--mh-border-subtle);
+  background: var(--mh-bg-container);
+  color: var(--mh-brand);
+}
+
+.mh-uk-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--mh-border-subtle);
+  border-radius: 14px;
+  background: var(--mh-bg-container);
+  box-shadow: 0 16px 30px -37px color-mix(in srgb, var(--mh-text) 42%, transparent);
+}
+/* The panel is the one child of the page that grows; toolbar, table and pager
+   share its remaining height. */
+.mh-dp-page > .mh-uk-panel {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.mh-uk-toolbar,
+.mh-uk-alerts,
+.mh-uk-pager {
+  flex: none;
+}
+
+.mh-uk-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 9px 12px 8px;
+}
+.mh-uk-search { flex: 0 1 250px; min-width: 160px; }
+.mh-uk-search .ant-input-affix-wrapper {
+  height: 31px;
+  padding-inline: 10px;
+  border-radius: 9px;
+  font-size: 11px;
+}
+.mh-uk-search .ant-input { font-size: 11px; }
+.mh-uk-search .ant-input-prefix { color: var(--mh-text-tertiary); }
+
+.mh-uk-platform-select { width: 150px; }
+.mh-uk-platform-select .ant-select-selector {
+  height: 31px !important;
+  border-radius: 9px !important;
+  font-size: 11px;
+}
+.mh-uk-platform-select .ant-select-selection-item,
+.mh-uk-platform-select .ant-select-selection-placeholder {
+  line-height: 29px !important;
+}
+
+.mh-uk-clear.ant-btn {
+  height: 26px;
+  padding: 0 4px;
+  color: var(--mh-text-secondary);
+  font-size: 10.5px;
+}
+.mh-uk-showcount {
+  margin-left: auto;
+  color: var(--mh-text-secondary);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.mh-uk-showcount b {
+  color: var(--mh-text);
+  font-family: "Bahnschrift", "Segoe UI", sans-serif;
+  font-weight: 650;
+}
+
+.mh-uk-alerts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 12px 10px;
+}
+
+.mh-uk-table-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  border-top: 1px solid var(--mh-border-subtle);
+}
+
+.mh-uk-page .mh-uk-table .ant-table {
+  background: transparent;
+  font-size: 11.5px;
+}
+.mh-uk-page .mh-uk-table.ant-table-wrapper .ant-table.ant-table-small .ant-table-thead > tr > th {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--mh-border-subtle);
+  background: color-mix(in srgb, var(--mh-brand) 4%, var(--mh-bg-container));
+  color: var(--mh-text-secondary);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.mh-uk-page .mh-uk-table .ant-table-thead > tr > th::before { display: none; }
+.mh-uk-page .mh-uk-table .ant-table-thead > tr > th.ant-table-column-has-sorters:hover {
+  background: color-mix(in srgb, var(--mh-brand) 7%, var(--mh-bg-container));
+}
+.mh-uk-page .mh-uk-table .ant-table-thead > tr > th.ant-table-column-has-sorters:focus-visible {
+  outline: 2px solid var(--mh-brand);
+  outline-offset: -2px;
+}
+.mh-uk-page .mh-uk-table .ant-table-column-sorters { gap: 6px; }
+.mh-uk-page .mh-uk-table .ant-table-column-sorter { color: var(--mh-text-tertiary); }
+.mh-uk-page .mh-uk-table .ant-table-column-sorter .ant-table-column-sorter-up.active,
+.mh-uk-page .mh-uk-table .ant-table-column-sorter .ant-table-column-sorter-down.active {
+  color: var(--mh-brand);
+}
+
+.mh-uk-page .mh-uk-table .ant-table-tbody > tr.ant-table-row > td {
+  height: 47px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--mh-border-subtle);
+  background: transparent;
+  font-size: 11.5px;
+  line-height: 1.35;
+  vertical-align: middle;
+}
+.mh-uk-page .mh-uk-table .ant-table-tbody > tr.ant-table-row:last-child > td {
+  border-bottom: 0;
+}
+.mh-uk-page .mh-uk-table .ant-table-tbody > tr.ant-table-row:nth-child(even) > td {
+  background: color-mix(in srgb, var(--mh-brand) 2%, var(--mh-bg-container));
+}
+.mh-uk-page .mh-uk-table .ant-table-tbody > tr.ant-table-row:hover > td {
+  background: color-mix(in srgb, var(--mh-brand) 3%, var(--mh-bg-container));
+}
+
+/* Key / account / site: name on top, numeric id below. */
+.mh-uk-entity {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  line-height: 1.3;
+}
+.mh-uk-entity strong {
+  display: block;
+  overflow: hidden;
+  color: var(--mh-text);
+  font-size: 12px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mh-uk-entity small {
+  color: var(--mh-text-tertiary);
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Enable-chain status: a dot plus a word, so colour is never the only carrier. */
+.mh-uk-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--mh-text-secondary);
+  font-size: 10.5px;
+  line-height: 1.4;
+  white-space: nowrap;
+  border-radius: 6px;
+}
+.mh-uk-status:focus-visible {
+  outline: 2px solid var(--mh-brand);
+  outline-offset: 2px;
+}
+.mh-uk-status.is-success { color: var(--mh-status-success); }
+.mh-uk-status.is-muted { color: var(--mh-text-secondary); }
+.mh-uk-status-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--mh-text-tertiary);
+}
+.mh-uk-status.is-success .mh-uk-status-dot { background: var(--mh-status-success); }
+
+/* Rate: value on top, rate-window source below; unknown reads as a dash. */
+.mh-uk-rate {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.mh-uk-rate-value {
+  color: var(--mh-text);
+  font-family: "Bahnschrift", "Segoe UI", sans-serif;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+.mh-uk-rate-source {
+  color: var(--mh-text-tertiary);
+  font-size: 9.5px;
+  white-space: nowrap;
+}
+
+.mh-uk-pager { padding: 7px 14px 8px; border-top: 1px solid var(--mh-border-subtle); }
+.mh-uk-pager-summary { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.mh-uk-empty { padding: 22px 12px; }
+.mh-uk-empty.is-error { color: var(--mh-text-secondary); font-size: 10.5px; text-align: center; }
+
+/* Screen-reader-only text: the rate sorter's cycle and scope, wired to the
+   sortable header through aria-describedby. */
+.mh-uk-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@media (max-width: 1100px) {
+  .mh-uk-search { flex-basis: 200px; }
+  .mh-uk-showcount { margin-left: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mh-uk-page * { transition: none !important; animation: none !important; }
+}

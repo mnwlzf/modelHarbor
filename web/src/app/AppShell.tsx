@@ -37,6 +37,7 @@ import {
   MoonOutlined,
   NodeIndexOutlined,
   RiseOutlined,
+  SafetyCertificateOutlined,
   SettingOutlined,
   TagsOutlined,
   TeamOutlined,
@@ -66,6 +67,7 @@ const pageLabelKeys: Record<string, string> = {
   '/announcements': 'nav.announcements',
   '/upstream/sites': 'nav.sites',
   '/upstream/accounts': 'nav.accounts',
+  '/upstream/keys': 'nav.upstreamKeys',
   '/routing': 'nav.routing',
   '/keys': 'nav.keys',
   '/key-model-mappings': 'nav.keyModelMappings',
@@ -167,6 +169,7 @@ export default function AppShell() {
         children: [
           { key: '/upstream/sites', icon: <CloudServerOutlined />, label: menuLabel('/upstream/sites', t('nav.sites')) },
           { key: '/upstream/accounts', icon: <TeamOutlined />, label: menuLabel('/upstream/accounts', t('nav.accounts')) },
+          { key: '/upstream/keys', icon: <SafetyCertificateOutlined />, label: menuLabel('/upstream/keys', t('nav.upstreamKeys')) },
         ],
       },
       {

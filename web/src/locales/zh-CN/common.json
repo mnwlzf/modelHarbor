@@ -16,6 +16,7 @@
     "announcements": "公告",
     "sites": "站点",
     "accounts": "账号",
+    "upstreamKeys": "上游 Key",
     "routing": "模型池与路由",
     "keys": "分发 Key",
     "keyModelMappings": "Key 模型映射",

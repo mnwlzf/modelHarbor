@@ -9,6 +9,7 @@ const routeLoaders = {
   '/announcements': () => import('@/features/announcements/AnnouncementsPage'),
   '/upstream/accounts': () => import('@/features/upstream/AccountsPage'),
   '/upstream/sites': () => import('@/features/upstream/UpstreamPage'),
+  '/upstream/keys': () => import('@/features/upstream/UpstreamKeysPage'),
   '/routing': () => import('@/features/routing/RoutingPage'),
   '/keys': () => import('@/features/keys/KeysPage'),
   '/key-model-mappings': () => import('@/features/key-model-mappings/KeyModelMappingsPage'),

@@ -14,6 +14,7 @@ const OverviewPage = lazy(routeChunks['/']);
 const AnnouncementsPage = lazy(routeChunks['/announcements']);
 const UpstreamPage = lazy(routeChunks['/upstream/sites']);
 const AccountsPage = lazy(routeChunks['/upstream/accounts']);
+const UpstreamKeysPage = lazy(routeChunks['/upstream/keys']);
 const RoutingPage = lazy(routeChunks['/routing']);
 const KeysPage = lazy(routeChunks['/keys']);
 const KeyModelMappingsPage = lazy(routeChunks['/key-model-mappings']);
@@ -92,6 +93,7 @@ export default function App() {
                       <Route path="/upstream" element={<UpstreamRedirect />} />
                       <Route path="/upstream/sites" element={<UpstreamPage />} />
                       <Route path="/upstream/accounts" element={<AccountsPage />} />
+                      <Route path="/upstream/keys" element={<UpstreamKeysPage />} />
                       <Route path="/upstream/sites/:siteId" element={<LegacySiteRedirect />} />
                       <Route path="/routing" element={<RoutingPage />} />
                       <Route path="/keys" element={<KeysPage />} />
