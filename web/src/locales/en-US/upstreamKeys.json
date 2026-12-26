@@ -1,0 +1,83 @@
+{
+  "page": {
+    "eyebrow": "UPSTREAM · KEYS",
+    "title": "Upstream keys",
+    "lead": "Every upstream key across all sites in one table: filter by platform, and click the Rate column header to cycle the sort order. Rates use the rate window's current effective value; unknown shows — and never counts as 0. This is a read-only snapshot and changes nothing upstream.",
+    "count": "{{count}} keys",
+    "availableCount": "Available {{count}}",
+    "refreshHint": "Re-read the key-sources snapshot only; it does not sync upstream or write to the database."
+  },
+  "summary": {
+    "label": "Upstream key overview",
+    "total": "Total keys",
+    "totalHint": "Scope: every upstream key returned by the current GET /api/v1/admin/key-sources snapshot across sites and accounts, the same data as the table below; it does not change with search or platform filters. Shows — until loaded.",
+    "totalNote": "Across {{sites}} sites · {{accounts}} accounts",
+    "available": "Available keys",
+    "availableHint": "Scope: keys whose site, account and key enable chain is fully on; this only reflects the local enable chain and does not mean model, routing or health availability.",
+    "availableNote": "{{count}} disabled · enable chain on ≠ healthy",
+    "rateKnown": "Known rates",
+    "rateKnownHint": "Scope: keys with a definite value from the rate window (24h log → manual lock → snapshot → effective); unknown never counts as 0 and a real 0 is known. Independent of search and platform filters.",
+    "rateKnownNote": "{{count}} unknown",
+    "platforms": "Platforms",
+    "platformsHint": "Scope: distinct platforms present in the current data; independent of search and platform filters.",
+    "platformsEmpty": "No platforms in the current data"
+  },
+  "toolbar": {
+    "searchLabel": "Search upstream keys (name, numeric ID or platform)",
+    "searchPlaceholder": "Search key, account, site or platform",
+    "platformAria": "Filter upstream keys by platform",
+    "allPlatforms": "All platforms",
+    "showCount": "Showing {{visible}} / {{total}} keys"
+  },
+  "table": {
+    "key": "Key",
+    "account": "Account",
+    "site": "Site",
+    "platform": "Platform",
+    "modelCount": "Models",
+    "rate": "Rate",
+    "rateSortHint": "Click to cycle sorting: default → ascending → descending → default. Rates use the rate window (24h log → manual lock → snapshot → effective). Unknown rates always sort last in both directions and never count as 0; ties use site ID → account ID → key ID ascending.",
+    "rateUnknown": "Rate unknown"
+  },
+  "rate": {
+    "source": {
+      "log": "24h log",
+      "manual": "Manual lock",
+      "snapshot": "Snapshot",
+      "effective": "Effective",
+      "unknown": "Unknown"
+    }
+  },
+  "status": {
+    "available": "Available",
+    "disabled": "Disabled",
+    "availableHint": "Site, account and key are all enabled; this only means the local enable chain is fully on, not model, routing or health availability.",
+    "disabledHint": "{{reasons}}; this only means the local enable chain is not fully on, not model, routing or health availability.",
+    "reason": {
+      "site": "Site is disabled",
+      "account": "Account is disabled",
+      "key": "Key is disabled"
+    },
+    "reasonSeparator": "; "
+  },
+  "empty": {
+    "title": "No upstream keys yet",
+    "description": "The current key-sources snapshot has no upstream keys; go to Accounts to add accounts, sync upstream keys or check the sync result.",
+    "action": "Go to accounts"
+  },
+  "noMatch": {
+    "title": "No matching upstream keys",
+    "description": "Adjust the search keyword or platform filter, or clear the filters to see all upstream keys."
+  },
+  "state": {
+    "staleTitle": "Refresh failed; showing the data from the last successful read",
+    "errorPlaceholder": "Could not load; no key data to show"
+  },
+  "pager": {
+    "label": "Upstream key pagination",
+    "range": "{{start}}–{{end}} of {{total}} keys"
+  },
+  "aria": {
+    "sortHint": "The Rate column header toggles sorting: default → ascending → descending → default, synced with the rateSort URL parameter. Rates use the rate window order: 24h log → manual lock → snapshot → effective. Unknown rates always sort last in both directions and never count as 0; ties and the default order use site ID → account ID → key ID ascending."
+  }
+}

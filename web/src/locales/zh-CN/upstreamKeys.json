@@ -1,0 +1,83 @@
+{
+  "page": {
+    "eyebrow": "UPSTREAM · KEYS",
+    "title": "上游 Key",
+    "lead": "所有站点的上游 Key 汇总在一张表里：按平台筛选，点击「倍率」列头切换排序；倍率取倍率窗口当前生效值，未知显示 —、不按 0 计。只读快照，不改上游状态。",
+    "count": "{{count}} 把 Key",
+    "availableCount": "可用 {{count}}",
+    "refreshHint": "重新读取 key-sources 快照，不触发上游同步、不写库。"
+  },
+  "summary": {
+    "label": "上游 Key 概况",
+    "total": "Key 总数",
+    "totalHint": "口径：当前 GET /api/v1/admin/key-sources 快照返回的全部上游 Key 数（跨站点、账号），与下方表格同一份数据；不随搜索与平台筛选变化；未加载时显示 —。",
+    "totalNote": "跨 {{sites}} 个站点 · {{accounts}} 个账号",
+    "available": "可用 Key",
+    "availableHint": "口径：站点、账号、Key 三级启用链全开的 Key 数；只表示本地启用链，不代表模型、路由或健康。",
+    "availableNote": "{{count}} 把停用 · 启用链全开 ≠ 健康",
+    "rateKnown": "已知倍率",
+    "rateKnownHint": "口径：倍率窗口（24 小时日志 → 人工锁定 → 快照 → 实际有效）给出确定数值的 Key 数；未知不按 0 计，真实 0 计入已知。不随搜索与平台筛选变化。",
+    "rateKnownNote": "未知 {{count}} 把",
+    "platforms": "平台",
+    "platformsHint": "口径：当前数据中出现的平台去重后的数量；不随搜索与平台筛选变化。",
+    "platformsEmpty": "当前数据中暂无平台"
+  },
+  "toolbar": {
+    "searchLabel": "搜索上游 Key（名称、数字 ID 或平台）",
+    "searchPlaceholder": "搜索 Key、账号、站点或平台",
+    "platformAria": "按平台筛选上游 Key",
+    "allPlatforms": "全部平台",
+    "showCount": "显示 {{visible}} / {{total}} 把 Key"
+  },
+  "table": {
+    "key": "Key",
+    "account": "账号",
+    "site": "站点",
+    "platform": "平台",
+    "modelCount": "模型数",
+    "rate": "倍率",
+    "rateSortHint": "点击切换排序：默认 → 升序 → 降序 → 默认。倍率采用「倍率窗口」口径（24 小时日志 → 人工锁定 → 快照 → 实际有效）；未知倍率在升序与降序中都排在最后，不按 0 计；同倍率按站点 ID → 账号 ID → Key ID 升序。",
+    "rateUnknown": "倍率未知"
+  },
+  "rate": {
+    "source": {
+      "log": "24 小时日志",
+      "manual": "人工锁定",
+      "snapshot": "快照",
+      "effective": "实际有效",
+      "unknown": "未知"
+    }
+  },
+  "status": {
+    "available": "可用",
+    "disabled": "停用",
+    "availableHint": "站点、账号、Key 三级均已启用；只表示本地启用链全开，不代表模型、路由或健康。",
+    "disabledHint": "{{reasons}}；只表示本地启用链未全开，不代表模型、路由或健康。",
+    "reason": {
+      "site": "站点已停用",
+      "account": "账号已停用",
+      "key": "Key 已停用"
+    },
+    "reasonSeparator": "；"
+  },
+  "empty": {
+    "title": "还没有上游 Key",
+    "description": "当前 key-sources 快照里没有任何上游 Key；先到「账号」页添加账号、同步上游 Key 或查看同步结果。",
+    "action": "前往账号页"
+  },
+  "noMatch": {
+    "title": "没有匹配的上游 Key",
+    "description": "调整搜索关键字或平台筛选后再试；也可以清除筛选查看全部上游 Key。"
+  },
+  "state": {
+    "staleTitle": "刷新失败，当前显示上次读取的数据",
+    "errorPlaceholder": "读取失败，暂无可展示的 Key 数据"
+  },
+  "pager": {
+    "label": "上游 Key 分页",
+    "range": "第 {{start}}–{{end}} 把 / 共 {{total}} 把"
+  },
+  "aria": {
+    "sortHint": "「倍率」列可点击排序：默认 → 升序 → 降序 → 默认，与 URL 参数 rateSort 同步。倍率采用倍率窗口口径：24 小时日志 → 人工锁定 → 快照 → 实际有效。未知倍率在升序与降序中都排在最后，不按 0 计；同倍率与默认排序均按站点 ID → 账号 ID → Key ID 升序。"
+  }
+}

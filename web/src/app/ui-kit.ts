@@ -23,6 +23,7 @@ export const ROUTE_KITS: UiKitEntry[] = [
   { route: '/announcements', file: 'features/announcements/AnnouncementsPage', kit: 'antd', reason: 'Announcement chronicle with month index, inline expansion, source coverage and a local read marker.' },
   { route: '/upstream/sites', file: 'features/upstream/UpstreamPage', kit: 'antd', reason: 'Site-only upstream list with compact summary and pagination.' },
   { route: '/upstream/accounts', file: 'features/upstream/AccountsPage', kit: 'antd', reason: 'Account workbench / ledger switch with paginated upstream keys and accounts.' },
+  { route: '/upstream/keys', file: 'features/upstream/UpstreamKeysPage', kit: 'antd', reason: 'Read-only upstream key overview with platform filter and rate-column sorting.' },
   { route: '/routing', file: 'features/routing/RoutingPage', kit: 'antd', reason: 'Route Tower and Pool Atlas cockpit; retained route-management drawer uses antd forms.' },
   { route: '/keys', file: 'features/keys/KeysPage', kit: 'antd', reason: 'Data-dense distribution key table and policy form.' },
   { route: '/key-model-mappings', file: 'features/key-model-mappings/KeyModelMappingsPage', kit: 'antd', reason: 'KeyScope workspace: paginated key rail, server-paginated mapping table and target-picker drawer.' },

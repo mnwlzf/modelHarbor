@@ -16,6 +16,7 @@
     "announcements": "Announcements",
     "sites": "Sites",
     "accounts": "Accounts",
+    "upstreamKeys": "Upstream keys",
     "routing": "Model pools and routes",
     "keys": "Distribution keys",
     "keyModelMappings": "Key model mapping",
