@@ -292,7 +292,9 @@
 .mp-account {
   position: relative;
   display: flex;
-  flex: 1 1 auto;
+  /* Grow to fill a short account panel, but never shrink below its real
+     content height: the outer .mp is the vertical scroll container. */
+  flex: 1 0 auto;
   flex-direction: column;
   min-width: 0;
   padding: 16px 18px 11px;
@@ -391,7 +393,7 @@
 
 .mp-line {
   display: flex;
-  flex: 1 1 auto;
+  flex: 1 0 auto;
   align-items: center;
   min-width: 0;
   min-height: 0;

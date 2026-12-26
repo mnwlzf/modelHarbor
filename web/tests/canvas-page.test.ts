@@ -641,6 +641,8 @@ test('FR-UI-044: the 模型全流程 tab is one shared real-time pipeline per ac
   assert.match(cssRule(pipelineCss, '.mp'), /background-color:\s*var\(--mp-bg-deep\)/);
   assert.match(cssRule(pipelineCss, '.mp-orb-ring'), /conic-gradient/);
   assert.match(cssRule(pipelineCss, '.mp-chip'), /border-radius:\s*999px/);
+  assert.match(cssRule(pipelineCss, '.mp-account'), /flex:\s*1 0 auto/, 'the focused account must grow with its content so the board can scroll vertically');
+  assert.match(cssRule(pipelineCss, '.mp-line'), /flex:\s*1 0 auto/, 'the shared line must never be squeezed and clipped by a short viewport');
   assert.equal(pipelineCss.includes('[data-theme='), false, 'the command-center board is always dark and does not switch with the console theme');
   assert.match(pipelineCss, /@media \(prefers-reduced-motion: reduce\)[\s\S]*?transition:\s*none !important/);
   for (const language of ['zh-CN', 'en-US'] as const) {
