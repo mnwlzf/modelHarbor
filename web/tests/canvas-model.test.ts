@@ -5,6 +5,7 @@ import {
   CANVAS_SITE_PROBE_BUDGET_PER_HOUR,
   CANVAS_STATE_IDS,
   buildCanvasModel,
+  canvasSiteProbeBudget,
 } from '../src/features/probe-canvas/canvas-model.ts';
 import type { CanvasModel } from '../src/features/probe-canvas/canvas-contract.ts';
 import type {
@@ -33,6 +34,13 @@ type TestLedger = Omit<ProbeFlowLedger, 'probes'> & {
 
 const SETTINGS: ProbeSettings = {
   trafficDelayMinutes: 10,
+  activeEnabled: true,
+  activeIntervalSeconds: 15,
+  activeConcurrency: 3,
+  activeTimeoutSeconds: 45,
+  activeSiteRatePerMinute: 2,
+  activeSiteRatePerHour: 30,
+  activeValidityHours: 24,
   firstEnabled: true,
   firstIntervalSeconds: 2,
   firstConcurrency: 2,
@@ -1168,4 +1176,54 @@ test('site budgets expose per-site real usage; absent usage is unknown and never
     withUsage.flows?.find((flow) => flow.siteId === 1)?.itemsFor.gates.budget?.length,
     'scoped gate budget count must match scoped items',
   );
+});
+
+test('FR-POOL-047: canvas site budget follows settings.activeSiteRatePerHour with a 30/h legacy fallback', () => {
+  const usage = [
+    { siteId: 1, minuteUsed: 0, hourUsed: 45 },
+    { siteId: 2, minuteUsed: 0, hourUsed: 44 },
+  ];
+  const generous = buildCanvasModel(
+    { ...normalLedger(), settings: { ...SETTINGS, activeSiteRatePerHour: 45 }, siteProbeUsage: usage } as TestLedger,
+    makeKeySources(),
+  );
+  assert.ok((generous.siteBudgets ?? []).every((budget) => budget.hourBudget === 45));
+  const site1 = generous.siteBudgets?.find((budget) => budget.siteId === 1);
+  const site2 = generous.siteBudgets?.find((budget) => budget.siteId === 2);
+  assert.equal(site1?.hourUsed, 45);
+  assert.equal(site1?.full, true, '45/45 is full under the draft cap');
+  assert.equal(site2?.hourUsed, 44);
+  assert.equal(site2?.full, false, '44/45 stays open although it was above the old 30 cap');
+  // The gate state uses the same threshold: site 2's due rows are not budget-blocked at 44/45.
+  const budgetBlocked = (model: CanvasModel, siteId: number): number =>
+    (model.flows ?? [])
+      .filter((flow) => flow.siteId === siteId)
+      .reduce(
+        (sum, flow) =>
+          sum + (flow.nodes.find((node) => node.id === 'gates')?.states.find((state) => state.id === 'budget')?.count ?? 0),
+        0,
+      );
+  assert.equal(budgetBlocked(generous, 2), 0);
+
+  const tight = buildCanvasModel(
+    {
+      ...normalLedger(),
+      settings: { ...SETTINGS, activeSiteRatePerHour: 10 },
+      siteProbeUsage: [{ siteId: 2, minuteUsed: 0, hourUsed: 10 }],
+    } as TestLedger,
+    makeKeySources(),
+  );
+  const tightRow = tight.siteBudgets?.find((budget) => budget.siteId === 2);
+  assert.equal(tightRow?.hourBudget, 10);
+  assert.equal(tightRow?.hourUsed, 10);
+  assert.equal(tightRow?.full, true);
+  assert.ok(budgetBlocked(tight, 2) > 0, 'the tighter draft cap turns site 2 due rows into budget blocks');
+
+  // Legacy snapshots predate activeSiteRatePerHour; invalid/zero values are not settings.
+  assert.equal(canvasSiteProbeBudget({ settings: SETTINGS }), 30);
+  const legacy = { ...SETTINGS } as Partial<ProbeSettings>;
+  delete legacy.activeSiteRatePerHour;
+  assert.equal(canvasSiteProbeBudget({ settings: legacy as ProbeSettings }), 30);
+  assert.equal(canvasSiteProbeBudget({ settings: { ...SETTINGS, activeSiteRatePerHour: 0 } }), 30);
+  assert.equal(canvasSiteProbeBudget({ settings: { ...SETTINGS, activeSiteRatePerHour: 120 } }), 120);
 });

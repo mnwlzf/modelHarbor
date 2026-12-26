@@ -241,6 +241,64 @@ func TestListSiteProbeUsageWindowBoundaryAndZero(t *testing.T) {
 	}
 }
 
+// FR-POOL-038：首探每 Key 今日用量只聚合 at >= since 的 kind='daily' 且 origin='token:<id>' 的记录，
+// 同一 Key 多条求和、按 tokenId 升序；非 daily、非 token origin 与窗口外的记录都不计。
+func TestListFirstKeyDayUsageAggregatesDailyTokenReads(t *testing.T) {
+	store, token := openProbeSettingsStore(t)
+	ctx := context.Background()
+	second, err := store.CreateToken(ctx, domain.UpstreamToken{
+		AccountID: token.AccountID, Name: "key-2", Credential: "x", Enabled: true,
+	})
+	if err != nil {
+		t.Fatalf("create second token: %v", err)
+	}
+	since := time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC)
+	tokenOrigin := "token:" + strconv.FormatInt(token.ID, 10)
+	secondOrigin := "token:" + strconv.FormatInt(second.ID, 10)
+	reads := []struct {
+		origin string
+		kind   string
+		at     time.Time
+		count  int
+	}{
+		{tokenOrigin, "daily", since.Add(30 * time.Second), 2},
+		{tokenOrigin, "daily", since.Add(10 * time.Minute), 3},
+		{tokenOrigin, "daily", since, 1},                          // 恰好 since 边界：包含
+		{tokenOrigin, "daily", since.Add(-time.Millisecond), 100}, // 窗口外（昨日）：不计
+		{tokenOrigin, "probe", since.Add(time.Minute), 7},         // 非 daily：不计
+		{secondOrigin, "daily", since.Add(time.Hour), 4},
+		{secondOrigin, "daily", since.Add(-time.Minute), 40}, // 窗口外：不计
+		{"site:1", "daily", since.Add(time.Minute), 50},      // 非 token origin：不计
+		{"account:1", "daily", since.Add(time.Minute), 60},   // 非 token origin：不计
+	}
+	for _, r := range reads {
+		if err := store.AddFirstRead(ctx, r.origin, r.kind, r.at, r.count); err != nil {
+			t.Fatalf("add first read: %v", err)
+		}
+	}
+
+	got, err := store.ListFirstKeyDayUsage(ctx, since)
+	if err != nil {
+		t.Fatalf("list first key day usage: %v", err)
+	}
+	want := []ProbeLedgerTokenUsage{
+		{TokenID: token.ID, DayUsed: 6},
+		{TokenID: second.ID, DayUsed: 4},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("firstKeyUsage = %+v, want %+v", got, want)
+	}
+
+	// 没有记录时返回非 nil 空切片，调用方可直接序列化为 []。
+	empty, err := store.ListFirstKeyDayUsage(ctx, since.Add(24*time.Hour))
+	if err != nil {
+		t.Fatalf("list empty first key day usage: %v", err)
+	}
+	if empty == nil || len(empty) != 0 {
+		t.Fatalf("empty firstKeyUsage = %#v, want non-nil empty slice", empty)
+	}
+}
+
 // FR-POOL-034：tokenConfigs 覆盖所有 model_pool_config 行并保留/归一完整 config。
 func TestListAllPoolConfigsNormalizesAndCoversAllRows(t *testing.T) {
 	store, token := openProbeSettingsStore(t)

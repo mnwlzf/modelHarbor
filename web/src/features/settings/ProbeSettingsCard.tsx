@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   App,
@@ -15,13 +15,18 @@ import { useTranslation } from 'react-i18next';
 import { api } from '@/api/endpoints';
 import type { ProbeSettings } from '@/api/types';
 import { errorText } from '@/lib/errors';
+import { mergeProbeDraft, normalizeProbeSettings } from './probe-simulation';
+import { ProbeSimulationPanel } from './ProbeSimulationPanel';
 import { SettingsCard } from './SettingsCard';
 import { SettingsErrorAlert } from './SettingsErrorAlert';
+import './ProbeSettingsCard.css';
 
 export const PROBE_SETTINGS_QUERY_KEY = ['settings', 'probe'] as const;
+export const PROBE_LEDGER_QUERY_KEY = ['probe-flow-ledger'] as const;
+export const PROBE_KEY_SOURCES_QUERY_KEY = ['key-sources'] as const;
 
 type ProbeFormValues = ProbeSettings;
-type NumericProbeField = Exclude<keyof ProbeSettings, 'firstEnabled'>;
+type NumericProbeField = Exclude<keyof ProbeSettings, 'firstEnabled' | 'activeEnabled'>;
 
 interface NumberFieldSpec {
   name: NumericProbeField;
@@ -32,32 +37,60 @@ interface NumberFieldSpec {
   max: number;
 }
 
-// FR-POOL-038/039: global probe strategy. Active probing keeps only the traffic delay
-// window; the first-probe queue owns its own cadence, budget, lease and evidence lifetime.
+// FR-POOL-038/039/047 + FR-UI-043: both probe queues are configured here. The
+// active queue owns cadence/concurrency/timeout/site rates/validity plus the
+// traffic-delay window; the independent first queue keeps its own first* set.
+// The right-hand projection is computed from the live ledger snapshot + draft.
 export function ProbeSettingsCard() {
   const { t } = useTranslation(['settings', 'common']);
   const { message } = App.useApp();
   const queryClient = useQueryClient();
   const [form] = Form.useForm<ProbeFormValues>();
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [draftValues, setDraftValues] = useState<Partial<ProbeSettings>>({});
 
   const probeQuery = useQuery({
     queryKey: PROBE_SETTINGS_QUERY_KEY,
     queryFn: api.probeSettings,
   });
+  // Same cache keys as the canvas / ledger tabs so the projection is based on the
+  // one shared read-only snapshot and refreshes on the same cadence.
+  const ledgerQuery = useQuery({
+    queryKey: PROBE_LEDGER_QUERY_KEY,
+    queryFn: api.probeFlowLedger,
+    refetchInterval: 30_000,
+  });
+  const keySourcesQuery = useQuery({
+    queryKey: PROBE_KEY_SOURCES_QUERY_KEY,
+    queryFn: api.keySources,
+  });
 
   useEffect(() => {
     if (!probeQuery.data) return;
     form.setFieldsValue(probeQuery.data);
+    setDraftValues(probeQuery.data);
   }, [form, probeQuery.data]);
+
+  const saved = useMemo(
+    () => (probeQuery.data ? normalizeProbeSettings(probeQuery.data) : undefined),
+    [probeQuery.data],
+  );
+  const draft = useMemo(
+    () => (saved ? mergeProbeDraft(saved, draftValues) : undefined),
+    [saved, draftValues],
+  );
+  const dirty = Boolean(saved && draft && JSON.stringify(saved) !== JSON.stringify(draft));
 
   const save = useMutation<ProbeSettings, unknown, ProbeFormValues>({
     mutationFn: (input) => api.updateProbeSettings(input),
     onSuccess: (data) => {
       setSaveError(null);
       form.setFieldsValue(data);
+      setDraftValues(data);
+      queryClient.setQueryData(PROBE_SETTINGS_QUERY_KEY, data);
       void message.success(t('probe.saveSuccess'));
       void queryClient.invalidateQueries({ queryKey: PROBE_SETTINGS_QUERY_KEY });
+      void queryClient.invalidateQueries({ queryKey: PROBE_LEDGER_QUERY_KEY });
     },
     onError: (error) => {
       // FR-I18N-006: 400 invalid_probe_settings is mapped through errorText(), never raw server prose.
@@ -70,9 +103,64 @@ export function ProbeSettingsCard() {
     save.mutate(values);
   };
 
+  const resetDraft = () => {
+    if (!saved) return;
+    form.setFieldsValue(saved);
+    setDraftValues(saved);
+    setSaveError(null);
+  };
+
   const pending = save.isPending;
 
   const activeFields: NumberFieldSpec[] = [
+    {
+      name: 'activeIntervalSeconds',
+      label: t('probe.fields.activeIntervalSeconds.label'),
+      help: t('probe.fields.activeIntervalSeconds.help'),
+      unit: t('probe.unit.seconds'),
+      min: 1,
+      max: 300,
+    },
+    {
+      name: 'activeConcurrency',
+      label: t('probe.fields.activeConcurrency.label'),
+      help: t('probe.fields.activeConcurrency.help'),
+      unit: t('probe.unit.concurrency'),
+      min: 1,
+      max: 16,
+    },
+    {
+      name: 'activeTimeoutSeconds',
+      label: t('probe.fields.activeTimeoutSeconds.label'),
+      help: t('probe.fields.activeTimeoutSeconds.help'),
+      unit: t('probe.unit.seconds'),
+      min: 5,
+      max: 120,
+    },
+    {
+      name: 'activeSiteRatePerMinute',
+      label: t('probe.fields.activeSiteRatePerMinute.label'),
+      help: t('probe.fields.activeSiteRatePerMinute.help'),
+      unit: t('probe.unit.times'),
+      min: 1,
+      max: 60,
+    },
+    {
+      name: 'activeSiteRatePerHour',
+      label: t('probe.fields.activeSiteRatePerHour.label'),
+      help: t('probe.fields.activeSiteRatePerHour.help'),
+      unit: t('probe.unit.times'),
+      min: 1,
+      max: 1000,
+    },
+    {
+      name: 'activeValidityHours',
+      label: t('probe.fields.activeValidityHours.label'),
+      help: t('probe.fields.activeValidityHours.help'),
+      unit: t('probe.unit.hours'),
+      min: 1,
+      max: 720,
+    },
     {
       name: 'trafficDelayMinutes',
       label: t('probe.fields.trafficDelayMinutes.label'),
@@ -174,15 +262,25 @@ export function ProbeSettingsCard() {
     },
   ];
 
+  const hourlyMinuteOf: Partial<Record<NumericProbeField, NumericProbeField>> = {
+    activeSiteRatePerHour: 'activeSiteRatePerMinute',
+    firstSiteRatePerHour: 'firstSiteRatePerMinute',
+  };
+
   const renderNumberField = (field: NumberFieldSpec) => {
-    const hourlyField = field.name === 'firstSiteRatePerHour';
+    const minuteField = hourlyMinuteOf[field.name];
+    const hourlyMessage =
+      field.name === 'activeSiteRatePerHour'
+        ? t('probe.activeHourlyBelowMinute')
+        : t('probe.hourlyBelowMinute');
     return (
       <Form.Item
         key={field.name}
+        className="mh-probe-field"
         label={field.label}
         name={field.name}
         extra={field.help}
-        dependencies={hourlyField ? ['firstSiteRatePerMinute'] : undefined}
+        dependencies={minuteField ? [minuteField] : undefined}
         rules={[
           { required: true, message: t('common:validation.required') },
           {
@@ -191,13 +289,13 @@ export function ProbeSettingsCard() {
             max: field.max,
             message: t('common:validation.range', { min: field.min, max: field.max }),
           },
-          ...(hourlyField
+          ...(minuteField
             ? [
                 {
                   validator: async (_rule: unknown, value: number | undefined) => {
-                    const perMinute = form.getFieldValue('firstSiteRatePerMinute') as number | undefined;
+                    const perMinute = form.getFieldValue(minuteField) as number | undefined;
                     if (typeof value !== 'number' || typeof perMinute !== 'number') return;
-                    if (value < perMinute) throw new Error(t('probe.hourlyBelowMinute'));
+                    if (value < perMinute) throw new Error(hourlyMessage);
                   },
                 },
               ]
@@ -215,6 +313,11 @@ export function ProbeSettingsCard() {
     );
   };
 
+  const retrySimulation = () => {
+    void ledgerQuery.refetch();
+    void keySourcesQuery.refetch();
+  };
+
   return (
     <Flex vertical gap="small">
       {probeQuery.isLoading ? (
@@ -227,36 +330,52 @@ export function ProbeSettingsCard() {
           onRetry={() => void probeQuery.refetch()}
           retrying={probeQuery.isFetching}
         />
-      ) : probeQuery.data ? (
+      ) : probeQuery.data && saved && draft ? (
         <Form<ProbeFormValues>
           form={form}
           layout="vertical"
           disabled={pending}
           onFinish={submit}
+          onValuesChange={(_changed, all) => setDraftValues(all as Partial<ProbeSettings>)}
+          className="mh-probe-form"
         >
-          <Flex vertical gap="small">
-            <SettingsCard
-              title={t('probe.active.title')}
-              description={t('probe.active.description')}
-            >
+          <div className="mh-probe-layout">
+            <div className="mh-probe-form-col">
               <Flex vertical gap="small">
-                {activeFields.map(renderNumberField)}
-              </Flex>
-            </SettingsCard>
-            <SettingsCard
-              title={t('probe.first.title')}
-              description={t('probe.first.description')}
-            >
-              <Flex vertical gap="small">
-                <Form.Item
-                  label={t('probe.fields.firstEnabled.label')}
-                  name="firstEnabled"
-                  valuePropName="checked"
-                  extra={t('probe.fields.firstEnabled.help')}
+                <SettingsCard
+                  title={t('probe.active.title')}
+                  description={t('probe.active.description')}
                 >
-                  <Switch />
-                </Form.Item>
-                {firstFields.map(renderNumberField)}
+                  <div className="mh-probe-field-grid">
+                    <Form.Item
+                      className="mh-probe-field mh-probe-field-switch"
+                      label={t('probe.fields.activeEnabled.label')}
+                      name="activeEnabled"
+                      valuePropName="checked"
+                      extra={t('probe.fields.activeEnabled.help')}
+                    >
+                      <Switch />
+                    </Form.Item>
+                    {activeFields.map(renderNumberField)}
+                  </div>
+                </SettingsCard>
+                <SettingsCard
+                  title={t('probe.first.title')}
+                  description={t('probe.first.description')}
+                >
+                  <div className="mh-probe-field-grid">
+                    <Form.Item
+                      className="mh-probe-field mh-probe-field-switch"
+                      label={t('probe.fields.firstEnabled.label')}
+                      name="firstEnabled"
+                      valuePropName="checked"
+                      extra={t('probe.fields.firstEnabled.help')}
+                    >
+                      <Switch />
+                    </Form.Item>
+                    {firstFields.map(renderNumberField)}
+                  </div>
+                </SettingsCard>
                 {saveError ? (
                   <Alert
                     type="error"
@@ -265,14 +384,28 @@ export function ProbeSettingsCard() {
                     description={saveError}
                   />
                 ) : null}
-                <Form.Item>
+                <div className="mh-probe-savebar">
                   <Button type="primary" htmlType="submit" loading={pending} disabled={pending}>
                     {t('probe.save')}
                   </Button>
-                </Form.Item>
+                  <Button onClick={resetDraft} disabled={pending || !dirty}>
+                    {t('probe.reset')}
+                  </Button>
+                </div>
               </Flex>
-            </SettingsCard>
-          </Flex>
+            </div>
+            <div className="mh-probe-sim-col">
+              <ProbeSimulationPanel
+                ledger={ledgerQuery.data}
+                keySources={keySourcesQuery.data}
+                draft={draft}
+                dirty={dirty}
+                loading={ledgerQuery.isLoading || keySourcesQuery.isLoading}
+                error={ledgerQuery.error ?? keySourcesQuery.error}
+                onRetry={retrySimulation}
+              />
+            </div>
+          </div>
         </Form>
       ) : (
         <SettingsCard title={t('probe.first.title')}>

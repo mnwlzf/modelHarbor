@@ -1,0 +1,101 @@
+/* FR-UI-043: two-queue probe strategy form with a live projection column. */
+
+.mh-probe-form {
+  min-width: 0;
+}
+
+.mh-probe-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(350px, 410px);
+  align-items: start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.mh-probe-form-col,
+.mh-probe-sim-col {
+  min-width: 0;
+}
+
+.mh-probe-field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 16px;
+  min-width: 0;
+}
+
+.mh-probe-field.ant-form-item {
+  min-width: 0;
+  margin-bottom: 12px;
+}
+
+.mh-probe-field-switch.ant-form-item {
+  grid-column: 1 / -1;
+  margin-bottom: 10px;
+}
+
+.mh-probe-field .ant-form-item-label {
+  padding-bottom: 3px;
+}
+
+.mh-probe-field .ant-form-item-label > label {
+  height: auto;
+  color: var(--mh-text);
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.mh-probe-field .ant-form-item-extra {
+  min-height: 0;
+  margin-top: 3px;
+  color: var(--mh-text-tertiary);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.mh-probe-field .ant-input-number-group-wrapper,
+.mh-probe-field .ant-input-number {
+  width: 100%;
+}
+
+.mh-probe-field-switch .ant-form-item-control-input {
+  min-height: 30px;
+}
+
+.mh-probe-savebar {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--mh-border);
+  border-radius: var(--mh-radius-lg);
+  background: var(--mh-bg-container);
+  box-shadow: 0 -8px 20px color-mix(in srgb, var(--mh-bg-page, var(--mh-bg-sunken)) 70%, transparent);
+}
+
+@media (max-width: 1199px) {
+  .mh-probe-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mh-probe-savebar {
+    position: static;
+  }
+}
+
+@media (max-width: 680px) {
+  .mh-probe-field-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mh-probe-form * {
+    transition: none !important;
+  }
+}

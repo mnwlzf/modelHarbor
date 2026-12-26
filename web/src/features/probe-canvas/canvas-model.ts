@@ -57,8 +57,9 @@ export const CANVAS_STATE_IDS = {
 } as const;
 
 /**
- * FR-POOL-010: active probes share a fixed 30 reads/hour per site budget
- * (`modelpool.DefaultSiteRatePerHour`). It is a spec constant, not a setting.
+ * FR-POOL-010 / FR-POOL-047: fallback hourly site budget for active probing.
+ * New snapshots carry the effective value in `settings.activeSiteRatePerHour`;
+ * old snapshots without it keep the historical 30 reads/hour default.
  */
 export const CANVAS_SITE_PROBE_BUDGET_PER_HOUR = 30;
 
@@ -77,6 +78,12 @@ export interface CanvasSiteProbeUsageRow {
 type CanvasLedger = ProbeFlowLedger & {
   siteProbeUsage?: readonly CanvasSiteProbeUsageRow[] | null;
 };
+
+/** Effective active-probe site hour budget from the snapshot settings, with legacy fallback. */
+export function canvasSiteProbeBudget(ledger: Pick<ProbeFlowLedger, 'settings'>): number {
+  const configured = finiteNumber((ledger.settings as Partial<ProbeFlowLedger['settings']> | undefined)?.activeSiteRatePerHour);
+  return configured !== null && configured > 0 ? Math.floor(configured) : CANVAS_SITE_PROBE_BUDGET_PER_HOUR;
+}
 
 export interface CanvasModelOptions {
   /** Snapshot instant for all due/expired/backoff judgments. Default: `ledger.generatedAt`. */
@@ -838,6 +845,7 @@ function buildSingleCanvasModel(
   const ctx = buildFormatContext(at, options.timeZone, options.locale);
   const base = buildLedgerModel(ledger, keySources);
   const tokens = buildTokenIndex(keySources);
+  const siteHourBudget = canvasSiteProbeBudget(ledger);
 
   // Active-probe site budget usage. Absent / incomplete -> unknown, never 0.
   const rawUsage = (ledger as CanvasLedger).siteProbeUsage;
@@ -874,7 +882,7 @@ function buildSingleCanvasModel(
   if (budgetKnown) {
     for (const record of dueRecords) {
       const used = usageBySite.get(record.siteId as number) ?? 0;
-      record.budget = used >= CANVAS_SITE_PROBE_BUDGET_PER_HOUR ? 'full' : 'open';
+      record.budget = used >= siteHourBudget ? 'full' : 'open';
     }
   }
   for (const record of records) record.item.meta = evidenceMeta(record, budgetKnown);
@@ -947,7 +955,7 @@ function buildSingleCanvasModel(
         label: 'Site hour budget full',
         tone: 'danger',
         description: budgetKnown
-          ? 'A due recheck or recovery should run, but the site 30-per-hour budget is used up.'
+          ? `A due recheck or recovery should run, but the site ${siteHourBudget}-per-hour budget is used up.`
           : 'Active-probe site hour budget usage is not in this snapshot; this is unknown, not 0.',
       },
       {
@@ -1004,8 +1012,8 @@ function buildSingleCanvasModel(
     metricUnit: budgetKnown ? 'blocked by budget' : 'budget usage unknown',
     headline: budgetKnown
       ? `budget blocks ${formatCount(budgetCount)}` +
-        (fullSites(usageBySite) > 0
-          ? `${SEP}${formatCount(fullSites(usageBySite))} sites at cap`
+        (fullSites(usageBySite, siteHourBudget) > 0
+          ? `${SEP}${formatCount(fullSites(usageBySite, siteHourBudget))} sites at cap`
           : '')
       : 'budget blocks unknown (no active-probe site usage in snapshot)',
     caption: budgetKnown
@@ -1175,6 +1183,7 @@ function collectSiteBudgets(
   ledger: ProbeFlowLedger,
   scopes: readonly FlowScope[],
 ): CanvasSiteBudget[] {
+  const hourBudget = canvasSiteProbeBudget(ledger);
   const usage = new Map<number, number>();
   const raw = (ledger as CanvasLedger).siteProbeUsage;
   if (Array.isArray(raw)) {
@@ -1194,8 +1203,8 @@ function collectSiteBudgets(
       siteId,
       siteName,
       hourUsed,
-      hourBudget: CANVAS_SITE_PROBE_BUDGET_PER_HOUR,
-      full: hourUsed === null ? null : hourUsed >= CANVAS_SITE_PROBE_BUDGET_PER_HOUR,
+      hourBudget,
+      full: hourUsed === null ? null : hourUsed >= hourBudget,
     };
   });
 }
@@ -1235,10 +1244,10 @@ export function buildCanvasModel(
   return model;
 }
 
-function fullSites(usageBySite: Map<number, number>): number {
+function fullSites(usageBySite: Map<number, number>, hourBudget: number): number {
   let count = 0;
   for (const used of usageBySite.values()) {
-    if (used >= CANVAS_SITE_PROBE_BUDGET_PER_HOUR) count += 1;
+    if (used >= hourBudget) count += 1;
   }
   return count;
 }

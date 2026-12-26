@@ -46,6 +46,23 @@ type ProbeSettings struct {
 	FirstMaxOutputTokens int `json:"firstMaxOutputTokens"`
 	// FirstValidityHours 是首探通过后的健康证据有效期（小时）。
 	FirstValidityHours int `json:"firstValidityHours"`
+
+	// ActiveEnabled 关闭后主动探测 worker 不再规划/执行任何探针（含定向人工复测），
+	// 但既有维护（Maintain）与清理仍照常执行；关闭后不出网探测。
+	ActiveEnabled bool `json:"activeEnabled"`
+	// ActiveIntervalSeconds 是主动探测循环的扫描节拍（秒）；每轮结束后按当前值新建 timer。
+	ActiveIntervalSeconds int `json:"activeIntervalSeconds"`
+	// ActiveConcurrency 是主动探测一轮内的进程内并发上限。
+	ActiveConcurrency int `json:"activeConcurrency"`
+	// ActiveTimeoutSeconds 是主动探测单次访问超时（秒）。
+	ActiveTimeoutSeconds int `json:"activeTimeoutSeconds"`
+	// ActiveSiteRatePerMinute / ActiveSiteRatePerHour 是主动探测（非 manual 档）的站点同源上限。
+	ActiveSiteRatePerMinute int `json:"activeSiteRatePerMinute"`
+	ActiveSiteRatePerHour   int `json:"activeSiteRatePerHour"`
+	// ActiveValidityHours 是主动探测通过后的健康证据有效期（小时）；
+	// 真实成功流量续期同一 (Key, 模型, 协议) 的 passed 行也使用这个全局值。
+	// per-key 的 probeValidityHours 仍保存/展示，但不再驱动调度。
+	ActiveValidityHours int `json:"activeValidityHours"`
 }
 
 // 探测策略的取值范围（FR-POOL-038 参数表）。越界由管理面明确拒绝（invalid_probe_settings）。
@@ -84,24 +101,49 @@ const (
 
 	ProbeFirstValidityMin = 1
 	ProbeFirstValidityMax = 720
+
+	ProbeActiveIntervalMin = 1
+	ProbeActiveIntervalMax = 300
+
+	ProbeActiveConcurrencyMin = 1
+	ProbeActiveConcurrencyMax = 16
+
+	ProbeActiveTimeoutMin = 5
+	ProbeActiveTimeoutMax = 120
+
+	ProbeActiveRatePerMinuteMin = 1
+	ProbeActiveRatePerMinuteMax = 60
+
+	ProbeActiveRatePerHourMin = 1
+	ProbeActiveRatePerHourMax = 1000
+
+	ProbeActiveValidityMin = 1
+	ProbeActiveValidityMax = 720
 )
 
 // DefaultProbeSettings 是未保存任何设置时的默认值。
 func DefaultProbeSettings() ProbeSettings {
 	return ProbeSettings{
-		TrafficDelayMinutes:    10,
-		FirstEnabled:           true,
-		FirstIntervalSeconds:   2,
-		FirstConcurrency:       2,
-		FirstTimeoutSeconds:    45,
-		FirstSiteRatePerMinute: 4,
-		FirstSiteRatePerHour:   60,
-		FirstKeyDailyLimit:     0,
-		FirstQueueTTLHours:     24,
-		FirstMaxAttempts:       3,
-		FirstRetryDelayMinutes: 10,
-		FirstMaxOutputTokens:   32,
-		FirstValidityHours:     24,
+		TrafficDelayMinutes:     10,
+		FirstEnabled:            true,
+		FirstIntervalSeconds:    2,
+		FirstConcurrency:        2,
+		FirstTimeoutSeconds:     45,
+		FirstSiteRatePerMinute:  4,
+		FirstSiteRatePerHour:    60,
+		FirstKeyDailyLimit:      0,
+		FirstQueueTTLHours:      24,
+		FirstMaxAttempts:        3,
+		FirstRetryDelayMinutes:  10,
+		FirstMaxOutputTokens:    32,
+		FirstValidityHours:      24,
+		ActiveEnabled:           true,
+		ActiveIntervalSeconds:   15,
+		ActiveConcurrency:       3,
+		ActiveTimeoutSeconds:    45,
+		ActiveSiteRatePerMinute: 2,
+		ActiveSiteRatePerHour:   30,
+		ActiveValidityHours:     24,
 	}
 }
 

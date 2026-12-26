@@ -660,8 +660,11 @@ func TestSiteRateGateBlocksProbing(t *testing.T) {
 	h := newHarness(t, server.URL, Options{})
 	h.setPoolConfig(t, func(cfg *domain.ModelPoolConfig) {
 		cfg.Protocols = []string{domain.ProtocolChat}
-		cfg.ProbeRatePerMinute = 1
+		// per-key 的 probeRatePerMinute 仍保存/展示，但不再驱动主动调度：
+		// 这里故意放宽到 60，闸门只认全局 activeSiteRatePerMinute=1。
+		cfg.ProbeRatePerMinute = 60
 	})
+	h.setProbeSettings(t, func(s *domain.ProbeSettings) { s.ActiveSiteRatePerMinute = 1 })
 	past := h.clock.Now().Add(-time.Minute)
 	h.seedActiveProbe(t, domain.Probe{
 		Model: "gpt-test", Protocol: domain.ProtocolChat, Status: domain.ProbeRetry, NextAt: &past,
@@ -673,7 +676,7 @@ func TestSiteRateGateBlocksProbing(t *testing.T) {
 	h.run(t)
 
 	if got := h.adapter.callCount(); got != 0 {
-		t.Fatalf("site rate gate must block probing, got %d calls", got)
+		t.Fatalf("activeSiteRatePerMinute gate must block probing, got %d calls", got)
 	}
 	probe, err := h.store.GetProbe(context.Background(), h.token.ID, "gpt-test", domain.ProtocolChat)
 	if err != nil {

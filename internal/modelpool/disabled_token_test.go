@@ -66,7 +66,7 @@ func TestDisabledTokenIsRecheckedBeforeProbe(t *testing.T) {
 
 	// task.token 仍是计划时的启用快照；执行前必须重读数据库。
 	activeTask := probeTask{
-		token: h.token, site: h.site, cfg: domain.DefaultModelPoolConfig(),
+		token: h.token, site: h.site,
 		probe: domain.Probe{
 			TokenID: h.token.ID, Model: "m1", Protocol: domain.ProtocolChat,
 			Owner: domain.ProbeOwnerActive, Status: domain.ProbePending,

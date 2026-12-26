@@ -70,6 +70,75 @@ func TestProbeSettingsDefaultsAndRoundTrip(t *testing.T) {
 	}
 }
 
+// 旧库只保存了旧 JSON（没有 active* 字段）时：在默认值上解码，新字段保留默认值，
+// 旧字段按保存值读回；显式保存的新字段（含 false/0 之外的合法值）正常往返。
+func TestGetProbeSettingsLegacyJSONKeepsActiveDefaults(t *testing.T) {
+	store, _ := openProbeSettingsStore(t)
+	ctx := context.Background()
+	// 旧版本写出的完整旧 JSON：只有 trafficDelayMinutes + first* 字段。
+	legacy := `{"trafficDelayMinutes":0,"firstEnabled":false,"firstIntervalSeconds":7,` +
+		`"firstConcurrency":4,"firstTimeoutSeconds":30,"firstSiteRatePerMinute":5,` +
+		`"firstSiteRatePerHour":70,"firstKeyDailyLimit":9,"firstQueueTtlHours":12,` +
+		`"firstMaxAttempts":4,"firstRetryDelayMinutes":11,"firstMaxOutputTokens":16,"firstValidityHours":48}`
+	if _, err := store.db.ExecContext(ctx,
+		`INSERT INTO probe_settings(id, settings, updated_at) VALUES(1, ?, ?)
+		 ON CONFLICT(id) DO UPDATE SET settings=excluded.settings`, legacy, nowString()); err != nil {
+		t.Fatalf("seed legacy probe settings: %v", err)
+	}
+
+	got, err := store.GetProbeSettings(ctx)
+	if err != nil {
+		t.Fatalf("get legacy probe settings: %v", err)
+	}
+	want := domain.DefaultProbeSettings()
+	want.TrafficDelayMinutes = 0
+	want.FirstEnabled = false
+	want.FirstIntervalSeconds = 7
+	want.FirstConcurrency = 4
+	want.FirstTimeoutSeconds = 30
+	want.FirstSiteRatePerMinute = 5
+	want.FirstSiteRatePerHour = 70
+	want.FirstKeyDailyLimit = 9
+	want.FirstQueueTTLHours = 12
+	want.FirstMaxAttempts = 4
+	want.FirstRetryDelayMinutes = 11
+	want.FirstMaxOutputTokens = 16
+	want.FirstValidityHours = 48
+	// 旧 JSON 缺失的 active* 字段必须保留默认值（不是零值）。
+	if got != want {
+		t.Fatalf("legacy settings decode = %+v, want %+v", got, want)
+	}
+	if !got.ActiveEnabled || got.ActiveIntervalSeconds != 15 || got.ActiveConcurrency != 3 ||
+		got.ActiveTimeoutSeconds != 45 || got.ActiveSiteRatePerMinute != 2 ||
+		got.ActiveSiteRatePerHour != 30 || got.ActiveValidityHours != 24 {
+		t.Fatalf("legacy settings lost active defaults: %+v", got)
+	}
+}
+
+// active* 字段（含 false / 边界值）必须原样保存并读回。
+func TestProbeSettingsActiveFieldsRoundTrip(t *testing.T) {
+	store, _ := openProbeSettingsStore(t)
+	ctx := context.Background()
+	want := domain.DefaultProbeSettings()
+	want.ActiveEnabled = false
+	want.ActiveIntervalSeconds = 300
+	want.ActiveConcurrency = 16
+	want.ActiveTimeoutSeconds = 120
+	want.ActiveSiteRatePerMinute = 60
+	want.ActiveSiteRatePerHour = 1000
+	want.ActiveValidityHours = 720
+	if err := store.PutProbeSettings(ctx, want); err != nil {
+		t.Fatalf("put probe settings: %v", err)
+	}
+	got, err := store.GetProbeSettings(ctx)
+	if err != nil {
+		t.Fatalf("get probe settings: %v", err)
+	}
+	if got != want {
+		t.Fatalf("active settings round trip mismatch:\n got %+v\nwant %+v", got, want)
+	}
+}
+
 func TestProbeOwnerColumn(t *testing.T) {
 	store, token := openProbeSettingsStore(t)
 	ctx := context.Background()

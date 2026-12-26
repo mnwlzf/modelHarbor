@@ -13,8 +13,8 @@
   },
   "probe": {
     "active": {
-      "title": "Active probing",
-      "description": "Active probing evaluates the traffic delay per (key, model). The manual tier and the first-probe queue are not delayed."
+      "title": "Follow-up active probe queue",
+      "description": "Cadence, concurrency, timeout, site rates and evidence validity apply to the active queue on its own; traffic delay is judged per (Key, model) and neither manual targeted retests nor the first-probe queue are delayed by it. Saved values apply from the next round."
     },
     "first": {
       "title": "First-probe queue",
@@ -24,6 +24,34 @@
       "trafficDelayMinutes": {
         "label": "Delay probing of models with traffic",
         "help": "Per (key, model): a model is delayed only when it has successful real traffic inside the window; models without traffic under the same key stay scheduled. 0 disables the delay; the manual tier and first probes are not affected. Range 0–1440."
+      },
+      "activeEnabled": {
+        "label": "Enable active probe queue",
+        "help": "When off, active probing (including manual targeted retests) is no longer planned; existing evidence and in-flight tasks are kept and local maintenance still runs."
+      },
+      "activeIntervalSeconds": {
+        "label": "Scan cadence",
+        "help": "Interval between active-probe worker scans. Range 1–300 seconds; a saved value applies from the next round."
+      },
+      "activeConcurrency": {
+        "label": "Concurrency",
+        "help": "Number of active probes running at the same time in this process. Range 1–16."
+      },
+      "activeTimeoutSeconds": {
+        "label": "Per-visit timeout",
+        "help": "Timeout for one active-probe visit. Range 5–120 seconds."
+      },
+      "activeSiteRatePerMinute": {
+        "label": "Site per-minute limit",
+        "help": "Per-site origin budget for automatic active probing: maximum visits per minute. Manual targeted retests are not throttled by it. Range 1–60."
+      },
+      "activeSiteRatePerHour": {
+        "label": "Site hourly limit",
+        "help": "Per-site origin budget for active probing: maximum visits per hour; must not be lower than the per-minute limit. Range 1–1000."
+      },
+      "activeValidityHours": {
+        "label": "Evidence validity",
+        "help": "How long passed active-probe evidence stays valid; real-traffic renewal also uses this window. Range 1–720 hours."
       },
       "firstEnabled": {
         "label": "Enable the first-probe queue",
@@ -84,8 +112,97 @@
     },
     "hourlyBelowMinute": "The hourly limit cannot be below the per-minute limit",
     "save": "Save probe strategy",
+    "reset": "Reset to saved",
     "saveSuccess": "Probe strategy saved",
-    "saveFailed": "Saving the probe strategy failed"
+    "saveFailed": "Saving the probe strategy failed",
+    "activeHourlyBelowMinute": "The hourly limit cannot be lower than the per-minute limit",
+    "simulation": {
+      "title": "Parameter projection · current snapshot",
+      "draftBadge": "Unsaved draft",
+      "savedBadge": "Matches saved settings",
+      "subtitle": "Read-only what-if over the current probe ledger: writes nothing, triggers no probes and leaves in-flight work untouched.",
+      "snapshot": "Snapshot {{time}} · {{timeZone}}",
+      "draftHint": "Projecting with the unsaved draft; real scheduling changes only after you save the probe strategy.",
+      "loading": "Loading the current probe snapshot…",
+      "errorTitle": "Current probe snapshot unavailable; projection cannot run",
+      "retry": "Reload",
+      "missing": "Projection needs the current probe ledger and key-source snapshot; please retry.",
+      "units": {
+        "perMinute": "items/min",
+        "minutes": "min",
+        "lessThanMinute": "<1 min",
+        "dash": "—"
+      },
+      "throughput": {
+        "title": "Throughput and drain estimate",
+        "optimistic": "Cadence ceiling (ignores upstream latency)",
+        "conservative": "Conservative rate (every probe uses full timeout)",
+        "drain": "Drain runnable backlog ({{ready}} items)",
+        "drainRange": "approx. {{min}} – {{max}}",
+        "drainSingle": "approx. {{value}}",
+        "drainEmpty": "No immediately runnable backlog",
+        "slots": "Parallel slots {{slots}} = min(configured concurrency {{concurrency}}, Keys with runnable work {{readyKeys}})",
+          "formula": "Basis: at most one item per Key per round. Cadence ceiling = slots × 60 ÷ cadence seconds; conservative rate = slots × 60 ÷ (cadence seconds + timeout seconds). Network jitter, retry backoff, per-Key recovery quota, lease/concurrency queues and governance blocks outside this ledger are not modelled; runtime results prevail."
+      },
+      "sites": {
+        "title": "Site budget check (current usage → new limit)",
+        "minute": "Minute",
+        "hour": "Hour",
+        "due": "{{count}} due",
+        "ready": "{{count}} runnable",
+        "blocked": "{{count}} limited",
+        "paused": "{{count}} paused",
+        "minuteFull": "Minute budget full",
+        "hourFull": "Hour budget full",
+        "open": "Budget available"
+      },
+      "first": {
+        "title": "First-probe queue projection",
+        "enabled": "Queue on",
+        "disabled": "Queue off",
+        "pausedTitle": "First-probe queue is off",
+        "pausedDesc": "After saving, no first-probe requests are sent and no site or daily budget is spent; the rows below are the current queue snapshot and runnable counts are projected as 0.",
+        "live": "Live queue rows",
+        "liveHint": "{{pending}} pending · {{retry}} retry waiting",
+        "ready": "Runnable next round",
+        "readyHint": "Not held by site rate or the per-Key daily cap",
+        "limited": "Held by limits",
+        "limitedHint": "Site rate {{rate}} · per-Key daily cap {{daily}}",
+        "retry": "Backoff waiting",
+        "retryHint": "Retry time not reached; plus {{pendingWaiting}} pending rows not due yet",
+        "foot": "Also excluded: {{expired}} expired · {{exhausted}} attempts exhausted · {{ended}} ended · {{disabled}} targets on disabled chains.",
+        "sitesEmpty": "No enabled live first-probe rows need a site budget row right now.",
+        "notes": {
+          "usage": "Site minute/hour usage comes from the first-probe budget siteUsage; per-Key usage today comes from firstKeyUsage.",
+          "dailyUnknown": "This older snapshot has no firstKeyUsage: with a per-Key daily cap on, {{count}} rows cannot be judged and are shown as not blocked (unknown is neither 0 nor full).",
+          "stored": "firstQueueTtlHours and firstRetryDelayMinutes only affect future enqueues/failures; current rows keep their stored expiresAt / nextAt. firstMaxAttempts immediately re-judges exhausted attempts.",
+          "futureOnly": "firstValidityHours and firstMaxOutputTokens only affect future first-probe outcomes and request bodies; they do not change current queue timing."
+        }
+      },
+      "active": {
+        "title": "Follow-up active-probe projection",
+        "enabled": "Queue on",
+        "disabled": "Queue off",
+        "pausedTitle": "Active probe queue is off",
+        "pausedDesc": "After saving, automatic and manual targeted active probes are no longer planned; existing evidence and in-flight tasks are kept, local maintenance continues, and runnable counts are projected as 0.",
+        "due": "Due now",
+        "dueHint": "Health recheck {{review}} · recovery {{recovery}}",
+        "ready": "Cleared to run",
+        "readyHint": "Not held by backoff, traffic window, site gate or rate",
+        "blocked": "Held by gates",
+        "blockedHint": "Account backoff {{account}} · site short backoff {{gate}} · traffic delay {{traffic}} · site rate {{rate}}",
+        "notDue": "Not due yet",
+        "notDueHint": "Evidence still valid or row backoff not elapsed",
+        "foot": "{{evidence}} active evidence rows on enabled chains · {{disabled}} targets on disabled chains excluded.",
+        "sitesEmpty": "No enabled active evidence is due right now, so there is no site budget row to show.",
+        "notes": {
+          "usage": "Site minute/hour usage comes from the active budget siteProbeUsage; limits come from activeSiteRatePerMinute / activeSiteRatePerHour on this page.",
+          "traffic": "trafficDelayMinutes only postpones due recovery rows (failed/retry); P0 health rechecks are selected before the traffic filter and are not delayed.",
+          "validity": "activeValidityHours immediately re-judges the near-expiry threshold for passed rows (remaining lifetime < 1/6); stored dueAt / nextAt / backoff and traffic timestamps are not rewritten.",
+          "snapshotOnly": "Account backoff, site short backoff and traffic windows come from the snapshot. \"Cleared to run\" only means static gates pass; actual selection is still limited by the per-Key recovery quota, leases and concurrency slots. In-memory manual targeted retests and conversion-chain probes are not in the ledger and are not projected."
+        }
+      }
+    }
   },
   "gateway": {
     "title": "Gateway settings",

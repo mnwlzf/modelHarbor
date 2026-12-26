@@ -10,8 +10,8 @@
   },
   "canvas": {
     "title": "模型探测 · 流程画布",
-    "tag": "只读快照 · 五阶段",
-    "subtitle": "从候选入口、队列、门禁到执行与下一轮；同一份探测台账的流程视图。",
+    "tag": "只读快照 · 五阶段 · 站点泳道",
+    "subtitle": "从候选入口、队列、门禁到执行与下一轮；按站点分区、账号分泳道的探测台账流程视图。",
     "snapshot": "快照 {{time}} · {{timeZone}}",
     "snapshotTitle": "generatedAt {{generatedAt}}",
     "refresh": "重算视图",
@@ -50,7 +50,7 @@
         "name": "执行探测",
         "eyebrow": "真实发请求 · 近 1 小时",
           "headline": "{{passed}} 通过 · {{failed}} 失败 · {{retry}} 重试",
-        "caption": "主动探测同一时间最多 3 条；新 Key 的首探队列另算，不计入这里的执行次数。",
+        "caption": "主动探测的并发、节拍、超时与站点速率由「全局设置 › 探测策略」控制；新 Key 的首探队列另算，不计入这里的执行次数。",
         "metricUnit": "次执行"
       },
       "next": {
@@ -108,7 +108,7 @@
       },
       "budget": {
         "label": "站点小时预算已满",
-        "description": "到期复核 / 恢复已经该跑，但站点 30 次/小时预算已用完。"
+        "description": "到期复核 / 恢复已经该跑，但站点小时预算已用完（上限取探测策略的 activeSiteRatePerHour）。"
       },
       "pass": {
         "label": "可放行待执行",
@@ -168,9 +168,9 @@
       "toolbarAria": "画布缩放与适配",
       "zoomOut": "缩小画布",
       "zoomIn": "放大画布",
-      "fit": "适应窗口",
+      "fit": "适应宽度",
       "minimapAria": "画布缩略图",
-      "hint": "拖动空白处平移 · 按住 Ctrl 滚轮缩放 · 双击空白处适应窗口",
+      "hint": "拖动空白处平移 · 按住 Ctrl 滚轮缩放 · 双击空白处适应宽度",
       "inspectorAria": "节点详情面板",
       "close": "关闭节点详情",
       "prev": "上一页",
@@ -191,7 +191,9 @@
       "siteAccounts": "{{count}} 个账号",
       "siteTotal": "{{count}} 条证据",
       "statusFlows": "{{flows}} 条站点/账号流程 · {{sites}} 个站点",
-      "inspectorKicker": "站点 / 账号流程"
+      "inspectorKicker": "站点 / 账号流程",
+      "accountOverline": "上游账号",
+      "loopLabel": "写回结果 · 释放名额 · 下一轮复审"
     },
     "filters": {
       "aria": "按站点和账号筛选流程",
@@ -207,18 +209,21 @@
   "params": {
     "button": "探测参数影响",
     "title": "探测参数影响",
-    "subtitle": "这些参数决定探测节奏和状态判定；画布上的数字始终来自当前快照。",
+    "subtitle": "这些参数决定探测节奏和状态判定；画布上的数字始终来自当前快照。修改请前往「全局设置 › 探测策略」，保存后下一轮生效。",
     "ruleNote": "配置是规则，节点数字是当前数据。规则值不会直接等于页面数量。",
     "snapshot": "当前快照：{{time}}",
     "current": "当前配置",
     "validityTitle": "证据有效期",
-    "validityEffect": "probeValidityHours：通过证据多久失效、何时到复核点；影响 05 下一轮与 02 选路排队。",
+    "validityEffect": "activeValidityHours：主动探测通过后的健康证据有效期，到期前 1/6 进入复核窗口；影响 05 下一轮与 02 选路排队。首探证据使用 firstValidityHours。",
     "trafficTitle": "真实流量续期",
     "trafficEffect": "trafficDelayMinutes：真实成功流量后暂缓恢复的窗口；影响 05 下一轮的流量续期。",
-    "rateTitle": "每分钟探测限制",
-    "rateEffect": "probeRatePerMinute：每分钟访问限制；未配置时回退到站点默认 2 次/分钟。站点小时预算仍按固定 30 次/小时判断。",
-    "siteTitle": "站点小时预算",
-    "siteEffect": "固定 30 次/小时，同一站点下所有账号流程共享；影响 03 共享闸门与站点小时预算已满。",
+    "rateTitle": "站点每分钟上限",
+    "rateEffect": "activeSiteRatePerMinute：主动探测每个站点的每分钟访问上限；影响 03 共享闸门中按分钟限速的等待。人工定向复测不受同源速率限制。",
+    "siteTitle": "站点每小时预算",
+    "siteEffect": "activeSiteRatePerHour：同一站点下所有账号流程共享的每小时主动探测上限；影响 03 共享闸门与站点小时预算已满。",
+    "paceTitle": "扫描节拍、并发与超时",
+    "paceEffect": "activeIntervalSeconds / activeConcurrency / activeTimeoutSeconds：主动探测每轮扫描间隔、进程内并发与单次访问超时；影响每轮能放行多少条以及推演中的吞吐估算。",
+    "paceValue": "并发 {{concurrency}} · 每 {{interval}} 秒 · 超时 {{timeout}} 秒",
     "entryTitle": "入口开关",
     "entryEffect": "enabled / autoProbe：决定站点、账号、Key 是否进入入口校验；关闭后显示已停用 / 跳过，不会消耗预算。",
     "siteUsageTitle": "当前站点小时用量（siteProbeUsage）",
@@ -226,7 +231,7 @@
     "usageColumn": "已用 / 规则",
     "stateColumn": "状态",
     "firstTitle": "首探队列策略",
-    "firstEffect": "first* 参数只影响独立首探队列（首检并发、重试、有效期）；当前画布只显示 active 流程，不包含首探。",
+    "firstEffect": "first* 参数只影响独立首探队列（节拍、并发、超时、站点速率、重试、有效期）；当前画布只显示 active 流程，不包含首探。两套队列的参数都在「全局设置 › 探测策略」中维护。",
     "firstValue": "仅首探",
     "unknown": "本快照未提供"
   }

@@ -850,6 +850,12 @@ export interface ProbeFlowLedgerSiteUsage {
   hourUsed: number;
 }
 
+// 首探每 Key 业务日已用次数（model_pool_first_reads, kind='daily'）；旧服务端快照可能不含。
+export interface ProbeFlowLedgerKeyUsage {
+  tokenId: number;
+  dayUsed: number;
+}
+
 export interface ProbeFlowLedgerTokenConfigValues {
   enabled: boolean;
   autoProbe: boolean;
@@ -902,6 +908,8 @@ export interface ProbeFlowLedger {
   siteUsage: ProbeFlowLedgerSiteUsage[];
   // 主动探测站点读用量（model_pool_origin_reads，kind='probe'）；旧服务端快照不含此字段。
   siteProbeUsage?: ProbeFlowLedgerSiteUsage[];
+  // 首探每 Key 今日已用次数；旧服务端快照不含此字段，缺失时推演标为未知。
+  firstKeyUsage?: ProbeFlowLedgerKeyUsage[];
   tokenConfigs: ProbeFlowLedgerTokenConfig[];
   recentEvents: ProbeFlowLedgerEvent[];
   decisions24h: ProbeFlowLedgerDecisionCount[];
@@ -1094,6 +1102,13 @@ export interface RetentionSettings {
 // with 400 invalid_probe_settings.
 export interface ProbeSettings {
   trafficDelayMinutes: number;
+  activeEnabled: boolean;
+  activeIntervalSeconds: number;
+  activeConcurrency: number;
+  activeTimeoutSeconds: number;
+  activeSiteRatePerMinute: number;
+  activeSiteRatePerHour: number;
+  activeValidityHours: number;
   firstEnabled: boolean;
   firstIntervalSeconds: number;
   firstConcurrency: number;

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  activePassedDue,
   buildLedgerModel,
   buildLedgerRows,
   countIssues,
@@ -27,6 +28,8 @@ import type {
   ProbeFlowLedgerProbe,
   ProbeSettings,
 } from '../src/api/types.ts';
+
+// (import list continued below)
 
 // FR-UI-030: the ledger derives every status from the snapshot. These tests pin the
 // rules called out in the spec: ownership, traffic key (Key + model, never protocol),
@@ -781,4 +784,39 @@ test('selection resolution picks a valid target, follows it across pages and sur
   // Resizing from 10 to 6 rows per page keeps the selected target visible.
   assert.deepEqual(resolveSelection(rows, keys[9], 1, 10), { selectedKey: keys[9], page: 1 });
   assert.deepEqual(resolveSelection(rows, keys[9], 1, 6), { selectedKey: keys[9], page: 2 });
+});
+
+test('FR-POOL-047: global activeValidityHours drives the near-expiry recheck threshold; old snapshots fall back per Key', () => {
+  const passed = {
+    tokenId: 100,
+    model: 'near-expiry',
+    protocol: 'chat',
+    status: 'passed',
+    owner: 'active',
+    dueAt: iso(AT + 2 * HOUR),
+    validUntil: iso(AT + 5 * HOUR),
+    nextAt: iso(AT + 2 * HOUR),
+  };
+  const withValidity = (validityHours: number | undefined, perKey: number) => {
+    const settings = { ...SETTINGS } as Partial<ProbeSettings>;
+    if (validityHours === undefined) delete settings.activeValidityHours;
+    else settings.activeValidityHours = validityHours;
+    const model = buildLedgerModel(
+      ledger({
+        probes: [passed],
+        settings: settings as ProbeSettings,
+        tokenConfigs: [{ tokenId: 100, config: { enabled: true, autoProbe: true, probeValidityHours: perKey } }],
+      }),
+      keySources(),
+    );
+    const target = model.targets.find((item) => item.model === 'near-expiry');
+    assert.ok(target);
+    return activePassedDue(model, target, AT);
+  };
+  // 5h left: not within the last sixth of 24h (4h) or 12h (2h), but within 36h's 6h.
+  assert.equal(withValidity(24, 36), false);
+  assert.equal(withValidity(12, 36), false, 'global value wins even when the per-Key value is larger');
+  assert.equal(withValidity(36, 12), true, 'global value wins even when the per-Key value is smaller');
+  assert.equal(withValidity(undefined, 36), true, 'older snapshot without the global field keeps per-Key fallback');
+  assert.equal(withValidity(undefined, 24), false);
 });

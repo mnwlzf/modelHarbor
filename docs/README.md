@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档集编号 | MH-SPEC |
-| 版本 | 1.75 |
+| 版本 | 1.76 |
 | 状态 | 基线（Baseline） |
 | 适用系统 | ModelHarbor（Go 网关 + React 管理台），代码基线 `E:\zf\ModelHarbor` |
 | 编写依据 | 现有实现（代码）、`docs/` 下既有设计与实测记录、原始手写说明 `详细说明.md` |
@@ -236,4 +236,5 @@ NFR-<域>-<三位序号>     非功能需求（Non-Functional Requirement）
 | 1.73 | 2026-12-25 | 新增 FR-UI-042 模型探测 · 流程画布页签：`/runtime/probe/canvas` 与 `/runtime/probe` 共用 `ProcessTabs` 并预留后续视图；真实 ledger + keySources → `CanvasModel`（五节点 / 状态 / 分页实例），ledger 新增 `siteProbeUsage` 主动探测站点用量；`ProcessCanvas` 画布平移缩放、连线/分支/循环、节点属性面板与本地化真实计数；`canvas-model.test.ts` 18 项、`canvas-page.test.ts` 契约测试。同步 MH-SPEC-08 2.03、10 1.52、11 1.97、13 1.28。 |
 | 1.74 | 2026-12-25 | 新增 DEC-049（FR-UP-045 / FR-UI-040 / FR-FE-006）：公告页按用户选定方案 03 重做为年表（月份索引、原地展开、来源覆盖）；新增 `announcement_local_reads` 与 `GET /announcements` 可选 `localReadAt`、`POST /announcements/read` 幂等本地标记（不调用上游、不改 readAt）；有效待读本地覆盖上游部分未读，失败不误标，未读筛选读完保留至收起；标题行内安全渲染。同步 MH-SPEC-02 1.13、08 2.04、10 1.53、11 1.98、13 1.29、15 1.55；Go 定向测试、前端 announcements 14/14、真实快照构建页 headless Edge 74 项通过。 |
 
-| 1.75 | 2026-12-25 | FR-UI-042 多流程画布：按真实站点 + 账号拆分为多条泳道流程，站点组头显示 siteProbeUsage 小时预算；顶部站点/账号多选筛选；探测参数影响 Drawer 区分规则与当前数据并展示站点小时用量；模型/画布/测试更新，旧单流 ProcessCanvas 退场。
+| 1.75 | 2026-12-25 | FR-UI-042 多流程画布：按真实站点 + 账号拆分为多条泳道流程，站点组头显示 siteProbeUsage 小时预算；顶部站点/账号多选筛选；探测参数影响 Drawer 区分规则与当前数据并展示站点小时用量；模型/画布/测试更新，旧单流 ProcessCanvas 退场。 |
+| 1.76 | 2026-12-26 | 新增 FR-POOL-047（后续主动探测队列 `activeEnabled/activeIntervalSeconds/activeConcurrency/activeTimeoutSeconds/activeSiteRatePerMinute/activeSiteRatePerHour/activeValidityHours` 经 `/settings/probe` 可配，worker 每轮 `activePlan`、下一轮生效；全局有效期驱动临期判定与流量续期；ledger 新增 `firstKeyUsage`）与 FR-UI-043（探测策略页双队列表单 + 基于当前 ledger/keySources 与未保存草稿的实时只读推演：两队列指标、站点额度对照、吞吐/清空估算、口径与不追溯说明）；FR-UI-042 重做：站点着色分区 + 账号泳道、单流程五阶段恢复上下交错两排与 S 曲线/回流虚线、站点小时预算取 `activeSiteRatePerHour`（旧快照回退 30/h）、画布浅/深色调色板随 `[data-theme]` 一体切换。同步 MH-SPEC-04 1.13、08 2.06、09 1.13、10 1.54、11 2.00、13 1.31、15 1.56。 |

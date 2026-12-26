@@ -56,6 +56,11 @@ type ledgerSiteUsageJSON struct {
 	HourUsed   int   `json:"hourUsed"`
 }
 
+type ledgerTokenUsageJSON struct {
+	TokenID int64 `json:"tokenId"`
+	DayUsed int   `json:"dayUsed"`
+}
+
 type ledgerTokenConfigJSON struct {
 	TokenID int64                  `json:"tokenId"`
 	Config  domain.ModelPoolConfig `json:"config"`
@@ -90,6 +95,7 @@ type ledgerResponseJSON struct {
 	Gates           []ledgerGateJSON          `json:"gates"`
 	SiteUsage       []ledgerSiteUsageJSON     `json:"siteUsage"`
 	SiteProbeUsage  []ledgerSiteUsageJSON     `json:"siteProbeUsage"`
+	FirstKeyUsage   []ledgerTokenUsageJSON    `json:"firstKeyUsage"`
 	TokenConfigs    []ledgerTokenConfigJSON   `json:"tokenConfigs"`
 	RecentEvents    []ledgerEventJSON         `json:"recentEvents"`
 	Decisions24h    []ledgerDecisionCountJSON `json:"decisions24h"`
@@ -297,6 +303,30 @@ func TestProbeFlowLedgerFullSnapshot(t *testing.T) {
 		}
 	}
 
+	// ---------- firstKeyUsage：每 Key 今日已用首探次数（业务日 00:00 起，daily 读记录） ----------
+	todayStart := time.Now().UTC().Truncate(24 * time.Hour)
+	tokenReadOrigin := "token:" + strconv.FormatInt(f.token.ID, 10)
+	secondTokenReadOrigin := "token:" + strconv.FormatInt(secondToken.ID, 10)
+	for _, r := range []struct {
+		origin string
+		kind   string
+		at     time.Time
+		count  int
+	}{
+		{tokenReadOrigin, "daily", todayStart.Add(1 * time.Second), 2},     // 今日
+		{tokenReadOrigin, "daily", todayStart.Add(2 * time.Minute), 3},     // 同 Key 今日再累加
+		{tokenReadOrigin, "daily", todayStart.Add(-time.Millisecond), 100}, // 昨日（窗口外）：不计
+		{tokenReadOrigin, "probe", todayStart.Add(4 * time.Minute), 7},     // 非 daily：不计
+		{secondTokenReadOrigin, "daily", todayStart.Add(3 * time.Minute), 4},
+		{secondTokenReadOrigin, "daily", todayStart.Add(-time.Minute), 40}, // 昨日：不计
+		{siteOrigin, "daily", todayStart.Add(5 * time.Minute), 50},         // 非 token origin：不计
+		{"account:" + strconv.FormatInt(f.token.AccountID, 10), "daily", todayStart.Add(6 * time.Minute), 60},
+	} {
+		if err := f.store.AddFirstRead(ctx, r.origin, r.kind, r.at, r.count); err != nil {
+			t.Fatalf("add first key daily read: %v", err)
+		}
+	}
+
 	// ---------- tokenConfigs：token1 fixture 默认（protocols=[chat]）+ token2 自定义 ----------
 	custom := domain.DefaultModelPoolConfig()
 	custom.Enabled = false
@@ -367,9 +397,9 @@ func TestProbeFlowLedgerFullSnapshot(t *testing.T) {
 	rec, raw, resp := getLedger(t, f)
 	after := time.Now().UTC()
 
-	// 顶层 12 个字段必须全部存在，11 个数组均非 null（且本用例均非空）。
+	// 顶层 13 个字段必须全部存在，11 个数组均非 null（且本用例均非空）。
 	wantTop := []string{"generatedAt", "settings", "probes", "firstQueue", "traffic", "accountBackoffs",
-		"gates", "siteUsage", "siteProbeUsage", "tokenConfigs", "recentEvents", "decisions24h"}
+		"gates", "siteUsage", "siteProbeUsage", "firstKeyUsage", "tokenConfigs", "recentEvents", "decisions24h"}
 	requireKeys(t, "ledger", raw, wantTop...)
 	for _, key := range wantTop[2:] {
 		trimmed := bytes.TrimSpace(raw[key])
@@ -399,7 +429,9 @@ func TestProbeFlowLedgerFullSnapshot(t *testing.T) {
 	requireKeys(t, "ledger.settings", settingsRaw, "trafficDelayMinutes", "firstEnabled",
 		"firstIntervalSeconds", "firstConcurrency", "firstTimeoutSeconds", "firstSiteRatePerMinute",
 		"firstSiteRatePerHour", "firstKeyDailyLimit", "firstQueueTtlHours", "firstMaxAttempts",
-		"firstRetryDelayMinutes", "firstMaxOutputTokens", "firstValidityHours")
+		"firstRetryDelayMinutes", "firstMaxOutputTokens", "firstValidityHours",
+		"activeEnabled", "activeIntervalSeconds", "activeConcurrency", "activeTimeoutSeconds",
+		"activeSiteRatePerMinute", "activeSiteRatePerHour", "activeValidityHours")
 
 	// probes：按 tokenId/model/protocol 排序，保留联表静态事实与失败字段。
 	if len(resp.Probes) != 3 {
@@ -570,6 +602,22 @@ func TestProbeFlowLedgerFullSnapshot(t *testing.T) {
 	requireKeys(t, "ledger.siteProbeUsage[0]", rawObject(t, raw, "siteProbeUsage", 0),
 		"siteId", "minuteUsed", "hourUsed")
 
+	// firstKeyUsage：每 Key 今日已用的首探次数；只聚合业务日 00:00 起的 daily token 读记录，按 tokenId 升序。
+	if len(resp.FirstKeyUsage) != 2 {
+		t.Fatalf("firstKeyUsage = %d, want 2: %+v", len(resp.FirstKeyUsage), resp.FirstKeyUsage)
+	}
+	wantFirstKeyUsage := []ledgerTokenUsageJSON{
+		{TokenID: f.token.ID, DayUsed: 5},
+		{TokenID: secondToken.ID, DayUsed: 4},
+	}
+	for i, w := range wantFirstKeyUsage {
+		if g := resp.FirstKeyUsage[i]; g != w {
+			t.Fatalf("firstKeyUsage[%d] = %+v, want %+v", i, g, w)
+		}
+	}
+	requireKeys(t, "ledger.firstKeyUsage[0]", rawObject(t, raw, "firstKeyUsage", 0),
+		"tokenId", "dayUsed")
+
 	// tokenConfigs：两行；完整 ModelPoolConfig JSON（含 enabled/autoProbe/probeValidityHours 等）。
 	if len(resp.TokenConfigs) != 2 {
 		t.Fatalf("tokenConfigs = %d, want 2: %+v", len(resp.TokenConfigs), resp.TokenConfigs)
@@ -693,7 +741,7 @@ func TestProbeFlowLedgerFullSnapshot(t *testing.T) {
 	}
 }
 
-// 空库时 11 个数组必须都是 []（不是 null），settings 为默认值，no-store；仅 GET。
+// 空库时 11 个数组必须都是 []（不是 null），settings 为默认值（含 active* 新字段），no-store；仅 GET。
 func TestProbeFlowLedgerEmptySnapshotArraysNotNull(t *testing.T) {
 	store, err := persistence.Open(filepath.Join(t.TempDir(), "empty-ledger.db"))
 	if err != nil {
@@ -715,7 +763,7 @@ func TestProbeFlowLedgerEmptySnapshotArraysNotNull(t *testing.T) {
 		t.Fatalf("decode raw ledger: %v (body %s)", err, rec.Body.String())
 	}
 	for _, key := range []string{"probes", "firstQueue", "traffic", "accountBackoffs", "gates",
-		"siteUsage", "siteProbeUsage", "tokenConfigs", "recentEvents", "decisions24h"} {
+		"siteUsage", "siteProbeUsage", "firstKeyUsage", "tokenConfigs", "recentEvents", "decisions24h"} {
 		value, ok := raw[key]
 		if !ok {
 			t.Fatalf("empty ledger missing key %q", key)
@@ -737,6 +785,24 @@ func TestProbeFlowLedgerEmptySnapshotArraysNotNull(t *testing.T) {
 	}
 	if resp.Settings != domain.DefaultProbeSettings() {
 		t.Fatalf("empty ledger settings = %+v, want defaults %+v", resp.Settings, domain.DefaultProbeSettings())
+	}
+	// 旧库/未保存设置时，settings 里的 active* 新字段也必须按默认值完整返回。
+	var rawSettings map[string]json.RawMessage
+	if err := json.Unmarshal(raw["settings"], &rawSettings); err != nil {
+		t.Fatalf("decode empty ledger settings: %v", err)
+	}
+	requireKeys(t, "ledger.settings", rawSettings, "activeEnabled", "activeIntervalSeconds",
+		"activeConcurrency", "activeTimeoutSeconds", "activeSiteRatePerMinute",
+		"activeSiteRatePerHour", "activeValidityHours")
+	wantActive := map[string]string{
+		"activeEnabled": "true", "activeIntervalSeconds": "15", "activeConcurrency": "3",
+		"activeTimeoutSeconds": "45", "activeSiteRatePerMinute": "2",
+		"activeSiteRatePerHour": "30", "activeValidityHours": "24",
+	}
+	for key, want := range wantActive {
+		if got := string(bytes.TrimSpace(rawSettings[key])); got != want {
+			t.Fatalf("default ledger settings.%s = %s, want %s", key, got, want)
+		}
 	}
 
 	// 路由只注册 GET；其它方法由 ServeMux 返回 405。

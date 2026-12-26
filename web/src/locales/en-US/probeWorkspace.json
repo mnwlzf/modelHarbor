@@ -10,8 +10,8 @@
   },
   "canvas": {
     "title": "Model probing · Process canvas",
-    "tag": "Read-only snapshot · 5 stages",
-    "subtitle": "From candidate entry and queue through gates to execution and the next round; the flow view of the same probe ledger.",
+    "tag": "Read-only snapshot · 5 stages · site swimlanes",
+    "subtitle": "From candidate entry and queue through gates to execution and the next round; the same probe ledger, grouped by site and split into one swimlane per account.",
     "snapshot": "Snapshot {{time}} · {{timeZone}}",
     "snapshotTitle": "generatedAt {{generatedAt}}",
     "refresh": "Recompute view",
@@ -50,7 +50,7 @@
         "name": "Run probes",
         "eyebrow": "Real requests · last hour",
           "headline": "{{passed}} passed · {{failed}} failed · {{retry}} retry",
-        "caption": "At most 3 active probes run at once; the first-probe queue for new keys is separate and not counted here.",
+        "caption": "Active-probe concurrency, cadence, timeout and site rates live in Global settings › Probe strategy; the separate first-probe queue for new keys is not counted here.",
         "metricUnit": "runs"
       },
       "next": {
@@ -108,7 +108,7 @@
       },
       "budget": {
         "label": "Site hourly budget used up",
-        "description": "Review or recovery is due, but the site's 30/hour budget is used up."
+        "description": "Review or recovery is due, but the site hourly budget is used up (the cap is activeSiteRatePerHour from the probe strategy)."
       },
       "pass": {
         "label": "Cleared, waiting to run",
@@ -168,9 +168,9 @@
       "toolbarAria": "Canvas zoom and fit",
       "zoomOut": "Zoom out",
       "zoomIn": "Zoom in",
-      "fit": "Fit to view",
+      "fit": "Fit width",
       "minimapAria": "Canvas minimap",
-      "hint": "Drag empty space to pan · Ctrl + wheel to zoom · Double-click empty space to fit",
+      "hint": "Drag empty space to pan · Ctrl + wheel to zoom · Double-click empty space to fit width",
       "inspectorAria": "Node details panel",
       "close": "Close node details",
       "prev": "Previous page",
@@ -191,7 +191,9 @@
       "siteAccounts": "{{count}} accounts",
       "siteTotal": "{{count}} evidence items",
       "statusFlows": "{{flows}} site/account flows · {{sites}} sites",
-      "inspectorKicker": "Site / account flow"
+      "inspectorKicker": "Site / account flow",
+      "accountOverline": "Upstream account",
+      "loopLabel": "Write result · release slot · recheck next round"
     },
     "filters": {
       "aria": "Filter flows by site and account",
@@ -207,18 +209,21 @@
   "params": {
     "button": "Probe parameter effects",
     "title": "Probe parameter effects",
-    "subtitle": "These parameters control probe cadence and state judgments; numbers on the canvas always come from the current snapshot.",
+    "subtitle": "These parameters control probe cadence and state judgments; numbers on the canvas always come from the current snapshot. Edit them in Global settings › Probe strategy; saved values apply from the next round.",
     "ruleNote": "Configuration is a rule; node numbers are current runtime data. A rule value is never the same thing as a page count.",
     "snapshot": "Current snapshot: {{time}}",
     "current": "Current configuration",
     "validityTitle": "Evidence validity",
-    "validityEffect": "probeValidityHours: how long passed evidence stays valid and when it reaches recheck; affects 05 Next round and 02 Route queue.",
+    "validityEffect": "activeValidityHours: how long passed active-probe evidence stays valid before it enters recheck at the last sixth of its lifetime; affects 05 Next round and 02 Route queue. First-probe evidence uses firstValidityHours.",
     "trafficTitle": "Real-traffic renewal",
     "trafficEffect": "trafficDelayMinutes: the window after real successful traffic that delays recovery; affects 05 Next round / traffic renewal.",
-    "rateTitle": "Per-minute probe limit",
-    "rateEffect": "probeRatePerMinute: per-minute access limit; falls back to the site default of 2/min when unset. The site hour budget is still evaluated separately at the fixed 30/hour.",
-    "siteTitle": "Site hour budget",
-    "siteEffect": "Fixed at 30/hour and shared by every account flow under the site; affects 03 Shared gates and Site hour budget full.",
+    "rateTitle": "Site per-minute limit",
+    "rateEffect": "activeSiteRatePerMinute: per-site per-minute access limit for automatic active probing; affects the per-minute budget wait in 03 Shared gates. Manual targeted retests bypass the origin rate limit.",
+    "siteTitle": "Site hourly budget",
+    "siteEffect": "activeSiteRatePerHour: per-site hourly active-probe limit shared by every account flow under the site; affects 03 Shared gates and Site hourly budget used up.",
+    "paceTitle": "Scan cadence, concurrency and timeout",
+    "paceEffect": "activeIntervalSeconds / activeConcurrency / activeTimeoutSeconds: active-probe scan interval, in-process concurrency and per-visit timeout; they decide how many items can pass per round and drive the throughput estimate in simulation.",
+    "paceValue": "{{concurrency}} concurrent · every {{interval}}s · {{timeout}}s timeout",
     "entryTitle": "Entry switches",
     "entryEffect": "enabled / autoProbe: decide whether a site, account or Key enters validation; when off it is shown as disabled / skipped and spends no budget.",
     "siteUsageTitle": "Current site hour usage (siteProbeUsage)",
@@ -226,7 +231,7 @@
     "usageColumn": "Used / rule",
     "stateColumn": "State",
     "firstTitle": "First-probe queue policy",
-    "firstEffect": "first* parameters only affect the separate first-probe queue (first-check concurrency, retries, validity). This canvas shows active flows only and excludes first probes.",
+    "firstEffect": "first* parameters only affect the separate first-probe queue (cadence, concurrency, timeout, site rates, retries, validity). This canvas shows active flows only and excludes first probes. Both queues are configured in Global settings › Probe strategy.",
     "firstValue": "First probe only",
     "unknown": "Not in this snapshot"
   }

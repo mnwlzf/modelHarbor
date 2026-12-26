@@ -17,26 +17,20 @@ export interface ProbeParamsDrawerProps {
 }
 
 interface ConfigValues {
-  validity: number[];
-  rate: number[];
   enabled: number;
   total: number;
-}
-
-function uniquePositive(values: Array<number | undefined>): number[] {
-  return [...new Set(values.filter((value): value is number => typeof value === 'number' && value > 0))].sort(
-    (a, b) => a - b,
-  );
 }
 
 function configValues(ledger: ProbeFlowLedger | undefined): ConfigValues {
   const configs = (ledger?.tokenConfigs ?? []).map((row) => row.config);
   return {
-    validity: uniquePositive(configs.map((config) => config.probeValidityHours)),
-    rate: uniquePositive(configs.map((config) => config.probeRatePerMinute)),
     enabled: configs.filter((config) => config.enabled).length,
     total: configs.length,
   };
+}
+
+function numberOr(value: number | undefined, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 }
 
 function budgetStatus(budget: CanvasSiteBudget, labels: { unknown: string; full: string; open: string }): string {
@@ -54,13 +48,25 @@ export function ProbeParamsDrawer({
   const { t } = useTranslation('probeWorkspace');
   const config = configValues(ledger);
   const budgets = model.siteBudgets ?? [];
-  const validity = config.validity.length
-    ? config.validity.map((value) => `${value}h`).join(' / ')
+  const settings = ledger?.settings;
+  // FR-UI-042/043: these are the live global probe-strategy values, not per-Key
+  // legacy config. Old snapshots that predate a field fall back to its documented
+  // default instead of showing a fabricated per-Key mixture.
+  const validity = settings ? `${numberOr(settings.activeValidityHours, 24)}h` : t('params.unknown');
+  const rate = settings
+    ? `${numberOr(settings.activeSiteRatePerMinute, 2)}/min`
     : t('params.unknown');
-  const rate = config.rate.length
-    ? config.rate.map((value) => `${value}/min`).join(' / ')
+  const hourBudget = settings ? numberOr(settings.activeSiteRatePerHour, 30) : 30;
+  const pace = settings
+    ? t('params.paceValue', {
+        concurrency: numberOr(settings.activeConcurrency, 3),
+        interval: numberOr(settings.activeIntervalSeconds, 15),
+        timeout: numberOr(settings.activeTimeoutSeconds, 45),
+      })
     : t('params.unknown');
-  const trafficDelay = ledger ? `${ledger.settings.trafficDelayMinutes} min` : t('params.unknown');
+  const trafficDelay = settings
+    ? `${numberOr(settings.trafficDelayMinutes, 10)} min`
+    : t('params.unknown');
   const budgetLabels = {
     unknown: t('canvas.flow.siteUnknown'),
     full: t('canvas.flow.siteFull'),
@@ -110,9 +116,18 @@ export function ProbeParamsDrawer({
         <div className="mh-probe-params-card">
           <div className="mh-probe-params-card-head">
             <h3>{t('params.siteTitle')}</h3>
-            <Tag>{t('params.current')}: 30/hour</Tag>
+            <Tag>
+              {t('params.current')}: {hourBudget}/hour
+            </Tag>
           </div>
           <p>{t('params.siteEffect')}</p>
+        </div>
+        <div className="mh-probe-params-card">
+          <div className="mh-probe-params-card-head">
+            <h3>{t('params.paceTitle')}</h3>
+            <Tag>{pace}</Tag>
+          </div>
+          <p>{t('params.paceEffect')}</p>
         </div>
         <div className="mh-probe-params-card">
           <div className="mh-probe-params-card-head">

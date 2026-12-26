@@ -13,17 +13,45 @@
   },
   "probe": {
     "active": {
-      "title": "主动探测",
-      "description": "主动探测按 (Key, 模型) 粒度判断流量延迟；人工触发档与首次探测队列不受延迟影响。"
+      "title": "后续主动探测队列",
+      "description": "主动探测的节拍、并发、超时、站点速率与证据有效期独立生效；按 (Key, 模型) 粒度判断流量延迟，人工定向复测与首探队列不受延迟影响。保存后下一轮读取即生效。"
     },
     "first": {
-      "title": "首次探测队列",
+      "title": "首探队列",
       "description": "首次探测使用独立队列、独立预算、独立并发与独立租约，不与主动探测共享任何限流。保存后下一轮读取即生效。"
     },
     "fields": {
       "trafficDelayMinutes": {
         "label": "有流量的模型延迟探测",
         "help": "按 (Key, 模型) 粒度：窗口内有成功真实流量才延后该模型的探测；同一 Key 下没有流量的模型照常排期。0 = 关闭延迟；manual 档与首探不受影响。范围 0–1440。"
+      },
+      "activeEnabled": {
+        "label": "启用主动探测队列",
+        "help": "关闭后不再规划主动探测（含人工定向复测），已有证据与在途任务保留；本地维护继续执行。"
+      },
+      "activeIntervalSeconds": {
+        "label": "扫描节拍",
+        "help": "主动探测 worker 每轮扫描间隔。范围 1–300 秒；保存后下一轮生效。"
+      },
+      "activeConcurrency": {
+        "label": "并发",
+        "help": "进程内同时执行的主动探测数量。范围 1–16。"
+      },
+      "activeTimeoutSeconds": {
+        "label": "单次超时",
+        "help": "单次主动探测访问的超时时间。范围 5–120 秒。"
+      },
+      "activeSiteRatePerMinute": {
+        "label": "站点每分钟上限",
+        "help": "主动探测站点同源预算，每分钟最多访问次数；人工定向复测不受此限。范围 1–60。"
+      },
+      "activeSiteRatePerHour": {
+        "label": "站点每小时上限",
+        "help": "主动探测站点同源预算，每小时最多访问次数；必须不小于每分钟上限。范围 1–1000。"
+      },
+      "activeValidityHours": {
+        "label": "证据有效期",
+        "help": "主动探测通过后的健康证据有效时长，真实成功流量续期沿用该值。范围 1–720 小时。"
       },
       "firstEnabled": {
         "label": "启用首探队列",
@@ -84,8 +112,97 @@
     },
     "hourlyBelowMinute": "每小时上限不能小于每分钟上限",
     "save": "保存探测策略",
+    "reset": "还原已保存值",
     "saveSuccess": "探测策略已保存",
-    "saveFailed": "探测策略保存失败"
+    "saveFailed": "探测策略保存失败",
+    "activeHourlyBelowMinute": "每小时上限不能小于每分钟上限",
+    "simulation": {
+      "title": "参数推演 · 基于当前快照",
+      "draftBadge": "未保存草稿",
+      "savedBadge": "与已保存参数一致",
+      "subtitle": "只读推演当前探测台账：不写库、不触发探测、不改变在途任务。",
+      "snapshot": "数据快照 {{time}} · {{timeZone}}",
+      "draftHint": "正在按未保存的草稿推演；点击「保存探测策略」后才会影响实际调度。",
+      "loading": "正在读取当前探测快照…",
+      "errorTitle": "当前探测快照不可用，无法推演",
+      "retry": "重新读取",
+      "missing": "推演需要当前探测台账与 Key 来源快照；请重试读取。",
+      "units": {
+        "perMinute": "条/分钟",
+        "minutes": "分钟",
+        "lessThanMinute": "<1 分钟",
+        "dash": "—"
+      },
+      "throughput": {
+        "title": "吞吐与清空估算",
+        "optimistic": "节拍上限（忽略上游耗时）",
+        "conservative": "保守吞吐（每次用满超时）",
+        "drain": "清空可执行积压（{{ready}} 条）",
+        "drainRange": "约 {{min}} – {{max}}",
+        "drainSingle": "约 {{value}}",
+        "drainEmpty": "当前没有可立即执行的积压",
+        "slots": "可并行槽位 {{slots}} = min(配置并发 {{concurrency}}, 有可执行项的 Key {{readyKeys}} 个)",
+          "formula": "口径：每 Key 每轮最多 1 条。节拍上限 = 槽位 × 60 ÷ 节拍秒；保守吞吐 = 槽位 × 60 ÷（节拍秒 + 超时秒）。未计网络抖动、失败后的退避重试、同 Key 恢复配额、租约/并发排队与账本外的治理阻塞，实际以运行结果为准。"
+      },
+      "sites": {
+        "title": "站点额度对照（当前用量 → 新上限）",
+        "minute": "分钟",
+        "hour": "小时",
+        "due": "到点 {{count}}",
+        "ready": "可放行 {{count}}",
+        "blocked": "受限 {{count}}",
+        "paused": "暂停 {{count}}",
+        "minuteFull": "分钟额度已满",
+        "hourFull": "小时额度已满",
+        "open": "有余额"
+      },
+      "first": {
+        "title": "首探队列推演",
+        "enabled": "队列启用",
+        "disabled": "队列已停用",
+        "pausedTitle": "首探队列已关闭",
+        "pausedDesc": "保存后不会发首探请求，也不会消耗站点或每日预算；以下为当前在队快照，可执行数按 0 计。",
+        "live": "在队首探",
+        "liveHint": "待首探 {{pending}} · 重试等待 {{retry}}",
+        "ready": "可进入下一轮",
+        "readyHint": "未被站点速率或每 Key 日限挡住",
+        "limited": "被上限挡住",
+        "limitedHint": "站点限速 {{rate}} · 每 Key 日限 {{daily}}",
+        "retry": "退避等待",
+        "retryHint": "重试时间未到；另有 {{pendingWaiting}} 条待首探未到点",
+        "foot": "另有已过期 {{expired}} 条 · 次数用尽 {{exhausted}} 条 · 已结束 {{ended}} 条 · 停用目标 {{disabled}} 条不参与推演。",
+        "sitesEmpty": "当前没有启用且在队的首探项需要展示站点额度。",
+        "notes": {
+          "usage": "站点分钟/小时用量取首探独立预算 siteUsage；每 Key 今日已用次数取 firstKeyUsage。",
+          "dailyUnknown": "旧快照不含 firstKeyUsage：开启每 Key 每日上限时，{{count}} 条无法判断日限，暂按不阻挡展示（未知不当作 0 或已满）。",
+          "stored": "firstQueueTtlHours 与 firstRetryDelayMinutes 只影响之后新入队或新失败的项，当前行沿用快照已存的 expiresAt / nextAt；firstMaxAttempts 会立即重判尝试次数是否用尽。",
+          "futureOnly": "firstValidityHours 与 firstMaxOutputTokens 只影响之后的首探结果与请求体，不改变当前在队排期。"
+        }
+      },
+      "active": {
+        "title": "后续主动探测推演",
+        "enabled": "队列启用",
+        "disabled": "队列已停用",
+        "pausedTitle": "主动探测队列已关闭",
+        "pausedDesc": "保存后不再规划自动或人工定向主动探测；已有证据与在途任务保留，本地维护继续，可执行数按 0 计。",
+        "due": "当前到点",
+        "dueHint": "健康复核 {{review}} · 恢复 {{recovery}}",
+        "ready": "可放行待执行",
+        "readyHint": "未被退避、流量窗口、站点门或速率挡住",
+        "blocked": "被挡在门外",
+        "blockedHint": "账号退避 {{account}} · 站点短退避 {{gate}} · 流量延迟 {{traffic}} · 站点速率 {{rate}}",
+        "notDue": "尚未到点",
+        "notDueHint": "证据仍有效或行退避未到期",
+        "foot": "启用中的主动证据 {{evidence}} 条 · 停用目标 {{disabled}} 条不参与推演。",
+        "sitesEmpty": "当前没有到点的启用主动证据需要展示站点额度。",
+        "notes": {
+          "usage": "站点分钟/小时用量取主动探测独立预算 siteProbeUsage；上限取本页 activeSiteRatePerMinute / activeSiteRatePerHour。",
+          "traffic": "trafficDelayMinutes 只顺延到点的恢复类（失败/重试）行；P0 健康复核先于流量延迟，不会被推后。",
+          "validity": "activeValidityHours 会立即重算当前 passed 行的临期阈值（剩余有效期 < 1/6）；快照已写入的 dueAt / nextAt / 退避与流量时间不回写。",
+          "snapshotOnly": "账号退避、站点短退避与流量窗口取当前快照。可放行只表示通过静态闸门，实际选中还受同 Key 恢复配额、租约与并发槽位限制；仅存于进程内的人工定向复测请求和转换链探测不在快照中，不纳入推演。"
+        }
+      }
+    }
   },
   "gateway": {
     "title": "网关设置",

@@ -1,0 +1,453 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  PROBE_SETTING_DEFAULTS,
+  mergeProbeDraft,
+  normalizeProbeSettings,
+  simulateProbeQueues,
+} from '../src/features/settings/probe-simulation.ts';
+import type { KeySources, ProbeFlowLedger, ProbeSettings } from '../src/api/types.ts';
+
+// FR-UI-043 / FR-POOL-047: the settings-tab projection is pure, deterministic and
+// grounded in one real ledger snapshot. These tests pin the worker rules it mirrors.
+
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+const AT = Date.parse('2026-12-26T02:00:00.000Z');
+const iso = (ms: number) => new Date(ms).toISOString();
+
+function token(id: number, name: string, enabled = true) {
+  return { id, name, enabled, hasKey: true, modelCount: 1, windowRate: null, windowRateSource: '' };
+}
+
+function keySources(): KeySources {
+  return {
+    sites: [
+      {
+        id: 1,
+        name: 'alpha',
+        platform: 'sub2api',
+        enabled: true,
+        accounts: [
+          { id: 10, name: 'alpha-a', enabled: true, tokens: [token(101, 'key-101')] },
+          { id: 11, name: 'alpha-b', enabled: true, tokens: [token(102, 'key-102')] },
+        ],
+      },
+      {
+        id: 2,
+        name: 'beta',
+        platform: 'sub2api',
+        enabled: true,
+        accounts: [{ id: 20, name: 'beta-a', enabled: true, tokens: [token(201, 'key-201')] }],
+      },
+      {
+        id: 3,
+        name: 'gamma',
+        platform: 'sub2api',
+        enabled: false,
+        accounts: [{ id: 30, name: 'gamma-a', enabled: true, tokens: [token(301, 'key-301')] }],
+      },
+      {
+        id: 4,
+        name: 'delta',
+        platform: 'sub2api',
+        enabled: true,
+        accounts: [
+          { id: 40, name: 'delta-a', enabled: true, tokens: [token(401, 'key-401')] },
+          { id: 41, name: 'delta-b', enabled: true, tokens: [token(402, 'key-402')] },
+        ],
+      },
+    ],
+  };
+}
+
+function baseLedger(overrides: Partial<ProbeFlowLedger> = {}): ProbeFlowLedger {
+  return {
+    generatedAt: iso(AT),
+    settings: { ...PROBE_SETTING_DEFAULTS },
+    probes: [],
+    firstQueue: [],
+    traffic: [],
+    accountBackoffs: [],
+    gates: [],
+    siteUsage: [],
+    siteProbeUsage: [],
+    firstKeyUsage: [],
+    tokenConfigs: [],
+    recentEvents: [],
+    decisions24h: [],
+    ...overrides,
+  };
+}
+
+interface FirstOpts {
+  tokenId: number;
+  model: string;
+  status?: 'pending' | 'failed' | 'done' | 'expired';
+  attempts?: number;
+  nextAt?: string;
+  expiresAt?: string;
+}
+
+function addFirst(ledger: ProbeFlowLedger, opts: FirstOpts) {
+  const status = opts.status ?? 'pending';
+  const queueStatus = status === 'done' ? 'done' : status === 'expired' ? 'expired' : status;
+  ledger.probes.push({
+    tokenId: opts.tokenId,
+    model: opts.model,
+    protocol: 'chat',
+    status: queueStatus === 'done' ? 'passed' : 'pending',
+    owner: 'first',
+  });
+  ledger.firstQueue.push({
+    tokenId: opts.tokenId,
+    model: opts.model,
+    protocol: 'chat',
+    status: queueStatus,
+    attempts: opts.attempts ?? 0,
+    nextAt: opts.nextAt ?? iso(AT - 1000),
+    enqueuedAt: iso(AT - 5 * MIN),
+    expiresAt: opts.expiresAt ?? iso(AT + HOUR),
+    lastError: '',
+    testedAt: null,
+  });
+}
+
+interface ActiveOpts {
+  tokenId: number;
+  model: string;
+  status?: 'passed' | 'failed' | 'retry' | 'pending';
+  failureClass?: string;
+  dueAt?: string;
+  validUntil?: string;
+  nextAt?: string;
+  protocol?: string;
+}
+
+function addActive(ledger: ProbeFlowLedger, opts: ActiveOpts) {
+  const status = opts.status ?? 'passed';
+  ledger.probes.push({
+    tokenId: opts.tokenId,
+    model: opts.model,
+    protocol: opts.protocol ?? 'chat',
+    status,
+    owner: 'active',
+    failureClass: opts.failureClass ?? '',
+    ...(opts.validUntil ? { validUntil: opts.validUntil } : {}),
+    ...(opts.dueAt ? { dueAt: opts.dueAt } : {}),
+    ...(opts.nextAt ? { nextAt: opts.nextAt } : {}),
+  });
+}
+
+function firstFixture(): ProbeFlowLedger {
+  const ledger = baseLedger({
+    siteUsage: [
+      { siteId: 1, minuteUsed: 4, hourUsed: 10 },
+      { siteId: 2, minuteUsed: 0, hourUsed: 60 },
+      { siteId: 4, minuteUsed: 0, hourUsed: 0 },
+    ],
+  });
+  addFirst(ledger, { tokenId: 101, model: 'minute-blocked' });
+  addFirst(ledger, { tokenId: 201, model: 'hour-blocked' });
+  addFirst(ledger, { tokenId: 401, model: 'ready-a' });
+  addFirst(ledger, { tokenId: 402, model: 'ready-b' });
+  addFirst(ledger, { tokenId: 401, model: 'retry-wait', status: 'failed', attempts: 1, nextAt: iso(AT + 5 * MIN) });
+  addFirst(ledger, { tokenId: 402, model: 'exhausted', status: 'failed', attempts: 3, nextAt: iso(AT - MIN) });
+  addFirst(ledger, { tokenId: 101, model: 'expired', expiresAt: iso(AT - 1) });
+  addFirst(ledger, { tokenId: 101, model: 'finished', status: 'done' });
+  addFirst(ledger, { tokenId: 301, model: 'disabled-site' });
+  return ledger;
+}
+
+test('first-queue projection classifies real rows with site rate, retry, expiry, attempts and disabled targets', () => {
+  const ledger = firstFixture();
+  const sim = simulateProbeQueues({ ledger, keySources: keySources() });
+  assert.equal(sim.atMs, AT);
+  const first = sim.first;
+  assert.equal(first.enabled, true);
+  assert.equal(first.live, 9);
+  assert.equal(first.pending, 4);
+  assert.equal(first.retryWaiting, 1);
+  assert.equal(first.readyNow, 2);
+  assert.equal(first.blockedByMinute, 1);
+  assert.equal(first.blockedByHour, 1);
+  assert.equal(first.blockedByRate, 2);
+  assert.equal(first.blockedByDaily, 0);
+  assert.equal(first.expired, 1);
+  assert.equal(first.exhausted, 1);
+  assert.equal(first.ended, 1);
+  assert.equal(first.disabled, 1);
+  assert.equal(first.paused, 0);
+  // Only sites with due work are listed; usage is the current snapshot, limits are the draft.
+  assert.deepEqual(
+    first.sites.map((site) => [site.siteName, site.due, site.readyNow, site.blocked, site.minuteFull, site.hourFull]),
+    [
+      ['alpha', 1, 0, 1, true, false],
+      ['beta', 1, 0, 1, false, true],
+      ['delta', 2, 2, 0, false, false],
+    ],
+  );
+  assert.deepEqual(first.throughput, {
+    intervalSeconds: 2,
+    concurrency: 2,
+    timeoutSeconds: 45,
+    readyKeys: 2,
+    slots: 2,
+    optimisticPerMinute: 60,
+    conservativePerMinute: 120 / 47,
+    optimisticDrainMinutes: 2 / 60,
+    conservativeDrainMinutes: (2 * 47) / 120,
+  });
+});
+
+test('first-queue draft changes really move the projection: concurrency, enabled, max attempts, daily limit', () => {
+  const ledger = firstFixture();
+  const sources = keySources();
+  const slow = simulateProbeQueues({ ledger, keySources: sources, draft: { ...ledger.settings, firstConcurrency: 1 } });
+  assert.equal(slow.first.readyNow, 2);
+  assert.equal(slow.first.throughput.slots, 1);
+  assert.equal(slow.first.throughput.optimisticPerMinute, 30);
+  assert.equal(slow.first.throughput.conservativePerMinute, 60 / 47);
+  assert.ok((slow.first.throughput.conservativeDrainMinutes ?? 0) > (slow.first.throughput.optimisticDrainMinutes ?? 0));
+
+  const paused = simulateProbeQueues({ ledger, keySources: sources, draft: { ...ledger.settings, firstEnabled: false } });
+  assert.equal(paused.first.enabled, false);
+  assert.equal(paused.first.readyNow, 0);
+  assert.equal(paused.first.blockedByRate, 0);
+  assert.equal(paused.first.paused, 4);
+  assert.equal(paused.first.throughput.slots, 0);
+  assert.equal(paused.first.throughput.optimisticPerMinute, 0);
+  assert.equal(paused.first.throughput.optimisticDrainMinutes, null);
+  assert.equal(paused.first.live, 9);
+
+  // Daily usage present: token 401 is already at 1 read with a limit of 1.
+  const dailyLedger = { ...ledger, firstKeyUsage: [{ tokenId: 401, dayUsed: 1 }] };
+  const daily = simulateProbeQueues({
+    ledger: dailyLedger,
+    keySources: sources,
+    draft: { ...ledger.settings, firstKeyDailyLimit: 1 },
+  });
+  assert.equal(daily.first.dailyUsageKnown, true);
+  assert.equal(daily.first.blockedByDaily, 1);
+  assert.equal(daily.first.readyNow, 1);
+  assert.equal(daily.first.blockedByRate, 2);
+  assert.equal(daily.first.sites.find((site) => site.siteId === 4)?.readyNow, 1);
+
+  // Unknown daily usage stays unknown: not blocked, counted for the warning.
+  const unknownUsage = { ...ledger } as ProbeFlowLedger;
+  delete unknownUsage.firstKeyUsage;
+  const unknown = simulateProbeQueues({
+    ledger: unknownUsage,
+    keySources: sources,
+    draft: { ...ledger.settings, firstKeyDailyLimit: 1 },
+  });
+  assert.equal(unknown.first.dailyUsageKnown, false);
+  assert.equal(unknown.first.dailyCheckUnknown, 2);
+  assert.equal(unknown.first.blockedByDaily, 0);
+  assert.equal(unknown.first.readyNow, 2);
+
+  // Raising maxAttempts from 2 to 3 makes a failed second attempt due again.
+  const attemptsLedger = baseLedger();
+  addFirst(attemptsLedger, { tokenId: 401, model: 'retryable', status: 'failed', attempts: 2, nextAt: iso(AT - MIN) });
+  const atTwo = simulateProbeQueues({ ledger: attemptsLedger, keySources: sources, draft: { ...ledger.settings, firstMaxAttempts: 2 } });
+  const atThree = simulateProbeQueues({ ledger: attemptsLedger, keySources: sources, draft: { ...ledger.settings, firstMaxAttempts: 3 } });
+  assert.equal(atTwo.first.exhausted, 1);
+  assert.equal(atTwo.first.readyNow, 0);
+  assert.equal(atThree.first.exhausted, 0);
+  assert.equal(atThree.first.readyNow, 1);
+  assert.equal(atThree.first.live, 1);
+});
+
+function activeFixture(): ProbeFlowLedger {
+  const ledger = baseLedger({
+    siteProbeUsage: [
+      { siteId: 1, minuteUsed: 0, hourUsed: 0 },
+      { siteId: 2, minuteUsed: 0, hourUsed: 0 },
+      { siteId: 4, minuteUsed: 0, hourUsed: 0 },
+    ],
+    gates: [{ origin: 'site:2', nextAt: iso(AT + 30_000) }],
+    accountBackoffs: [{ accountId: 40, nextAt: iso(AT + 10 * MIN), reason: 'upstream_forbidden' }],
+    traffic: [
+      { tokenId: 101, model: 'p1', protocol: 'chat', lastSuccessAt: iso(AT - 5 * MIN) },
+      { tokenId: 101, model: 'r1', protocol: 'chat', lastSuccessAt: iso(AT - 5 * MIN) },
+    ],
+  });
+  addActive(ledger, { tokenId: 101, model: 'p1', dueAt: iso(AT - HOUR), validUntil: iso(AT + 6 * HOUR) });
+  addActive(ledger, {
+    tokenId: 101,
+    model: 'r1',
+    status: 'failed',
+    failureClass: 'transport',
+    nextAt: iso(AT - MIN),
+  });
+  addActive(ledger, { tokenId: 102, model: 'near-expiry', dueAt: iso(AT + 2 * HOUR), validUntil: iso(AT + 5 * HOUR) });
+  addActive(ledger, { tokenId: 201, model: 'gated', dueAt: iso(AT - HOUR), validUntil: iso(AT + 6 * HOUR) });
+  addActive(ledger, {
+    tokenId: 401,
+    model: 'account-backoff',
+    status: 'retry',
+    failureClass: 'transport',
+    nextAt: iso(AT - MIN),
+  });
+  addActive(ledger, { tokenId: 402, model: 'ready', dueAt: iso(AT - HOUR), validUntil: iso(AT + 6 * HOUR) });
+  addActive(ledger, { tokenId: 301, model: 'disabled-site', dueAt: iso(AT - HOUR), validUntil: iso(AT + 6 * HOUR) });
+  return ledger;
+}
+
+test('active-queue projection mirrors due, P0 vs recovery traffic, account, gate and validity rules', () => {
+  const ledger = activeFixture();
+  const sim = simulateProbeQueues({ ledger, keySources: keySources() });
+  const active = sim.active;
+  assert.equal(active.enabled, true);
+  assert.equal(active.evidence, 6);
+  assert.equal(active.disabled, 1);
+  assert.equal(active.reviewDue, 3);
+  assert.equal(active.recoveryDue, 2);
+  assert.equal(active.due, 5);
+  assert.equal(active.notDue, 1);
+  assert.equal(active.readyNow, 2);
+  assert.equal(active.blockedByTraffic, 1, 'fresh traffic delays due recovery only');
+  assert.equal(active.blockedByGate, 1);
+  assert.equal(active.blockedByAccount, 1);
+  assert.equal(active.blockedByRate, 0);
+  assert.equal(active.paused, 0);
+  // p1 is passed and due: fresh traffic does not postpone P0 health review.
+  assert.equal(active.sites.find((site) => site.siteId === 1)?.readyNow, 1);
+  assert.deepEqual(active.throughput, {
+    intervalSeconds: 15,
+    concurrency: 3,
+    timeoutSeconds: 45,
+    readyKeys: 2,
+    slots: 2,
+    optimisticPerMinute: 8,
+    conservativePerMinute: 2,
+    optimisticDrainMinutes: 0.25,
+    conservativeDrainMinutes: 1,
+  });
+});
+
+test('active-queue draft changes move traffic, validity, pacing, concurrency and enabled', () => {
+  const ledger = activeFixture();
+  const sources = keySources();
+  const base = { ...ledger.settings };
+
+  const noDelay = simulateProbeQueues({ ledger, keySources: sources, draft: { ...base, trafficDelayMinutes: 0 } });
+  assert.equal(noDelay.active.blockedByTraffic, 0);
+  assert.equal(noDelay.active.readyNow, 3);
+  assert.equal(noDelay.active.throughput.readyKeys, 2, 'token 101 still has one round slot');
+  assert.equal(noDelay.active.throughput.slots, 2);
+  assert.equal(noDelay.active.throughput.optimisticPerMinute, 8);
+
+  const longValidity = simulateProbeQueues({ ledger, keySources: sources, draft: { ...base, activeValidityHours: 36 } });
+  assert.equal(longValidity.active.reviewDue, 4);
+  assert.equal(longValidity.active.due, 6);
+  assert.equal(longValidity.active.notDue, 0);
+  assert.equal(longValidity.active.readyNow, 3);
+  assert.equal(longValidity.active.throughput.readyKeys, 3);
+  assert.equal(longValidity.active.throughput.slots, 3);
+  assert.equal(longValidity.active.throughput.optimisticPerMinute, 12);
+  assert.equal(longValidity.active.throughput.conservativePerMinute, 3);
+
+  const narrow = simulateProbeQueues({
+    ledger,
+    keySources: sources,
+    draft: { ...base, activeIntervalSeconds: 30, activeConcurrency: 1, activeTimeoutSeconds: 60 },
+  });
+  assert.equal(narrow.active.readyNow, 2);
+  assert.equal(narrow.active.throughput.slots, 1);
+  assert.equal(narrow.active.throughput.optimisticPerMinute, 2);
+  assert.equal(narrow.active.throughput.conservativePerMinute, 60 / 90);
+
+  const paused = simulateProbeQueues({ ledger, keySources: sources, draft: { ...base, activeEnabled: false } });
+  assert.equal(paused.active.enabled, false);
+  assert.equal(paused.active.readyNow, 0);
+  assert.equal(paused.active.blockedByTraffic, 0);
+  assert.equal(paused.active.paused, 5);
+  assert.equal(paused.active.due, 5, 'due facts stay visible while paused');
+  assert.equal(paused.active.throughput.slots, 0);
+  assert.equal(paused.active.throughput.conservativeDrainMinutes, null);
+});
+
+test('active-queue projection applies draft site minute/hour rates to current siteProbeUsage', () => {
+  const baseLedgerActive = activeFixture();
+  const sources = keySources();
+  const minuteFull = simulateProbeQueues({
+    ledger: {
+      ...baseLedgerActive,
+      siteProbeUsage: [
+        { siteId: 1, minuteUsed: 2, hourUsed: 1 },
+        { siteId: 4, minuteUsed: 0, hourUsed: 0 },
+      ],
+    },
+    keySources: sources,
+  });
+  assert.equal(minuteFull.active.blockedByMinute, 1);
+  assert.equal(minuteFull.active.blockedByRate, 1);
+  assert.equal(minuteFull.active.readyNow, 1);
+  assert.equal(minuteFull.active.sites.find((site) => site.siteId === 1)?.minuteFull, true);
+
+  const minuteRaised = simulateProbeQueues({
+    ledger: {
+      ...baseLedgerActive,
+      siteProbeUsage: [
+        { siteId: 1, minuteUsed: 2, hourUsed: 1 },
+        { siteId: 4, minuteUsed: 0, hourUsed: 0 },
+      ],
+    },
+    keySources: sources,
+    draft: { ...baseLedgerActive.settings, activeSiteRatePerMinute: 3 },
+  });
+  assert.equal(minuteRaised.active.blockedByMinute, 0);
+  assert.equal(minuteRaised.active.readyNow, 2);
+
+  const hourFull = simulateProbeQueues({
+    ledger: {
+      ...baseLedgerActive,
+      siteProbeUsage: [
+        { siteId: 1, minuteUsed: 0, hourUsed: 0 },
+        { siteId: 4, minuteUsed: 0, hourUsed: 30 },
+      ],
+    },
+    keySources: sources,
+  });
+  assert.equal(hourFull.active.blockedByHour, 1);
+  assert.equal(hourFull.active.readyNow, 1);
+  assert.equal(hourFull.active.sites.find((site) => site.siteId === 4)?.hourFull, true);
+});
+
+test('settings normalisation and draft merge preserve real zero/false, never invent them for missing fields', () => {
+  const defaults = normalizeProbeSettings();
+  assert.deepEqual(defaults, PROBE_SETTING_DEFAULTS);
+  assert.equal(defaults.activeEnabled, true);
+  assert.equal(defaults.activeIntervalSeconds, 15);
+  assert.equal(defaults.activeSiteRatePerHour, 30);
+
+  const zeroes = normalizeProbeSettings({
+    trafficDelayMinutes: 0,
+    firstKeyDailyLimit: 0,
+    firstEnabled: false,
+    activeEnabled: false,
+    activeSiteRatePerHour: 0,
+  });
+  assert.equal(zeroes.trafficDelayMinutes, 0);
+  assert.equal(zeroes.firstKeyDailyLimit, 0);
+  assert.equal(zeroes.firstEnabled, false);
+  assert.equal(zeroes.activeEnabled, false);
+  assert.equal(zeroes.activeSiteRatePerHour, 0, 'real zero is preserved; callers validate ranges separately');
+  assert.equal(zeroes.activeConcurrency, 3, 'missing fields fall back to defaults');
+
+  const saved: ProbeSettings = { ...PROBE_SETTING_DEFAULTS, activeConcurrency: 5, firstEnabled: false, trafficDelayMinutes: 25 };
+  const merged = mergeProbeDraft(saved, {
+    activeConcurrency: 2,
+    activeEnabled: false,
+    firstEnabled: true,
+    trafficDelayMinutes: 0,
+    firstIntervalSeconds: undefined,
+  });
+  assert.equal(merged.activeConcurrency, 2);
+  assert.equal(merged.activeEnabled, false);
+  assert.equal(merged.firstEnabled, true);
+  assert.equal(merged.trafficDelayMinutes, 0);
+  assert.equal(merged.firstIntervalSeconds, saved.firstIntervalSeconds, 'cleared/undefined inputs keep the saved value');
+  assert.equal(merged.activeTimeoutSeconds, saved.activeTimeoutSeconds);
+});

@@ -96,31 +96,50 @@ const STATE_TEXT_KEYS: Record<string, { label: string; description: string }> = 
   traffic_fresh: { label: 'canvas.state.traffic_fresh.label', description: 'canvas.state.traffic_fresh.description' },
 };
 
-const WORLD_W = 1240;
-const NODE_W = 168;
-const NODE_H = 68;
-const ACCOUNT_X = 12;
-const ACCOUNT_W = 150;
+// FR-UI-042 (2026-12-26): one flow is a real swimlane, not a single compressed row.
+// Stages alternate between an upper and a lower row like the original single-flow
+// canvas (entry low -> queue high -> gates low -> execute high -> next low), and
+// every site is wrapped in its own tinted section with a header and breathing room.
+const WORLD_W = 1420;
+const NODE_W = 176;
+const NODE_H = 82;
+const SITE_X = 16;
+const SITE_W = WORLD_W - SITE_X * 2;
+const LANE_X = SITE_X + 14;
+const LANE_W = SITE_W - 28;
+const ACCOUNT_W = 148;
 const STAGE_X: Record<CanvasNodeId, number> = {
-  entry: 176,
-  queue: 394,
-  gates: 612,
-  execute: 830,
-  next: 1048,
+  entry: 208,
+  queue: 444,
+  gates: 680,
+  execute: 916,
+  next: 1152,
 };
-const GROUP_HEADER_H = 24;
-const FLOW_ROW_H = 86;
-const GROUP_GAP = 8;
+const STAGE_Y: Record<CanvasNodeId, number> = {
+  entry: 118,
+  queue: 16,
+  gates: 118,
+  execute: 16,
+  next: 118,
+};
+const SITE_HEADER_H = 46;
+const LANE_H = 238;
+const LANE_GAP = 16;
+const SITE_PAD_BOTTOM = 18;
+const SITE_GAP = 26;
+const WORLD_PAD_TOP = 52;
+const WORLD_PAD_BOTTOM = 28;
 const MINIMAP_W = 178;
-const MINIMAP_H = 78;
+const MINIMAP_H = 104;
 const PAGE_SIZE = 10;
 const DASH = '—';
-const MIN_ZOOM = 0.35;
+const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 1.8;
 
 interface FlowLayout {
   flow: CanvasFlow;
   y: number;
+  index: number;
 }
 
 interface GroupLayout {
@@ -130,6 +149,8 @@ interface GroupLayout {
   flows: FlowLayout[];
   total: number;
   y: number;
+  height: number;
+  accent: number;
 }
 
 function buildLayout(
@@ -151,16 +172,23 @@ function buildLayout(
     total: siteFlows.reduce((sum, flow) => sum + flow.total, 0),
   }));
   groupSeed.sort((a, b) => b.total - a.total || a.siteId - b.siteId);
-  let y = 34;
-  const groups: GroupLayout[] = groupSeed.map((group) => {
+  let y = WORLD_PAD_TOP;
+  const groups: GroupLayout[] = groupSeed.map((group, groupIndex) => {
     const startY = y;
-    y += GROUP_HEADER_H;
-    const groupFlows: FlowLayout[] = group.siteFlows.map((flow) => {
-      const item = { flow, y };
-      y += FLOW_ROW_H;
+    const groupFlows: FlowLayout[] = group.siteFlows.map((flow, flowIndex) => {
+      const item = {
+        flow,
+        y: startY + SITE_HEADER_H + flowIndex * (LANE_H + LANE_GAP),
+        index: flowIndex,
+      };
       return item;
     });
-    y += GROUP_GAP;
+    const height =
+      SITE_HEADER_H +
+      group.siteFlows.length * LANE_H +
+      Math.max(0, group.siteFlows.length - 1) * LANE_GAP +
+      SITE_PAD_BOTTOM;
+    y = startY + height + SITE_GAP;
     return {
       siteId: group.siteId,
       siteName: group.siteName,
@@ -168,9 +196,37 @@ function buildLayout(
       flows: groupFlows,
       total: group.total,
       y: startY,
+      height,
+      accent: groupIndex % 6,
     };
   });
-  return { groups, worldHeight: Math.max(520, Math.ceil(y)) };
+  return { groups, worldHeight: Math.max(560, Math.ceil(y - SITE_GAP + WORLD_PAD_BOTTOM)) };
+}
+
+/** Smooth S-curve between the right edge of one stage and the left edge of the next. */
+function stagePath(from: CanvasNodeId, to: CanvasNodeId, laneY: number): string {
+  const x1 = STAGE_X[from] + NODE_W;
+  const y1 = laneY + STAGE_Y[from] + NODE_H / 2;
+  const x2 = STAGE_X[to];
+  const y2 = laneY + STAGE_Y[to] + NODE_H / 2;
+  const gap = x2 - x1;
+  return `M ${x1} ${y1} C ${x1 + gap * 0.55} ${y1}, ${x2 - gap * 0.55} ${y2}, ${x2} ${y2}`;
+}
+
+/** Dashed return path: next (low) -> lane bottom -> up through the gap into queue (high). */
+function loopPath(laneY: number): string {
+  const nextCx = STAGE_X.next + NODE_W / 2;
+  const queueCx = STAGE_X.queue + NODE_W / 2;
+  const nextBottom = laneY + STAGE_Y.next + NODE_H;
+  const queueBottom = laneY + STAGE_Y.queue + NODE_H;
+  const loopY = laneY + LANE_H - 14;
+  const radius = 10;
+  return (
+    `M ${nextCx} ${nextBottom} L ${nextCx} ${loopY - radius} ` +
+    `Q ${nextCx} ${loopY} ${nextCx - radius} ${loopY} ` +
+    `L ${queueCx + radius} ${loopY} Q ${queueCx} ${loopY} ${queueCx} ${loopY - radius} ` +
+    `L ${queueCx} ${queueBottom}`
+  );
 }
 
 function fmt(value: number): string {
@@ -232,15 +288,16 @@ export function MultiFlowCanvas({ model, empty = false }: MultiFlowCanvasProps) 
     const width = viewport.clientWidth;
     const height = viewport.clientHeight;
     if (width <= 0 || height <= 0) return;
-    const usableWidth = width > 980 ? width - 200 : width;
-    const k = Math.max(
-      MIN_ZOOM,
-      Math.min((usableWidth - 26) / WORLD_W, (height - 28) / worldHeight, 1.08),
-    );
+    // FR-UI-042: readability first. The canvas fits width (readable node text) and
+    // lets the taller swimlane stack pan vertically instead of shrinking every
+    // node until it is unreadable just to show all sites at once.
+    const usableWidth = Math.max(320, width - 24);
+    const k = Math.max(MIN_ZOOM, Math.min(usableWidth / WORLD_W, 1.04));
+    const scaledHeight = worldHeight * k;
     setView({
       k,
-      x: 12 + (usableWidth - WORLD_W * k) / 2,
-      y: (height - worldHeight * k) / 2,
+      x: (width - WORLD_W * k) / 2,
+      y: scaledHeight + 20 <= height ? (height - scaledHeight) / 2 : 12,
     });
   }, [worldHeight]);
 
@@ -454,26 +511,20 @@ export function MultiFlowCanvas({ model, empty = false }: MultiFlowCanvasProps) 
                 const edgeClass = `mf-edge${selected ? (active ? ' is-hot' : ' is-dim') : ''}`;
                 const edges = STAGE_ORDER.slice(0, -1).map((stage, index) => {
                   const next = STAGE_ORDER[index + 1];
-                  const x1 = STAGE_X[stage] + NODE_W;
-                  const y1 = y + NODE_H / 2;
-                  const x2 = STAGE_X[next];
                   return (
                     <path
                       key={`${flow.id}-${stage}-${next}`}
                       className={edgeClass}
-                      d={`M ${x1} ${y1} L ${x2} ${y1}`}
+                      d={stagePath(stage, next, y)}
                       markerEnd={`url(#${uid}-arrow)`}
                     />
                   );
                 });
-                const nextX = STAGE_X.next + NODE_W / 2;
-                const queueX = STAGE_X.queue + NODE_W / 2;
-                const bottom = y + NODE_H - 2;
                 edges.push(
                   <path
                     key={`${flow.id}-loop`}
                     className={`${edgeClass} is-loop`}
-                    d={`M ${nextX} ${bottom} C ${nextX} ${bottom + 18} ${queueX} ${bottom + 18} ${queueX} ${bottom}`}
+                    d={loopPath(y)}
                     markerEnd={`url(#${uid}-arrow)`}
                   />,
                 );
@@ -482,99 +533,120 @@ export function MultiFlowCanvas({ model, empty = false }: MultiFlowCanvasProps) 
             )}
           </svg>
 
-          {groups.map((group) => {
+          {groups.map((group, groupIndex) => {
             const budget = group.budget;
             const known = Boolean(budget && budget.hourUsed !== null);
             const tone = !known ? 'unknown' : budget?.full ? 'full' : 'open';
             return (
-              <div
+              <section
                 key={`site-${group.siteId}`}
-                className="mf-site-row"
-                style={{ top: group.y, left: 10, width: WORLD_W - 20 }}
+                className={`mf-site-group mf-site-tone-${group.accent}`}
+                style={{ top: group.y, left: SITE_X, width: SITE_W, height: group.height }}
+                aria-label={group.siteName}
               >
-                <span className="mf-site-name">{group.siteName}</span>
-                <span className={`mf-budget mf-budget-${tone}`}>
-                  {t('canvas.flow.siteBudget', {
-                    used: known ? fmt(budget?.hourUsed ?? 0) : DASH,
-                    budget: budget?.hourBudget ?? 30,
-                  })}
-                  <i aria-hidden="true">·</i>
-                  {budgetStatus(budget)}
-                </span>
-                <span className="mf-site-meta">
-                  {t('canvas.flow.siteAccounts', { count: group.flows.length })}
-                </span>
-                <span className="mf-site-meta">
-                  {t('canvas.flow.siteTotal', { count: fmt(group.total) })}
-                </span>
-              </div>
+                <header className="mf-site-row">
+                  <span className="mf-site-badge" aria-hidden="true">
+                    {String(groupIndex + 1).padStart(2, '0')}
+                  </span>
+                  <span className="mf-site-name">{group.siteName}</span>
+                  <span className={`mf-budget mf-budget-${tone}`}>
+                    {t('canvas.flow.siteBudget', {
+                      used: known ? fmt(budget?.hourUsed ?? 0) : DASH,
+                      budget: budget?.hourBudget ?? 30,
+                    })}
+                    <i aria-hidden="true">·</i>
+                    {budgetStatus(budget)}
+                  </span>
+                  <span className="mf-site-counts">
+                    <span className="mf-site-meta">
+                      {t('canvas.flow.siteAccounts', { count: group.flows.length })}
+                    </span>
+                    <span className="mf-site-meta">
+                      {t('canvas.flow.siteTotal', { count: fmt(group.total) })}
+                    </span>
+                  </span>
+                </header>
+
+                {group.flows.map((flowLayout) => {
+                  const { flow, y } = flowLayout;
+                  const nodeMap = new Map(flow.nodes.map((node) => [node.id, node]));
+                  const laneActive = selected?.flowId === flow.id;
+                  return (
+                    <div
+                      key={`flow-${flow.id}`}
+                      className={`mf-lane${laneActive ? ' is-active' : ''}`}
+                      style={{ top: y - group.y, left: LANE_X - SITE_X, width: LANE_W, height: LANE_H }}
+                    >
+                      <span className="mf-lane-rail" aria-hidden="true" />
+                      <div
+                        className="mf-account-label"
+                        style={{ top: 76, left: 18, width: ACCOUNT_W }}
+                      >
+                        <span className="mf-account-overline">
+                          {t('canvas.flow.accountOverline')}
+                        </span>
+                        <span className="mf-account-name">{flow.accountName}</span>
+                        <span className="mf-account-total">
+                          {fmt(flow.total)} {t('canvas.labels.evidenceUnit')}
+                        </span>
+                      </div>
+                      {STAGE_ORDER.map((stageId) => {
+                        const node = nodeMap.get(stageId);
+                        if (!node) return null;
+                        const active = selected?.flowId === flow.id && selected.nodeId === node.id;
+                        const refKey = `${flow.id}:${node.id}`;
+                        const micro = node.states
+                          .filter((state) => state.count > 0)
+                          .slice(0, 2)
+                          .map((state) => `${stateLabel(state)} ${fmt(state.count)}`)
+                          .join(' · ');
+                        return (
+                          <button
+                            key={refKey}
+                            type="button"
+                            ref={(element) => {
+                              if (element) nodeRefs.current.set(refKey, element);
+                              else nodeRefs.current.delete(refKey);
+                            }}
+                            className={`mf-node mf-tone-${node.tone}${active ? ' is-selected' : ''}`}
+                            style={{
+                              left: STAGE_X[node.id] - LANE_X,
+                              top: STAGE_Y[node.id],
+                              width: NODE_W,
+                              height: NODE_H,
+                            }}
+                            onClick={() => openNode(flow, node)}
+                            aria-label={`${node.num} ${nodeText(node, 'name')} — ${node.metric} ${nodeText(node, 'metricUnit')}`}
+                          >
+                            <span className="mf-node-top">
+                              <span className="mf-node-num">{node.num}</span>
+                              <span className="mf-node-name">{nodeText(node, 'name')}</span>
+                            </span>
+                            <span className="mf-node-metric">
+                              {node.metric}
+                              <span className="mf-node-unit">{nodeText(node, 'metricUnit')}</span>
+                            </span>
+                            <span className="mf-node-states">{micro}</span>
+                          </button>
+                        );
+                      })}
+                      <span
+                        className="mf-loop-mark"
+                        aria-hidden="true"
+                        style={{
+                          left:
+                            (STAGE_X.next + NODE_W / 2 + STAGE_X.queue + NODE_W / 2) / 2 - LANE_X,
+                          top: LANE_H - 14,
+                        }}
+                      >
+                        ↻ {t('canvas.flow.loopLabel')}
+                      </span>
+                    </div>
+                  );
+                })}
+              </section>
             );
           })}
-
-          {groups.flatMap((group) =>
-            group.flows.map((flowLayout) => {
-              const { flow, y } = flowLayout;
-              const nodeMap = new Map(flow.nodes.map((node) => [node.id, node]));
-              return (
-                <div key={`flow-${flow.id}`}>
-                  <div
-                    className="mf-account-label"
-                    style={{ top: y + 10, left: ACCOUNT_X, width: ACCOUNT_W }}
-                  >
-                    <span className="mf-account-name">{flow.accountName}</span>
-                    <span className="mf-account-total">
-                      {fmt(flow.total)} {t('canvas.labels.evidenceUnit')}
-                    </span>
-                  </div>
-                  {STAGE_ORDER.map((stageId) => {
-                    const node = nodeMap.get(stageId);
-                    if (!node) return null;
-                    const active = selected?.flowId === flow.id && selected.nodeId === node.id;
-                    const refKey = `${flow.id}:${node.id}`;
-                    const micro = node.states
-                      .filter((state) => state.count > 0)
-                      .slice(0, 2)
-                      .map((state) => `${stateLabel(state)} ${fmt(state.count)}`)
-                      .join(' · ');
-                    return (
-                      <button
-                        key={refKey}
-                        type="button"
-                        ref={(element) => {
-                          if (element) nodeRefs.current.set(refKey, element);
-                          else nodeRefs.current.delete(refKey);
-                        }}
-                        className={`mf-node mf-tone-${node.tone}${active ? ' is-selected' : ''}`}
-                        style={{ left: STAGE_X[node.id], top: y, width: NODE_W, height: NODE_H }}
-                        onClick={() => openNode(flow, node)}
-                        aria-label={`${node.num} ${nodeText(node, 'name')} — ${fmt(Number(node.metric.replaceAll(',', '')) || 0)} ${nodeText(node, 'metricUnit')}`}
-                      >
-                        <span className="mf-node-top">
-                          <span className="mf-node-num">{node.num}</span>
-                          <span className="mf-node-name">{nodeText(node, 'name')}</span>
-                        </span>
-                        <span className="mf-node-metric">
-                          {node.metric}
-                          <span className="mf-node-unit">{nodeText(node, 'metricUnit')}</span>
-                        </span>
-                        <span className="mf-node-states">{micro}</span>
-                      </button>
-                    );
-                  })}
-                  <span
-                    className="mf-loop-mark"
-                    aria-hidden="true"
-                    style={{
-                      left: (STAGE_X.next + NODE_W / 2 + STAGE_X.queue + NODE_W / 2) / 2,
-                      top: y + NODE_H + 2,
-                    }}
-                  >
-                    ↻
-                  </span>
-                </div>
-              );
-            }),
-          )}
         </div>
 
         <div className="mf-toolbar" role="toolbar" aria-label={t('canvas.labels.toolbarAria')}>
@@ -624,20 +696,31 @@ export function MultiFlowCanvas({ model, empty = false }: MultiFlowCanvasProps) 
         </div>
 
         <div className="mf-minimap" aria-label={t('canvas.labels.minimapAria')}>
-          {groups.map((group) =>
-            group.flows.map((flowLayout) => (
-              <span
-                key={`mini-${flowLayout.flow.id}`}
-                className="mf-mini-flow"
-                style={{
-                  left: STAGE_X.entry * miniSx,
-                  top: (flowLayout.y + 8) * miniSy,
-                  width: (STAGE_X.next + NODE_W - STAGE_X.entry) * miniSx,
-                  height: Math.max(2, (NODE_H - 8) * miniSy),
-                }}
-              />
-            )),
-          )}
+          {groups.map((group) => (
+            <span
+              key={`mini-site-${group.siteId}`}
+              className={`mf-mini-site mf-site-tone-${group.accent}`}
+              style={{
+                left: SITE_X * miniSx,
+                top: group.y * miniSy,
+                width: SITE_W * miniSx,
+                height: Math.max(3, group.height * miniSy),
+              }}
+            >
+              {group.flows.map((flowLayout) => (
+                <span
+                  key={`mini-${flowLayout.flow.id}`}
+                  className="mf-mini-flow"
+                  style={{
+                    left: (LANE_X - SITE_X) * miniSx,
+                    top: (flowLayout.y - group.y) * miniSy,
+                    width: LANE_W * miniSx,
+                    height: Math.max(2, LANE_H * miniSy),
+                  }}
+                />
+              ))}
+            </span>
+          ))}
           <span
             className="mf-mini-view"
             style={{

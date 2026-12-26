@@ -32,6 +32,8 @@ const (
 	DefaultTimeout           = 45 * time.Second
 	DefaultSiteRatePerMinute = 2
 	DefaultSiteRatePerHour   = 30
+	// DefaultValidity 是主动探测通过后的默认证据有效期，与 probe_settings.activeValidityHours 默认值一致。
+	DefaultValidity = 24 * time.Hour
 
 	// leaseTTL 是工作租约（进程崩溃后自动过期），FR-POOL-010。
 	leaseTTL = 5 * time.Minute
@@ -93,7 +95,9 @@ const (
 	kindDiscovery = "discovery"
 )
 
-// Options 是 worker 的可调上限；零值取默认。
+// Options 是 worker 的可调上限（测试显式覆盖用）。
+// 零值表示"未覆盖"：运行时改用全局探测策略 probe_settings 的 active* 设置；
+// 非零字段优先于持久化设置（例如现有测试用 60ms 的 Timeout 覆盖设置值）。
 type Options struct {
 	Interval          time.Duration
 	Concurrency       int
@@ -102,23 +106,71 @@ type Options struct {
 	SiteRatePerHour   int
 }
 
-func (o Options) withDefaults() Options {
-	if o.Interval <= 0 {
-		o.Interval = DefaultInterval
+// activePlan 是一轮主动探测实际采用的参数快照（FR-POOL-010/016/024/038）。
+// 一个轮次内的规划（同源速率、证据有效期、并发）与执行（单次超时、有效期）都取自这一份，
+// 保证整轮一致；下一轮重新读取保存的设置。
+type activePlan struct {
+	Concurrency       int
+	Timeout           time.Duration
+	SiteRatePerMinute int
+	SiteRatePerHour   int
+	Validity          time.Duration
+}
+
+// activePlanOf 把持久化的 active* 设置与 Options 显式覆盖合并为本轮有效参数：
+//   - Options 字段 >0 时优先（测试显式覆盖）；
+//   - 为零时使用 probe_settings 的 active* 值；
+//   - 设置本身缺省/非正时回退旧默认值（与 domain.DefaultProbeSettings 一致）。
+func activePlanOf(settings domain.ProbeSettings, opts Options) activePlan {
+	plan := activePlan{
+		Concurrency:       settings.ActiveConcurrency,
+		Timeout:           time.Duration(settings.ActiveTimeoutSeconds) * time.Second,
+		SiteRatePerMinute: settings.ActiveSiteRatePerMinute,
+		SiteRatePerHour:   settings.ActiveSiteRatePerHour,
+		Validity:          time.Duration(settings.ActiveValidityHours) * time.Hour,
 	}
-	if o.Concurrency <= 0 {
-		o.Concurrency = DefaultConcurrency
+	// 旧库/损坏 JSON 可能出现非正值：回退到与旧常量一致的默认值，避免零并发/零超时。
+	if plan.Concurrency <= 0 {
+		plan.Concurrency = DefaultConcurrency
 	}
-	if o.Timeout <= 0 {
-		o.Timeout = DefaultTimeout
+	if plan.Timeout <= 0 {
+		plan.Timeout = DefaultTimeout
 	}
-	if o.SiteRatePerMinute <= 0 {
-		o.SiteRatePerMinute = DefaultSiteRatePerMinute
+	if plan.SiteRatePerMinute <= 0 {
+		plan.SiteRatePerMinute = DefaultSiteRatePerMinute
 	}
-	if o.SiteRatePerHour <= 0 {
-		o.SiteRatePerHour = DefaultSiteRatePerHour
+	if plan.SiteRatePerHour <= 0 {
+		plan.SiteRatePerHour = DefaultSiteRatePerHour
 	}
-	return o
+	if plan.Validity <= 0 {
+		plan.Validity = DefaultValidity
+	}
+	// Options 显式覆盖（测试注入）优先于持久化设置。
+	if opts.Concurrency > 0 {
+		plan.Concurrency = opts.Concurrency
+	}
+	if opts.Timeout > 0 {
+		plan.Timeout = opts.Timeout
+	}
+	if opts.SiteRatePerMinute > 0 {
+		plan.SiteRatePerMinute = opts.SiteRatePerMinute
+	}
+	if opts.SiteRatePerHour > 0 {
+		plan.SiteRatePerHour = opts.SiteRatePerHour
+	}
+	return plan
+}
+
+// activeIntervalOf 返回主动探测循环的下一轮节拍：Options.Interval 显式覆盖优先，
+// 否则取设置 activeIntervalSeconds，设置缺省时回退 15 秒。
+func activeIntervalOf(settings domain.ProbeSettings, opts Options) time.Duration {
+	if opts.Interval > 0 {
+		return opts.Interval
+	}
+	if settings.ActiveIntervalSeconds > 0 {
+		return time.Duration(settings.ActiveIntervalSeconds) * time.Second
+	}
+	return DefaultInterval
 }
 
 // Worker 是池维护与探测调度器。它只读本地事实，唯一出网口是 platform.Adapter。
@@ -131,7 +183,6 @@ type Worker struct {
 	opts    Options
 
 	trigger   chan struct{}
-	sem       chan struct{}
 	runMu     sync.Mutex // 防止上一轮未结束时叠加执行
 	decisions decisionTrace
 
@@ -159,6 +210,8 @@ type manualConversionTarget struct {
 }
 
 // New 构造 worker；logger/clock 为空时取安全默认值。
+// opts 原样保留：零值不在构造时补默认，而是在每轮运行时结合已保存的 active* 设置解析，
+// 这样保存的新设置下一轮即可生效，同时 Options 的非零字段仍可显式覆盖。
 func New(store *persistence.Store, vault *secure.Vault, clock *bizclock.Clock,
 	adapter platform.Adapter, logger *slog.Logger, opts Options) *Worker {
 	if logger == nil {
@@ -167,7 +220,6 @@ func New(store *persistence.Store, vault *secure.Vault, clock *bizclock.Clock,
 	if clock == nil {
 		clock = bizclock.New(time.UTC)
 	}
-	opts = opts.withDefaults()
 	return &Worker{
 		store:            store,
 		vault:            vault,
@@ -176,31 +228,42 @@ func New(store *persistence.Store, vault *secure.Vault, clock *bizclock.Clock,
 		logger:           logger,
 		opts:             opts,
 		trigger:          make(chan struct{}, 1),
-		sem:              make(chan struct{}, opts.Concurrency),
 		manualNative:     make(map[manualNativeTarget]time.Time),
 		manualConversion: make(map[manualConversionTarget]time.Time),
 		recoveryDenied:   make(map[int64]int),
 	}
 }
 
-// Start 启动主动探测的维护/复审循环：15 秒 tick、启动先跑一次，并响应 Trigger（FR-POOL-015）。
+// Start 启动主动探测的维护/复审循环：启动先跑一次，每轮结束后按当前有效节拍
+// （Options.Interval 覆盖 → 设置 activeIntervalSeconds → 默认 15 秒）新建 timer，
+// 并响应 Trigger 立即唤醒（FR-POOL-015/038）。保存新 interval 后下一轮生效。
 // 首次探测由完全独立的首探队列执行（FirstWorker，FR-POOL-038），不经过这里。
 func (w *Worker) Start(ctx context.Context) {
 	go func() {
 		w.runOnceLogged(ctx)
-		ticker := time.NewTicker(w.opts.Interval)
-		defer ticker.Stop()
 		for {
+			interval := w.interval(ctx)
+			timer := time.NewTimer(interval)
 			select {
 			case <-ctx.Done():
+				timer.Stop()
 				return
-			case <-ticker.C:
-				w.runOnceLogged(ctx)
+			case <-timer.C:
 			case <-w.trigger:
-				w.runOnceLogged(ctx)
+				timer.Stop()
 			}
+			w.runOnceLogged(ctx)
 		}
 	}()
+}
+
+// interval 读取当前有效的主动探测节拍；读取设置失败时仍尊重 Options.Interval 或回退默认值。
+func (w *Worker) interval(ctx context.Context) time.Duration {
+	settings, err := w.store.GetProbeSettings(ctx)
+	if err != nil {
+		settings = domain.ProbeSettings{}
+	}
+	return activeIntervalOf(settings, w.opts)
 }
 
 // loadTopology 读取站点/账号映射，供调度使用（主动探测与首探队列共用只读事实）。
@@ -230,11 +293,17 @@ func loadTopology(ctx context.Context, store *persistence.Store) ([]domain.Upstr
 	return tokens, siteByID, accounts, nil
 }
 
-// runTasks 并发执行本轮任务（最多 Concurrency 个）。
-func (w *Worker) runTasks(ctx context.Context, tasks []probeTask) []error {
+// runTasks 并发执行本轮任务（最多 concurrency 个）。
+// 信号量每轮按有效并发新建（RunOnce 的 runMu 保证一轮不重叠），
+// 信号量在真正执行任务的 goroutine 内获取槽位，因此并发上限作用于实际出网的探测。
+func (w *Worker) runTasks(ctx context.Context, tasks []probeTask, concurrency int) []error {
 	if len(tasks) == 0 {
 		return nil
 	}
+	if concurrency <= 0 {
+		concurrency = DefaultConcurrency
+	}
+	sem := make(chan struct{}, concurrency)
 	var (
 		wg   sync.WaitGroup
 		mu   sync.Mutex
@@ -244,8 +313,8 @@ func (w *Worker) runTasks(ctx context.Context, tasks []probeTask) []error {
 		wg.Add(1)
 		go func(task probeTask) {
 			defer wg.Done()
-			w.sem <- struct{}{}
-			defer func() { <-w.sem }()
+			sem <- struct{}{}
+			defer func() { <-sem }()
 			if err := w.runProbe(ctx, task); err != nil {
 				w.logger.Warn("model pool probe failed",
 					"tokenId", task.token.ID, "model", task.probe.Model,
@@ -372,6 +441,17 @@ func (w *Worker) RunOnce(ctx context.Context) error {
 		errs = append(errs, err)
 	}
 
+	// 全局探测策略每轮读一次：保存后下一轮即生效（FR-POOL-038/039）。
+	settings, err := w.store.GetProbeSettings(ctx)
+	if err != nil {
+		return errors.Join(append(errs, err)...)
+	}
+	if !settings.ActiveEnabled {
+		// activeEnabled=false：已执行清理与维护（只读写本地事实、不出网），
+		// 但不再规划/执行任何探针，定向人工复测也停止规划；返回已有 errs。
+		return errors.Join(errs...)
+	}
+
 	tokens, siteByID, accounts, err := loadTopology(ctx, w.store)
 	if err != nil {
 		return errors.Join(append(errs, err)...)
@@ -380,15 +460,12 @@ func (w *Worker) RunOnce(ctx context.Context) error {
 		return errors.Join(errs...)
 	}
 
-	// 全局探测策略每轮读一次：保存后下一轮即生效（FR-POOL-038/039）。
-	settings, err := w.store.GetProbeSettings(ctx)
-	if err != nil {
-		return errors.Join(append(errs, err)...)
-	}
+	// 本轮规划与执行共用同一份有效参数（持久化 active* + Options 显式覆盖）。
+	plan := activePlanOf(settings, w.opts)
 
 	tasks := make([]probeTask, 0, len(tokens))
 	for _, token := range tokens {
-		task, err := w.planToken(ctx, token, siteByID, accounts, now, settings)
+		task, err := w.planToken(ctx, token, siteByID, accounts, now, settings, plan)
 		if err != nil {
 			w.logger.Warn("model pool schedule failed", "tokenId", token.ID, "error", err.Error())
 			errs = append(errs, err)
@@ -398,14 +475,14 @@ func (w *Worker) RunOnce(ctx context.Context) error {
 			tasks = append(tasks, *task)
 		}
 	}
-	// 最多 Concurrency 个探测并发（FR-POOL-010）；每个 Key 一件工作且串行领取。
-	return errors.Join(append(errs, w.runTasks(ctx, tasks)...)...)
+	// 最多 plan.Concurrency 个探测并发（FR-POOL-010）；每个 Key 一件工作且串行领取。
+	return errors.Join(append(errs, w.runTasks(ctx, tasks, plan.Concurrency)...)...)
 }
 
 // planToken 为单个上游 Key 选出一件本轮工作（每 Key 每轮最多 1 件，FR-POOL-015）。
 func (w *Worker) planToken(ctx context.Context, token domain.UpstreamToken,
 	siteByID map[int64]domain.Site, accounts map[int64]domain.Account,
-	now time.Time, probeSettings domain.ProbeSettings) (*probeTask, error) {
+	now time.Time, probeSettings domain.ProbeSettings, plan activePlan) (*probeTask, error) {
 
 	site, ok := siteByID[token.SiteID]
 	if !ok || !site.Enabled || !token.Enabled {
@@ -507,7 +584,7 @@ func (w *Worker) planToken(ctx context.Context, token domain.UpstreamToken,
 			}
 			return last != nil && last.After(now.Add(-time.Duration(probeSettings.TrafficDelayMinutes)*time.Minute))
 		}
-		work, skip = chooseWork(probes, now, validityOf(cfg), delayed)
+		work, skip = chooseWork(probes, now, plan.Validity, delayed)
 		if work != nil && work.tier == TierRecovery && !w.allowRecovery(token.ID, probes) {
 			work = nil
 			skip = reasonRecoveryBudget
@@ -547,22 +624,20 @@ func (w *Worker) planToken(ctx context.Context, token domain.UpstreamToken,
 
 	// 站点闸门：先扣预算再联网（FR-POOL-010）；人工触发不受同源速率限制（FR-POOL-016）。
 	if work.tier != TierManual {
-		perMinute := cfg.ProbeRatePerMinute
-		if perMinute <= 0 {
-			perMinute = w.opts.SiteRatePerMinute
-		}
 		minuteCount, err := w.store.CountOriginReads(ctx, origin, kindProbe, now.Add(-time.Minute))
 		if err != nil {
 			return nil, err
 		}
-		if minuteCount >= perMinute {
+		// 主动探测的同源上限取本轮有效设置（全局 activeSiteRatePerMinute/PerHour），
+		// per-key 的 probeRatePerMinute 不再驱动调度。
+		if minuteCount >= plan.SiteRatePerMinute {
 			return nil, w.recordDecisionDetail(ctx, token.ID, decisionSkipped, reasonBudgetRate, work.tier, now, planned)
 		}
 		hourCount, err := w.store.CountOriginReads(ctx, origin, kindProbe, now.Add(-time.Hour))
 		if err != nil {
 			return nil, err
 		}
-		if hourCount >= w.opts.SiteRatePerHour {
+		if hourCount >= plan.SiteRatePerHour {
 			return nil, w.recordDecisionDetail(ctx, token.ID, decisionSkipped, reasonBudgetRate, work.tier, now, planned)
 		}
 	}
@@ -583,9 +658,11 @@ func (w *Worker) planToken(ctx context.Context, token domain.UpstreamToken,
 		w.clearManualConversionTarget(*work.manualConversion)
 	}
 	return &probeTask{
-		token: token, site: site, cfg: cfg, probe: work.probe, tier: work.tier,
+		token: token, site: site, probe: work.probe, tier: work.tier,
 		// clientProtocol 非空表示转换链探测：probe.Protocol 是上游协议 P。
 		clientProtocol: work.clientProtocol,
+		// 本轮有效超时/证据有效期随任务携带，保证计划与执行使用同一份设置。
+		timeout: plan.Timeout, validity: plan.Validity,
 	}, nil
 }
 
@@ -813,14 +890,6 @@ func (w *Worker) recordDecisionDetail(ctx context.Context, tokenID int64, decisi
 
 func siteOriginKey(siteID int64) string   { return "site:" + strconv.FormatInt(siteID, 10) }
 func tokenOriginKey(tokenID int64) string { return "token:" + strconv.FormatInt(tokenID, 10) }
-
-func validityOf(cfg domain.ModelPoolConfig) time.Duration {
-	hours := cfg.ProbeValidityHours
-	if hours <= 0 {
-		hours = domain.DefaultModelPoolConfig().ProbeValidityHours
-	}
-	return time.Duration(hours) * time.Hour
-}
 
 func probeKey(model, protocol string) string { return model + "\x00" + protocol }
 

@@ -114,16 +114,16 @@ func TestProtocolConversionAndStrategies(t *testing.T) {
 
 	// 2) 原生首探（独立队列，FR-POOL-038）：chat 通过；messages/responses 端点不存在
 	//    （404 → unsupported 30 天）。每 Key 每轮只探 1 件，所以要跑多轮。
-	//    测试放宽该 Key 主动探测的同源速率（默认 2 次/分钟），让三次转换探测在 30 秒内跑完；
+	//    主动探测的同源速率取全局 activeSiteRatePerMinute/PerHour（per-key probeRatePerMinute
+	//    不再驱动调度），测试放宽全局速率（默认 2 次/分钟），让三次转换探测在 30 秒内跑完；
 	//    Trigger 现在只唤醒、不再靠全局 manual 窗口绕过正常同源预算（FR-POOL-044）。
-	state, err := e.app.Store.GetPoolState(ctx, tokenID)
-	if err != nil {
-		t.Fatalf("get pool state: %v", err)
-	}
-	poolCfg := state.Config
-	poolCfg.ProbeRatePerMinute = 60
-	if _, err := e.app.Store.PutPoolState(ctx, tokenID, poolCfg, state.NextRefresh, state.Version); err != nil {
-		t.Fatalf("relax active probe rate for e2e: %v", err)
+	var activeSettings domain.ProbeSettings
+	mustOK(t, e.admin(t, http.MethodPut, "/api/v1/admin/settings/probe", map[string]any{
+		"activeSiteRatePerMinute": 60,
+		"activeSiteRatePerHour":   600,
+	}, &activeSettings), nil)
+	if activeSettings.ActiveSiteRatePerMinute != 60 || activeSettings.ActiveSiteRatePerHour != 600 {
+		t.Fatalf("relax active probe rate for e2e: %+v", activeSettings)
 	}
 	mustOK(t, e.admin(t, http.MethodPost, fmt.Sprintf("/api/v1/admin/tokens/%d/probe-reset", tokenID), nil, nil), nil)
 	var route domain.Route

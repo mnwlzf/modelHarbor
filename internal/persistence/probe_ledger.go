@@ -49,6 +49,13 @@ type ProbeLedgerTokenConfig struct {
 	Config  domain.ModelPoolConfig
 }
 
+// ProbeLedgerTokenUsage 是单个 Key 的首探每 Key 每日用量（业务日累计）。
+// 由 model_pool_first_reads 中 kind='daily'、origin='token:<id>' 的行聚合而来。
+type ProbeLedgerTokenUsage struct {
+	TokenID int64
+	DayUsed int
+}
+
 // ProbeLedgerEvent 是一条原生探测事件（client_protocol 为空）的只读视图。
 type ProbeLedgerEvent struct {
 	ID           int64
@@ -262,6 +269,35 @@ func (s *Store) ListSiteProbeUsage(ctx context.Context, now time.Time) ([]ProbeL
 		out = append(out, item)
 	}
 	return out, wrap("list site probe usage", rows.Err())
+}
+
+// ListFirstKeyDayUsage 按 at >= since 聚合 model_pool_first_reads 中每 Key 的今日首探用量：
+// 只统计 kind='daily' 且 origin LIKE 'token:%' 的行，origin 解析出 token ID，
+// dayUsed = SUM(request_count)，结果按 tokenId 升序；没有记录时返回非 nil 空切片，
+// 调用方无需区分 nil（JSON 输出 [] 而非 null）。
+//
+// 只做一次 GROUP BY 聚合查询，不按 Key 逐个 COUNT（避免 N+1）；时间窗口按 at_ms 比较真实时刻。
+func (s *Store) ListFirstKeyDayUsage(ctx context.Context, since time.Time) ([]ProbeLedgerTokenUsage, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT CAST(substr(origin, 7) AS INTEGER) AS token_id,
+		       COALESCE(SUM(request_count), 0) AS day_used
+		FROM model_pool_first_reads
+		WHERE kind = 'daily' AND origin LIKE 'token:%' AND at_ms >= ?
+		GROUP BY CAST(substr(origin, 7) AS INTEGER)
+		ORDER BY token_id`, since.UnixMilli())
+	if err != nil {
+		return nil, wrap("list first key day usage", err)
+	}
+	defer rows.Close()
+	out := make([]ProbeLedgerTokenUsage, 0)
+	for rows.Next() {
+		var item ProbeLedgerTokenUsage
+		if err := rows.Scan(&item.TokenID, &item.DayUsed); err != nil {
+			return nil, wrap("scan first key day usage", err)
+		}
+		out = append(out, item)
+	}
+	return out, wrap("list first key day usage", rows.Err())
 }
 
 // ListAllPoolConfigs 读取所有 model_pool_config 行并解码为现有 ModelPoolConfig JSON；

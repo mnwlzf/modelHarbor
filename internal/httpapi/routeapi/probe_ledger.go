@@ -63,6 +63,12 @@ type probeLedgerSiteProbeUsageItem struct {
 	HourUsed   int   `json:"hourUsed"`
 }
 
+// probeLedgerTokenUsageItem 是单个 Key 今日已用的首探次数（业务日 00:00 起累计）。
+type probeLedgerTokenUsageItem struct {
+	TokenID int64 `json:"tokenId"`
+	DayUsed int   `json:"dayUsed"`
+}
+
 // probeLedgerTokenConfigItem 是 model_pool_config 的只读行（完整 ModelPoolConfig JSON）。
 type probeLedgerTokenConfigItem struct {
 	TokenID int64                  `json:"tokenId"`
@@ -101,6 +107,7 @@ type probeLedgerResponse struct {
 	Gates           []probeLedgerGateItem           `json:"gates"`
 	SiteUsage       []probeLedgerSiteUsageItem      `json:"siteUsage"`
 	SiteProbeUsage  []probeLedgerSiteProbeUsageItem `json:"siteProbeUsage"`
+	FirstKeyUsage   []probeLedgerTokenUsageItem     `json:"firstKeyUsage"`
 	TokenConfigs    []probeLedgerTokenConfigItem    `json:"tokenConfigs"`
 	RecentEvents    []probeLedgerEventItem          `json:"recentEvents"`
 	Decisions24h    []probeLedgerDecisionCountItem  `json:"decisions24h"`
@@ -159,6 +166,13 @@ func (d Deps) handleProbeFlowLedger(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, domain.CodeStorageError, "读取站点探测用量失败")
 		return
 	}
+	// 每 Key 今日已用的首探次数（业务日 00:00 起，daily 读记录按 token 聚合），供设置页推演；
+	// 只返回有记录（已用 > 0）的 Key，始终是非 nil 数组。
+	firstKeyUsage, err := d.Store.ListFirstKeyDayUsage(ctx, d.clockStartOfToday())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, domain.CodeStorageError, "读取首探每 Key 用量失败")
+		return
+	}
 	// 所有模型池配置行；config 为现有 ModelPoolConfig JSON。
 	tokenConfigs, err := d.Store.ListAllPoolConfigs(ctx)
 	if err != nil {
@@ -189,6 +203,7 @@ func (d Deps) handleProbeFlowLedger(w http.ResponseWriter, r *http.Request) {
 		Gates:           make([]probeLedgerGateItem, 0, len(gates)),
 		SiteUsage:       make([]probeLedgerSiteUsageItem, 0, len(siteUsage)),
 		SiteProbeUsage:  make([]probeLedgerSiteProbeUsageItem, 0, len(siteProbeUsage)),
+		FirstKeyUsage:   make([]probeLedgerTokenUsageItem, 0, len(firstKeyUsage)),
 		TokenConfigs:    make([]probeLedgerTokenConfigItem, 0, len(tokenConfigs)),
 		RecentEvents:    make([]probeLedgerEventItem, 0, len(events)),
 		Decisions24h:    make([]probeLedgerDecisionCountItem, 0, len(decisions)),
@@ -222,6 +237,11 @@ func (d Deps) handleProbeFlowLedger(w http.ResponseWriter, r *http.Request) {
 	for _, item := range siteProbeUsage {
 		resp.SiteProbeUsage = append(resp.SiteProbeUsage, probeLedgerSiteProbeUsageItem{
 			SiteID: item.SiteID, MinuteUsed: item.MinuteUsed, HourUsed: item.HourUsed,
+		})
+	}
+	for _, item := range firstKeyUsage {
+		resp.FirstKeyUsage = append(resp.FirstKeyUsage, probeLedgerTokenUsageItem{
+			TokenID: item.TokenID, DayUsed: item.DayUsed,
 		})
 	}
 	for _, item := range tokenConfigs {

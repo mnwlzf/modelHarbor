@@ -30,6 +30,13 @@ function flatten(value: unknown, prefix = '', out: string[] = []): string[] {
 
 const FIELD_KEYS = [
   'trafficDelayMinutes',
+  'activeEnabled',
+  'activeIntervalSeconds',
+  'activeConcurrency',
+  'activeTimeoutSeconds',
+  'activeSiteRatePerMinute',
+  'activeSiteRatePerHour',
+  'activeValidityHours',
   'firstEnabled',
   'firstIntervalSeconds',
   'firstConcurrency',
@@ -42,6 +49,81 @@ const FIELD_KEYS = [
   'firstRetryDelayMinutes',
   'firstMaxOutputTokens',
   'firstValidityHours',
+];
+
+// FR-UI-043: the settings tab carries a live projection for both queues.
+const SIMULATION_KEYS = [
+  'title',
+  'draftBadge',
+  'savedBadge',
+  'subtitle',
+  'snapshot',
+  'draftHint',
+  'loading',
+  'errorTitle',
+  'retry',
+  'missing',
+  'units.perMinute',
+  'units.minutes',
+  'units.lessThanMinute',
+  'units.dash',
+  'throughput.title',
+  'throughput.optimistic',
+  'throughput.conservative',
+  'throughput.drain',
+  'throughput.drainRange',
+  'throughput.drainSingle',
+  'throughput.drainEmpty',
+  'throughput.slots',
+  'throughput.formula',
+  'sites.title',
+  'sites.minute',
+  'sites.hour',
+  'sites.due',
+  'sites.ready',
+  'sites.blocked',
+  'sites.paused',
+  'sites.minuteFull',
+  'sites.hourFull',
+  'sites.open',
+  'first.title',
+  'first.enabled',
+  'first.disabled',
+  'first.pausedTitle',
+  'first.pausedDesc',
+  'first.live',
+  'first.liveHint',
+  'first.ready',
+  'first.readyHint',
+  'first.limited',
+  'first.limitedHint',
+  'first.retry',
+  'first.retryHint',
+  'first.foot',
+  'first.sitesEmpty',
+  'first.notes.usage',
+  'first.notes.dailyUnknown',
+  'first.notes.stored',
+  'first.notes.futureOnly',
+  'active.title',
+  'active.enabled',
+  'active.disabled',
+  'active.pausedTitle',
+  'active.pausedDesc',
+  'active.due',
+  'active.dueHint',
+  'active.ready',
+  'active.readyHint',
+  'active.blocked',
+  'active.blockedHint',
+  'active.notDue',
+  'active.notDueHint',
+  'active.foot',
+  'active.sitesEmpty',
+  'active.notes.usage',
+  'active.notes.traffic',
+  'active.notes.validity',
+  'active.notes.snapshotOnly',
 ];
 
 test('both languages ship the tabs and probe keys with identical key sets', () => {
@@ -71,10 +153,13 @@ test('both languages ship the tabs and probe keys with identical key sets', () =
       'probe.unit.tokens',
       'probe.unit.concurrency',
       'probe.hourlyBelowMinute',
+      'probe.activeHourlyBelowMinute',
       'probe.save',
+      'probe.reset',
       'probe.saveSuccess',
       'probe.saveFailed',
     );
+    for (const key of SIMULATION_KEYS) expected.push(`probe.simulation.${key}`);
     const actual = flatten({ tabs: settings.tabs, probe: settings.probe }).sort();
     assert.deepEqual(actual, [...expected].sort(), `${language}: probe/tabs key set mismatch`);
 
@@ -152,6 +237,13 @@ test('the card and the settings page follow the antd red lines', () => {
   assert.ok(card.includes('SettingsErrorAlert'), 'card must render the shared error alert');
   assert.ok(card.includes('Switch'), 'firstEnabled must use a Switch');
   assert.ok(card.includes('firstSiteRatePerMinute'), 'hourly limit must validate against the per-minute limit');
+  assert.ok(card.includes('activeSiteRatePerMinute'), 'active hourly limit must validate against the per-minute limit');
+  assert.ok(card.includes('ProbeSimulationPanel'), 'the card must mount the live projection panel');
+  assert.ok(card.includes('api.probeFlowLedger'), 'projection must read the real probe ledger snapshot');
+  assert.ok(card.includes('api.keySources'), 'projection must read the key-source snapshot for enabled chains');
+  assert.ok(card.includes('mergeProbeDraft'), 'projection must overlay only valid draft values onto saved settings');
+  assert.ok(card.includes('onValuesChange'), 'projection must react to unsaved form edits');
+  assert.equal(card.includes('api.updateProbeSettings') && card.includes('api.probeSettings'), true);
 });
 
 test('the settings page mounts probe and profit cards on their URL-backed tabs', () => {

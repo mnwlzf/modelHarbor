@@ -411,17 +411,19 @@ func (s *Store) TouchTraffic(ctx context.Context, tokenID int64, model, protocol
 
 	// FR-POOL-042：真实成功流量续期同一 (Key, 上游模型, 上游协议) 的健康租约。
 	// 只延长仍然 passed 的行；retry/failed 不能借流量绕过能力判定，旧时间戳也不能覆盖更新的探测。
-	// TTL 取该 Key 当前探测配置（未保存配置时与默认 24h 一致）。
-	validity := time.Duration(domain.DefaultModelPoolConfig().ProbeValidityHours) * time.Hour
+	// TTL 取全局探测策略 activeValidityHours（缺省/无行/旧 JSON 缺失 = 24h）；
+	// per-key 的 probeValidityHours 仍保存/展示，但不再驱动续期窗口。
+	validity := time.Duration(domain.DefaultProbeSettings().ActiveValidityHours) * time.Hour
 	var raw string
-	err = tx.QueryRowContext(ctx, `SELECT config FROM model_pool_config WHERE token_id=?`, tokenID).Scan(&raw)
+	err = tx.QueryRowContext(ctx, `SELECT settings FROM probe_settings WHERE id=1`).Scan(&raw)
 	if err != nil && err != sql.ErrNoRows {
-		return wrap("read pool config for traffic renewal", err)
+		return wrap("read probe settings for traffic renewal", err)
 	}
 	if err == nil {
-		var cfg domain.ModelPoolConfig
-		if decodeJSON(raw, &cfg) == nil {
-			validity = time.Duration(cfg.Normalize().ProbeValidityHours) * time.Hour
+		// 在默认值上解码：旧 JSON 缺失 activeValidityHours 时保留默认 24h。
+		settings := domain.DefaultProbeSettings()
+		if decodeJSON(raw, &settings) == nil && settings.ActiveValidityHours > 0 {
+			validity = time.Duration(settings.ActiveValidityHours) * time.Hour
 		}
 	}
 	validUntil := at.Add(validity)

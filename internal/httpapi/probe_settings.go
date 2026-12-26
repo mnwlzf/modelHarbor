@@ -19,17 +19,25 @@ type probeSettingsInput struct {
 	TrafficDelayMinutes *int  `json:"trafficDelayMinutes"`
 	FirstEnabled        *bool `json:"firstEnabled"`
 
-	FirstIntervalSeconds   *int `json:"firstIntervalSeconds"`
-	FirstConcurrency       *int `json:"firstConcurrency"`
-	FirstTimeoutSeconds    *int `json:"firstTimeoutSeconds"`
-	FirstSiteRatePerMinute *int `json:"firstSiteRatePerMinute"`
-	FirstSiteRatePerHour   *int `json:"firstSiteRatePerHour"`
-	FirstKeyDailyLimit     *int `json:"firstKeyDailyLimit"`
-	FirstQueueTTLHours     *int `json:"firstQueueTtlHours"`
-	FirstMaxAttempts       *int `json:"firstMaxAttempts"`
-	FirstRetryDelayMinutes *int `json:"firstRetryDelayMinutes"`
-	FirstMaxOutputTokens   *int `json:"firstMaxOutputTokens"`
-	FirstValidityHours     *int `json:"firstValidityHours"`
+	FirstIntervalSeconds   *int  `json:"firstIntervalSeconds"`
+	FirstConcurrency       *int  `json:"firstConcurrency"`
+	FirstTimeoutSeconds    *int  `json:"firstTimeoutSeconds"`
+	FirstSiteRatePerMinute *int  `json:"firstSiteRatePerMinute"`
+	FirstSiteRatePerHour   *int  `json:"firstSiteRatePerHour"`
+	FirstKeyDailyLimit     *int  `json:"firstKeyDailyLimit"`
+	FirstQueueTTLHours     *int  `json:"firstQueueTtlHours"`
+	FirstMaxAttempts       *int  `json:"firstMaxAttempts"`
+	FirstRetryDelayMinutes *int  `json:"firstRetryDelayMinutes"`
+	FirstMaxOutputTokens   *int  `json:"firstMaxOutputTokens"`
+	FirstValidityHours     *int  `json:"firstValidityHours"`
+	ActiveEnabled          *bool `json:"activeEnabled"`
+
+	ActiveIntervalSeconds   *int `json:"activeIntervalSeconds"`
+	ActiveConcurrency       *int `json:"activeConcurrency"`
+	ActiveTimeoutSeconds    *int `json:"activeTimeoutSeconds"`
+	ActiveSiteRatePerMinute *int `json:"activeSiteRatePerMinute"`
+	ActiveSiteRatePerHour   *int `json:"activeSiteRatePerHour"`
+	ActiveValidityHours     *int `json:"activeValidityHours"`
 }
 
 const (
@@ -94,6 +102,16 @@ func (c *Core) handlePutProbeSettings(w http.ResponseWriter, r *http.Request) {
 	applyInt(&current.FirstRetryDelayMinutes, in.FirstRetryDelayMinutes)
 	applyInt(&current.FirstMaxOutputTokens, in.FirstMaxOutputTokens)
 	applyInt(&current.FirstValidityHours, in.FirstValidityHours)
+	if in.ActiveEnabled != nil {
+		current.ActiveEnabled = *in.ActiveEnabled
+		provided = true
+	}
+	applyInt(&current.ActiveIntervalSeconds, in.ActiveIntervalSeconds)
+	applyInt(&current.ActiveConcurrency, in.ActiveConcurrency)
+	applyInt(&current.ActiveTimeoutSeconds, in.ActiveTimeoutSeconds)
+	applyInt(&current.ActiveSiteRatePerMinute, in.ActiveSiteRatePerMinute)
+	applyInt(&current.ActiveSiteRatePerHour, in.ActiveSiteRatePerHour)
+	applyInt(&current.ActiveValidityHours, in.ActiveValidityHours)
 
 	if !provided {
 		httpx.WriteError(w, http.StatusBadRequest, domain.CodeInvalidJSON, "没有可更新的字段")
@@ -133,6 +151,12 @@ func validateProbeSettings(s domain.ProbeSettings) string {
 		{"firstRetryDelayMinutes", s.FirstRetryDelayMinutes, domain.ProbeFirstRetryDelayMin, domain.ProbeFirstRetryDelayMax},
 		{"firstMaxOutputTokens", s.FirstMaxOutputTokens, domain.ProbeFirstMaxOutputTokensMin, domain.ProbeFirstMaxOutputTokensMax},
 		{"firstValidityHours", s.FirstValidityHours, domain.ProbeFirstValidityMin, domain.ProbeFirstValidityMax},
+		{"activeIntervalSeconds", s.ActiveIntervalSeconds, domain.ProbeActiveIntervalMin, domain.ProbeActiveIntervalMax},
+		{"activeConcurrency", s.ActiveConcurrency, domain.ProbeActiveConcurrencyMin, domain.ProbeActiveConcurrencyMax},
+		{"activeTimeoutSeconds", s.ActiveTimeoutSeconds, domain.ProbeActiveTimeoutMin, domain.ProbeActiveTimeoutMax},
+		{"activeSiteRatePerMinute", s.ActiveSiteRatePerMinute, domain.ProbeActiveRatePerMinuteMin, domain.ProbeActiveRatePerMinuteMax},
+		{"activeSiteRatePerHour", s.ActiveSiteRatePerHour, domain.ProbeActiveRatePerHourMin, domain.ProbeActiveRatePerHourMax},
+		{"activeValidityHours", s.ActiveValidityHours, domain.ProbeActiveValidityMin, domain.ProbeActiveValidityMax},
 	}
 	for _, check := range checks {
 		if check.value < check.min || check.value > check.max {
@@ -141,6 +165,9 @@ func validateProbeSettings(s domain.ProbeSettings) string {
 	}
 	if s.FirstSiteRatePerHour < s.FirstSiteRatePerMinute {
 		return "firstSiteRatePerHour 不能小于 firstSiteRatePerMinute"
+	}
+	if s.ActiveSiteRatePerHour < s.ActiveSiteRatePerMinute {
+		return "activeSiteRatePerHour 不能小于 activeSiteRatePerMinute"
 	}
 	return ""
 }

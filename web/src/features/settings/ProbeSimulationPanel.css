@@ -1,0 +1,435 @@
+/* FR-UI-043: live probe-strategy projection beside the settings form.
+   Every colour comes from the console theme tokens so it follows light/dark. */
+
+.mh-probe-sim {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-self: start;
+  min-width: 0;
+  max-height: calc(100vh - 150px);
+  padding: 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--mh-border);
+  border-radius: var(--mh-radius-lg);
+  background: var(--mh-bg-container);
+  color: var(--mh-text);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.mh-probe-sim *,
+.mh-probe-sim *::before,
+.mh-probe-sim *::after {
+  box-sizing: border-box;
+}
+
+.mh-probe-sim-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mh-probe-sim-head-main {
+  min-width: 0;
+}
+
+.mh-probe-sim-title {
+  margin: 0;
+  color: var(--mh-text);
+  font-size: 13px;
+  font-weight: 680;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+}
+
+.mh-probe-sim-sub {
+  margin: 3px 0 0;
+  color: var(--mh-text-secondary);
+  font-size: 10px;
+  line-height: 1.55;
+}
+
+.mh-probe-sim-badge.ant-tag,
+.mh-probe-sim-section-head .ant-tag,
+.mh-probe-sim-site-state .ant-tag {
+  margin-inline-end: 0;
+  font-size: 9.5px;
+  line-height: 18px;
+}
+
+.mh-probe-sim-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.mh-probe-sim-snapshot {
+  overflow: hidden;
+  color: var(--mh-text-tertiary);
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 9.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mh-probe-sim-dirty {
+  padding: 6px 9px;
+  border: 1px solid color-mix(in srgb, var(--mh-status-warning) 32%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--mh-status-warning) 9%, transparent);
+  color: var(--mh-text);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.mh-probe-sim-state {
+  gap: 12px;
+}
+
+.mh-probe-sim-loading {
+  margin: 0;
+  color: var(--mh-text-tertiary);
+  font-size: 10px;
+}
+
+.mh-probe-sim-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--mh-border-subtle);
+}
+
+.mh-probe-sim-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mh-probe-sim-section-head h3 {
+  margin: 0;
+  color: var(--mh-text);
+  font-size: 12px;
+  font-weight: 680;
+  line-height: 1.35;
+}
+
+.mh-probe-sim-paused.ant-alert {
+  padding: 7px 9px;
+}
+
+.mh-probe-sim-paused .ant-alert-message {
+  font-size: 10.5px;
+  font-weight: 650;
+}
+
+.mh-probe-sim-paused .ant-alert-description {
+  font-size: 9.5px;
+  line-height: 1.55;
+}
+
+.mh-probe-sim-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.mh-probe-sim-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  padding: 8px 9px 7px;
+  border: 1px solid var(--mh-border-subtle);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--mh-bg-sunken) 55%, transparent);
+}
+
+.mh-probe-sim-metric-label {
+  color: var(--mh-text-secondary);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.mh-probe-sim-metric strong {
+  color: var(--mh-text);
+  font-size: 21px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 740;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+
+.mh-probe-sim-metric.is-good strong {
+  color: var(--mh-status-success);
+}
+
+.mh-probe-sim-metric.is-warn strong {
+  color: var(--mh-status-warning);
+}
+
+.mh-probe-sim-metric-hint {
+  color: var(--mh-text-tertiary);
+  font-size: 9.5px;
+  line-height: 1.45;
+}
+
+.mh-probe-sim-foot {
+  margin: 0;
+  color: var(--mh-text-tertiary);
+  font-size: 9.5px;
+  line-height: 1.55;
+}
+
+.mh-probe-sim-throughput {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 9px 10px 8px;
+  border: 1px solid var(--mh-border-subtle);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--mh-brand) 4%, var(--mh-bg-container));
+}
+
+.mh-probe-sim-throughput h4,
+.mh-probe-sim-subhead {
+  margin: 0;
+  color: var(--mh-text);
+  font-size: 10.5px;
+  font-weight: 660;
+  line-height: 1.45;
+}
+
+.mh-probe-sim-trow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.mh-probe-sim-trow span {
+  color: var(--mh-text-secondary);
+}
+
+.mh-probe-sim-trow b {
+  color: var(--mh-text);
+  font-variant-numeric: tabular-nums;
+  font-weight: 660;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.mh-probe-sim-trow.is-drain {
+  margin-top: 2px;
+  padding-top: 5px;
+  border-top: 1px dashed var(--mh-border-subtle);
+}
+
+.mh-probe-sim-trow.is-drain b {
+  color: var(--mh-brand);
+}
+
+.mh-probe-sim-slots,
+.mh-probe-sim-formula {
+  margin: 0;
+  color: var(--mh-text-tertiary);
+  font-size: 9.5px;
+  line-height: 1.55;
+}
+
+.mh-probe-sim-formula {
+  color: var(--mh-text-secondary);
+}
+
+.mh-probe-sim-subhead {
+  margin-top: 2px;
+}
+
+.mh-probe-sim-empty {
+  margin: 0;
+  color: var(--mh-text-tertiary);
+  font-size: 9.5px;
+  line-height: 1.55;
+}
+
+.mh-probe-sim-sites {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mh-probe-sim-site {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  padding: 7px 9px 6px;
+  border: 1px solid var(--mh-border-subtle);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--mh-bg-sunken) 42%, transparent);
+}
+
+.mh-probe-sim-site-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.mh-probe-sim-site-name {
+  overflow: hidden;
+  color: var(--mh-text);
+  font-size: 10.5px;
+  font-weight: 660;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mh-probe-sim-site-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.mh-probe-sim-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 17px;
+  padding: 0 6px;
+  border: 1px solid var(--mh-border-subtle);
+  border-radius: 999px;
+  background: var(--mh-bg-container);
+  color: var(--mh-text-secondary);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.mh-probe-sim-chip.is-good {
+  border-color: color-mix(in srgb, var(--mh-status-success) 28%, transparent);
+  background: color-mix(in srgb, var(--mh-status-success) 9%, transparent);
+  color: var(--mh-status-success);
+}
+
+.mh-probe-sim-chip.is-warn {
+  border-color: color-mix(in srgb, var(--mh-status-warning) 32%, transparent);
+  background: color-mix(in srgb, var(--mh-status-warning) 10%, transparent);
+  color: var(--mh-status-warning);
+}
+
+.mh-probe-sim-chip.is-muted {
+  color: var(--mh-text-tertiary);
+}
+
+.mh-probe-sim-meters {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mh-probe-sim-meter {
+  display: grid;
+  grid-template-columns: 30px minmax(40px, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--mh-text-secondary);
+  font-size: 9.5px;
+  line-height: 1.4;
+}
+
+.mh-probe-sim-meter-label {
+  white-space: nowrap;
+}
+
+.mh-probe-sim-bar {
+  display: block;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--mh-bg-sunken);
+}
+
+.mh-probe-sim-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--mh-brand);
+}
+
+.mh-probe-sim-meter.is-near .mh-probe-sim-bar i {
+  background: var(--mh-status-warning);
+}
+
+.mh-probe-sim-meter.is-full .mh-probe-sim-bar i {
+  background: var(--mh-status-error);
+}
+
+.mh-probe-sim-meter.is-full .mh-probe-sim-meter-num {
+  color: var(--mh-status-error);
+  font-weight: 650;
+}
+
+.mh-probe-sim-meter-num {
+  color: var(--mh-text);
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mh-probe-sim-site-state {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mh-probe-sim-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding-inline-start: 15px;
+  color: var(--mh-text-tertiary);
+  font-size: 9.5px;
+  line-height: 1.55;
+}
+
+.mh-probe-sim-notes li::marker {
+  color: var(--mh-brand);
+}
+
+.mh-probe-sim-notes .is-note-warn {
+  color: var(--mh-status-warning);
+}
+
+@media (max-width: 1199px) {
+  .mh-probe-sim {
+    position: static;
+    max-height: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mh-probe-sim * {
+    transition: none !important;
+  }
+}

@@ -363,6 +363,8 @@ test('MultiFlowCanvas renders one real flow per site/account with site budgets a
   assert.match(canvasSource, /t\('canvas\.flow\.siteAccounts', \{ count: group\.flows\.length \}\)/);
   assert.match(canvasSource, /t\('canvas\.flow\.statusFlows', \{[\s\S]*?flows: flowList\.length/);
   assert.match(canvasSource, /mf-budget-\$\{tone\}/);
+  assert.match(canvasSource, /canvas\.flow\.accountOverline/);
+  assert.match(canvasSource, /canvas\.flow\.loopLabel/);
 
   for (const language of ['zh-CN', 'en-US'] as const) {
     const messages = locale(language, 'probeWorkspace');
@@ -393,6 +395,35 @@ test('MultiFlowCanvas renders one real flow per site/account with site budgets a
       assert.ok(root && hasKey(root, rest.join('.')), `${language}: missing ${key}`);
     }
   }
+});
+
+test('FR-UI-042: one flow spreads across alternating rows, separated into site sections and account swimlanes', () => {
+  // Previous single-flow distribution restored inside each account lane:
+  // entry (low) -> queue (high) -> gates (low) -> execute (high) -> next (low).
+  assert.match(
+    canvasSource,
+    /const STAGE_Y: Record<CanvasNodeId, number> = \{[\s\S]*?entry: 118,[\s\S]*?queue: 16,[\s\S]*?gates: 118,[\s\S]*?execute: 16,[\s\S]*?next: 118,[\s\S]*?\};/,
+  );
+  assert.match(canvasSource, /const LANE_H = 238;/);
+  assert.match(canvasSource, /const LANE_GAP = 16;/);
+  assert.match(canvasSource, /const SITE_GAP = 26;/);
+  assert.match(canvasSource, /const SITE_HEADER_H = 46;/);
+  assert.match(canvasSource, /y: startY \+ SITE_HEADER_H \+ flowIndex \* \(LANE_H \+ LANE_GAP\)/);
+  assert.match(canvasSource, /const height =\s*SITE_HEADER_H \+/);
+  assert.match(canvasSource, /className=\{`mf-site-group mf-site-tone-\$\{group\.accent\}`\}/);
+  assert.match(canvasSource, /className=\{`mf-lane\$\{laneActive \? ' is-active' : ''\}`\}/);
+  assert.match(canvasSource, /className="mf-lane-rail"/);
+  assert.match(canvasSource, /className="mf-site-badge"/);
+  assert.match(canvasSource, /top: STAGE_Y\[node\.id\]/);
+  assert.match(canvasSource, /d=\{stagePath\(stage, next, y\)\}/);
+  assert.match(canvasSource, /d=\{loopPath\(y\)\}/);
+  // Theme: base palette is light like the console, dark indigo only under data-theme=dark.
+  assert.match(cssRule(canvasCss, '.mf'), /--mf-canvas:\s*#f2f0fa/);
+  assert.match(canvasCss, /\[data-theme="dark"\] \.mf \{[\s\S]*?--mf-canvas:\s*#12102c/);
+  assert.equal((canvasCss.match(/--mf-canvas:/g) ?? []).length, 2, 'exactly one light and one dark canvas base');
+  assert.match(cssRule(canvasCss, '.mf-site-group'), /background:\s*var\(--mf-site-bg\)/);
+  assert.match(cssRule(canvasCss, '.mf-lane'), /background:\s*var\(--mf-lane-bg\)/);
+  assert.equal(/#fff(?:fff)?\b/.test(canvasSource), false, 'theme colours belong to CSS variables, not inline literals');
 });
 
 test('canvas page CSS keeps the flush full-height layout and never scrolls the page', () => {
@@ -449,7 +480,7 @@ test('canvas page CSS keeps the flush full-height layout and never scrolls the p
   assert.match(tabsCss, /@media \(prefers-reduced-motion: reduce\)/);
 });
 
-test('canvas budget reads active-probe siteProbeUsage only; siteUsage stays first-probe-only and the ledger type keeps the new field optional', () => {
+test('canvas budget reads active-probe siteProbeUsage and the saved activeSiteRatePerHour; legacy snapshots keep 30/h', () => {
   const modelCode = stripComments(modelSource);
 
   // Budget inputs: active-probe usage, read structurally; first-probe `siteUsage` is
@@ -458,7 +489,13 @@ test('canvas budget reads active-probe siteProbeUsage only; siteUsage stays firs
   assert.match(modelCode, /const usageAvailable = Array\.isArray\(rawUsage\);/);
   assert.match(modelCode, /const budgetKnown =[\s\S]*?usageAvailable && dueRecords\.every\(/);
   assert.match(modelCode, /CANVAS_SITE_PROBE_BUDGET_PER_HOUR = 30/);
-  assert.match(modelCode, /used >= CANVAS_SITE_PROBE_BUDGET_PER_HOUR \? 'full' : 'open'/);
+  assert.match(modelCode, /export function canvasSiteProbeBudget\(ledger: Pick<ProbeFlowLedger, 'settings'>\): number/);
+  assert.match(modelCode, /activeSiteRatePerHour/);
+  assert.match(modelCode, /const siteHourBudget = canvasSiteProbeBudget\(ledger\);/);
+  assert.match(modelCode, /used >= siteHourBudget \? 'full' : 'open'/);
+  assert.match(modelCode, /const hourBudget = canvasSiteProbeBudget\(ledger\);/);
+  assert.match(modelCode, /hourBudget,\s*full: hourUsed === null \? null : hourUsed >= hourBudget/);
+  assert.match(modelCode, /function fullSites\(usageBySite: Map<number, number>, hourBudget: number\): number/);
   assert.equal(/\bsiteUsage\b/.test(modelCode), false, 'canvas-model.ts must never read the first-probe siteUsage field');
   assert.equal(/\bsiteProbeUsage\b/.test(modelCode), true);
   assert.equal(/\bsiteProbeUsage\?:\s*readonly CanvasSiteProbeUsageRow\[\] \| null/.test(stripComments(source(CANVAS_CONTRACT))), false);
@@ -475,6 +512,7 @@ test('canvas budget reads active-probe siteProbeUsage only; siteUsage stays firs
   assert.match(ledgerInterface, /\bsiteProbeUsage\?: ProbeFlowLedgerSiteUsage\[\];/, 'siteProbeUsage must be optional in the shared type');
   assert.match(ledgerInterface, /\bsiteUsage: ProbeFlowLedgerSiteUsage\[\];/, 'existing siteUsage must remain required');
   assert.equal(/\bsiteProbeUsage: ProbeFlowLedgerSiteUsage\[\];/.test(ledgerInterface), false);
+  assert.match(ledgerInterface, /\bfirstKeyUsage\?: ProbeFlowLedgerKeyUsage\[\];/, 'firstKeyUsage stays optional for older servers');
 
   // Backend: the ledger response emits siteProbeUsage next to siteUsage and always as
   // an array (never null), including for an empty database.

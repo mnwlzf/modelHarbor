@@ -75,10 +75,38 @@ const conversionUnsupportedRetryAfter = 24 * time.Hour
 type probeTask struct {
 	token          domain.UpstreamToken
 	site           domain.Site
-	cfg            domain.ModelPoolConfig
 	probe          domain.Probe
 	tier           string
 	clientProtocol string
+	// timeout / validity 是规划时解析出的本轮有效值（持久化 active* + Options 覆盖）：
+	// 单次访问超时与通过后的证据有效期。直接构造的任务留零值时，
+	// 执行前回退到当前设置/默认值，避免误用 45 秒或零值。
+	timeout  time.Duration
+	validity time.Duration
+}
+
+// resolveTimeout 返回单次访问超时：本轮任务携带的有效值优先；
+// 直接构造的任务留零值时回退到 Options.Timeout 显式覆盖 → 当前持久化设置
+// activeTimeoutSeconds → 默认 45 秒。读取设置失败时仍尊重 Options 覆盖。
+func (w *Worker) resolveTimeout(ctx context.Context, task probeTask) time.Duration {
+	if task.timeout > 0 {
+		return task.timeout
+	}
+	settings, err := w.store.GetProbeSettings(ctx)
+	if err != nil {
+		settings = domain.ProbeSettings{}
+	}
+	return activePlanOf(settings, w.opts).Timeout
+}
+
+// resolveValidity 返回主动探测通过后的证据有效期：本轮任务携带的有效值优先；
+// 直接构造的任务留零值时回退到当前持久化设置 activeValidityHours → 默认 24h。
+func (w *Worker) resolveValidity(ctx context.Context) time.Duration {
+	settings, err := w.store.GetProbeSettings(ctx)
+	if err != nil {
+		settings = domain.ProbeSettings{}
+	}
+	return activePlanOf(settings, w.opts).Validity
 }
 
 // probeOutcome 是一次探测的判定结果。
@@ -160,8 +188,8 @@ func (w *Worker) runProbe(ctx context.Context, task probeTask) error {
 		}, now)
 	}
 
-	// 单次访问超时 45 秒（FR-POOL-010）。
-	forwardCtx, cancel := context.WithTimeout(ctx, w.opts.Timeout)
+	// 单次访问超时取本轮有效值（FR-POOL-010）：Options.Timeout 覆盖优先，否则 activeTimeoutSeconds。
+	forwardCtx, cancel := context.WithTimeout(ctx, w.resolveTimeout(ctx, task))
 	defer cancel()
 	started := time.Now()
 	resp, err := w.adapter.Forward(forwardCtx, task.site, credential, req)
@@ -240,8 +268,8 @@ func (w *Worker) runConversionProbe(ctx context.Context, task probeTask, ch chal
 	}
 	upstreamReq.Body = convertedBody
 
-	// 单次访问超时 45 秒（FR-POOL-010）。
-	forwardCtx, cancel := context.WithTimeout(ctx, w.opts.Timeout)
+	// 单次访问超时取本轮有效值（FR-POOL-010）：Options.Timeout 覆盖优先，否则 activeTimeoutSeconds。
+	forwardCtx, cancel := context.WithTimeout(ctx, w.resolveTimeout(ctx, task))
 	defer cancel()
 	started := time.Now()
 	resp, err := w.adapter.Forward(forwardCtx, task.site, credential, upstreamReq)
@@ -611,7 +639,12 @@ func (w *Worker) applyOutcome(ctx context.Context, task probeTask, outcome probe
 	probe.FailureClass = outcome.failureClass
 	probe.ErrorCode = outcome.errorCode
 
-	validity := validityOf(task.cfg)
+	// 证据有效期取本轮有效的 activeValidityHours（per-key probeValidityHours 不再驱动调度）；
+	// 直接构造的任务未携带时回退到当前持久化设置/默认 24h。
+	validity := task.validity
+	if validity <= 0 {
+		validity = w.resolveValidity(ctx)
+	}
 	unsupportedEndpoint := false
 
 	switch outcome.failureClass {

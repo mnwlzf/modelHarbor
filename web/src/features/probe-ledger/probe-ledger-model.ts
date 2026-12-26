@@ -524,6 +524,10 @@ export function trafficForTarget(
 }
 
 function validityHoursFor(model: LedgerModel, tokenId: number): number {
+  // FR-POOL-047: active probe validity is a global queue parameter. Old snapshots
+  // without the field keep the per-Key config so historical fixtures still work.
+  const global = finiteNumber(model.settings?.activeValidityHours);
+  if (global > 0) return global;
   const configured = finiteNumber(model.tokenConfigs.get(tokenId)?.probeValidityHours);
   return configured > 0 ? configured : 24;
 }
