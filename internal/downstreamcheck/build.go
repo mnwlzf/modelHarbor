@@ -467,6 +467,8 @@ func (b *builder) buildPair(ts *tokenState, km *keyModel, eligible []string) Pai
 	for _, model := range eligible {
 		if km.policy.ActiveInversionBlock(ts.id, model, b.now) {
 			p.BlockedModels = append(p.BlockedModels, model)
+		} else if km.policy.HasReleasedInversionRecord(ts.id, model, b.now) {
+			p.ReleasedModels = append(p.ReleasedModels, model)
 		}
 	}
 	p.Blocked = len(p.BlockedModels) > 0
@@ -610,7 +612,60 @@ func (b *builder) buildPair(ts *tokenState, km *keyModel, eligible []string) Pai
 	default:
 		p.Status = StatusUnverified
 	}
+	// FR-BILL-050 当前展示口径：释放后默认不再展示倒挂标志/不计入当前倒挂数，
+	// 直到新证据再次写入生效 blocked。原始 Status/Inverted 与全窗口金额保持原口径。
+	p.CurrentStatus, p.CurrentInverted, p.CurrentInvertedClasses, p.CurrentWeightedInvertedClasses = currentPairVerdict(p)
 	return p
+}
+
+// currentPairVerdict 计算当前展示状态。只有“窗口判定倒挂，且倒挂并非全部来自已经
+// 释放/观察中的模型”时才继续显示为倒挂；若全部倒挂模型都已释放，则显示 released。
+// 仍处于生效 blocked 的模型不在 ReleasedModels 中，因此再次倒挂会立即恢复倒挂标志。
+// 仅由窗口毛利为负触发（无逐价类倒挂）且 pair 已有释放记录时同样按已释放处理。
+func currentPairVerdict(p Pair) (status string, current bool, invertedClasses, weightedInvertedClasses int) {
+	if !p.Inverted {
+		return p.Status, false, 0, 0
+	}
+	released := make(map[string]bool, len(p.ReleasedModels))
+	for _, model := range p.ReleasedModels {
+		released[domain.NormalizeModelName(model)] = true
+	}
+	rawInvertedModels := map[string]bool{}
+	for _, class := range p.Classes {
+		model := domain.NormalizeModelName(class.Model)
+		hitCurrent := class.Status == modelsdev.StatusInverted
+		hitWeighted := class.WeightedStatus == modelsdev.StatusInverted
+		if !hitCurrent && !hitWeighted {
+			continue
+		}
+		rawInvertedModels[model] = true
+		if released[model] {
+			continue
+		}
+		if hitCurrent {
+			invertedClasses++
+		}
+		if hitWeighted {
+			weightedInvertedClasses++
+		}
+	}
+	suppressed := false
+	if len(rawInvertedModels) > 0 {
+		suppressed = true
+		for model := range rawInvertedModels {
+			if !released[model] {
+				suppressed = false
+				break
+			}
+		}
+	} else if len(p.ReleasedModels) > 0 {
+		// 无逐价类倒挂（仅测算毛利为负）且该 pair 存在已释放模型。
+		suppressed = true
+	}
+	if suppressed {
+		return StatusReleased, false, 0, 0
+	}
+	return StatusInverted, true, invertedClasses, weightedInvertedClasses
 }
 
 // buildClass 把 standard-check 的价类结果换算为下游口径：
@@ -760,6 +815,14 @@ func (b *builder) rollupKeys(pairs []Pair) []KeyView {
 			if p.Inverted {
 				kv.InvertedPairs++
 			}
+			if p.CurrentInverted {
+				kv.CurrentInvertedPairs++
+			}
+			if p.CurrentStatus == StatusReleased {
+				kv.CurrentReleasedPairs++
+			}
+			kv.CurrentInvertedClasses += p.CurrentInvertedClasses
+			kv.CurrentWeightedInvertedClasses += p.CurrentWeightedInvertedClasses
 			if p.WeightedInverted {
 				kv.WeightedInvertedPairs++
 			}
@@ -879,6 +942,14 @@ func (b *builder) summarize(pairs []Pair, keys []KeyView, excluded []Excluded, b
 		if p.Inverted {
 			s.InvertedPairs++
 		}
+		if p.CurrentInverted {
+			s.CurrentInvertedPairs++
+		}
+		if p.CurrentStatus == StatusReleased {
+			s.CurrentReleasedPairs++
+		}
+		s.CurrentInvertedClasses += p.CurrentInvertedClasses
+		s.CurrentWeightedInvertedClasses += p.CurrentWeightedInvertedClasses
 		if p.WeightedInverted {
 			s.WeightedInvertedPairs++
 		}

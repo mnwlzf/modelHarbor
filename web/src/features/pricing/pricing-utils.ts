@@ -489,8 +489,9 @@ export function auditRowReason(row: BenchmarkRowLike | null | undefined): string
 
 // ───────────────────────────── downstream Key inversion ─────────────────────────────
 
-export const DOWNSTREAM_FILTERS = ['all', 'inverted', 'clear', 'unverified'] as const;
+export const DOWNSTREAM_FILTERS = ['all', 'inverted', 'released', 'clear', 'unverified'] as const;
 export type DownstreamFilter = (typeof DOWNSTREAM_FILTERS)[number];
+export type DownstreamCurrentStatus = 'inverted' | 'released' | 'clear' | 'unverified';
 
 export interface DownstreamClassLike {
   model: string;
@@ -517,12 +518,18 @@ export interface DownstreamPairLike {
   };
   downstream: { keyId: number; name: string; prefix?: string; maxRate: string | null; billingRate?: string | null };
   eligibleModels: readonly string[];
+  blockedModels?: readonly string[];
+  releasedModels?: readonly string[];
   pricedModels?: readonly string[];
   unpricedModels?: readonly string[];
   evidence: string;
   status?: string;
   inverted: boolean;
   weightedInverted?: boolean;
+  currentStatus?: string;
+  currentInverted?: boolean;
+  currentInvertedClasses?: number;
+  currentWeightedInvertedClasses?: number;
   comparableClasses?: number;
   invertedClasses?: number;
   weightedInvertedClasses?: number;
@@ -544,20 +551,63 @@ export function isPairVerified(pair: Pick<DownstreamPairLike, 'evidence'>): bool
   return pair.evidence === 'priced';
 }
 
-export function downstreamVerdict(pair: Pick<DownstreamPairLike, 'evidence' | 'inverted'>): 'inverted' | 'clear' | 'unverified' {
-  if (pair.inverted) return 'inverted';
+// FR-BILL-050：currentStatus 是当前展示口径；原始 inverted 只是窗口证据，不能直接驱动
+// 红色倒挂标志或当前倒挂计数。缺少 currentStatus 的旧载荷才回退到原始口径。
+export function normalizeCurrentStatus(status: string | null | undefined): DownstreamCurrentStatus | null {
+  return status === 'inverted' || status === 'released' || status === 'clear' || status === 'unverified'
+    ? status
+    : null;
+}
+
+// A model is released/observing only when it has a non-blocking protection record and
+// is not currently in blockedModels. blockedModels always wins.
+export function isModelReleased(
+  pair: Pick<DownstreamPairLike, 'releasedModels' | 'blockedModels'>,
+  model: string,
+): boolean {
+  return (pair.releasedModels ?? []).includes(model) && !(pair.blockedModels ?? []).includes(model);
+}
+
+export function downstreamVerdict(
+  pair: Pick<DownstreamPairLike, 'evidence' | 'inverted'> &
+    Partial<Pick<DownstreamPairLike, 'currentStatus' | 'releasedModels' | 'blockedModels'>>,
+): DownstreamCurrentStatus {
+  const current = normalizeCurrentStatus(pair.currentStatus);
+  if (current) return current;
+  if (pair.inverted) {
+    if ((pair.releasedModels ?? []).length > 0 && (pair.blockedModels ?? []).length === 0) return 'released';
+    return 'inverted';
+  }
   return pair.evidence === 'priced' ? 'clear' : 'unverified';
+}
+
+// Current-tier / weighted inverted class counts for display. The backend's current*
+// fields exclude released models; fall back to the raw window counts only for old payloads.
+export function currentInvertedClassCounts(
+  pair: Pick<
+    DownstreamPairLike,
+    'currentInvertedClasses' | 'currentWeightedInvertedClasses' | 'invertedClasses' | 'weightedInvertedClasses'
+  >,
+): { current: number; weighted: number } {
+  if (pair.currentInvertedClasses !== undefined || pair.currentWeightedInvertedClasses !== undefined) {
+    return { current: pair.currentInvertedClasses ?? 0, weighted: pair.currentWeightedInvertedClasses ?? 0 };
+  }
+  return { current: pair.invertedClasses ?? 0, weighted: pair.weightedInvertedClasses ?? 0 };
 }
 
 // FR-UI-033：台账一行是「模型 × 上游 Key」，下游页一行是「上游 Key × 下游 Key」。
 // 一个 pair 可覆盖多个模型，pair.inverted 是整组状态；行内状态必须只看本行模型自己的价类，
 // 否则同组内全部 below 的模型也会被整组倒挂染红。
 export function laneDownstreamVerdict(
-  pair: Pick<DownstreamPairLike, 'classes'>,
+  pair: Pick<DownstreamPairLike, 'classes' | 'releasedModels' | 'blockedModels'>,
   model: string,
-): 'inverted' | 'clear' | 'unverified' {
+): DownstreamCurrentStatus {
   const classes = (pair.classes ?? []).filter((item) => item.model === model);
-  if (classes.some((item) => item.status === 'inverted' || item.weightedStatus === 'inverted')) return 'inverted';
+  const rawInverted = classes.some((item) => item.status === 'inverted' || item.weightedStatus === 'inverted');
+  // FR-BILL-050：本模型存在已释放观察记录且当前不在 blockedModels → 中性已释放，
+  // 不再按原始价类状态染红；其它模型继续按各自价类正常判定。
+  if (rawInverted && isModelReleased(pair, model)) return 'released';
+  if (rawInverted) return 'inverted';
   return classes.some((item) => item.equivalentMultiplier !== null && item.equivalentMultiplier !== undefined)
     ? 'clear'
     : 'unverified';
@@ -569,21 +619,23 @@ export function laneDownstreamCounts<T extends Pick<DownstreamPairLike, 'classes
   pairs: readonly T[],
   model: string,
 ): Record<DownstreamFilter, number> {
-  const counts: Record<DownstreamFilter, number> = { all: pairs.length, inverted: 0, clear: 0, unverified: 0 };
+  const counts: Record<DownstreamFilter, number> = { all: pairs.length, inverted: 0, released: 0, clear: 0, unverified: 0 };
   for (const pair of pairs) counts[laneDownstreamVerdict(pair, model)] += 1;
   return counts;
 }
 
-export type LaneDownstreamTone = 'danger' | 'warn' | 'ok';
+export type LaneDownstreamTone = 'danger' | 'warn' | 'ok' | 'neutral';
 
 // FR-UI-033：行内上游聚合区的下游汇总与展开 strip 共用同一状态优先级（按本行模型判断）：
 // 任一倒挂 → danger（红）；无倒挂但有未核验 → warn（橙）；全部已核验未倒挂 → ok（绿）。
 // 颜色只是辅助，文案仍由 laneSummaryText 明确写出倒挂 / 未核验 / 未倒挂。
 export function laneDownstreamTone(
-  counts: Pick<Record<DownstreamFilter, number>, 'inverted' | 'unverified'>,
+  counts: Pick<Record<DownstreamFilter, number>, 'inverted' | 'unverified'> & { released?: number },
 ): LaneDownstreamTone {
   if (counts.inverted > 0) return 'danger';
   if (counts.unverified > 0) return 'warn';
+  // FR-BILL-050：仅有已释放/观察中记录时用中性色，不复用倒挂危险色，也不冒充绿色已核验。
+  if ((counts.released ?? 0) > 0) return 'neutral';
   return 'ok';
 }
 
@@ -623,7 +675,7 @@ export function laneDownstreamEvidence(
 }
 
 export function downstreamFilterCounts(pairs: readonly DownstreamPairLike[]): Record<DownstreamFilter, number> {
-  const counts: Record<DownstreamFilter, number> = { all: pairs.length, inverted: 0, clear: 0, unverified: 0 };
+  const counts: Record<DownstreamFilter, number> = { all: pairs.length, inverted: 0, released: 0, clear: 0, unverified: 0 };
   for (const pair of pairs) counts[downstreamVerdict(pair)] += 1;
   return counts;
 }

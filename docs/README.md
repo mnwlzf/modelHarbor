@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档集编号 | MH-SPEC |
-| 版本 | 1.83 |
+| 版本 | 1.84 |
 | 状态 | 基线（Baseline） |
 | 适用系统 | ModelHarbor（Go 网关 + React 管理台），代码基线 `E:\zf\ModelHarbor` |
 | 编写依据 | 现有实现（代码）、`docs/` 下既有设计与实测记录、原始手写说明 `详细说明.md` |
@@ -246,3 +246,4 @@ NFR-<域>-<三位序号>     非功能需求（Non-Functional Requirement）
 | 1.81 | 2026-12-26 | 按方案 A 优化 FR-UI-044 长列模型排版：主线只留在途 / 待处理 / 受阻胶囊，下一轮健康模型收进绿色「健康池」聚合按钮，每工位最多 4 个胶囊、超出折叠为 `+N 更多模型`；点击健康池或 `+N` 打开右侧可搜索两列网格抽屉（`role=dialog`、自动聚焦搜索、Esc/遮罩/按钮关闭）；折叠胶囊仍挂载仅透明，健康模型真实到期时同一 DOM 从池位滑到选路排队并淡入，池计数同步减少；滚动容器明确为 `.mp-scroll`。验证：`npm --prefix web run check` 434/434、`build` 成功、`check-spec --strict` 通过、headless Edge 90/90（健康池与 `+N` 抽屉、搜索、真实出池滑动、矮视口滚动、暗色、reduced-motion、旧画布不回归）。同步 MH-SPEC-08 2.11、11 2.05、13 1.35、15 1.61。 |
 | 1.82 | 2026-12-26 | 新增 FR-POOL-048/049 探测类别策略：`imagePolicy`（图像默认 168h、可关闭、流量延迟、恢复上限、覆盖 K）与 `textHot`（文本热门可选）；同步 MH-SPEC-04 1.14、08 2.12、09 1.14、10 1.55、11 2.06、13 1.36、DEC-050。 |
 | 1.83 | 2026-12-26 | 页面闭环：台账 `policyTargets` 只读观测（类别、热门/冷、成功数、图像覆盖、策略阻断原因）；新增 `policy_blocked` 画布状态、策略原因双语与推演 `blockedByPolicy`，参数按类别取有效期/延迟；同步 MH-SPEC-04 1.15、08 2.13、10 1.56、11 2.07、13 1.37。 |
+| 1.84 | 2026-12-26 | 新增 [DEC-051](decisions/DEC-051-倒挂事件独立归档与当前展示口径.md) 与 FR-BILL-050/051、FR-UI-045：`/pricing/downstream-check` 保留原始窗口统计/金额，追加 `currentStatus/currentInverted/currentInvertedClasses/currentWeightedInvertedClasses/releasedModels` 及 summary/keys 当前计数；已释放/观察中的倒挂默认不显示红色标志、不计当前倒挂 KPI，只认水位后新证据再次写入生效 blocked 后恢复。新增独立永久归档 `inversion_incidents`/`inversion_incident_events`，每次实际生效禁用周期一条事件，写时冻结名称/窗口/口径/完整 pair/本模型逐价类/verdict 快照，释放只追加生命周期流水；自动巡检、手动禁用解除与运行时状态同事务写入，`DeleteKey` 以 `key_deleted` 关闭活跃事件；查询只读归档两表。新增 `/pricing?tab=archive` 倒挂归档页签与详情、中性“已释放·观察中”提示。验证：Go 全量 `go test ./... -count=1`、`go vet ./...`、`check-spec --strict` 通过；前端 `npm --prefix web run check` 444/444、`build` 通过。同步 MH-SPEC-07 1.31、08 2.14、09 1.15、10 1.57、11 2.08、decisions/README。 | 实现同步 |

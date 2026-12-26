@@ -2026,6 +2026,11 @@ export interface PricingDownstreamSummary {
   weightedInvertedPairs: number;
   invertedClasses: number;
   weightedInvertedClasses: number;
+  // FR-BILL-050 当前展示口径：只统计仍在生效的倒挂；*Inverted 仍是窗口原始统计。
+  currentInvertedPairs: number;
+  currentReleasedPairs: number;
+  currentInvertedClasses: number;
+  currentWeightedInvertedClasses: number;
   comparableClasses: number;
   unavailableClasses: number;
   zeroHeadroomPairs: number;
@@ -2071,6 +2076,10 @@ export interface PricingDownstreamKey {
   unverifiedPairs: number;
   invertedPairs: number;
   weightedInvertedPairs: number;
+  currentInvertedPairs: number;
+  currentReleasedPairs: number;
+  currentInvertedClasses: number;
+  currentWeightedInvertedClasses: number;
   zeroHeadroomPairs: number;
   comparableClasses: number;
   invertedClasses: number;
@@ -2135,12 +2144,18 @@ export interface PricingDownstreamPair {
   // 倒挂保护当前禁用的模型（pair 仍保留，只做标记）。
   blockedModels?: string[];
   blocked?: boolean;
+  // FR-BILL-050：已释放/观察中的模型（存在非阻断的倒挂保护记录）。
+  releasedModels?: string[];
   pricedModels: string[];
   unpricedModels: string[];
   evidence: string;
   status: string;
   inverted: boolean;
   weightedInverted: boolean;
+  currentStatus: PricingDownstreamCurrentStatus;
+  currentInverted: boolean;
+  currentInvertedClasses: number;
+  currentWeightedInvertedClasses: number;
   comparableClasses: number;
   weightedComparableClasses: number;
   invertedClasses: number;
@@ -2185,6 +2200,104 @@ export interface PricingDownstreamReport {
   keys: PricingDownstreamKey[];
   pairs: PricingDownstreamPair[];
   excluded: PricingDownstreamExcluded[];
+}
+
+export type PricingDownstreamCurrentStatus = 'inverted' | 'released' | 'clear' | 'unverified';
+
+// Contract alias: a PairClass snapshot in an archive event has the same shape as the
+// downstream-check class row. Amounts and multipliers are decimal strings or null.
+export type PricingDownstreamPairClass = PricingDownstreamClass;
+
+export type PricingInversionArchiveSource = 'auto' | 'manual';
+export type PricingInversionArchiveState = 'blocked' | 'released';
+export type PricingInversionArchiveReleaseReason = 'expired' | 'manual_release' | 'superseded' | 'key_deleted';
+
+// FR-BILL-050: GET /pricing/inversion-archive list item (archive tables only; no live joins).
+export interface PricingInversionIncident {
+  id: number;
+  downstreamKeyId: number;
+  downstreamKeyName: string;
+  upstreamTokenId: number;
+  upstreamTokenName: string;
+  siteName: string;
+  accountName: string;
+  model: string;
+  source: PricingInversionArchiveSource;
+  state: PricingInversionArchiveState;
+  detectedAt: string;
+  blockedUntil: string;
+  releasedAt?: string;
+  releaseReason?: PricingInversionArchiveReleaseReason;
+  observeAfter?: string;
+  previousIncidentId?: number;
+}
+
+export interface PricingInversionArchiveEvent {
+  id: number;
+  incidentId: number;
+  kind: 'blocked' | 'released';
+  at: string;
+  recordedAt: string;
+  source: string;
+  reason?: string;
+}
+
+// Verdict summary frozen when the automatic incident was opened. It is a write-time
+// raw verdict, not the current runtime state of the guard.
+export interface PricingInversionArchiveVerdict {
+  status: string;
+  inverted: boolean;
+  weightedInverted: boolean;
+  invertedClasses: number;
+  weightedInvertedClasses: number;
+  comparableClasses: number;
+  weightedComparableClasses: number;
+  evidence: string;
+}
+
+// Automatic snapshots carry the full pair/classes/window/billing/verdict; manual
+// snapshots only carry identity fields and a note. Every field beyond the identity
+// header is optional so a manual or minimal snapshot is never given fabricated data.
+export interface PricingInversionArchiveSnapshot {
+  schema: number;
+  capturedAt: string;
+  trigger: string;
+  source: string;
+  model: string;
+  note?: string;
+  window?: ReportWindow;
+  billing?: PricingDownstreamBilling;
+  pair?: PricingDownstreamPair;
+  classes?: PricingDownstreamClass[];
+  verdict?: PricingInversionArchiveVerdict;
+}
+
+export interface PricingInversionIncidentDetail extends PricingInversionIncident {
+  snapshot?: PricingInversionArchiveSnapshot;
+  events?: PricingInversionArchiveEvent[];
+}
+
+export interface PricingInversionArchiveList {
+  generatedAt: string;
+  page: number;
+  pageSize: number;
+  total: number;
+  items: PricingInversionIncident[];
+}
+
+// GET /pricing/inversion-archive filters. from/to are business-day strings
+// (YYYY-MM-DD); positive IDs and valid enum values are validated by the backend.
+export interface PricingInversionArchiveQuery {
+  page?: number;
+  pageSize?: number;
+  source?: PricingInversionArchiveSource;
+  state?: PricingInversionArchiveState;
+  q?: string;
+  downstreamKeyId?: number;
+  upstreamTokenId?: number;
+  model?: string;
+  from?: string;
+  to?: string;
 }
 
 export interface CacheStats {

@@ -16,7 +16,9 @@
     "mappings": "上游 Key → 可用下游 Key",
     "models": "模型区间与口径",
     "records": "逐行明细",
+    "archive": "倒挂归档",
     "downInverted": "倒挂 {{count}} 对",
+    "downReleased": "已释放 {{count}} 对",
     "downClear": "0 倒挂",
     "downUnverified": "未核验",
     "recordsBadge": "{{count}} 条"
@@ -84,7 +86,7 @@
       "multiLevel": "多档价类",
       "abovePeers": "高于同侪",
       "auditInverted": "标准价倒挂",
-      "downInverted": "下游倒挂",
+      "downInverted": "当前下游倒挂",
       "downInvertedValue": "{{count}} 对",
       "downUnverified": "下游未核验",
       "downUnverifiedValue": "{{count}} 组",
@@ -142,9 +144,10 @@
     "summary": {
       "total": "下游 {{total}}",
       "inverted": "{{count}} 倒挂",
+      "released": "{{count}} 已释放观察中",
       "unverified": "{{count}} 未核验",
       "clear": "未倒挂",
-      "aria": "查看本模型 {{total}} 个可用下游 Key：{{inverted}} 个倒挂，{{unverified}} 个未核验，{{clear}} 个未倒挂"
+      "aria": "查看本模型 {{total}} 个可用下游 Key：{{inverted}} 个倒挂，{{released}} 个已释放观察中，{{unverified}} 个未核验，{{clear}} 个未倒挂"
     },
     "strip": {
       "label": "可用下游 Key",
@@ -206,11 +209,15 @@
     "blockedModelsNote": "已禁用该上游 Key 的模型：{{models}}",
     "headline": {
       "inverted": "发现 {{count}} 组下游倒挂",
+      "released": "当前无生效倒挂 · {{count}} 组已释放观察中",
       "clear": "已核验映射未发现倒挂",
       "unverified": "当前窗口没有可核验的下游映射"
     },
     "verdict": {
       "inverted": "当前档倒挂 {{invertedPairs}} 组 / {{invertedClasses}} 个价类；加权口径另有 {{weightedInvertedClasses}} 个价类高于下游计费。",
+      "releasedExtra": "另有 {{releasedPairs}} 组已释放、观察中，不计入当前倒挂。",
+      "releasedOnly": "当前没有生效中的倒挂；{{releasedPairs}} 组已释放、观察中，不计入当前倒挂。",
+      "unverifiedExtra": "另有 {{unverifiedPairs}} 组没有已对账报价，未计为通过。",
       "clear": "已核验 {{verifiedPairs}} 组映射、{{comparableClasses}} 个可比价类，当前档与加权口径均未出现倒挂。另有 {{unverifiedPairs}} 组没有已对账报价，未计为通过。",
       "unverified": "当前窗口没有已对账报价，{{unverifiedPairs}} 组可用映射全部未核验；未核验不等于通过，也不等于倒挂。"
     },
@@ -225,8 +232,9 @@
       "pairsNote": "{{eligible}} 个上游 Key → {{keys}} 个下游 Key",
       "verified": "已核验",
       "verifiedNote": "{{classes}} 个可比价类 · {{rows}} 行已对账",
-      "inverted": "确认倒挂",
+      "inverted": "当前倒挂",
       "invertedNote": "当前档 {{current}} 价类 · 加权 {{weighted}} 价类",
+      "releasedNote": "另有 {{count}} 组已释放、观察中，不计入当前倒挂",
       "unverified": "无对账样本",
       "unverifiedZero": "其中 {{count}} 组零安全垫",
       "unverifiedNote": "不计为通过，也不计为倒挂"
@@ -243,7 +251,8 @@
       "scopeModel": "模型范围",
       "scopeSource": "来源范围",
       "sources": "{{sites}} 站点 / {{accounts}} 账号 / {{tokens}} 上游 Key",
-      "invertedCount": "倒挂 {{count}} 组",
+      "invertedCount": "当前倒挂 {{count}} 组",
+      "releasedCount": "已释放观察中 {{count}} 组",
       "noInversion": "未发现倒挂",
       "unverifiedThisWindow": "本窗口未核验",
       "zeroHeadroom": "零安全垫 {{count}} 组",
@@ -272,17 +281,20 @@
     "filter": {
       "all": "全部映射",
       "inverted": "倒挂",
+      "released": "已释放观察中",
       "clear": "已核验未倒挂",
       "unverified": "无对账样本"
     },
     "verdictTag": {
       "inverted": "倒挂",
+      "released": "已释放 · 观察中",
       "clear": "未倒挂",
       "unverified": "未核验",
       "zeroHeadroom": "零安全垫"
     },
     "verdictSub": {
       "inverted": "{{current}} 个当前档 / {{weighted}} 个加权价类高于下游计费",
+      "released": "{{count}} 个模型已释放、观察中，不计入当前倒挂",
       "clear": "已核验 {{classes}} 个价类",
       "unverified": "窗口内无已对账报价证据"
     },
@@ -402,6 +414,182 @@
       "unavailable": "不可比"
     },
     "empty": "当前窗口没有可判定的下游映射。"
+  },
+  "archive": {
+    "title": "倒挂归档",
+    "subtitle": "只读的历史倒挂保护事件。每次实际进入禁用周期记一条事件；释放只追加生命周期流水，不回写写入时的快照。",
+    "frozenNotice": "这是写入时冻结的快照，不随之后价格、名称或账单变化。",
+    "manualNoSnapshot": "手动禁用，无自动判定快照。",
+    "minimalSnapshot": "该事件只保留了最小来源信息，没有自动判定快照。",
+    "snapshotMissing": "该事件没有可展示的快照。",
+    "error": "倒挂归档加载失败",
+    "detailError": "倒挂归档详情加载失败",
+    "empty": "暂无倒挂归档事件。",
+    "emptyFiltered": "没有符合当前筛选条件的倒挂归档事件。",
+    "filter": {
+      "keywordPlaceholder": "搜索下游 Key / 上游 Key / 站点 / 账号 / 模型",
+      "keywordAria": "搜索倒挂归档",
+      "search": "搜索",
+      "allSources": "全部来源",
+      "allStates": "全部状态",
+      "sourceAria": "按来源筛选",
+      "stateAria": "按状态筛选",
+      "clear": "清空筛选"
+    },
+    "source": {
+      "auto": "自动",
+      "manual": "手动",
+      "system": "系统",
+      "unknown": "未知来源"
+    },
+    "state": {
+      "blocked": "禁用中",
+      "released": "已释放",
+      "unknown": "未知状态"
+    },
+    "releaseReason": {
+      "expired": "保护期到期",
+      "manual_release": "人工解除",
+      "superseded": "被新禁用覆盖",
+      "key_deleted": "下游 Key 已删除",
+      "unknown": "未知原因"
+    },
+    "trigger": {
+      "initial_detection": "首次自动判定",
+      "fresh_evidence": "新对账证据触发",
+      "manual_disable": "手动禁用",
+      "minimal": "最小记录",
+      "unknown": "未知触发方式"
+    },
+    "table": {
+      "col": {
+        "id": "事件 ID",
+        "downstream": "下游 Key",
+        "upstream": "上游 Key · 站点 / 账号",
+        "model": "模型",
+        "source": "来源",
+        "state": "状态",
+        "detectedAt": "判定时间",
+        "released": "释放时间 / 原因"
+      },
+      "downstreamSub": "下游 Key #{{id}}",
+      "upstreamSub": "{{account}} · 上游 Key #{{id}}",
+      "blockedUntil": "保护至 {{time}}",
+      "rowAria": "查看倒挂归档事件 #{{id}} 的详情"
+    },
+    "pager": {
+      "summary": "第 {{start}}–{{end}} 条 / 共 {{total}} 条",
+      "total": "共 {{total}} 条",
+      "aria": "倒挂归档分页"
+    },
+    "billing": {
+      "title": "判定窗口与口径",
+      "window": "判定窗口",
+      "windowValue": "{{start}} ~ {{end}} · {{days}} 天 · {{timeZone}}",
+      "mode": "计费模式",
+      "modeValue": {
+        "default_standard": "下游默认按官方标准价计费"
+      },
+      "modeUnknown": "未知计费模式",
+      "rateSource": "计费倍率来源",
+      "rateSourceValue": {
+        "downstream_key_max_rate": "下游 Key 倍率上限"
+      },
+      "rateSourceUnknown": "未知倍率来源"
+    },
+    "verdict": {
+      "title": "判定摘要（写入时）",
+      "status": "原始结论",
+      "inverted": "当前档倒挂",
+      "weightedInverted": "加权倒挂",
+      "invertedClasses": "当前档倒挂价类",
+      "weightedInvertedClasses": "加权倒挂价类",
+      "comparableClasses": "当前档可比价类",
+      "weightedComparableClasses": "加权可比价类",
+      "evidence": "证据",
+      "yes": "是",
+      "no": "否",
+      "statusNote": "这是写入时冻结的原始判定，不代表当前是否仍在禁用；当前生命周期状态见上方身份与生命周期。",
+      "statusValue": {
+        "inverted": "倒挂",
+        "clear": "未倒挂",
+        "unverified": "未核验",
+        "unavailable": "不可比",
+        "below": "未倒挂",
+        "equal": "持平"
+      },
+      "evidenceValue": {
+        "priced": "有已对账报价",
+        "none": "无对账报价",
+        "unknown": "未知证据"
+      }
+    },
+    "drawer": {
+      "title": "倒挂归档事件 #{{id}}",
+      "subtitle": "{{model}} · {{downstream}} · {{upstream}} · {{site}}",
+      "identityTitle": "身份与生命周期",
+      "snapshotTitle": "写入时快照",
+      "valueId": "#{{id}}",
+      "valueKey": "{{name}} (#{{id}})",
+      "field": {
+        "incidentId": "事件 ID",
+        "downstream": "下游 Key",
+        "upstream": "上游 Key",
+        "site": "站点",
+        "account": "账号",
+        "model": "模型",
+        "source": "来源",
+        "state": "状态",
+        "detectedAt": "判定时间",
+        "blockedUntil": "保护截止",
+        "releasedAt": "释放时间",
+        "releaseReason": "释放原因",
+        "observeAfter": "观察期起点",
+        "previousIncidentId": "上一事件",
+        "trigger": "触发方式",
+        "capturedAt": "快照时间",
+        "schema": "快照版本"
+      },
+      "timelineTitle": "生命周期流水",
+      "timelineEmpty": "暂无生命周期流水。",
+      "event": {
+        "blocked": "禁用",
+        "released": "释放",
+        "unknown": "事件"
+      },
+      "eventAt": "发生时间 {{time}}",
+      "eventRecordedAt": "记录时间 {{time}}",
+      "eventSource": "来源：{{source}}",
+      "eventReason": "原因：{{reason}}",
+      "classesTitle": "冻结的逐价类判定",
+      "classesEmpty": "该快照没有价类明细。",
+      "classesNote": "以上为写入时冻结的价类明细；金额与倍率保留原精度字符串，缺失值显示 —，不补 0。",
+      "pairTitle": "冻结的 pair 级金额与流量摘要",
+      "pairNote": "以上金额与流量是写入时冻结的模型测算，不是下游真实账单；之后的价格、名称或账单变化不会回写这里。"
+    },
+    "class": {
+      "col": {
+        "modelClass": "模型 · 价类",
+        "status": "当前档状态",
+        "weightedStatus": "加权状态",
+        "standard": "标准价（USD / 百万）",
+        "upstream": "上游折后 / 等效倍率",
+        "billing": "下游计费倍率 / 每百万收入",
+        "margin": "毛利 / 百万 · 毛利倍率",
+        "reason": "原因"
+      },
+      "weightedValue": "加权 {{value}}",
+      "weightedEquivalentX": "加权等效 {{mult}}×",
+      "weightedEquivalentMissing": "加权等效 —"
+    },
+    "pair": {
+      "trafficRows": "已对账行",
+      "actualCost": "上游实报成本",
+      "downstreamRevenue": "下游模型收入",
+      "modeledMargin": "模型毛利",
+      "upstreamValue": "{{site}} / {{account}} / {{token}} · 有效倍率 ×{{rate}}",
+      "downstreamValue": "{{name}} · 上限 ×{{cap}} · 计费倍率 ×{{rate}}"
+    }
   },
   "models": {
     "title": "模型价格区间",

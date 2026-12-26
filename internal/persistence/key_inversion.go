@@ -3,6 +3,7 @@ package persistence
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"reflect"
 	"sort"
@@ -67,6 +68,29 @@ func (s *Store) MutateKeyInversionBlocks(
 	now time.Time,
 	mutate func(current []domain.InversionBlock, now time.Time) []domain.InversionBlock,
 ) (domain.KeyPolicy, bool, error) {
+	return s.mutateKeyInversionBlocks(ctx, keyID, now, mutate, nil)
+}
+
+// MutateKeyInversionBlocksArchived 与 MutateKeyInversionBlocks 相同，但在同一个数据库
+// 事务内同步倒挂事件归档（FR-BILL-050）：运行时保护状态变化与历史事件不分离提交。
+// archiveFn 仅在打开新的生效禁用周期时被调用，返回写入时固化的快照 JSON。
+func (s *Store) MutateKeyInversionBlocksArchived(
+	ctx context.Context,
+	keyID int64,
+	now time.Time,
+	mutate func(current []domain.InversionBlock, now time.Time) []domain.InversionBlock,
+	archiveFn InversionArchiveSnapshotFunc,
+) (domain.KeyPolicy, bool, error) {
+	return s.mutateKeyInversionBlocks(ctx, keyID, now, mutate, archiveFn)
+}
+
+func (s *Store) mutateKeyInversionBlocks(
+	ctx context.Context,
+	keyID int64,
+	now time.Time,
+	mutate func(current []domain.InversionBlock, now time.Time) []domain.InversionBlock,
+	archiveFn InversionArchiveSnapshotFunc,
+) (domain.KeyPolicy, bool, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return domain.KeyPolicy{}, false, wrap("begin inversion blocks", err)
@@ -101,6 +125,11 @@ func (s *Store) MutateKeyInversionBlocks(
 		return current, false, nil
 	}
 	current.InversionBlocks = next
+	if archiveFn != nil {
+		if err := syncInversionIncidentsTx(ctx, tx, keyID, now, before, next, archiveFn); err != nil {
+			return domain.KeyPolicy{}, false, wrap("archive inversion incidents", err)
+		}
+	}
 	if _, err := tx.ExecContext(ctx, `UPDATE downstream_keys SET policy=? WHERE id=?`, jsonString(current), keyID); err != nil {
 		return domain.KeyPolicy{}, false, wrap("update key inversion blocks", err)
 	}
@@ -116,7 +145,7 @@ func (s *Store) DisableKeyInversionBlock(ctx context.Context, keyID, tokenID int
 	if keyID <= 0 || tokenID <= 0 || model == "" || len([]rune(model)) > domain.MaxModelMappingNameRunes {
 		return domain.KeyPolicy{}, domain.Invalid(domain.CodeInvalidInversionBlock, "禁用项需要有效的上游 Key 与模型名")
 	}
-	updated, _, err := s.MutateKeyInversionBlocks(ctx, keyID, now, func(blocks []domain.InversionBlock, now time.Time) []domain.InversionBlock {
+	updated, _, err := s.MutateKeyInversionBlocksArchived(ctx, keyID, now, func(blocks []domain.InversionBlock, now time.Time) []domain.InversionBlock {
 		entry := domain.InversionBlock{
 			TokenID: tokenID, Model: model,
 			State: domain.InversionBlockStateBlocked, Source: domain.InversionBlockSourceManual,
@@ -129,6 +158,8 @@ func (s *Store) DisableKeyInversionBlock(ctx context.Context, keyID, tokenID int
 			}
 		}
 		return append(blocks, entry)
+	}, func(tokenID int64, model, source string, blockedAt time.Time) (string, bool) {
+		return manualInversionSnapshot("manual_disable", source, model, blockedAt), true
 	})
 	return updated, err
 }
@@ -141,7 +172,7 @@ func (s *Store) ReleaseKeyInversionBlock(ctx context.Context, keyID, tokenID int
 	if keyID <= 0 || tokenID <= 0 || model == "" || len([]rune(model)) > domain.MaxModelMappingNameRunes {
 		return domain.KeyPolicy{}, domain.Invalid(domain.CodeInvalidInversionBlock, "解除项需要有效的上游 Key 与模型名")
 	}
-	updated, _, err := s.MutateKeyInversionBlocks(ctx, keyID, now, func(blocks []domain.InversionBlock, now time.Time) []domain.InversionBlock {
+	updated, _, err := s.MutateKeyInversionBlocksArchived(ctx, keyID, now, func(blocks []domain.InversionBlock, now time.Time) []domain.InversionBlock {
 		entry := domain.InversionBlock{
 			TokenID: tokenID, Model: model,
 			State: domain.InversionBlockStateReleased, Source: domain.InversionBlockSourceManual,
@@ -154,6 +185,26 @@ func (s *Store) ReleaseKeyInversionBlock(ctx context.Context, keyID, tokenID int
 			}
 		}
 		return append(blocks, entry)
+	}, func(tokenID int64, model, source string, blockedAt time.Time) (string, bool) {
+		return manualInversionSnapshot("manual_disable", source, model, blockedAt), true
 	})
 	return updated, err
+}
+
+// manualInversionSnapshot 是手动禁用时固化的事件快照。手动操作没有自动倒挂判定证据，
+// 不能把当时的窗口结果伪造成触发依据；详情只记录来源、触发方式与当时模型。
+func manualInversionSnapshot(trigger, source, model string, at time.Time) string {
+	payload := struct {
+		Schema     int    `json:"schema"`
+		Trigger    string `json:"trigger"`
+		Source     string `json:"source"`
+		Model      string `json:"model"`
+		CapturedAt string `json:"capturedAt"`
+		Note       string `json:"note"`
+	}{
+		Schema: 1, Trigger: trigger, Source: source, Model: model, CapturedAt: FormatTime(at),
+		Note: "manual operation; no automatic inversion verdict was captured",
+	}
+	raw, _ := json.Marshal(payload)
+	return string(raw)
 }

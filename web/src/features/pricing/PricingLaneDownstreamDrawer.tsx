@@ -23,6 +23,7 @@ const PAGE_SIZE = 10;
 const FILTER_KEYS: Record<DownstreamFilter, string> = {
   all: 'downstream.filter.all',
   inverted: 'downstream.filter.inverted',
+  released: 'downstream.filter.released',
   clear: 'downstream.filter.clear',
   unverified: 'downstream.filter.unverified',
 };
@@ -32,12 +33,14 @@ type ButtonElement = HTMLButtonElement | HTMLAnchorElement;
 
 const VERDICT_KEYS: Record<LaneVerdict, string> = {
   inverted: 'downstream.verdictTag.inverted',
+  released: 'downstream.verdictTag.released',
   clear: 'downstream.verdictTag.clear',
   unverified: 'downstream.verdictTag.unverified',
 };
 
 const VERDICT_COLORS: Record<LaneVerdict, string> = {
   inverted: 'red',
+  released: 'default',
   clear: 'green',
   unverified: 'default',
 };
@@ -220,6 +223,8 @@ export default function PricingLaneDownstreamDrawer({
                 const evidence = laneDownstreamEvidence(pair, model);
                 const billingRate = downstreamBillingRateOf(pair);
                 const negativeHeadroom = evidence.headroom !== null && compareDecimalStrings(evidence.headroom, '0') < 0;
+                // FR-BILL-050：已释放/观察中是中性提示，不沿用倒挂的危险色。
+                const danger = verdict === 'inverted';
                 const hasCap = pair.downstream.maxRate !== null && pair.downstream.maxRate !== undefined;
                 return (
                   <li key={pair.id} className={`mh-px-ld-item${verdict === 'inverted' ? ' is-danger' : ''}`}>
@@ -250,7 +255,7 @@ export default function PricingLaneDownstreamDrawer({
                           : t('laneDownstream.drawer.noEvidence')}
                       </span>
                       {evidence.headroom !== null ? (
-                        <span className={`mh-px-ld-headroom${negativeHeadroom ? ' is-danger' : ''}`}>
+                        <span className={`mh-px-ld-headroom${negativeHeadroom && danger ? ' is-danger' : ''}`}>
                           {t('laneDownstream.drawer.headroom', {
                             value: signedMultiplierX(evidence.headroom, locale),
                           })}

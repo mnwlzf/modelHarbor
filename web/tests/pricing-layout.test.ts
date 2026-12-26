@@ -112,7 +112,8 @@ test('pricing separates downstream key cards from the mapping tab and paginates 
   const downstream = requireText('../src/features/pricing/PricingDownstream.tsx');
   const css = requireText('../src/features/pricing/PricingPage.css');
 
-  assert.match(page, /const PRICE_TABS = \['upstreams', 'downstream', 'mappings', 'models', 'records'\] as const;/);
+  assert.match(page, /const PRICE_TABS = \['upstreams', 'downstream', 'mappings', 'models', 'records', 'archive'\] as const;/);
+  assert.match(page, /archive:\s*'tabs\.archive'/);
   assert.match(page, /mappings:\s*'tabs\.mappings'/);
   assert.match(page, /view="keys"/);
   assert.match(page, /view="mappings"/);

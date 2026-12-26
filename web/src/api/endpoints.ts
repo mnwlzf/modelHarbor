@@ -45,6 +45,9 @@ import type {
   PlatformDetect,
   PricingBenchmarkReport,
   PricingDownstreamReport,
+  PricingInversionArchiveList,
+  PricingInversionArchiveQuery,
+  PricingInversionIncidentDetail,
   PricingRecordPage,
   PricingReport,
   PricingSeries,
@@ -312,6 +315,12 @@ export const api = {
     get<PricingBenchmarkReport>(withQuery(`${ADMIN}/pricing/standard-check`, query)),
   pricingDownstreamCheck: (query: { start: string; end: string }) =>
     get<PricingDownstreamReport>(withQuery(`${ADMIN}/pricing/downstream-check`, query)),
+  // FR-BILL-050: read-only inversion incident archive (frozen snapshots, no live joins).
+  // The list is requested only when the archive tab is mounted; detail only on row click.
+  pricingInversionArchive: (query: PricingInversionArchiveQuery = {}) =>
+    get<PricingInversionArchiveList>(withQuery(`${ADMIN}/pricing/inversion-archive`, query)),
+  pricingInversionArchiveDetail: (id: number) =>
+    get<PricingInversionIncidentDetail>(`${ADMIN}/pricing/inversion-archive/${encodeURIComponent(String(id))}`),
   pricingStandards: () => get<PricingStandardsStatus>(`${ADMIN}/pricing/standards`),
   cache: (query: ReportQuery & { includeHours?: boolean }) => get<CacheReport>(withQuery(`${ADMIN}/cache`, query)),
   cacheTrend: (query: ReportQuery & { limit?: number }) =>

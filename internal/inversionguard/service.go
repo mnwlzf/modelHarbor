@@ -58,6 +58,8 @@ type freshResult struct {
 	evaluated bool
 	inverted  bool
 	latest    time.Time
+	// snapshot 是新证据仍倒挂时冻结的归档快照（FR-BILL-050）；未倒挂/未知为空。
+	snapshot string
 }
 
 // Scan 执行一轮倒挂巡检：
@@ -126,10 +128,16 @@ func (s *Service) Scan(ctx context.Context) (Result, error) {
 		fresh, freshErrors := s.freshEvidenceForKey(ctx, key, state, facts, now, loc)
 		out.KeyErrors += freshErrors
 		var added, reblocked int
-		_, changed, err := s.Store.MutateKeyInversionBlocks(ctx, key.ID, now, func(blocks []domain.InversionBlock, now time.Time) []domain.InversionBlock {
+		_, changed, err := s.Store.MutateKeyInversionBlocksArchived(ctx, key.ID, now, func(blocks []domain.InversionBlock, now time.Time) []domain.InversionBlock {
 			next, a, r := applyScan(blocks, perKey, fresh, now, domain.InversionBlockDuration)
 			added, reblocked = a, r
 			return next
+		}, func(tokenID int64, model, source string, blockedAt time.Time) (string, bool) {
+			ref := blockRef{tokenID: tokenID, model: domain.NormalizeModelName(model)}
+			if fr, ok := fresh[ref]; ok && fr.evaluated && fr.inverted {
+				return fr.snapshot, fr.snapshot != ""
+			}
+			return snapshotForTriple(result, key.ID, tokenID, model, IncidentTriggerInitial, blockedAt)
 		})
 		if err != nil {
 			out.KeyErrors++
@@ -217,11 +225,15 @@ func (s *Service) freshEvidenceForKey(ctx context.Context, key domain.KeyPolicy,
 			continue
 		}
 		inv := InvertedTriples(freshReport)
-		out[ref] = freshResult{
+		entry := freshResult{
 			evaluated: true,
 			inverted:  inv[key.ID][block.TokenID][model],
 			latest:    latest,
 		}
+		if entry.inverted {
+			entry.snapshot, _ = snapshotForTriple(freshReport, key.ID, block.TokenID, model, IncidentTriggerFresh, now)
+		}
+		out[ref] = entry
 	}
 	return out, errorsCount
 }

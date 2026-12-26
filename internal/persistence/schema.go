@@ -629,4 +629,49 @@ CREATE TABLE IF NOT EXISTS announcement_local_reads (
 
 CREATE INDEX IF NOT EXISTS idx_announcement_local_reads_read_at
 	ON announcement_local_reads(local_read_at);
+
+-- FR-BILL-050：倒挂保护事件归档。独立于运行时 inversionBlocks 与其它业务表：
+-- 每次实际生效的禁用周期写入一条事件，名称、判定与价格证据在写入时固化进快照/列，
+-- 之后只允许追加释放生命周期信息；不设级联外键，不随 Key/日志/账单清理删除。
+CREATE TABLE IF NOT EXISTS inversion_incidents (
+	id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+	downstream_key_id    INTEGER NOT NULL,
+	downstream_key_name  TEXT NOT NULL DEFAULT '',
+	upstream_token_id    INTEGER NOT NULL,
+	upstream_token_name  TEXT NOT NULL DEFAULT '',
+	site_name            TEXT NOT NULL DEFAULT '',
+	account_name         TEXT NOT NULL DEFAULT '',
+	model                TEXT NOT NULL,
+	source               TEXT NOT NULL,
+	state                TEXT NOT NULL CHECK (state IN ('blocked','released')),
+	detected_at          TEXT NOT NULL,
+	blocked_until        TEXT NOT NULL,
+	released_at          TEXT NOT NULL DEFAULT '',
+	release_reason       TEXT NOT NULL DEFAULT '',
+	observe_after        TEXT NOT NULL DEFAULT '',
+	previous_incident_id INTEGER NOT NULL DEFAULT 0,
+	snapshot_json        TEXT NOT NULL DEFAULT '{}',
+	created_at           TEXT NOT NULL,
+	updated_at           TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_inversion_incidents_blocked_at
+	ON inversion_incidents(detected_at);
+CREATE INDEX IF NOT EXISTS idx_inversion_incidents_triple
+	ON inversion_incidents(downstream_key_id, upstream_token_id, model);
+CREATE INDEX IF NOT EXISTS idx_inversion_incidents_state
+	ON inversion_incidents(state, blocked_until);
+
+CREATE TABLE IF NOT EXISTS inversion_incident_events (
+	id           INTEGER PRIMARY KEY AUTOINCREMENT,
+	incident_id  INTEGER NOT NULL,
+	kind         TEXT NOT NULL,
+	at           TEXT NOT NULL,
+	recorded_at  TEXT NOT NULL,
+	source       TEXT NOT NULL DEFAULT '',
+	reason       TEXT NOT NULL DEFAULT ''
+);
+
+CREATE INDEX IF NOT EXISTS idx_inversion_incident_events_incident
+	ON inversion_incident_events(incident_id, id);
 `

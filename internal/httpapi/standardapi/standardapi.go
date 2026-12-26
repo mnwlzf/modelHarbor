@@ -42,6 +42,9 @@ func Mount(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("GET /api/v1/admin/pricing/standard-check", h.handleCheck)
 	// FR-BILL-043：下游 Key 映射、默认标准计费与倒挂判定（窗口全量，只读）。
 	mux.HandleFunc("GET /api/v1/admin/pricing/downstream-check", h.handleDownstreamCheck)
+	// FR-BILL-050：倒挂保护事件独立归档（只读归档两表，不依赖任何当前业务数据）。
+	mux.HandleFunc("GET /api/v1/admin/pricing/inversion-archive", h.handleInversionArchiveList)
+	mux.HandleFunc("GET /api/v1/admin/pricing/inversion-archive/{id}", h.handleInversionArchiveDetail)
 }
 
 func (h *handlers) ready(w http.ResponseWriter) bool {

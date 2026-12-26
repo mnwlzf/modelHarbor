@@ -94,6 +94,7 @@ docs/decisions/DEC-001-<短标题>.md
 | DEC-048 | [探测调度公平与失败分级](DEC-048-探测调度公平与失败分级.md) | 已采纳 |
 | DEC-049 | [公告年表与本地已读标记](DEC-049-公告年表与本地已读标记.md) | 已采纳 |
 | DEC-050 | [探测类别策略解耦](DEC-050-探测类别策略解耦.md) | 已采纳 |
+| DEC-051 | [倒挂事件独立归档与当前展示口径](DEC-051-倒挂事件独立归档与当前展示口径.md) | 已采纳 |
 
 DEC-050（2026-12-26，已采纳）记录按模型类别的探测策略解耦：图像类默认 168h 有效期（主动/首探/流量续期）、独立开关、流量延迟、恢复上限 3、传输退避 1h→6h→24h、每站点×模型覆盖 K=1（24h 真实成功流量命中豁免）；文本类保持旧调度。可选文本热门默认关闭，按 24h/7d 去重成功流量与新鲜期做滞回判定，仅跳过热门 passed 目标到期复验（FR-POOL-048/049）。
 
@@ -108,5 +109,7 @@ DEC-041（2026-12-23）记录请求日志（`proxy_requests`/`proxy_attempts`）
 DEC-048（2026-12-24，已采纳）记录探测调度公平与失败分级（FR-POOL-042~046）：健康复核 P0（EDF）优先于同 Key 其他模型/协议的失败恢复，存在健康通过行时 recovery 每 4 个可恢复轮次最多 1 次；真实成功流量只续期同 `(Key, 上游模型, 上游协议)` 的 `passed` 24h 租约；决策表增 `model/protocol/client_protocol/selected/slack_ms`；`Trigger` 仅唤醒 + 定向复测端点；连续第 3 次 403 路径级拒绝 24h，明确能力失败 24h→7d，传输退避 ≤10% 抖动；余额/快照等治理阻塞停探。
 
 DEC-049（2026-12-25，已采纳）记录公告页采用方案 03「公告年表」并新增本地已读标记（FR-UP-045、FR-UI-040、FR-FE-006）：新增 `announcement_local_reads(site_id,announcement_id,local_read_at)` 只记录管理员在本项目首次展开时间；`GET /api/v1/admin/announcements` 附加可选 `localReadAt`，`POST /api/v1/admin/announcements/read {siteId,id}` 幂等写本地，不调用上游、不改变账号 `readAt`；有效待读=本地未读且上游非全读，展开成功才标已读，失败不误标，未读筛选刚读完保留至收起；标题行内 Markdown 窄白名单。此前 DEC-048 记录探测调度公平与失败分级。
+
+DEC-051（2026-12-26，已采纳）记录倒挂事件独立归档与当前展示口径（FR-BILL-050、FR-BILL-051、FR-UI-045）：`/pricing/downstream-check` 保留原始窗口统计/金额，追加 `currentStatus/currentInverted/currentInvertedClasses/currentWeightedInvertedClasses/releasedModels` 及 summary/keys 当前计数；已释放/观察中的倒挂默认不再显示红色标志、不计当前倒挂 KPI，只认水位后新证据再次写入生效 `blocked` 后恢复。新增独立、追加式、永久保留的 `inversion_incidents`/`inversion_incident_events`：每次实际生效禁用周期一条事件，写入时冻结当时名称/窗口/口径/完整 pair/本模型逐价类/verdict 快照，释放只追加生命周期流水；自动巡检/手动禁用解除与运行时状态同事务写入；查询仅读归档两表，不随 Key 删除改名、改价、账单或日志清理变化；已释放记录/既有 `observing` 不补造历史。新增 `/pricing?tab=archive` 倒挂归档页签与详情，运行时半开保护语义不变。
 
 下一条从 ent 迁移、11 维能力矩阵、倍率漂移门等待决事项中产生。

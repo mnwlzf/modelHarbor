@@ -799,6 +799,7 @@ const (
 	CodeInvalidBilling             = "invalid_billing"
 	CodeInvalidAccountManagement   = "invalid_account_management"
 	CodeInvalidInversionBlock      = "invalid_inversion_block"
+	CodeInversionIncidentNotFound  = "inversion_incident_not_found"
 )
 
 // SortCandidatesStable 让输出顺序稳定（测试与页面都依赖）。

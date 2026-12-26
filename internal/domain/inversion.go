@@ -68,3 +68,37 @@ func (p KeyPolicy) CurrentInversionBlocks(now time.Time) []InversionBlock {
 	}
 	return out
 }
+
+// HasReleasedInversionRecord 判断该（上游 Key、模型）是否存在已经不阻断的倒挂保护记录：
+// observing、手动 released 放行窗口，或已过期的 blocked。用于展示口径：释放后页面默认
+// 不再把窗口里的旧证据标成“当前倒挂”，也不再计入当前倒挂 KPI；直到新证据再次写入
+// 生效 blocked 才重新展示。模型按路由规范名 trim+lower 比对。
+func (p KeyPolicy) HasReleasedInversionRecord(tokenID int64, model string, now time.Time) bool {
+	if tokenID <= 0 {
+		return false
+	}
+	model = NormalizeModelName(model)
+	for _, block := range p.InversionBlocks {
+		if block.TokenID != tokenID || NormalizeModelName(block.Model) != model {
+			continue
+		}
+		if p.ActiveInversionBlock(tokenID, model, now) {
+			continue
+		}
+		switch block.State {
+		case InversionBlockStateObserving:
+			return true
+		case InversionBlockStateReleased:
+			if block.Until.After(now) {
+				return true
+			}
+			// 放行窗口已结束、等待巡检重新判定期间同样处于已释放放行状态。
+			return true
+		default:
+			if !block.Until.After(now) {
+				return true
+			}
+		}
+	}
+	return false
+}

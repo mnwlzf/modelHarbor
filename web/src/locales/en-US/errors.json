@@ -233,6 +233,7 @@
   "probe_target_not_found": "That probe target does not exist for this upstream key.",
   "invalid_inversion_block": "Invalid block item: an existing upstream key and a current route model name are required.",
   "inversion_blocked": "Inversion protection: this upstream key is temporarily disabled for this model; wait for expiry or release it manually.",
+  "inversion_incident_not_found": "The inversion archive incident does not exist; refresh the archive and try again.",
   "invalid_probe_target": "Invalid targeted probe target: provide a model and a valid upstream protocol; conversion probes also require a client protocol different from the upstream protocol.",
   "probe_target_not_found": "The requested native or conversion probe target does not exist for this upstream key."
 }

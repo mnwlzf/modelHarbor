@@ -233,6 +233,7 @@
   "probe_target_not_found": "该上游 Key 下不存在指定的探测目标",
   "invalid_inversion_block": "禁用项非法：需要存在的上游 Key 与现有路由模型名",
   "inversion_blocked": "倒挂保护：该上游 Key 的该模型已被暂时禁用，请等待到期或手动解除",
+  "inversion_incident_not_found": "倒挂归档事件不存在，请刷新归档列表后重试",
   "invalid_probe_target": "定向复测目标非法：请提供模型与合法的上游协议；转换探测还需提供与上游协议不同的客户端协议",
   "probe_target_not_found": "该上游 Key 下不存在指定的原生或转换探测目标"
 }

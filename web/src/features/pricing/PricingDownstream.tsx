@@ -16,6 +16,7 @@ import { ReportError } from '../cost/report-parts';
 import {
   DOWNSTREAM_FILTERS,
   compareDecimalStrings,
+  currentInvertedClassCounts,
   downstreamBillingRateOf,
   downstreamFilterCounts,
   downstreamVerdict,
@@ -43,6 +44,7 @@ const CLASS_KEYS: Record<string, string> = {
 const FILTER_KEYS: Record<DownstreamFilter, string> = {
   all: 'downstream.filter.all',
   inverted: 'downstream.filter.inverted',
+  released: 'downstream.filter.released',
   clear: 'downstream.filter.clear',
   unverified: 'downstream.filter.unverified',
 };
@@ -171,7 +173,11 @@ export function DownstreamPairVerdict({
       {t('downstream.verdictTag.zeroHeadroom')}
     </Tag>
   ) : null;
-  if (pair.inverted) {
+  // FR-BILL-050：只有 currentStatus=inverted 才显示红色倒挂标志；已释放/观察中是
+  // 中性提示（默认 Tag，无危险色），且不计入当前倒挂计数。
+  const status = downstreamVerdict(pair);
+  if (status === 'inverted') {
+    const counts = currentInvertedClassCounts(pair);
     return (
       <>
         <span className="mh-px-verdict-line">
@@ -183,9 +189,24 @@ export function DownstreamPairVerdict({
         {withSub ? (
           <span className="mh-px-sub">
             {t('downstream.verdictSub.inverted', {
-              current: formatNumber(pair.invertedClasses, locale),
-              weighted: formatNumber(pair.weightedInvertedClasses, locale),
+              current: formatNumber(counts.current, locale),
+              weighted: formatNumber(counts.weighted, locale),
             })}
+          </span>
+        ) : null}
+      </>
+    );
+  }
+  if (status === 'released') {
+    return (
+      <>
+        <span className="mh-px-verdict-line">
+          <Tag className="mh-px-tag">{t('downstream.verdictTag.released')}</Tag>
+          {zeroTag}
+        </span>
+        {withSub ? (
+          <span className="mh-px-sub">
+            {t('downstream.verdictSub.released', { count: formatNumber((pair.releasedModels ?? []).length, locale) })}
           </span>
         ) : null}
       </>
@@ -250,9 +271,11 @@ export default function PricingDownstream({ view = 'keys', data, initialQuery, l
     () =>
       filterDownstreamPairs(pairs, filter, query, (pair) => {
         const words: string[] = [];
-        if (pair.inverted) words.push(t('downstream.verdictTag.inverted'), 'inverted');
+        const status = downstreamVerdict(pair);
+        if (status === 'inverted') words.push(t('downstream.verdictTag.inverted'), 'inverted');
+        if (status === 'released') words.push(t('downstream.verdictTag.released'), 'released');
         if (pair.evidence !== 'priced') words.push(t('downstream.verdictTag.unverified'), 'unverified');
-        else if (!pair.inverted) words.push(t('downstream.verdictTag.clear'), 'clear');
+        else if (status === 'clear') words.push(t('downstream.verdictTag.clear'), 'clear');
         if (pair.zeroHeadroom) words.push(t('downstream.verdictTag.zeroHeadroom'), 'zero');
         if (pair.blocked) words.push(t('downstream.blockedTag'), 'blocked', ...(pair.blockedModels ?? []));
         return words;
@@ -290,25 +313,40 @@ export default function PricingDownstream({ view = 'keys', data, initialQuery, l
 
   const summary = data.summary;
   const keyPageState = paginateItems(data.keys, keyPage, KEY_PAGE_SIZE);
-  const inverted = summary.invertedPairs > 0;
+  // FR-BILL-050：当前倒挂只读 current* 字段；原始窗口的 invertedPairs/invertedClasses
+  // 仍是后端保留的窗口统计，不再驱动页面上的“当前倒挂”KPI、标签或徽标。
+  const inverted = summary.currentInvertedPairs > 0;
+  const released = summary.currentReleasedPairs > 0;
   const zeroUnverified = pairs.filter((pair) => pair.zeroHeadroom && pair.evidence !== 'priced').length;
   const excludedEntries = Object.entries(summary.excludedByReason ?? {}).sort((left, right) => right[1] - left[1]);
   const excludedText = excludedEntries.map(([code, count]) => `${reasonShort(t, code)} ${formatNumber(count, locale)}`).join(' · ');
   const verdictSub = inverted
-    ? t('downstream.verdict.inverted', {
-        invertedPairs: formatNumber(summary.invertedPairs, locale),
-        invertedClasses: formatNumber(summary.invertedClasses, locale),
-        weightedInvertedClasses: formatNumber(summary.weightedInvertedClasses, locale),
-      })
-    : summary.verifiedPairs > 0
-      ? t('downstream.verdict.clear', {
-          verifiedPairs: formatNumber(summary.verifiedPairs, locale),
-          comparableClasses: formatNumber(summary.comparableClasses, locale),
-          unverifiedPairs: formatNumber(summary.unverifiedPairs, locale),
-        })
-      : t('downstream.verdict.unverified', { unverifiedPairs: formatNumber(summary.unverifiedPairs, locale) });
+    ? `${t('downstream.verdict.inverted', {
+        invertedPairs: formatNumber(summary.currentInvertedPairs, locale),
+        invertedClasses: formatNumber(summary.currentInvertedClasses, locale),
+        weightedInvertedClasses: formatNumber(summary.currentWeightedInvertedClasses, locale),
+      })}${released ? ` ${t('downstream.verdict.releasedExtra', { releasedPairs: formatNumber(summary.currentReleasedPairs, locale) })}` : ''}`
+    : released
+      ? `${t('downstream.verdict.releasedOnly', { releasedPairs: formatNumber(summary.currentReleasedPairs, locale) })}${
+          summary.unverifiedPairs > 0
+            ? ` ${t('downstream.verdict.unverifiedExtra', { unverifiedPairs: formatNumber(summary.unverifiedPairs, locale) })}`
+            : ''
+        }`
+      : summary.verifiedPairs > 0
+        ? t('downstream.verdict.clear', {
+            verifiedPairs: formatNumber(summary.verifiedPairs, locale),
+            comparableClasses: formatNumber(summary.comparableClasses, locale),
+            unverifiedPairs: formatNumber(summary.unverifiedPairs, locale),
+          })
+        : t('downstream.verdict.unverified', { unverifiedPairs: formatNumber(summary.unverifiedPairs, locale) });
 
-  const headline = inverted ? t('downstream.headline.inverted', { count: formatNumber(summary.invertedPairs, locale) }) : summary.verifiedPairs > 0 ? t('downstream.headline.clear') : t('downstream.headline.unverified');
+  const headline = inverted
+    ? t('downstream.headline.inverted', { count: formatNumber(summary.currentInvertedPairs, locale) })
+    : released
+      ? t('downstream.headline.released', { count: formatNumber(summary.currentReleasedPairs, locale) })
+      : summary.verifiedPairs > 0
+        ? t('downstream.headline.clear')
+        : t('downstream.headline.unverified');
 
   const columns: TableColumnsType<PricingDownstreamPair> = [
     {
@@ -527,11 +565,14 @@ export default function PricingDownstream({ view = 'keys', data, initialQuery, l
               </div>
               <div className={`mh-px-kpi${inverted ? ' is-danger' : ''}`}>
                 <span>{t('downstream.kpi.inverted')}</span>
-                <b className={inverted ? 'is-danger' : 'is-ok'}>
-                  {formatNumber(summary.invertedPairs, locale)}
+                <b className={inverted ? 'is-danger' : released ? '' : 'is-ok'}>
+                  {formatNumber(summary.currentInvertedPairs, locale)}
                   <small>{t('downstream.kpi.pairsUnit')}</small>
                 </b>
-                <em>{t('downstream.kpi.invertedNote', { current: formatNumber(summary.invertedClasses, locale), weighted: formatNumber(summary.weightedInvertedClasses, locale) })}</em>
+                <em>{t('downstream.kpi.invertedNote', { current: formatNumber(summary.currentInvertedClasses, locale), weighted: formatNumber(summary.currentWeightedInvertedClasses, locale) })}</em>
+                {released ? (
+                  <em>{t('downstream.kpi.releasedNote', { count: formatNumber(summary.currentReleasedPairs, locale) })}</em>
+                ) : null}
               </div>
               <div className="mh-px-kpi">
                 <span>{t('downstream.kpi.unverified')}</span>
@@ -590,13 +631,31 @@ export default function PricingDownstream({ view = 'keys', data, initialQuery, l
                       </span>
                     </div>
                     <div className="mh-px-ak-result">
-                      <Tag className="mh-px-tag" color={key.invertedPairs > 0 ? 'red' : key.verifiedPairs > 0 ? 'green' : 'default'}>
-                        {key.invertedPairs > 0
-                          ? t('downstream.key.invertedCount', { count: formatNumber(key.invertedPairs, locale) })
-                          : key.verifiedPairs > 0
-                            ? t('downstream.key.noInversion')
-                            : t('downstream.key.unverifiedThisWindow')}
+                      <Tag
+                        className="mh-px-tag"
+                        color={
+                          key.currentInvertedPairs > 0
+                            ? 'red'
+                            : key.currentReleasedPairs > 0 && key.verifiedPairs === 0
+                              ? 'default'
+                              : key.verifiedPairs > 0
+                                ? 'green'
+                                : 'default'
+                        }
+                      >
+                        {key.currentInvertedPairs > 0
+                          ? t('downstream.key.invertedCount', { count: formatNumber(key.currentInvertedPairs, locale) })
+                          : key.currentReleasedPairs > 0 && key.verifiedPairs === 0
+                            ? t('downstream.key.releasedCount', { count: formatNumber(key.currentReleasedPairs, locale) })
+                            : key.verifiedPairs > 0
+                              ? t('downstream.key.noInversion')
+                              : t('downstream.key.unverifiedThisWindow')}
                       </Tag>
+                      {key.currentReleasedPairs > 0 && (key.currentInvertedPairs > 0 || key.verifiedPairs > 0) ? (
+                        <Tag className="mh-px-tag">
+                          {t('downstream.key.releasedCount', { count: formatNumber(key.currentReleasedPairs, locale) })}
+                        </Tag>
+                      ) : null}
                       {key.zeroHeadroomPairs > 0 ? (
                         <Tag className="mh-px-tag" color="orange">
                           {t('downstream.key.zeroHeadroom', { count: formatNumber(key.zeroHeadroomPairs, locale) })}
@@ -702,7 +761,7 @@ export default function PricingDownstream({ view = 'keys', data, initialQuery, l
               pagination={false}
               scroll={{ x: 1224 }}
               locale={{ emptyText }}
-              rowClassName={(pair) => `mh-px-down-row${pair.inverted ? ' is-inverted' : ''}`}
+              rowClassName={(pair) => `mh-px-down-row${downstreamVerdict(pair) === 'inverted' ? ' is-inverted' : ''}`}
               onRow={(pair) => ({
                 tabIndex: 0,
                 role: 'button',
@@ -907,8 +966,13 @@ export function DownstreamDrawerBody({ pair, keyInfo, data, locale }: Downstream
                 </thead>
                 <tbody>
                   {sorted.map((item) => {
-                    const curInverted = item.status === 'inverted';
-                    const wInverted = item.weightedStatus === 'inverted';
+                    // FR-BILL-050：已释放/观察中且当前未被禁用的模型不再红色高亮/倒挂标签，
+                    // 该行改为中性“已释放”；其它模型仍按各自价类的原始状态正常显示。
+                    const modelReleased =
+                      (pair.releasedModels ?? []).includes(item.model) &&
+                      !(pair.blockedModels ?? []).includes(item.model);
+                    const curInverted = item.status === 'inverted' && !modelReleased;
+                    const wInverted = item.weightedStatus === 'inverted' && !modelReleased;
                     const hasEquivalent = item.equivalentMultiplier !== null && item.equivalentMultiplier !== undefined;
                     const hasStandard = item.standardPrice !== null && item.standardPrice !== undefined;
                     return (
@@ -963,7 +1027,7 @@ export function DownstreamDrawerBody({ pair, keyInfo, data, locale }: Downstream
                         <td>
                           {item.status !== 'unavailable' ? (
                             <>
-                              <div className={`mh-px-dp-margin ${curInverted ? 'is-danger' : 'is-ok'}`}>
+                              <div className={`mh-px-dp-margin ${modelReleased ? '' : curInverted ? 'is-danger' : 'is-ok'}`}>
                                 {signedMultiplierX(item.marginMultiplier, locale)}
                               </div>
                               <span className="mh-px-sub">
@@ -979,16 +1043,22 @@ export function DownstreamDrawerBody({ pair, keyInfo, data, locale }: Downstream
                         </td>
                         <td>
                           <div className="mh-px-dp-status">
-                            <Tag className="mh-px-tag" color={CLASS_STATUS_COLORS[item.status] ?? 'default'}>
-                              {statusText(t, item.status)}
-                            </Tag>
-                            {item.weightedStatus !== 'unavailable' && item.weightedStatus !== 'below' ? (
-                              <Tag className="mh-px-tag" color={WEIGHTED_STATUS_COLORS[item.weightedStatus] ?? 'default'}>
-                                {wInverted
-                                  ? t('downstream.drawer.weightedInverted')
-                                  : t('downstream.drawer.weightedStatus', { status: statusText(t, item.weightedStatus) })}
-                              </Tag>
-                            ) : null}
+                            {modelReleased ? (
+                              <Tag className="mh-px-tag">{t('downstream.verdictTag.released')}</Tag>
+                            ) : (
+                              <>
+                                <Tag className="mh-px-tag" color={CLASS_STATUS_COLORS[item.status] ?? 'default'}>
+                                  {statusText(t, item.status)}
+                                </Tag>
+                                {item.weightedStatus !== 'unavailable' && item.weightedStatus !== 'below' ? (
+                                  <Tag className="mh-px-tag" color={WEIGHTED_STATUS_COLORS[item.weightedStatus] ?? 'default'}>
+                                    {wInverted
+                                      ? t('downstream.drawer.weightedInverted')
+                                      : t('downstream.drawer.weightedStatus', { status: statusText(t, item.weightedStatus) })}
+                                  </Tag>
+                                ) : null}
+                              </>
+                            )}
                           </div>
                         </td>
                       </tr>

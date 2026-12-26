@@ -145,6 +145,7 @@ function directionLabel(t: TFunction, code: string): string {
 interface LaneCounts {
   all: number;
   inverted: number;
+  released: number;
   clear: number;
   unverified: number;
 }
@@ -153,8 +154,11 @@ interface LaneCounts {
 function laneSummaryText(t: TFunction, locale: string, counts: LaneCounts): string {
   const parts = [t('laneDownstream.summary.total', { total: formatNumber(counts.all, locale) })];
   if (counts.inverted > 0) parts.push(t('laneDownstream.summary.inverted', { count: formatNumber(counts.inverted, locale) }));
+  if (counts.released > 0) parts.push(t('laneDownstream.summary.released', { count: formatNumber(counts.released, locale) }));
   if (counts.unverified > 0) parts.push(t('laneDownstream.summary.unverified', { count: formatNumber(counts.unverified, locale) }));
-  if (counts.inverted === 0 && counts.unverified === 0) parts.push(t('laneDownstream.summary.clear'));
+  if (counts.inverted === 0 && counts.released === 0 && counts.unverified === 0) {
+    parts.push(t('laneDownstream.summary.clear'));
+  }
   return parts.join(' · ');
 }
 
@@ -162,6 +166,7 @@ function laneSummaryAria(t: TFunction, locale: string, counts: LaneCounts): stri
   return t('laneDownstream.summary.aria', {
     total: formatNumber(counts.all, locale),
     inverted: formatNumber(counts.inverted, locale),
+    released: formatNumber(counts.released, locale),
     unverified: formatNumber(counts.unverified, locale),
     clear: formatNumber(counts.clear, locale),
   });
@@ -531,8 +536,20 @@ export default function PricingLedger({
             onClick={onGotoDownstream}
           >
             <span>{t('ledger.summary.downInverted')}</span>
-            <b className={ds ? (ds.invertedPairs > 0 ? 'is-danger' : ds.verifiedPairs > 0 ? 'is-ok' : '') : ''}>
-              {ds ? t('ledger.summary.downInvertedValue', { count: formatNumber(ds.invertedPairs, locale) }) : DASH}
+            <b
+              className={
+                ds
+                  ? ds.currentInvertedPairs > 0
+                    ? 'is-danger'
+                    : ds.currentReleasedPairs > 0
+                      ? ''
+                      : ds.verifiedPairs > 0
+                        ? 'is-ok'
+                        : ''
+                  : ''
+              }
+            >
+              {ds ? t('ledger.summary.downInvertedValue', { count: formatNumber(ds.currentInvertedPairs, locale) }) : DASH}
             </b>
           </button>
           <button

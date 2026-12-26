@@ -376,9 +376,9 @@ test('ledger downstream summary counts, filters and evidence stay scoped to the 
   });
   const lanePairs = [inverted, clear, unverified];
 
-  assert.deepEqual(laneDownstreamCounts(lanePairs, 'gpt-6.3-astra'), { all: 3, inverted: 1, clear: 1, unverified: 1 });
-  assert.deepEqual(laneDownstreamCounts(lanePairs, 'gpt-6.2-sol'), { all: 3, inverted: 1, clear: 2, unverified: 0 });
-  assert.deepEqual(laneDownstreamCounts([], 'gpt-6.3-astra'), { all: 0, inverted: 0, clear: 0, unverified: 0 });
+  assert.deepEqual(laneDownstreamCounts(lanePairs, 'gpt-6.3-astra'), { all: 3, inverted: 1, released: 0, clear: 1, unverified: 1 });
+  assert.deepEqual(laneDownstreamCounts(lanePairs, 'gpt-6.2-sol'), { all: 3, inverted: 1, released: 0, clear: 2, unverified: 0 });
+  assert.deepEqual(laneDownstreamCounts([], 'gpt-6.3-astra'), { all: 0, inverted: 0, released: 0, clear: 0, unverified: 0 });
 
   assert.deepEqual(filterLaneDownstreamPairs(lanePairs, 'gpt-6.3-astra', 'all', '').map((item) => item.id), ['10|3', '10|2', '10|4']);
   assert.deepEqual(filterLaneDownstreamPairs(lanePairs, 'gpt-6.3-astra', 'inverted', '').map((item) => item.id), ['10|3']);
@@ -414,7 +414,7 @@ test('downstream verdicts: unverified is neither pass nor inverted; zero headroo
   assert.equal(downstreamVerdict(verified), 'clear');
   assert.equal(downstreamVerdict(inverted), 'inverted');
   assert.equal(downstreamVerdict(unverified), 'unverified');
-  assert.deepEqual(downstreamFilterCounts(pairs), { all: 5, inverted: 1, clear: 2, unverified: 2 });
+  assert.deepEqual(downstreamFilterCounts(pairs), { all: 5, inverted: 1, released: 0, clear: 2, unverified: 2 });
 
   assert.equal(pairHeadroomValue(verified), '0.02', 'verified pairs show measured minimum headroom');
   assert.equal(pairHeadroomValue(unverified), '0', 'unverified pairs only have a nominal headroom');

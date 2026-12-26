@@ -16,7 +16,9 @@
     "mappings": "Upstream key → eligible downstream key",
     "models": "Model ranges & basis",
     "records": "Line-by-line records",
+    "archive": "Inversion archive",
     "downInverted": "{{count}} inverted",
+    "downReleased": "{{count}} released",
     "downClear": "0 inverted",
     "downUnverified": "Unverified",
     "recordsBadge": "{{count}} rows"
@@ -84,7 +86,7 @@
       "multiLevel": "Multi-tier classes",
       "abovePeers": "Above peers",
       "auditInverted": "Standard-price inverted",
-      "downInverted": "Downstream inverted",
+      "downInverted": "Current downstream inversion",
       "downInvertedValue": "{{count}} pairs",
       "downUnverified": "Downstream unverified",
       "downUnverifiedValue": "{{count}} groups",
@@ -142,9 +144,10 @@
     "summary": {
       "total": "Downstream {{total}}",
       "inverted": "{{count}} inverted",
+      "released": "{{count}} released / observing",
       "unverified": "{{count}} unverified",
       "clear": "Not inverted",
-      "aria": "View {{total}} eligible downstream keys for this model: {{inverted}} inverted, {{unverified}} unverified, {{clear}} not inverted"
+      "aria": "View {{total}} eligible downstream keys for this model: {{inverted}} inverted, {{released}} released or observing, {{unverified}} unverified, {{clear}} not inverted"
     },
     "strip": {
       "label": "Eligible downstream keys",
@@ -206,11 +209,15 @@
     "blockedModelsNote": "Models with this upstream key disabled: {{models}}",
     "headline": {
       "inverted": "{{count}} downstream pair(s) inverted",
+      "released": "No active inversion · {{count}} pair(s) released or observing",
       "clear": "Verified mappings show no inversion",
       "unverified": "No downstream mapping can be verified in this window"
     },
     "verdict": {
       "inverted": "{{invertedPairs}} pair(s) / {{invertedClasses}} price class(es) inverted at the current tier; the weighted basis adds {{weightedInvertedClasses}} class(es) above downstream billing.",
+      "releasedExtra": "Another {{releasedPairs}} pair(s) are released or observing and are not counted as current inversion.",
+      "releasedOnly": "No active inversion at the moment; {{releasedPairs}} pair(s) are released or observing and are not counted as current inversion.",
+      "unverifiedExtra": "Another {{unverifiedPairs}} group(s) have no reconciled quote and are not counted as passed.",
       "clear": "Verified {{verifiedPairs}} mapping(s) and {{comparableClasses}} comparable price class(es); neither the current tier nor the weighted basis is inverted. Another {{unverifiedPairs}} group(s) have no reconciled quote and are not counted as passed.",
       "unverified": "No reconciled quotes in this window; all {{unverifiedPairs}} available mapping(s) are unverified. Unverified is neither a pass nor an inversion."
     },
@@ -225,8 +232,9 @@
       "pairsNote": "{{eligible}} upstream keys → {{keys}} downstream keys",
       "verified": "Verified",
       "verifiedNote": "{{classes}} comparable classes · {{rows}} reconciled rows",
-      "inverted": "Confirmed inverted",
+      "inverted": "Current inversion",
       "invertedNote": "Current tier {{current}} classes · weighted {{weighted}} classes",
+      "releasedNote": "Another {{count}} pair(s) released or observing, not counted as current inversion",
       "unverified": "No reconciliation sample",
       "unverifiedZero": "{{count}} of them have zero headroom",
       "unverifiedNote": "Neither passed nor inverted"
@@ -243,7 +251,8 @@
       "scopeModel": "Model scope",
       "scopeSource": "Source scope",
       "sources": "{{sites}} sites / {{accounts}} accounts / {{tokens}} upstream keys",
-      "invertedCount": "{{count}} inverted",
+      "invertedCount": "{{count}} currently inverted",
+      "releasedCount": "{{count}} released / observing",
       "noInversion": "No inversion found",
       "unverifiedThisWindow": "Unverified in this window",
       "zeroHeadroom": "Zero headroom {{count}}",
@@ -272,17 +281,20 @@
     "filter": {
       "all": "All mappings",
       "inverted": "Inverted",
+      "released": "Released / observing",
       "clear": "Verified, not inverted",
       "unverified": "No sample"
     },
     "verdictTag": {
       "inverted": "Inverted",
+      "released": "Released · observing",
       "clear": "Not inverted",
       "unverified": "Unverified",
       "zeroHeadroom": "Zero headroom"
     },
     "verdictSub": {
       "inverted": "{{current}} current-tier / {{weighted}} weighted classes above downstream billing",
+      "released": "{{count}} model(s) released or observing; not counted as current inversion",
       "clear": "{{classes}} price classes verified",
       "unverified": "No reconciled quote evidence in this window"
     },
@@ -402,6 +414,182 @@
       "unavailable": "Not comparable"
     },
     "empty": "No downstream mapping can be judged in this window."
+  },
+  "archive": {
+    "title": "Inversion archive",
+    "subtitle": "Read-only history of inversion protection incidents. Each actual disable period is one incident; release only appends lifecycle events and never rewrites the write-time snapshot.",
+    "frozenNotice": "This is a snapshot frozen when the incident was written; later price, name or bill changes do not affect it.",
+    "manualNoSnapshot": "Manual disable — no automatic verdict snapshot.",
+    "minimalSnapshot": "This incident only kept a minimal source marker and has no automatic verdict snapshot.",
+    "snapshotMissing": "This incident has no snapshot to display.",
+    "error": "Failed to load the inversion archive",
+    "detailError": "Failed to load inversion incident details",
+    "empty": "No inversion archive incidents yet.",
+    "emptyFiltered": "No inversion archive incident matches the current filters.",
+    "filter": {
+      "keywordPlaceholder": "Search downstream key / upstream key / site / account / model",
+      "keywordAria": "Search the inversion archive",
+      "search": "Search",
+      "allSources": "All sources",
+      "allStates": "All states",
+      "sourceAria": "Filter by source",
+      "stateAria": "Filter by state",
+      "clear": "Clear filters"
+    },
+    "source": {
+      "auto": "Automatic",
+      "manual": "Manual",
+      "system": "System",
+      "unknown": "Unknown source"
+    },
+    "state": {
+      "blocked": "Blocked",
+      "released": "Released",
+      "unknown": "Unknown state"
+    },
+    "releaseReason": {
+      "expired": "Protection period expired",
+      "manual_release": "Manually released",
+      "superseded": "Superseded by a new block",
+      "key_deleted": "Downstream key deleted",
+      "unknown": "Unknown reason"
+    },
+    "trigger": {
+      "initial_detection": "Initial automatic detection",
+      "fresh_evidence": "Fresh reconciled evidence",
+      "manual_disable": "Manual disable",
+      "minimal": "Minimal record",
+      "unknown": "Unknown trigger"
+    },
+    "table": {
+      "col": {
+        "id": "Incident ID",
+        "downstream": "Downstream key",
+        "upstream": "Upstream key · site / account",
+        "model": "Model",
+        "source": "Source",
+        "state": "State",
+        "detectedAt": "Detected at",
+        "released": "Released at / reason"
+      },
+      "downstreamSub": "Downstream key #{{id}}",
+      "upstreamSub": "{{account}} · upstream key #{{id}}",
+      "blockedUntil": "Blocked until {{time}}",
+      "rowAria": "View details for inversion archive incident #{{id}}"
+    },
+    "pager": {
+      "summary": "Incidents {{start}}–{{end}} of {{total}}",
+      "total": "{{total}} incidents",
+      "aria": "Inversion archive pagination"
+    },
+    "billing": {
+      "title": "Verdict window & basis",
+      "window": "Verdict window",
+      "windowValue": "{{start}} ~ {{end}} · {{days}} days · {{timeZone}}",
+      "mode": "Billing mode",
+      "modeValue": {
+        "default_standard": "Downstream billed at the official standard price by default"
+      },
+      "modeUnknown": "Unknown billing mode",
+      "rateSource": "Billing rate source",
+      "rateSourceValue": {
+        "downstream_key_max_rate": "Downstream key rate cap"
+      },
+      "rateSourceUnknown": "Unknown rate source"
+    },
+    "verdict": {
+      "title": "Verdict summary (at write time)",
+      "status": "Raw verdict",
+      "inverted": "Current-tier inversion",
+      "weightedInverted": "Weighted inversion",
+      "invertedClasses": "Inverted current-tier classes",
+      "weightedInvertedClasses": "Inverted weighted classes",
+      "comparableClasses": "Comparable current-tier classes",
+      "weightedComparableClasses": "Comparable weighted classes",
+      "evidence": "Evidence",
+      "yes": "Yes",
+      "no": "No",
+      "statusNote": "This is the raw verdict frozen at write time and does not say whether the block is still active; see identity and lifecycle above for the current state.",
+      "statusValue": {
+        "inverted": "Inverted",
+        "clear": "Not inverted",
+        "unverified": "Unverified",
+        "unavailable": "Not comparable",
+        "below": "Not inverted",
+        "equal": "At standard"
+      },
+      "evidenceValue": {
+        "priced": "Reconciled quotes available",
+        "none": "No reconciled quote",
+        "unknown": "Unknown evidence"
+      }
+    },
+    "drawer": {
+      "title": "Inversion archive incident #{{id}}",
+      "subtitle": "{{model}} · {{downstream}} · {{upstream}} · {{site}}",
+      "identityTitle": "Identity & lifecycle",
+      "snapshotTitle": "Write-time snapshot",
+      "valueId": "#{{id}}",
+      "valueKey": "{{name}} (#{{id}})",
+      "field": {
+        "incidentId": "Incident ID",
+        "downstream": "Downstream key",
+        "upstream": "Upstream key",
+        "site": "Site",
+        "account": "Account",
+        "model": "Model",
+        "source": "Source",
+        "state": "State",
+        "detectedAt": "Detected at",
+        "blockedUntil": "Blocked until",
+        "releasedAt": "Released at",
+        "releaseReason": "Release reason",
+        "observeAfter": "Observation starts",
+        "previousIncidentId": "Previous incident",
+        "trigger": "Trigger",
+        "capturedAt": "Captured at",
+        "schema": "Snapshot schema"
+      },
+      "timelineTitle": "Lifecycle events",
+      "timelineEmpty": "No lifecycle events.",
+      "event": {
+        "blocked": "Blocked",
+        "released": "Released",
+        "unknown": "Event"
+      },
+      "eventAt": "Occurred at {{time}}",
+      "eventRecordedAt": "Recorded at {{time}}",
+      "eventSource": "Source: {{source}}",
+      "eventReason": "Reason: {{reason}}",
+      "classesTitle": "Frozen per-class verdict",
+      "classesEmpty": "This snapshot has no class details.",
+      "classesNote": "These are the per-class details frozen at write time; amounts and multipliers keep their original precision strings, missing values show — and are never filled with 0.",
+      "pairTitle": "Frozen pair-level amount & traffic summary",
+      "pairNote": "These amounts and traffic figures are a modeled snapshot frozen at write time, not a real downstream bill; later price, name or bill changes never rewrite them."
+    },
+    "class": {
+      "col": {
+        "modelClass": "Model · class",
+        "status": "Current-tier status",
+        "weightedStatus": "Weighted status",
+        "standard": "Standard price (USD / million)",
+        "upstream": "Upstream discounted / equivalent multiplier",
+        "billing": "Downstream billing multiplier / revenue per million",
+        "margin": "Margin / million · margin multiplier",
+        "reason": "Reason"
+      },
+      "weightedValue": "Weighted {{value}}",
+      "weightedEquivalentX": "Weighted equivalent {{mult}}×",
+      "weightedEquivalentMissing": "Weighted equivalent —"
+    },
+    "pair": {
+      "trafficRows": "Reconciled rows",
+      "actualCost": "Reported upstream cost",
+      "downstreamRevenue": "Modeled downstream revenue",
+      "modeledMargin": "Modeled margin",
+      "upstreamValue": "{{site}} / {{account}} / {{token}} · effective rate ×{{rate}}",
+      "downstreamValue": "{{name}} · cap ×{{cap}} · billing rate ×{{rate}}"
+    }
   },
   "models": {
     "title": "Model price ranges",

@@ -11,6 +11,7 @@ import { PageToolbar } from '@/app/page-toolbar';
 import { DASH, formatNumber, formatPercentFloor, formatShortTime } from '@/lib/format';
 import { ReportError } from '../cost/report-parts';
 import { useReportFilters } from '../cost/use-report-filters';
+import InversionArchive from './InversionArchive';
 import PricingDownstream from './PricingDownstream';
 import PricingLedger from './PricingLedger';
 import PricingModels from './PricingModels';
@@ -20,13 +21,14 @@ import ReportFilterToolbar from './ReportFilterToolbar';
 import { downstreamKeyLookup, recordDownstreamKeyName } from './pricing-utils';
 import './PricingPage.css';
 
-// FR-BILL-043 / FR-UI-033: price audit, option B. Five top-level tabs live in `priceTab`
-// (upstreams | downstream | mappings | models | records; default upstreams). Legacy `changes`
+// FR-BILL-043 / FR-UI-033 / FR-BILL-050: price audit, option B. Six top-level tabs live in
+// `priceTab` (upstreams | downstream | mappings | models | records | archive; default upstreams). Legacy `changes`
 // links fall back to upstreams. The window report, standard-price check and downstream-key
 // check are all fetched for {start,end} only and run in parallel; ledger filters are applied
 // in memory so the summary bar stays the window total. Records are requested only when their
-// tab is open, and /pricing/series only after a trend button is clicked. Nothing auto-refreshes.
-const PRICE_TABS = ['upstreams', 'downstream', 'mappings', 'models', 'records'] as const;
+// tab is open, the inversion archive only when its tab is open, and /pricing/series only
+// after a trend button is clicked. Nothing auto-refreshes.
+const PRICE_TABS = ['upstreams', 'downstream', 'mappings', 'models', 'records', 'archive'] as const;
 type PriceTab = (typeof PRICE_TABS)[number];
 
 const TAB_KEYS: Record<PriceTab, string> = {
@@ -35,6 +37,7 @@ const TAB_KEYS: Record<PriceTab, string> = {
   mappings: 'tabs.mappings',
   models: 'tabs.models',
   records: 'tabs.records',
+  archive: 'tabs.archive',
 };
 
 const PAGE_SIZES = [10, 20, 50, 100] as const;
@@ -150,6 +153,7 @@ export default function PricingPage() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ['pricing', 'records'] }),
       queryClient.invalidateQueries({ queryKey: ['pricing', 'series'] }),
+      queryClient.invalidateQueries({ queryKey: ['pricing', 'inversion-archive'] }),
     ]);
     if (!reportResult.error) message.success(t('common:message.refreshSuccess'));
   };
@@ -170,7 +174,7 @@ export default function PricingPage() {
     else if (
       totals.raises + totals.lowers > 0 ||
       (audit?.summary.invertedRows ?? 0) > 0 ||
-      (ds?.invertedPairs ?? 0) > 0
+      (ds?.currentInvertedPairs ?? 0) > 0
     ) {
       headerState = { key: 'header.stateAttention', color: 'warning' };
     } else {
@@ -273,8 +277,12 @@ export default function PricingPage() {
 
   const downstreamBadge = (() => {
     if (!ds) return null;
-    if (ds.invertedPairs > 0) {
-      return { text: t('tabs.downInverted', { count: formatNumber(ds.invertedPairs, locale) }), tone: 'is-danger' };
+    if (ds.currentInvertedPairs > 0) {
+      return { text: t('tabs.downInverted', { count: formatNumber(ds.currentInvertedPairs, locale) }), tone: 'is-danger' };
+    }
+    // FR-BILL-050: released/observing is a neutral badge, never the inversion danger color.
+    if (ds.currentReleasedPairs > 0) {
+      return { text: t('tabs.downReleased', { count: formatNumber(ds.currentReleasedPairs, locale) }), tone: '' };
     }
     if (ds.verifiedPairs > 0) return { text: t('tabs.downClear'), tone: '' };
     return { text: t('tabs.downUnverified'), tone: 'is-warn' };
@@ -547,6 +555,8 @@ export default function PricingPage() {
             </div>
           </section>
         ) : null}
+
+        {tab === 'archive' ? <InversionArchive locale={locale} timeZone={timeZone} /> : null}
       </div>
 
       <PricingSeriesDrawer

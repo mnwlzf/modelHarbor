@@ -277,10 +277,30 @@ func (s *Store) RotateKey(ctx context.Context, id int64, keyHash, secretCipher s
 }
 
 func (s *Store) DeleteKey(ctx context.Context, id int64) error {
-	if err := execAffected(s.db.ExecContext(ctx, `DELETE FROM downstream_keys WHERE id=?`, id)); err != nil {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return wrap("begin delete key", err)
+	}
+	defer tx.Rollback()
+	// FR-BILL-051：删除下游 Key 会让运行时倒挂保护记录一起消失，归档里的活跃事件
+	// 必须在同一事务内关闭，避免历史长期停在“禁用中”；归档快照本身保持不变、不删除。
+	active, err := loadActiveArchivedIncidentsTx(ctx, tx, id)
+	if err != nil {
+		return wrap("load active inversion incidents for delete key", err)
+	}
+	now := time.Now().UTC()
+	for _, inc := range active {
+		if err := closeArchivedIncidentTx(ctx, tx, inc.id, now, now, domain.InversionReleaseKeyDeleted, time.Time{}, "system"); err != nil {
+			return wrap("close inversion incident for delete key", err)
+		}
+	}
+	if err := execAffected(tx.ExecContext(ctx, `DELETE FROM downstream_keys WHERE id=?`, id)); err != nil {
 		return err
 	}
-	_, err := s.BumpCatalog(ctx)
+	if err := tx.Commit(); err != nil {
+		return wrap("commit delete key", err)
+	}
+	_, err = s.BumpCatalog(ctx)
 	return err
 }
 

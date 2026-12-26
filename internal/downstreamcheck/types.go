@@ -53,6 +53,9 @@ const (
 	StatusClear      = "clear"
 	StatusInverted   = "inverted"
 	StatusUnverified = "unverified"
+	// StatusReleased 是 FR-BILL-050 的当前展示状态：该模型曾倒挂并触发保护，现已释放
+	// 或在观察中；原始窗口结论仍在 Status/Inverted 里，不伪造为 clear。
+	StatusReleased = "released"
 
 	// 不可用上游 Key 主因优先级：disabled > rate_unknown > rate_above_caps > no_visible_model。
 	ReasonDisabled       = "disabled"
@@ -96,30 +99,36 @@ type Report struct {
 
 // Summary 是窗口全量汇总（不随台账筛选变化）。
 type Summary struct {
-	UpstreamKeysTotal         int            `json:"upstreamKeysTotal"`
-	DownstreamKeysTotal       int            `json:"downstreamKeysTotal"`
-	EligibleUpstreamKeys      int            `json:"eligibleUpstreamKeys"`
-	Pairs                     int            `json:"pairs"`
-	VerifiedPairs             int            `json:"verifiedPairs"`
-	UnverifiedPairs           int            `json:"unverifiedPairs"`
-	InvertedPairs             int            `json:"invertedPairs"`
-	WeightedInvertedPairs     int            `json:"weightedInvertedPairs"`
-	InvertedClasses           int            `json:"invertedClasses"`
-	WeightedInvertedClasses   int            `json:"weightedInvertedClasses"`
-	ComparableClasses         int            `json:"comparableClasses"`
-	UnavailableClasses        int            `json:"unavailableClasses"`
-	ZeroHeadroomPairs         int            `json:"zeroHeadroomPairs"`
-	ZeroHeadroomVerifiedPairs int            `json:"zeroHeadroomVerifiedPairs"`
-	AuditRows                 int            `json:"auditRows"`
-	MappedAuditRows           int            `json:"mappedAuditRows"`
-	UnattributedAuditRows     int            `json:"unattributedAuditRows"`
-	TrafficRows               int            `json:"trafficRows"`
-	ActualCostUSD             *string        `json:"actualCostUsd"`
-	DownstreamRevenueUSD      *string        `json:"downstreamRevenueUsd"`
-	ModeledMarginUSD          *string        `json:"modeledMarginUsd"`
-	ModeledMarginPct          *string        `json:"modeledMarginPct"`
-	ExcludedUpstreamKeys      int            `json:"excludedUpstreamKeys"`
-	ExcludedByReason          map[string]int `json:"excludedByReason"`
+	UpstreamKeysTotal       int `json:"upstreamKeysTotal"`
+	DownstreamKeysTotal     int `json:"downstreamKeysTotal"`
+	EligibleUpstreamKeys    int `json:"eligibleUpstreamKeys"`
+	Pairs                   int `json:"pairs"`
+	VerifiedPairs           int `json:"verifiedPairs"`
+	UnverifiedPairs         int `json:"unverifiedPairs"`
+	InvertedPairs           int `json:"invertedPairs"`
+	WeightedInvertedPairs   int `json:"weightedInvertedPairs"`
+	InvertedClasses         int `json:"invertedClasses"`
+	WeightedInvertedClasses int `json:"weightedInvertedClasses"`
+	// FR-BILL-050 当前展示口径：只统计仍在生效的倒挂（含已被再次禁用的），
+	// 已释放/观察中的旧窗口证据不计入；原始窗口统计仍保留在上面的 *Inverted 字段。
+	CurrentInvertedPairs           int            `json:"currentInvertedPairs"`
+	CurrentReleasedPairs           int            `json:"currentReleasedPairs"`
+	CurrentInvertedClasses         int            `json:"currentInvertedClasses"`
+	CurrentWeightedInvertedClasses int            `json:"currentWeightedInvertedClasses"`
+	ComparableClasses              int            `json:"comparableClasses"`
+	UnavailableClasses             int            `json:"unavailableClasses"`
+	ZeroHeadroomPairs              int            `json:"zeroHeadroomPairs"`
+	ZeroHeadroomVerifiedPairs      int            `json:"zeroHeadroomVerifiedPairs"`
+	AuditRows                      int            `json:"auditRows"`
+	MappedAuditRows                int            `json:"mappedAuditRows"`
+	UnattributedAuditRows          int            `json:"unattributedAuditRows"`
+	TrafficRows                    int            `json:"trafficRows"`
+	ActualCostUSD                  *string        `json:"actualCostUsd"`
+	DownstreamRevenueUSD           *string        `json:"downstreamRevenueUsd"`
+	ModeledMarginUSD               *string        `json:"modeledMarginUsd"`
+	ModeledMarginPct               *string        `json:"modeledMarginPct"`
+	ExcludedUpstreamKeys           int            `json:"excludedUpstreamKeys"`
+	ExcludedByReason               map[string]int `json:"excludedByReason"`
 }
 
 // SourcesSummary 是下游 Key 来源范围覆盖的站点/账号/上游 Key 数。
@@ -131,36 +140,40 @@ type SourcesSummary struct {
 
 // KeyView 是一个下游 Key 的默认标准计费口径与映射汇总。
 type KeyView struct {
-	ID                      int64               `json:"id"`
-	Name                    string              `json:"name"`
-	Prefix                  string              `json:"prefix"`
-	Enabled                 bool                `json:"enabled"`
-	MaxRate                 *string             `json:"maxRate"`
-	MinRate                 *string             `json:"minRate"`
-	BillingRate             *string             `json:"billingRate"`
-	BillingSource           string              `json:"billingSource"`
-	BillingLabel            string              `json:"billingLabel"`
-	Scope                   domain.ModelScope   `json:"scope"`
-	ScopeLabel              string              `json:"scopeLabel"`
-	SourcesSummary          SourcesSummary      `json:"sourcesSummary"`
-	VisibleModelCount       int                 `json:"visibleModelCount"`
-	VisibleModels           []string            `json:"visibleModels"`
-	EligibleTokenIDs        []int64             `json:"eligibleTokenIds"`
-	EligibleTokenModels     map[string][]string `json:"eligibleTokenModels"`
-	Pairs                   int                 `json:"pairs"`
-	VerifiedPairs           int                 `json:"verifiedPairs"`
-	UnverifiedPairs         int                 `json:"unverifiedPairs"`
-	InvertedPairs           int                 `json:"invertedPairs"`
-	WeightedInvertedPairs   int                 `json:"weightedInvertedPairs"`
-	ZeroHeadroomPairs       int                 `json:"zeroHeadroomPairs"`
-	ComparableClasses       int                 `json:"comparableClasses"`
-	InvertedClasses         int                 `json:"invertedClasses"`
-	WeightedInvertedClasses int                 `json:"weightedInvertedClasses"`
-	TrafficRows             int                 `json:"trafficRows"`
-	ActualCostUSD           *string             `json:"actualCostUsd"`
-	DownstreamRevenueUSD    *string             `json:"downstreamRevenueUsd"`
-	ModeledMarginUSD        *string             `json:"modeledMarginUsd"`
-	ModeledMarginPct        *string             `json:"modeledMarginPct"`
+	ID                             int64               `json:"id"`
+	Name                           string              `json:"name"`
+	Prefix                         string              `json:"prefix"`
+	Enabled                        bool                `json:"enabled"`
+	MaxRate                        *string             `json:"maxRate"`
+	MinRate                        *string             `json:"minRate"`
+	BillingRate                    *string             `json:"billingRate"`
+	BillingSource                  string              `json:"billingSource"`
+	BillingLabel                   string              `json:"billingLabel"`
+	Scope                          domain.ModelScope   `json:"scope"`
+	ScopeLabel                     string              `json:"scopeLabel"`
+	SourcesSummary                 SourcesSummary      `json:"sourcesSummary"`
+	VisibleModelCount              int                 `json:"visibleModelCount"`
+	VisibleModels                  []string            `json:"visibleModels"`
+	EligibleTokenIDs               []int64             `json:"eligibleTokenIds"`
+	EligibleTokenModels            map[string][]string `json:"eligibleTokenModels"`
+	Pairs                          int                 `json:"pairs"`
+	VerifiedPairs                  int                 `json:"verifiedPairs"`
+	UnverifiedPairs                int                 `json:"unverifiedPairs"`
+	InvertedPairs                  int                 `json:"invertedPairs"`
+	WeightedInvertedPairs          int                 `json:"weightedInvertedPairs"`
+	CurrentInvertedPairs           int                 `json:"currentInvertedPairs"`
+	CurrentReleasedPairs           int                 `json:"currentReleasedPairs"`
+	CurrentInvertedClasses         int                 `json:"currentInvertedClasses"`
+	CurrentWeightedInvertedClasses int                 `json:"currentWeightedInvertedClasses"`
+	ZeroHeadroomPairs              int                 `json:"zeroHeadroomPairs"`
+	ComparableClasses              int                 `json:"comparableClasses"`
+	InvertedClasses                int                 `json:"invertedClasses"`
+	WeightedInvertedClasses        int                 `json:"weightedInvertedClasses"`
+	TrafficRows                    int                 `json:"trafficRows"`
+	ActualCostUSD                  *string             `json:"actualCostUsd"`
+	DownstreamRevenueUSD           *string             `json:"downstreamRevenueUsd"`
+	ModeledMarginUSD               *string             `json:"modeledMarginUsd"`
+	ModeledMarginPct               *string             `json:"modeledMarginPct"`
 }
 
 // UpstreamRef 是映射对里的上游 Key 事实（有效倍率来自 catalog 快照）。
@@ -219,37 +232,46 @@ type Pair struct {
 	EligibleModels  []string      `json:"eligibleModels"`
 	// FR-BILL-043/FR-BILL-049：该 pair 的可用模型中当前被倒挂保护禁用的模型。
 	// pair 仍保留在映射与倒挂统计里，只附加标记；未禁用时为 []。
-	BlockedModels              []string    `json:"blockedModels,omitempty"`
-	Blocked                    bool        `json:"blocked,omitempty"`
-	PricedModels               []string    `json:"pricedModels"`
-	UnpricedModels             []string    `json:"unpricedModels"`
-	Evidence                   string      `json:"evidence"`
-	Status                     string      `json:"status"`
-	Inverted                   bool        `json:"inverted"`
-	WeightedInverted           bool        `json:"weightedInverted"`
-	ComparableClasses          int         `json:"comparableClasses"`
-	WeightedComparableClasses  int         `json:"weightedComparableClasses"`
-	InvertedClasses            int         `json:"invertedClasses"`
-	WeightedInvertedClasses    int         `json:"weightedInvertedClasses"`
-	UnavailableClasses         int         `json:"unavailableClasses"`
-	MaxEquivalent              *string     `json:"maxEquivalent"`
-	MaxEquivalentModel         *string     `json:"maxEquivalentModel"`
-	MaxEquivalentClass         *string     `json:"maxEquivalentClass"`
-	MaxWeightedEquivalent      *string     `json:"maxWeightedEquivalent"`
-	MaxWeightedEquivalentModel *string     `json:"maxWeightedEquivalentModel"`
-	MaxWeightedEquivalentClass *string     `json:"maxWeightedEquivalentClass"`
-	WorstEquivalent            *string     `json:"worstEquivalent"`
-	MinHeadroom                *string     `json:"minHeadroom"`
-	NominalHeadroom            *string     `json:"nominalHeadroom"`
-	ZeroHeadroom               bool        `json:"zeroHeadroom"`
-	TrafficRows                int         `json:"trafficRows"`
-	ActualCostUSD              *string     `json:"actualCostUsd"`
-	DownstreamRevenueUSD       *string     `json:"downstreamRevenueUsd"`
-	ModeledMarginUSD           *string     `json:"modeledMarginUsd"`
-	ModeledMarginPct           *string     `json:"modeledMarginPct"`
-	RevenueRowsKnown           int         `json:"revenueRowsKnown"`
-	RevenueRowsUnknown         int         `json:"revenueRowsUnknown"`
-	Classes                    []PairClass `json:"classes"`
+	BlockedModels []string `json:"blockedModels,omitempty"`
+	Blocked       bool     `json:"blocked,omitempty"`
+	// FR-BILL-050：已释放/观察中的模型（存在非阻断的倒挂保护记录）。页面不把它们
+	// 继续标成“当前倒挂”，而是作为中性观察提示；直到新证据再次写入生效禁用。
+	ReleasedModels            []string `json:"releasedModels,omitempty"`
+	PricedModels              []string `json:"pricedModels"`
+	UnpricedModels            []string `json:"unpricedModels"`
+	Evidence                  string   `json:"evidence"`
+	Status                    string   `json:"status"`
+	Inverted                  bool     `json:"inverted"`
+	WeightedInverted          bool     `json:"weightedInverted"`
+	ComparableClasses         int      `json:"comparableClasses"`
+	WeightedComparableClasses int      `json:"weightedComparableClasses"`
+	InvertedClasses           int      `json:"invertedClasses"`
+	WeightedInvertedClasses   int      `json:"weightedInvertedClasses"`
+	// CurrentStatus/CurrentInverted 是页面“当前状态”口径：inverted = 仍在生效的倒挂；
+	// released = 已释放/观察中（中性提示，不算倒挂）；其余沿用原始 clear/unverified。
+	CurrentStatus                  string      `json:"currentStatus"`
+	CurrentInverted                bool        `json:"currentInverted"`
+	CurrentInvertedClasses         int         `json:"currentInvertedClasses"`
+	CurrentWeightedInvertedClasses int         `json:"currentWeightedInvertedClasses"`
+	UnavailableClasses             int         `json:"unavailableClasses"`
+	MaxEquivalent                  *string     `json:"maxEquivalent"`
+	MaxEquivalentModel             *string     `json:"maxEquivalentModel"`
+	MaxEquivalentClass             *string     `json:"maxEquivalentClass"`
+	MaxWeightedEquivalent          *string     `json:"maxWeightedEquivalent"`
+	MaxWeightedEquivalentModel     *string     `json:"maxWeightedEquivalentModel"`
+	MaxWeightedEquivalentClass     *string     `json:"maxWeightedEquivalentClass"`
+	WorstEquivalent                *string     `json:"worstEquivalent"`
+	MinHeadroom                    *string     `json:"minHeadroom"`
+	NominalHeadroom                *string     `json:"nominalHeadroom"`
+	ZeroHeadroom                   bool        `json:"zeroHeadroom"`
+	TrafficRows                    int         `json:"trafficRows"`
+	ActualCostUSD                  *string     `json:"actualCostUsd"`
+	DownstreamRevenueUSD           *string     `json:"downstreamRevenueUsd"`
+	ModeledMarginUSD               *string     `json:"modeledMarginUsd"`
+	ModeledMarginPct               *string     `json:"modeledMarginPct"`
+	RevenueRowsKnown               int         `json:"revenueRowsKnown"`
+	RevenueRowsUnknown             int         `json:"revenueRowsUnknown"`
+	Classes                        []PairClass `json:"classes"`
 }
 
 // Excluded 是一个未进入任何可用映射的上游 Key 及其主因。
