@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档集编号 | MH-SPEC |
-| 版本 | 1.89 |
+| 版本 | 1.90 |
 | 状态 | 基线（Baseline） |
 | 适用系统 | ModelHarbor（Go 网关 + React 管理台），代码基线 `E:\zf\ModelHarbor` |
 | 编写依据 | 现有实现（代码）、`docs/` 下既有设计与实测记录、原始手写说明 `详细说明.md` |
@@ -253,3 +253,4 @@ NFR-<域>-<三位序号>     非功能需求（Non-Functional Requirement）
 | 1.87 | 2026-12-27 | 上游 Key 总览新增「AI 供应商平台」筛选（FR-UI-046、FR-DK-035）：`GET /api/v1/admin/key-sources` 的 token 增可选只读 `providerPlatform`，只从本地上游管理快照中所属 Sub2API 分组的 `platform` 原值派生（openai/deepseek/kimi/gemini/minimax/composite 等，未知省略，不按模型名推断；单次本地批量读、不访问上游、不写库、不新增端点/表/错误码）；页面原「平台」列/筛选明确为「接入平台」（`sites.platform`），新增带可见标签的 AI 供应商平台下拉 `providerPlatform` 与独立列（品牌展示名、未知 `—`、未知 id 原样），`q` 同时匹配原始 id 与展示名，未识别 Key 不命中任何具名平台；`q`/`platform`/`providerPlatform` 与倍率排序交集叠加，清除筛选只清三者、保留排序，筛选变化回第 1 页；同步 MH-SPEC-02 1.15、03 1.12、08 2.17、10 1.59、11 2.11、13 1.40、15 1.64。验证：`go test ./... -count=1`、`go vet ./...`、`npm --prefix web run check`（491/491）、`npm --prefix web run build`、`node scripts/check-spec.mjs --strict`（479/479）通过；headless Edge 走查 85/85。 |
 | 1.88 | 2026-12-27 | 关闭 GAP-69/71/72：探测 v2 画布/模型全流程站点有效小时上限与账号预算逐条判定（自动总闸仅观测、未知不补 0），参数影响 Drawer 展示 v2 生效值与账号预算卡，设置页推演逐件重算账号预算/首探预留/互借/低峰提前候选并单列 `retryPaused`；画布新增 `paused` stage，首探新增 `budget-account`/`budget-reserved`/`budget-rate` 原因；`model_pool_transport_failures` 随 48h 历史清理分批删除。同步 MH-SPEC-04 1.17、08 2.18、09 1.17、10 1.60、11 2.12；GAP-67/68/70 仍开放。 | 实现同步 |
 | 1.89 | 2026-12-27 | 关闭 GAP-70（DEC-053）：文本热门开启且启用链 active 文本目标中 7d 有成功流量的样本≥20 时，用样本 P90 与配置下限求本轮生效的 24h/7d 阈值及新鲜期，样本不足回退配置；不写配置、不新增表/环境变量，仍仅展示不阻断到期复核。`policyTargets` 追加可选只读 `textHotCalibrated/textHotMin24hSuccess/textHotMin7dSuccess/textHotFreshHours/textHotCalibrationSamples`，台账 inspector 展开显示。同步 MH-SPEC-04 1.18、08 2.19、10 1.61、11 2.13、13 1.42、15 1.66；GAP-67/68 仍开放。 | 实现同步 |
+| 1.90 | 2026-12-27 | GAP-68 离线部分：新增只读 `scripts/replay-probe-v2.mjs` 与回归，读取历史 ledger JSON 回放稳定错峰、48h 每小时到期峰值、续期自留/流量恢复后可借变化；用 2026-12-25 真实历史快照 700 条 passed active 跑出报告 `artifacts/probe-v2-replay-2026-12-27.md`。真实上游 429/超时/5xx 与真实请求健康观察仍未执行，GAP-68 保持开放（仅离线部分关闭）。同步 MH-SPEC-04 1.19、11 2.14；GAP-67 仍开放。 | 实现同步 |
