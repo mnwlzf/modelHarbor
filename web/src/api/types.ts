@@ -832,6 +832,13 @@ export interface ProbeFlowLedgerPolicyTarget {
   textSuccess24h: number;
   textSuccess7d: number;
   lastSuccessAt?: string;
+  // FR-POOL-049 / GAP-70: effective rolling-calibrated thresholds for this row.
+  // Optional for older servers; absent means the calibration view is unavailable.
+  textHotCalibrated?: boolean;
+  textHotMin24hSuccess?: number;
+  textHotMin7dSuccess?: number;
+  textHotFreshHours?: number;
+  textHotCalibrationSamples?: number;
   imageCoverage?: 'covered' | 'candidate' | 'unlimited' | string;
   policyBlockReason?: string;
 }

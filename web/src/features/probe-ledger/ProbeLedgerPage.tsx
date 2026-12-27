@@ -995,6 +995,38 @@ function LedgerInspector({
                         <dt>{t('policy.labelSuccess7d')}</dt>
                         <dd className="is-mono">{formatNumber(target.policy.textSuccess7d, locale)}</dd>
                       </div>
+                      {target.policy.textHotMin24hSuccess !== undefined &&
+                      target.policy.textHotMin7dSuccess !== undefined &&
+                      target.policy.textHotFreshHours !== undefined ? (
+                        <>
+                          <div className="mh-ledger-field">
+                            <dt>{t('policy.labelCalibration')}</dt>
+                            <dd className={target.policy.textHotCalibrated ? 'is-good' : ''}>
+                              {t(
+                                target.policy.textHotCalibrated
+                                  ? 'policy.calibrationCalibrated'
+                                  : 'policy.calibrationFallback',
+                                {
+                                  samples: formatNumber(
+                                    target.policy.textHotCalibrationSamples ?? 0,
+                                    locale,
+                                  ),
+                                },
+                              )}
+                            </dd>
+                          </div>
+                          <div className="mh-ledger-field">
+                            <dt>{t('policy.labelEffectiveThresholds')}</dt>
+                            <dd className="is-mono">
+                              {t('policy.effectiveThresholds', {
+                                d24: formatNumber(target.policy.textHotMin24hSuccess, locale),
+                                d7: formatNumber(target.policy.textHotMin7dSuccess, locale),
+                                fresh: formatNumber(target.policy.textHotFreshHours, locale),
+                              })}
+                            </dd>
+                          </div>
+                        </>
+                      ) : null}
                     </>
                   ) : (
                     <div className="mh-ledger-field">

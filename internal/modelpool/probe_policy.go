@@ -21,6 +21,11 @@ const (
 	reasonCoverageSaturated  = "coverage_saturated"
 	reasonImageRecoveryLimit = "recovery_exhausted"
 	reasonTextTrafficHot     = "text_traffic_hot"
+
+	// FR-POOL-049 rolling calibration: a percentile over the observed active
+	// text fleet is only used when enough targets actually have 7d traffic.
+	textHotCalibrationMinTargets = 20
+	textHotCalibrationPercentile = 90
 )
 
 type probePolicyCycle struct {
@@ -42,18 +47,34 @@ type firstProbePolicyCycle struct {
 // ProbePolicyTargetView 是探测台账的策略观测行（FR-POOL-048/049）。
 // 只包含本地策略/流量事实，不包含凭据、请求正文或上游原文。
 type ProbePolicyTargetView struct {
-	TokenID           int64      `json:"tokenId"`
-	Model             string     `json:"model"`
-	Protocol          string     `json:"protocol"`
-	Owner             string     `json:"owner,omitempty"`
-	Class             string     `json:"class"`
-	AutoProbeEnabled  bool       `json:"autoProbeEnabled"`
-	TextHot           bool       `json:"textHot"`
-	TextSuccess24h    int        `json:"textSuccess24h"`
-	TextSuccess7d     int        `json:"textSuccess7d"`
-	LastSuccessAt     *time.Time `json:"lastSuccessAt,omitempty"`
-	ImageCoverage     string     `json:"imageCoverage,omitempty"`
-	PolicyBlockReason string     `json:"policyBlockReason,omitempty"`
+	TokenID          int64      `json:"tokenId"`
+	Model            string     `json:"model"`
+	Protocol         string     `json:"protocol"`
+	Owner            string     `json:"owner,omitempty"`
+	Class            string     `json:"class"`
+	AutoProbeEnabled bool       `json:"autoProbeEnabled"`
+	TextHot          bool       `json:"textHot"`
+	TextSuccess24h   int        `json:"textSuccess24h"`
+	TextSuccess7d    int        `json:"textSuccess7d"`
+	LastSuccessAt    *time.Time `json:"lastSuccessAt,omitempty"`
+	// FR-POOL-049: effective rolling-calibrated thresholds used for this row.
+	// Absent on old servers; explicit fields let the ledger explain the badge.
+	TextHotCalibrated        bool   `json:"textHotCalibrated,omitempty"`
+	TextHotMin24hSuccess     int    `json:"textHotMin24hSuccess,omitempty"`
+	TextHotMin7dSuccess      int    `json:"textHotMin7dSuccess,omitempty"`
+	TextHotFreshHours        int    `json:"textHotFreshHours,omitempty"`
+	TextHotCalibrationSample int    `json:"textHotCalibrationSamples,omitempty"`
+	ImageCoverage            string `json:"imageCoverage,omitempty"`
+	PolicyBlockReason        string `json:"policyBlockReason,omitempty"`
+}
+
+// textHotThresholds 是一轮内生效的热门阈值；配置值是下限和样本不足时的回退。
+type textHotThresholds struct {
+	Min24hSuccess int
+	Min7dSuccess  int
+	FreshHours    int
+	Calibrated    bool
+	SampleTargets int
 }
 
 type textHotChange struct {
@@ -366,7 +387,7 @@ func (w *Worker) computeTextHot(ctx context.Context, now time.Time, settings dom
 	if err != nil {
 		return nil, err
 	}
-	hot, changes := classifyTextHot(settings, now, probes, allowToken, lastTraffic, byTarget, prev)
+	hot, changes, _ := classifyTextHot(settings, now, probes, allowToken, lastTraffic, byTarget, prev)
 	for _, change := range changes {
 		if err := w.store.SaveTextHotTarget(ctx, change.target, change.hot, now); err != nil {
 			return nil, err
@@ -380,14 +401,19 @@ func (w *Worker) computeTextHot(ctx context.Context, now time.Time, settings dom
 func classifyTextHot(settings domain.ProbeSettings, now time.Time, probes []domain.Probe,
 	allowToken map[int64]bool, lastTraffic map[domain.ProbeTrafficTarget]time.Time,
 	byTarget map[domain.ProbeTrafficTarget]persistence.ProbeTrafficSuccess,
-	prev map[domain.ProbeTrafficTarget]bool) (map[domain.ProbeTrafficTarget]bool, []textHotChange) {
+	prev map[domain.ProbeTrafficTarget]bool) (map[domain.ProbeTrafficTarget]bool, []textHotChange, textHotThresholds) {
 	targets := make(map[domain.ProbeTrafficTarget]bool)
+	activeText := make([]domain.ProbeTrafficTarget, 0, len(probes))
 	for _, p := range probes {
 		if p.Owner != "" && p.Owner != domain.ProbeOwnerActive {
 			continue
 		}
 		if allowToken[p.TokenID] && domain.ProbeModelClassOf(p.Model) == domain.ProbeModelClassText {
-			targets[targetOfProbe(p)] = true
+			target := targetOfProbe(p)
+			if !targets[target] {
+				activeText = append(activeText, target)
+			}
+			targets[target] = true
 		}
 	}
 	// 已标记但已从目录/启停拓扑消失的目标也要退出，避免陈旧状态阻止未来重新进入。
@@ -395,7 +421,8 @@ func classifyTextHot(settings domain.ProbeSettings, now time.Time, probes []doma
 		targets[target] = true
 	}
 	hot := make(map[domain.ProbeTrafficTarget]bool)
-	minExit := settings.TextHot.Min24hSuccess / 2
+	thresholds := calibrateTextHotThresholds(settings, now, activeText, lastTraffic, byTarget)
+	minExit := thresholds.Min24hSuccess / 2
 	if minExit < 1 {
 		minExit = 1
 	}
@@ -410,8 +437,8 @@ func classifyTextHot(settings domain.ProbeSettings, now time.Time, probes []doma
 		if prev[target] {
 			isHot = st.Success24h >= minExit && within24
 		} else {
-			isHot = st.Success24h >= settings.TextHot.Min24hSuccess &&
-				st.Success7d >= settings.TextHot.Min7dSuccess && withinFresh
+			isHot = st.Success24h >= thresholds.Min24hSuccess &&
+				st.Success7d >= thresholds.Min7dSuccess && withinFresh
 		}
 		if prev[target] != isHot {
 			changes = append(changes, textHotChange{target: target, hot: isHot})
@@ -429,7 +456,106 @@ func classifyTextHot(settings domain.ProbeSettings, now time.Time, probes []doma
 		}
 		return changes[i].target.Protocol < changes[j].target.Protocol
 	})
-	return hot, changes
+	return hot, changes, thresholds
+}
+
+// calibrateTextHotThresholds 用滚动 7 天成功流量分布校准文本热门阈值（FR-POOL-049）。
+//
+// 规则保持保守、可解释：
+//   - 手动配置的 min24hSuccess/min7dSuccess/freshHours 是下限，也是样本不足时的回退；
+//   - 只统计当前启用链上的 active 文本目标中 7 天内至少有一次真实成功的样本；
+//   - 样本少于 20 个时不校准；达到 20 个后，24h/7d 阈值取样本的 P90 与配置下限的较大值；
+//   - 新鲜期取达到计数阈值的样本最近成功“距现在小时数”的 P90（向上取整），同样不低于配置下限，最大 168h；
+//   - 不新增持久化：同一轮 worker 与只读台账使用同一统计快照和同一函数，下一轮滚动重算。
+func calibrateTextHotThresholds(settings domain.ProbeSettings, now time.Time,
+	activeText []domain.ProbeTrafficTarget, lastTraffic map[domain.ProbeTrafficTarget]time.Time,
+	byTarget map[domain.ProbeTrafficTarget]persistence.ProbeTrafficSuccess) textHotThresholds {
+	base := textHotThresholds{
+		Min24hSuccess: settings.TextHot.Min24hSuccess,
+		Min7dSuccess:  settings.TextHot.Min7dSuccess,
+		FreshHours:    settings.TextHot.FreshHours,
+	}
+	if base.Min24hSuccess < 1 {
+		base.Min24hSuccess = 1
+	}
+	if base.Min7dSuccess < base.Min24hSuccess {
+		base.Min7dSuccess = base.Min24hSuccess
+	}
+	if base.FreshHours < 1 {
+		base.FreshHours = 1
+	}
+	count24 := make([]int, 0, len(activeText))
+	count7 := make([]int, 0, len(activeText))
+	for _, target := range activeText {
+		st := byTarget[target]
+		if st.Success7d <= 0 {
+			continue
+		}
+		count24 = append(count24, st.Success24h)
+		count7 = append(count7, st.Success7d)
+	}
+	base.SampleTargets = len(count7)
+	if len(count7) < textHotCalibrationMinTargets {
+		return base
+	}
+	eff24 := max(base.Min24hSuccess, nearestRankPercentile(count24, textHotCalibrationPercentile))
+	eff7 := max(base.Min7dSuccess, eff24, nearestRankPercentile(count7, textHotCalibrationPercentile))
+	ages := make([]int, 0, len(activeText))
+	for _, target := range activeText {
+		st := byTarget[target]
+		if st.Success24h < eff24 || st.Success7d < eff7 {
+			continue
+		}
+		last, ok := lastTraffic[target]
+		if !ok || last.IsZero() || last.After(now) {
+			continue
+		}
+		ageHours := int((now.Sub(last) + time.Hour - 1) / time.Hour)
+		if ageHours < 1 {
+			ageHours = 1
+		}
+		if ageHours > 168 {
+			ageHours = 168
+		}
+		ages = append(ages, ageHours)
+	}
+	fresh := base.FreshHours
+	if len(ages) > 0 {
+		fresh = max(fresh, nearestRankPercentile(ages, textHotCalibrationPercentile))
+	}
+	if fresh > 168 {
+		fresh = 168
+	}
+	return textHotThresholds{
+		Min24hSuccess: eff24,
+		Min7dSuccess:  eff7,
+		FreshHours:    fresh,
+		Calibrated:    true,
+		SampleTargets: len(count7),
+	}
+}
+
+// nearestRankPercentile 返回升序样本的最近秩百分位；空样本返回 0。
+func nearestRankPercentile(values []int, percentile int) int {
+	if len(values) == 0 {
+		return 0
+	}
+	sorted := append([]int(nil), values...)
+	sort.Ints(sorted)
+	if percentile < 1 {
+		percentile = 1
+	}
+	if percentile > 100 {
+		percentile = 100
+	}
+	rank := (len(sorted)*percentile + 99) / 100
+	if rank < 1 {
+		rank = 1
+	}
+	if rank > len(sorted) {
+		rank = len(sorted)
+	}
+	return sorted[rank-1]
 }
 
 // LoadProbePolicySnapshot 是探测台账的只读策略视图（FR-POOL-048/049）。
@@ -471,12 +597,13 @@ func LoadProbePolicySnapshot(ctx context.Context, store *persistence.Store, now 
 		byTarget[row.Target] = row
 	}
 	hot := map[domain.ProbeTrafficTarget]bool{}
+	var thresholds textHotThresholds
 	if settings.TextHot.Enabled {
 		prev, err := store.ListTextHotTargets(ctx)
 		if err != nil {
 			return nil, err
 		}
-		hot, _ = classifyTextHot(settings, now, probes, allowToken, lastTraffic, byTarget, prev)
+		hot, _, thresholds = classifyTextHot(settings, now, probes, allowToken, lastTraffic, byTarget, prev)
 	}
 
 	out := make([]ProbePolicyTargetView, 0, len(probes))
@@ -508,6 +635,13 @@ func LoadProbePolicySnapshot(ctx context.Context, store *persistence.Store, now 
 			view.TextSuccess7d = st.Success7d
 			if owner != domain.ProbeOwnerFirst {
 				view.TextHot = hot[target]
+				if settings.TextHot.Enabled && thresholds.Min24hSuccess > 0 {
+					view.TextHotCalibrated = thresholds.Calibrated
+					view.TextHotMin24hSuccess = thresholds.Min24hSuccess
+					view.TextHotMin7dSuccess = thresholds.Min7dSuccess
+					view.TextHotFreshHours = thresholds.FreshHours
+					view.TextHotCalibrationSample = thresholds.SampleTargets
+				}
 			}
 		}
 		if class == domain.ProbeModelClassImage && owner == domain.ProbeOwnerActive && policy.CoverageK > 0 {
