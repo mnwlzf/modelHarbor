@@ -331,6 +331,7 @@ test('both locales ship the chronicle namespace, local-read wording and new erro
     const errors = JSON.parse(readFileSync(join(srcRoot, 'locales', language, 'errors.json'), 'utf8'));
     assert.equal(typeof errors.announcements_fetch_failed, 'string');
     assert.equal(typeof errors.invalid_announcement_read, 'string');
+    assert.equal(typeof errors.announcements_unsupported, 'string');
   }
 });
 

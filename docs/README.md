@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档集编号 | MH-SPEC |
-| 版本 | 1.92 |
+| 版本 | 1.93 |
 | 状态 | 基线（Baseline） |
 | 适用系统 | ModelHarbor（Go 网关 + React 管理台），代码基线 `E:\zf\ModelHarbor` |
 | 编写依据 | 现有实现（代码）、`docs/` 下既有设计与实测记录、原始手写说明 `详细说明.md` |
@@ -254,7 +254,6 @@ NFR-<域>-<三位序号>     非功能需求（Non-Functional Requirement）
 | 1.88 | 2026-12-27 | 关闭 GAP-69/71/72：探测 v2 画布/模型全流程站点有效小时上限与账号预算逐条判定（自动总闸仅观测、未知不补 0），参数影响 Drawer 展示 v2 生效值与账号预算卡，设置页推演逐件重算账号预算/首探预留/互借/低峰提前候选并单列 `retryPaused`；画布新增 `paused` stage，首探新增 `budget-account`/`budget-reserved`/`budget-rate` 原因；`model_pool_transport_failures` 随 48h 历史清理分批删除。同步 MH-SPEC-04 1.17、08 2.18、09 1.17、10 1.60、11 2.12；GAP-67/68/70 仍开放。 | 实现同步 |
 | 1.89 | 2026-12-27 | 关闭 GAP-70（DEC-053）：文本热门开启且启用链 active 文本目标中 7d 有成功流量的样本≥20 时，用样本 P90 与配置下限求本轮生效的 24h/7d 阈值及新鲜期，样本不足回退配置；不写配置、不新增表/环境变量，仍仅展示不阻断到期复核。`policyTargets` 追加可选只读 `textHotCalibrated/textHotMin24hSuccess/textHotMin7dSuccess/textHotFreshHours/textHotCalibrationSamples`，台账 inspector 展开显示。同步 MH-SPEC-04 1.18、08 2.19、10 1.61、11 2.13、13 1.42、15 1.66；GAP-67/68 仍开放。 | 实现同步 |
 | 1.90 | 2026-12-27 | GAP-68 离线部分：新增只读 `scripts/replay-probe-v2.mjs` 与回归，读取历史 ledger JSON 回放稳定错峰、48h 每小时到期峰值、续期自留/流量恢复后可借变化；用 2026-12-25 真实历史快照 700 条 passed active 跑出报告 `artifacts/probe-v2-replay-2026-12-27.md`。真实上游 429/超时/5xx 与真实请求健康观察仍未执行，GAP-68 保持开放（仅离线部分关闭）。同步 MH-SPEC-04 1.19、11 2.14；GAP-67 仍开放。 | 实现同步 |
-
 | 1.91 | 2026-12-27 | GAP-67 部分：新增 `probeBudget.suggestions[]` 只读额度建议（需求压力 +25%、账号退避/站点门 -20%、显式站点总闸余量约束、不自动调额），台账预算抽屉新增只读建议区/缺字段未知/人工确认说明；仍无自动加额、一键确认应用留痕和每日花费硬顶。同步 MH-SPEC-04 1.20、08 2.20、10 1.62、11 2.15；GAP-67/68 仍开放。 | 实现同步 |
-
 | 1.92 | 2026-12-27 | 修复线上观察发现的 v2 恢复配额残留：旧 `allowRecovery` 1/4 配额只在 `accountBudget.enabled=false` legacy 路径执行并产生 `recovery_budget`；v2 清除旧计数按 FR-POOL-052 全局顺序选 retry。legacy 测试显式关闭账号预算，新增 v2 回归；需重新构建部署验证。同步 MH-SPEC-04 1.21、11 2.17、DEC-052。 | 修复同步 |
+| 1.93 | 2026-12-27 | 基于最新 main（0106096，1.92）变基重建并同步 Sub2API 公告 404/405 不支持状态文档与追踪（FR-UP-044、FR-UI-040 `announcements_unsupported`、FR-UP-013~015 边界及无参 GET/本地未读 `unread_only` 口径），保留 main 探测 v2 恢复配额修复（11 2.17 与 §3.34）及 FR-UI-047 缓存命中率三级折线全部内容；公告验收证据小节编为 11 §3.35。同步 MH-SPEC-02 1.16、08 2.22、10 1.63、11 2.18。 | 实现同步 |

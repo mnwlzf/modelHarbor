@@ -2,9 +2,11 @@ package platform
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -112,5 +114,64 @@ func TestFetchSub2APIAnnouncementsMapsUpstreamFailureSafely(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "upstream-secret-body") || strings.Contains(err.Error(), "access-token") {
 		t.Fatalf("error leaked upstream body or credential: %v", err)
+	}
+}
+
+func TestFetchSub2APIAnnouncementsStatusClassification(t *testing.T) {
+	cases := []struct {
+		name             string
+		status           int
+		wantUnsupported  bool
+		wantUnauthorized bool
+	}{
+		{"404 unsupported", http.StatusNotFound, true, false},
+		{"405 unsupported", http.StatusMethodNotAllowed, true, false},
+		{"403 forbidden", http.StatusForbidden, false, false},
+		{"500 server error", http.StatusInternalServerError, false, false},
+		{"302 redirect not followed", http.StatusFound, false, false},
+		{"401 unauthorized", http.StatusUnauthorized, false, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var followed atomic.Int32
+			mux := http.NewServeMux()
+			mux.HandleFunc("/redirected", func(w http.ResponseWriter, r *http.Request) {
+				followed.Add(1)
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"code":0,"data":[]}`))
+			})
+			mux.HandleFunc("/api/v1/announcements", func(w http.ResponseWriter, r *http.Request) {
+				if tc.status == http.StatusFound {
+					w.Header().Set("Location", "/redirected")
+				}
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(tc.status)
+				_, _ = w.Write([]byte(`{"code":401,"message":"upstream-private-detail"}`))
+			})
+			srv := httptest.NewServer(mux)
+			t.Cleanup(srv.Close)
+
+			items, err := FetchSub2APIAnnouncements(context.Background(), domain.Site{BaseURL: srv.URL}, "access-token")
+			if err == nil || items != nil {
+				t.Fatalf("want failure, got items=%#v err=%v", items, err)
+			}
+			if got := errors.Is(err, ErrAnnouncementsUnsupported); got != tc.wantUnsupported {
+				t.Fatalf("ErrAnnouncementsUnsupported = %v, want %v (err=%v)", got, tc.wantUnsupported, err)
+			}
+			if got := errors.Is(err, ErrManagementUnauthorized); got != tc.wantUnauthorized {
+				t.Fatalf("ErrManagementUnauthorized = %v, want %v (err=%v)", got, tc.wantUnauthorized, err)
+			}
+			if strings.Contains(err.Error(), "upstream-private-detail") ||
+				strings.Contains(err.Error(), "access-token") || strings.Contains(err.Error(), srv.URL) {
+				t.Fatalf("error leaked body/credential/url: %v", err)
+			}
+			if tc.status != http.StatusUnauthorized && tc.status != http.StatusNotFound &&
+				tc.status != http.StatusMethodNotAllowed && !strings.Contains(err.Error(), "HTTP") {
+				t.Fatalf("expected HTTP status error, got %v", err)
+			}
+			if tc.status == http.StatusFound && followed.Load() != 0 {
+				t.Fatalf("redirect was followed %d times", followed.Load())
+			}
+		})
 	}
 }
