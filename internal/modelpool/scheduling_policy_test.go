@@ -87,13 +87,15 @@ func TestRevalidationUsesEarliestDeadlineFirst(t *testing.T) {
 	}
 }
 
-// TestRecoveryQuotaProtectsHealthyPassedEvidence：同 Key 已有健康通过证据时，
-// 到期的失败恢复项最多每 recoveryEvery 个可恢复轮次获得一次执行，其余轮次留下 recovery_budget。
+// TestRecoveryQuotaProtectsHealthyPassedEvidence：legacy 站点共享模式关闭账号预算后，
+// 同 Key 已有健康通过证据时到期的失败恢复项最多每 recoveryEvery 个可恢复轮次获得一次执行，
+// 其余轮次留下 recovery_budget（FR-POOL-042 的旧回退语义）。
 func TestRecoveryQuotaProtectsHealthyPassedEvidence(t *testing.T) {
 	server := jsonServer(t, func(string) (int, string) {
 		return http.StatusInternalServerError, `{"error":{"message":"boom"}}`
 	})
 	h := newHarness(t, server.URL, Options{})
+	h.setProbeSettings(t, func(s *domain.ProbeSettings) { s.AccountBudget.Enabled = false })
 	h.setPoolConfig(t, func(cfg *domain.ModelPoolConfig) { cfg.Protocols = []string{domain.ProtocolChat} })
 	now := h.clock.Now()
 	past := now.Add(-time.Minute)
@@ -135,6 +137,52 @@ func TestRecoveryQuotaProtectsHealthyPassedEvidence(t *testing.T) {
 	}
 	if got := h.adapter.callCount(); got != 1 {
 		t.Fatalf("recovery burst too dense: calls=%d after %d extra rounds, want still 1", got, recoveryEvery-1)
+	}
+}
+
+// FR-POOL-052 / DEC-052 / GAP-68 线上回归：v2 启用账号预算后，旧 1/4 恢复配额
+// 不得再覆盖全局顺序；同一 Key 同时有健康 passed 与到期 retry 时，retry 可立即被选中，
+// 不得再产生 recovery_budget 跳过。
+func TestV2RecoveryDoesNotUseLegacyQuarterQuota(t *testing.T) {
+	server := jsonServer(t, func(string) (int, string) {
+		return http.StatusInternalServerError, `{"error":{"message":"boom"}}`
+	})
+	h := newHarness(t, server.URL, Options{})
+	h.setPoolConfig(t, func(cfg *domain.ModelPoolConfig) { cfg.Protocols = []string{domain.ProtocolChat} })
+	now := h.clock.Now()
+	past := now.Add(-time.Minute)
+	future := now.Add(20 * time.Hour)
+	h.seedActiveProbe(t, domain.Probe{
+		Model: "healthy", Protocol: domain.ProtocolChat, Status: domain.ProbePassed,
+		TestedAt: &past, ValidUntil: &future, DueAt: &future, NextAt: &future,
+	})
+	h.seedActiveProbe(t, domain.Probe{
+		Model: "flaky", Protocol: domain.ProtocolChat, Status: domain.ProbeRetry,
+		FailureClass: failureTransport, NextAt: &past,
+	})
+	settings, err := h.store.GetProbeSettings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !settings.AccountBudget.Enabled {
+		t.Fatal("test requires v2 account budget enabled")
+	}
+	h.run(t)
+	if got := h.adapter.callCount(); got != 1 {
+		t.Fatalf("v2 recovery calls = %d, want 1 immediately without legacy quota", got)
+	}
+	for _, d := range h.decisionsSince(t, now.Add(-time.Minute)) {
+		if d.Reason == reasonRecoveryBudget {
+			t.Fatalf("v2 must not emit legacy recovery_budget: %+v", d)
+		}
+	}
+	result, err := h.store.GetProbe(context.Background(), h.token.ID, "flaky", domain.ProtocolChat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Status != domain.ProbeRetry || result.FailureClass != failureTransport ||
+		result.NextAt == nil || !result.NextAt.After(now) {
+		t.Fatalf("flaky recovery result = %+v, want retry/transport with future next_at", result)
 	}
 }
 

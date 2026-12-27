@@ -826,7 +826,12 @@ func (w *Worker) selectWork(ctx context.Context, token domain.UpstreamToken,
 			delayed:        delayed,
 			early:          early,
 		})
-		if work != nil && work.tier == TierRecovery && !w.allowRecovery(token.ID, probes) {
+		// FR-POOL-052 / DEC-052: the old 1-of-4 recovery quota belongs only to
+		// the legacy shared-site path. In v2 the global order + account budget
+		// decide retries; leaving this guard active would silently override it.
+		if probeSettings.AccountBudget.Enabled {
+			delete(w.recoveryDenied, token.ID)
+		} else if work != nil && work.tier == TierRecovery && !w.allowRecovery(token.ID, probes) {
 			work = nil
 			skip = reasonRecoveryBudget
 		}
