@@ -52,6 +52,7 @@ func newFixture(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatalf("open vault: %v", err)
 	}
+	store.SetVault(vault)
 	clock := bizclock.New(time.UTC)
 	cat := catalog.New(store, clock)
 	f := &fixture{store: store, vault: vault, clock: clock, cat: cat}
@@ -79,10 +80,10 @@ func (f *fixture) seed(t *testing.T) seededSources {
 		Name: "prod", Platform: domain.PlatformSub2API, BaseURL: "https://prod.example.com", Enabled: true,
 	}))
 	account := must(f.store.CreateAccount(ctx, domain.Account{
-		SiteID: site.ID, Name: "team", Credential: "account-cipher", Enabled: true,
+		SiteID: site.ID, Name: "team", Credential: must(f.vault.Encrypt("account-access")), Enabled: true,
 	}))
 	token := must(f.store.CreateToken(ctx, domain.UpstreamToken{
-		AccountID: account.ID, Name: "prod-1", Credential: "token-cipher", Enabled: true,
+		AccountID: account.ID, Name: "prod-1", Credential: must(f.vault.Encrypt("token-secret")), Enabled: true,
 	}))
 	must(f.store.ReplaceTokenModels(ctx, token.ID, []string{"alpha-upstream", "beta-upstream"}))
 	validUntil := time.Now().Add(24 * time.Hour)
@@ -651,6 +652,139 @@ func TestModelCatalogAndKeySources(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("new token missing from key-sources")
+	}
+}
+
+// TestKeySourcesProviderPlatformComesFromLocalManagementSnapshot 覆盖 FR-DK-035 /
+// FR-UI-046：key-sources 每把 Key 的 providerPlatform 取本地上游管理快照中所属分组的
+// platform（Sub2API 分组口径），与站点接入类型 platform 相互独立；无快照、未绑定分组、
+// 分组已删除或 platform 为空都保持未知（省略），不按模型名猜测、不回填旧值。
+func TestKeySourcesProviderPlatformComesFromLocalManagementSnapshot(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	site := must(f.store.CreateSite(ctx, domain.Site{
+		Name: "vendor-site", Platform: domain.PlatformSub2API, BaseURL: "https://vendor.example.com", Enabled: true,
+	}))
+	const manageAccess = "access-vendor"
+	account := must(f.store.CreateAccount(ctx, domain.Account{
+		SiteID: site.ID, Name: "vendor-team", Credential: must(f.vault.Encrypt(manageAccess)), Enabled: true,
+	}))
+	other := must(f.store.CreateAccount(ctx, domain.Account{
+		SiteID: site.ID, Name: "no-snapshot", Credential: must(f.vault.Encrypt("access-other")), Enabled: true,
+	}))
+
+	type providerSpec struct {
+		name       string
+		secret     string
+		upstreamID int64
+		groupID    *int64
+		want       string
+	}
+	group := func(id int64) *int64 { return &id }
+	specs := []providerSpec{
+		{"key-openai", "sk-openai", 201, group(1), "openai"},
+		{"key-deepseek", "sk-deepseek", 202, group(2), "deepseek"},
+		{"key-kimi", "sk-kimi", 203, group(3), "kimi"},
+		{"key-gemini", "sk-gemini", 204, group(4), "gemini"},
+		{"key-minimax", "sk-minimax", 205, group(5), "minimax"},
+		{"key-composite", "sk-composite", 206, group(6), "composite"},
+		{"key-new-vendor", "sk-new-vendor", 207, group(7), "acme_router"},
+		{"key-no-group", "sk-no-group", 208, nil, ""},
+		{"key-deleted-group", "sk-deleted-group", 209, group(999), ""},
+	}
+	groups := []domain.ManagementGroup{
+		{ID: 1, Name: "g-openai", Platform: "openai", Status: "active", SubscriptionType: "standard"},
+		{ID: 2, Name: "g-deepseek", Platform: "deepseek", Status: "active", SubscriptionType: "standard"},
+		{ID: 3, Name: "g-kimi", Platform: "kimi", Status: "active", SubscriptionType: "standard"},
+		{ID: 4, Name: "g-gemini", Platform: "gemini", Status: "active", SubscriptionType: "standard"},
+		{ID: 5, Name: "g-minimax", Platform: "minimax", Status: "active", SubscriptionType: "standard"},
+		{ID: 6, Name: "g-composite", Platform: "composite", Status: "active", SubscriptionType: "standard"},
+		{ID: 7, Name: "g-new", Platform: "  acme_router  ", Status: "active", SubscriptionType: "standard"},
+	}
+	keys := make([]domain.ManagementKey, 0, len(specs))
+	for _, item := range specs {
+		must(f.store.CreateToken(ctx, domain.UpstreamToken{
+			AccountID: account.ID, Name: item.name, Credential: must(f.vault.Encrypt(item.secret)), Enabled: true,
+		}))
+		keys = append(keys, domain.ManagementKey{
+			ID: item.upstreamID, Name: item.name, GroupID: item.groupID, Status: "active", Secret: item.secret,
+		})
+	}
+	snapshot := domain.ManagementSnapshot{
+		Profile: domain.ManagementProfile{ID: 701, Username: "vendor", Status: "active"},
+		Groups:  groups,
+		Keys:    keys,
+	}
+	result, err := f.store.SaveManagementSnapshot(ctx, account.ID, snapshot, manageAccess, time.Now().UTC())
+	if err != nil {
+		t.Fatalf("save management snapshot: %v", err)
+	}
+	if len(result.ImportedTokenIDs) != 0 {
+		t.Fatalf("snapshot unexpectedly imported tokens: %v", result.ImportedTokenIDs)
+	}
+	// 第二个账号没有管理快照：它的 Key 必须保持未知，而不是借用别的账号的平台。
+	must(f.store.CreateToken(ctx, domain.UpstreamToken{
+		AccountID: other.ID, Name: "key-no-snapshot", Credential: must(f.vault.Encrypt("sk-no-snapshot")), Enabled: true,
+	}))
+	f.cat.Bump()
+
+	rec := f.do(t, http.MethodGet, "/api/v1/admin/key-sources", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("key-sources status = %d (body: %s)", rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	for _, item := range specs {
+		if strings.Contains(body, item.secret) {
+			t.Fatalf("key-sources leaks secret for %s", item.name)
+		}
+	}
+	view := decodeJSON[keySourcesResponse](t, rec)
+	expected := map[string]string{"key-no-snapshot": ""}
+	for _, item := range specs {
+		expected[item.name] = item.want
+	}
+	seen := map[string]bool{}
+	for _, siteView := range view.Sites {
+		if siteView.Platform != domain.PlatformSub2API {
+			t.Errorf("site access platform = %q, want sub2api", siteView.Platform)
+		}
+		for _, accountView := range siteView.Accounts {
+			for _, tokenView := range accountView.Tokens {
+				want, ok := expected[tokenView.Name]
+				if !ok {
+					t.Fatalf("unexpected token %q in key-sources", tokenView.Name)
+				}
+				if tokenView.ProviderPlatform != want {
+					t.Errorf("token %s providerPlatform = %q, want %q", tokenView.Name, tokenView.ProviderPlatform, want)
+				}
+				seen[tokenView.Name] = true
+			}
+		}
+	}
+	if len(seen) != len(expected) {
+		t.Fatalf("tokens seen %v, want %d entries", seen, len(expected))
+	}
+	// 未知平台在 JSON 中省略（不是空字符串以外的占位值或猜测值）。
+	var raw struct {
+		Sites []struct {
+			Accounts []struct {
+				Tokens []map[string]any `json:"tokens"`
+			} `json:"accounts"`
+		} `json:"sites"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
+		t.Fatalf("decode raw key-sources: %v", err)
+	}
+	for _, siteView := range raw.Sites {
+		for _, accountView := range siteView.Accounts {
+			for _, tokenView := range accountView.Tokens {
+				name, _ := tokenView["name"].(string)
+				_, present := tokenView["providerPlatform"]
+				if want := expected[name] != ""; present != want {
+					t.Errorf("token %s providerPlatform present = %v, want %v", name, present, want)
+				}
+			}
+		}
 	}
 }
 

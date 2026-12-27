@@ -34,17 +34,7 @@ func matchSnapshotKey(snapshot *domain.ManagementSnapshot, token domain.Upstream
 	if snapshot == nil {
 		return nil
 	}
-	if token.UpstreamID > 0 {
-		if key := snapshot.KeyByUpstreamID(token.UpstreamID); key != nil {
-			return key
-		}
-	}
-	for i := range snapshot.Keys {
-		if snapshot.Keys[i].LocalTokenID == token.ID {
-			return &snapshot.Keys[i]
-		}
-	}
-	return nil
+	return snapshot.KeyForToken(token.UpstreamID, token.ID)
 }
 
 // enrichTokens 从本地快照计算只读展示字段（不联网）：

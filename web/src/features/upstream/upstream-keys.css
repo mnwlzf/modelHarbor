@@ -70,7 +70,22 @@
 .mh-uk-search .ant-input { font-size: 11px; }
 .mh-uk-search .ant-input-prefix { color: var(--mh-text-tertiary); }
 
-.mh-uk-platform-select { width: 150px; }
+/* FR-UI-046: the two drop-downs are visibly labelled so the site access
+   platform and the AI provider platform are never confused. */
+.mh-uk-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.mh-uk-filter-label {
+  color: var(--mh-text-secondary);
+  font-size: 10.5px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.mh-uk-platform-select { width: 176px; }
+.mh-uk-provider-select { width: 180px; }
 .mh-uk-platform-select .ant-select-selector {
   height: 31px !important;
   border-radius: 9px !important;
@@ -184,6 +199,16 @@
   font-size: 9.5px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+/* AI provider platform pill: brand label over the shared platform tag; a long
+   or future raw id is ellipsized instead of widening the fixed table column. */
+.mh-uk-provider-tag {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
 }
 
 /* Enable-chain status: a dot plus a word, so colour is never the only carrier. */

@@ -91,6 +91,37 @@ func (s *Store) ManagementState(ctx context.Context, accountID int64) (domain.Ma
 	return state, nil
 }
 
+// ManagementSnapshots 批量读取各账号已保存的管理快照，按账号 ID 索引（单次只读查询）。
+// 没有快照（无行、空串或 "{}"）的账号不出现在结果中；只用于从本地快照派生只读展示
+// 字段（如 FR-DK-035 来源树的 AI 供应商平台），不访问上游、不写库。
+func (s *Store) ManagementSnapshots(ctx context.Context) (map[int64]*domain.ManagementSnapshot, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT account_id, snapshot FROM account_management
+		WHERE TRIM(COALESCE(snapshot, '')) NOT IN ('', '{}')
+		ORDER BY account_id`)
+	if err != nil {
+		return nil, wrap("list management snapshots", err)
+	}
+	defer rows.Close()
+	out := make(map[int64]*domain.ManagementSnapshot)
+	for rows.Next() {
+		var accountID int64
+		var raw string
+		if err := rows.Scan(&accountID, &raw); err != nil {
+			return nil, wrap("scan management snapshot", err)
+		}
+		snapshot := &domain.ManagementSnapshot{}
+		if err := decodeJSON(raw, snapshot); err != nil {
+			return nil, wrap("decode management snapshot", err)
+		}
+		out[accountID] = snapshot
+	}
+	if err := rows.Err(); err != nil {
+		return nil, wrap("iterate management snapshots", err)
+	}
+	return out, nil
+}
+
 // SetManagementSettings 保存账号同步设置（间隔 5–1440 分钟、备注 ≤2000 字节；FR-UP-014）。
 // 非法设置返回 *domain.ValidationError（invalid_sync_settings），不落库。
 func (s *Store) SetManagementSettings(ctx context.Context, accountID int64, settings domain.ManagementSettings, now time.Time) error {

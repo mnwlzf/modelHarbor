@@ -23,6 +23,7 @@ import { ErrorAlert, UpstreamStatStrip, upstreamLocale } from './shared';
 import type { UpstreamStripItem } from './shared';
 import {
   buildPlatformOptions,
+  buildProviderPlatformOptions,
   clampKeyPage,
   filterKeyRows,
   flattenKeySources,
@@ -34,6 +35,7 @@ import {
   nextKeyPageAfterChange,
   orderToRateSort,
   parseRateSort,
+  providerPlatformLabel,
   rateSortToOrder,
   sortKeyRowsByRate,
 } from './upstream-key-list';
@@ -73,6 +75,9 @@ export default function UpstreamKeysPage() {
   const committedSearch = searchParams.get('q') ?? '';
   const rawPlatform = searchParams.get('platform') ?? '';
   const platformFilter = rawPlatform && rawPlatform !== ALL_PLATFORMS ? rawPlatform : null;
+  const rawProviderPlatform = searchParams.get('providerPlatform') ?? '';
+  const providerPlatformFilter =
+    rawProviderPlatform && rawProviderPlatform !== ALL_PLATFORMS ? rawProviderPlatform : null;
   const rateSort = parseRateSort(searchParams.get('rateSort'));
   const keyword = committedSearch.trim().toLowerCase();
 
@@ -91,9 +96,15 @@ export default function UpstreamKeysPage() {
 
   const rows = useMemo(() => flattenKeySources(keySourcesQuery.data), [keySourcesQuery.data]);
   const platformChoices = useMemo(() => buildPlatformOptions(rows), [rows]);
+  const providerChoices = useMemo(() => buildProviderPlatformOptions(rows), [rows]);
   const filteredRows = useMemo(
-    () => filterKeyRows(rows, { q: committedSearch, platform: platformFilter }),
-    [rows, committedSearch, platformFilter],
+    () =>
+      filterKeyRows(rows, {
+        q: committedSearch,
+        platform: platformFilter,
+        providerPlatform: providerPlatformFilter,
+      }),
+    [rows, committedSearch, platformFilter, providerPlatformFilter],
   );
   const orderedRows = useMemo(
     () => sortKeyRowsByRate(filteredRows, rateSort),
@@ -123,12 +134,13 @@ export default function UpstreamKeysPage() {
     return () => window.clearTimeout(timer);
   }, [searchDraft, committedSearch, setSearchParams]);
 
-  // FR-UI-046: a new keyword, platform or rate order is a new result set and must
-  // always start at page 1 — even when that result still spans several pages.
+  // FR-UI-046: a new keyword, access platform, AI provider platform or rate
+  // order is a new result set and must always start at page 1 — even when that
+  // result still spans several pages.
   // A data-size change alone only clamps the current page. Both rules share one
   // effect so a stale clamp can never overwrite the reset (page 5 -> a filter that
   // leaves 2 pages used to end on page 2). The pure decision lives in the list model.
-  const filterSignature = `${keyword}\u0000${platformFilter ?? ''}\u0000${rateSort ?? ''}`;
+  const filterSignature = `${keyword}\u0000${platformFilter ?? ''}\u0000${providerPlatformFilter ?? ''}\u0000${rateSort ?? ''}`;
   const lastFilterSignature = useRef(filterSignature);
   useEffect(() => {
     const filterChanged = lastFilterSignature.current !== filterSignature;
@@ -177,7 +189,7 @@ export default function UpstreamKeysPage() {
   const clearFilters = () => {
     setSearchDraft('');
     // Clearing filters keeps the rate order: sorting is not a filter.
-    applyParams({ q: null, platform: null });
+    applyParams({ q: null, platform: null, providerPlatform: null });
   };
 
   const handleTableChange: TableProps<UpstreamKeyRow>['onChange'] = (_pagination, _filters, sorter) => {
@@ -194,7 +206,11 @@ export default function UpstreamKeysPage() {
   );
   const availableCount = useMemo(() => rows.filter(isKeyAvailable).length, [rows]);
   const knownRateCount = useMemo(() => rows.filter((row) => row.rate !== null).length, [rows]);
-  const hasFilters = hasActiveKeyFilters({ q: committedSearch, platform: platformFilter });
+  const hasFilters = hasActiveKeyFilters({
+    q: committedSearch,
+    platform: platformFilter,
+    providerPlatform: providerPlatformFilter,
+  });
 
   const stats: UpstreamStripItem[] = [
     {
@@ -240,7 +256,7 @@ export default function UpstreamKeysPage() {
     },
   ];
 
-  // FR-UI-046: seven columns, no row actions and no switches; the rate column is
+  // FR-UI-046: eight columns, no row actions and no switches; the rate column is
   // the only sortable column and Ant Design drives the click cycle. `sorter: true`
   // keeps Ant Design out of the comparison: the pure function above already
   // ordered the rows, with unknown rates last in both directions.
@@ -249,7 +265,7 @@ export default function UpstreamKeysPage() {
       title: t('table.key'),
       key: 'key',
       dataIndex: 'keyName',
-      width: 212,
+      width: 200,
       render: (_, row) => (
         <div className="mh-uk-entity">
           <strong title={row.keyName || undefined}>{row.keyName || DASH}</strong>
@@ -261,7 +277,7 @@ export default function UpstreamKeysPage() {
       title: t('table.account'),
       key: 'account',
       dataIndex: 'accountName',
-      width: 190,
+      width: 178,
       render: (_, row) => (
         <div className="mh-uk-entity">
           <strong title={row.accountName || undefined}>{row.accountName || DASH}</strong>
@@ -273,7 +289,7 @@ export default function UpstreamKeysPage() {
       title: t('table.site'),
       key: 'site',
       dataIndex: 'siteName',
-      width: 196,
+      width: 184,
       render: (_, row) => (
         <div className="mh-uk-entity">
           <strong title={row.siteName || undefined}>{row.siteName || DASH}</strong>
@@ -285,7 +301,7 @@ export default function UpstreamKeysPage() {
       title: t('table.platform'),
       key: 'platform',
       dataIndex: 'platform',
-      width: 112,
+      width: 104,
       render: (_, row) =>
         row.platform ? (
           <span className="mh-us-platform-tag">{row.platform}</span>
@@ -294,9 +310,27 @@ export default function UpstreamKeysPage() {
         ),
     },
     {
+      title: t('table.providerPlatform'),
+      key: 'providerPlatform',
+      dataIndex: 'providerPlatform',
+      width: 132,
+      render: (_, row) => {
+        // FR-UI-046: derived from the key's Sub2API group platform; unknown
+        // stays a dash and is never guessed from the model name or site type.
+        const label = providerPlatformLabel(row.providerPlatform);
+        return label ? (
+          <span className="mh-us-platform-tag mh-uk-provider-tag" title={row.providerPlatform}>
+            {label}
+          </span>
+        ) : (
+          <span className="mh-us-dash">{DASH}</span>
+        );
+      },
+    },
+    {
       title: t('common:field.status'),
       key: 'status',
-      width: 116,
+      width: 108,
       render: (_, row) => {
         const availability = keyAvailability(row);
         const reasons = availability.disabledLevels
@@ -325,7 +359,7 @@ export default function UpstreamKeysPage() {
       title: t('table.modelCount'),
       key: 'modelCount',
       dataIndex: 'modelCount',
-      width: 92,
+      width: 84,
       align: 'right',
       render: (_, row) => (
         <span className="mh-dp-numeric">{formatNumber(row.modelCount, locale)}</span>
@@ -335,7 +369,7 @@ export default function UpstreamKeysPage() {
       title: t('table.rate'),
       key: 'rate',
       dataIndex: 'rate',
-      width: 158,
+      width: 150,
       align: 'right',
       sorter: true,
       sortOrder: rateSortToOrder(rateSort),
@@ -467,17 +501,39 @@ export default function UpstreamKeysPage() {
               aria-label={t('toolbar.searchLabel')}
             />
           </div>
-          <Select<string>
-            size="small"
-            className="mh-uk-platform-select"
-            value={platformFilter ?? ALL_PLATFORMS}
-            aria-label={t('toolbar.platformAria')}
-            options={[
-              { value: ALL_PLATFORMS, label: t('toolbar.allPlatforms') },
-              ...platformChoices.map((platform) => ({ value: platform, label: platform })),
-            ]}
-            onChange={(value) => applyParams({ platform: value === ALL_PLATFORMS ? null : value })}
-          />
+          <span className="mh-uk-filter">
+            <span className="mh-uk-filter-label">{t('toolbar.sitePlatformLabel')}</span>
+            <Select<string>
+              size="small"
+              className="mh-uk-platform-select"
+              value={platformFilter ?? ALL_PLATFORMS}
+              aria-label={t('toolbar.platformAria')}
+              options={[
+                { value: ALL_PLATFORMS, label: t('toolbar.allPlatforms') },
+                ...platformChoices.map((platform) => ({ value: platform, label: platform })),
+              ]}
+              onChange={(value) => applyParams({ platform: value === ALL_PLATFORMS ? null : value })}
+            />
+          </span>
+          <span className="mh-uk-filter">
+            <span className="mh-uk-filter-label">{t('toolbar.providerPlatformLabel')}</span>
+            <Select<string>
+              size="small"
+              className="mh-uk-platform-select mh-uk-provider-select"
+              value={providerPlatformFilter ?? ALL_PLATFORMS}
+              aria-label={t('toolbar.providerAria')}
+              options={[
+                { value: ALL_PLATFORMS, label: t('toolbar.allProviders') },
+                ...providerChoices.map((provider) => ({
+                  value: provider,
+                  label: providerPlatformLabel(provider),
+                })),
+              ]}
+              onChange={(value) =>
+                applyParams({ providerPlatform: value === ALL_PLATFORMS ? null : value })
+              }
+            />
+          </span>
           {hasFilters ? (
             <Button type="link" size="small" className="mh-uk-clear" onClick={clearFilters}>
               {t('common:action.clearFilters')}
@@ -513,7 +569,7 @@ export default function UpstreamKeysPage() {
             rowKey="keyId"
             size="small"
             tableLayout="fixed"
-            scroll={{ x: 1076, y: tableBodyHeight > 0 ? tableBodyHeight : undefined }}
+            scroll={{ x: 1140, y: tableBodyHeight > 0 ? tableBodyHeight : undefined }}
             columns={columns}
             dataSource={pageRows}
             loading={keySourcesQuery.isFetching && statsReady}

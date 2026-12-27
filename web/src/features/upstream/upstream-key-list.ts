@@ -5,8 +5,10 @@
 // filter, rate-window ordering, enable-chain status and paging) lives here as a
 // plain function so the page, URL state and `node --test` share the same facts.
 // Type-only imports keep this module loadable by Node type stripping without a
-// bundler. Unknown rates stay `null` (never coerced to 0); display copy lives in
-// the `upstreamKeys` locale namespace, this module never returns UI strings.
+// bundler. Unknown rates stay `null` (never coerced to 0) and an unknown AI
+// provider platform stays an empty string. UI copy lives in the `upstreamKeys`
+// locale namespace; this module only maps provider platform ids to their
+// product names (brand labels, identical in every language).
 
 import type { KeySources } from '../../api/types';
 
@@ -32,7 +34,15 @@ export interface UpstreamKeyRow {
   siteId: number;
   siteName: string;
   siteEnabled: boolean;
+  /** Site access platform (sites.platform, e.g. sub2api / new-api). */
   platform: string;
+  /**
+   * AI provider platform: the raw platform of the key's Sub2API group as stored
+   * in the local management snapshot (e.g. openai, deepseek, kimi, gemini,
+   * minimax). Empty string means unknown — never inferred from the model name
+   * or from the site access platform.
+   */
+  providerPlatform: string;
   /** Model catalog count; null when the snapshot omits it (unknown, never 0). */
   modelCount: number | null;
   /** Rate-window value; null when unknown (null / non-finite in the payload). */
@@ -43,6 +53,7 @@ export interface UpstreamKeyRow {
 export interface KeyListFilters {
   q?: string | null;
   platform?: string | null;
+  providerPlatform?: string | null;
 }
 
 export interface KeyAvailability {
@@ -113,6 +124,7 @@ export function flattenKeySources(source: KeySources | null | undefined): Upstre
           siteName: normalizeText(site.name),
           siteEnabled: site.enabled === true,
           platform: normalizeText(site.platform),
+          providerPlatform: normalizeText(token.providerPlatform),
           modelCount: normalizeModelCount(token.modelCount),
           rate,
           rateSource: rate === null ? 'unknown' : normalizeKeyRateSource(token.windowRateSource),
@@ -141,16 +153,87 @@ export function buildPlatformOptions(rows: readonly UpstreamKeyRow[]): string[] 
   });
 }
 
-/** True when a search keyword or platform filter is actually narrowing the list. */
-export function hasActiveKeyFilters(filters: KeyListFilters): boolean {
-  return (filters.q ?? '').trim() !== '' || (filters.platform ?? '').trim() !== '';
+/**
+ * Display labels for the AI provider platform ids published by Sub2API's group
+ * catalogue (D:\code\sub2api backend/internal/domain/platforms.go + composite).
+ * The id stays the filter value and URL state; labels are product names, not
+ * translated UI copy. Unknown/future ids pass through raw so a new upstream
+ * platform still appears without a client release. Order here is Sub2API's
+ * display order and is used for the filter options.
+ */
+export const PROVIDER_PLATFORM_LABELS: Readonly<Record<string, string>> = {
+  anthropic: 'Anthropic',
+  openai: 'OpenAI',
+  openai_bps: 'OpenAI BPS',
+  gemini: 'Gemini',
+  antigravity: 'Antigravity',
+  grok: 'Grok',
+  kimi: 'Kimi',
+  zhipu: 'Zhipu GLM',
+  deepseek: 'DeepSeek',
+  minimax: 'MiniMax',
+  opencode_go: 'OpenCode',
+  typesafe: 'TypeSafe / Jev',
+  command_code: 'Command Code',
+  cline: 'Cline',
+  composite: 'Composite',
+};
+
+const PROVIDER_PLATFORM_RANK: ReadonlyMap<string, number> = new Map(
+  Object.keys(PROVIDER_PLATFORM_LABELS).map((id, index) => [id, index]),
+);
+
+/** Human-readable label for an AI provider platform id; unknown ids stay raw. */
+export function providerPlatformLabel(raw: unknown): string {
+  const id = normalizeText(raw);
+  if (!id) return '';
+  return PROVIDER_PLATFORM_LABELS[id] ?? PROVIDER_PLATFORM_LABELS[id.toLowerCase()] ?? id;
 }
 
 /**
- * Filter rows by keyword and platform. The keyword is trimmed and matched
- * case-insensitively against the Key / account / site names, their numeric IDs
- * and the platform. `platform` is an exact match against a platform option.
- * Always returns a new array and never mutates the input.
+ * AI provider platform options: distinct non-empty ids present in the current
+ * rows. Known platforms follow Sub2API's display order; unknown ids come after
+ * them in case-insensitive ascending order. A missing/blank platform is not an
+ * option: those keys are shown only when no provider filter is active.
+ */
+export function buildProviderPlatformOptions(rows: readonly UpstreamKeyRow[]): string[] {
+  const seen = new Set<string>();
+  for (const row of rows) {
+    const provider = normalizeText(row.providerPlatform);
+    if (provider) seen.add(provider);
+  }
+  const rank = (id: string): number => PROVIDER_PLATFORM_RANK.get(id.toLowerCase()) ?? Number.MAX_SAFE_INTEGER;
+  return [...seen].sort((left, right) => {
+    const byRank = rank(left) - rank(right);
+    if (byRank !== 0) return byRank;
+    const a = left.toLowerCase();
+    const b = right.toLowerCase();
+    if (a < b) return -1;
+    if (a > b) return 1;
+    if (left < right) return -1;
+    if (left > right) return 1;
+    return 0;
+  });
+}
+
+/** True when a search keyword or any platform filter is actually narrowing the list. */
+export function hasActiveKeyFilters(filters: KeyListFilters): boolean {
+  return (
+    (filters.q ?? '').trim() !== '' ||
+    (filters.platform ?? '').trim() !== '' ||
+    (filters.providerPlatform ?? '').trim() !== ''
+  );
+}
+
+/**
+ * Filter rows by keyword, site access platform and AI provider platform. The
+ * keyword is trimmed and matched case-insensitively against the Key / account /
+ * site names, their numeric IDs, the site access platform, and the AI provider
+ * platform's raw id and display label. `platform` is an exact match against a
+ * site access platform option; `providerPlatform` is an exact match against a
+ * provider platform id. All active conditions must hold. Rows whose provider is
+ * unknown never match a named provider filter. Always returns a new array and
+ * never mutates the input.
  */
 export function filterKeyRows(
   rows: readonly UpstreamKeyRow[],
@@ -158,9 +241,11 @@ export function filterKeyRows(
 ): UpstreamKeyRow[] {
   const keyword = (filters.q ?? '').trim().toLowerCase();
   const platform = (filters.platform ?? '').trim();
-  if (!keyword && !platform) return rows.slice();
+  const providerPlatform = (filters.providerPlatform ?? '').trim();
+  if (!keyword && !platform && !providerPlatform) return rows.slice();
   return rows.filter((row) => {
     if (platform && row.platform.trim() !== platform) return false;
+    if (providerPlatform && row.providerPlatform.trim() !== providerPlatform) return false;
     if (!keyword) return true;
     return [
       row.keyName,
@@ -170,6 +255,8 @@ export function filterKeyRows(
       row.siteName,
       String(row.siteId),
       row.platform,
+      row.providerPlatform,
+      providerPlatformLabel(row.providerPlatform),
     ].some((value) => value.toLowerCase().includes(keyword));
   });
 }

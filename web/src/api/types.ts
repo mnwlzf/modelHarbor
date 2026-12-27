@@ -472,6 +472,8 @@ export interface KeySourcesToken {
   modelCount: number;
   windowRate: number | null;
   windowRateSource: string;
+  /** AI provider platform (Sub2API group platform raw id); omitted when unknown. */
+  providerPlatform?: string;
 }
 
 export interface KeySourcesAccount {

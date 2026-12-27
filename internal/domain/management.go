@@ -192,6 +192,43 @@ func (s ManagementSnapshot) KeyByUpstreamID(id int64) *ManagementKey {
 	return nil
 }
 
+// KeyForToken 在快照中定位本地上游 Key 对应的上游项：优先 upstream_id，
+// 其次 localTokenId 回退（兼容 upstream_id 列引入前导入的旧行）。
+// 未绑定或快照中没有对应项时返回 nil（未知不猜测）。
+func (s ManagementSnapshot) KeyForToken(upstreamID, localTokenID int64) *ManagementKey {
+	if upstreamID > 0 {
+		if key := s.KeyByUpstreamID(upstreamID); key != nil {
+			return key
+		}
+	}
+	if localTokenID <= 0 {
+		return nil
+	}
+	for i := range s.Keys {
+		if s.Keys[i].LocalTokenID == localTokenID {
+			return &s.Keys[i]
+		}
+	}
+	return nil
+}
+
+// ProviderPlatform 返回一把本地上游 Key 的 AI 供应商平台：取本地上游管理快照中
+// 该 Key 所属分组的 platform 原值（FR-DK-035 / FR-UI-046）。例如 openai、
+// deepseek、kimi、gemini、minimax；不按模型名推断，也不从站点接入类型 platform
+// 推导。Key 未绑定分组、所属分组不在当前快照（已删除）或 platform 为空时返回 ""
+// （未知，不回填旧值、不伪造平台）。
+func (s ManagementSnapshot) ProviderPlatform(upstreamID, localTokenID int64) string {
+	key := s.KeyForToken(upstreamID, localTokenID)
+	if key == nil || key.GroupID == nil {
+		return ""
+	}
+	group := s.GroupByID(*key.GroupID)
+	if group == nil {
+		return ""
+	}
+	return strings.TrimSpace(group.Platform)
+}
+
 // GroupByID 按分组 ID 查快照项；不存在返回 nil。
 func (s ManagementSnapshot) GroupByID(id int64) *ManagementGroup {
 	for i := range s.Groups {

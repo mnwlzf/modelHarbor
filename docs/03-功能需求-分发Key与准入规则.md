@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档编号 | MH-SPEC-03 |
-| 版本 | 1.9 |
+| 版本 | 1.12 |
 | 状态 | 基线（规则层已实现） |
 | 上位文档 | [MH-SPEC-01](01-需求规格说明书-总体.md) |
 | 关联分册 | [MH-SPEC-04 模型池](04-功能需求-模型池与主动探测.md)、[MH-SPEC-05 调度](05-功能需求-路由调度与请求转发.md)、[MH-SPEC-10 数据与接口](10-数据与接口规格.md) |
@@ -408,9 +408,10 @@
 
 #### FR-DK-035 来源树接口 · P1 · ✅
 - **端点**：`GET /api/v1/admin/key-sources` → 扁平来源树 + 每 Key 模型计数 +
-  每 Key 的 `windowRate` / `windowRateSource`（倍率窗口判定依据），替代 N+1 拉取。
-- **规则**：读取失败时树仍可用，只是所有 Key 读作"倍率未确认"。
-- **来源**：`internal/httpapi/keysources.go`。
+  每 Key 的 `windowRate` / `windowRateSource`（倍率窗口判定依据）与可选 `providerPlatform`（AI 供应商平台），替代 N+1 拉取。
+- **AI 供应商平台（2026-12-27，FR-UI-046）**：`providerPlatform` 取本地上游管理快照中该 Key 所属上游分组的 `platform` 原值（Sub2API 分组平台口径：`openai`、`deepseek`、`kimi`、`gemini`、`minimax` 等，含 `composite`；原样透传，不设白名单）。本地 Key 优先按 `upstream_id`、其次按 `localTokenId` 回退匹配快照 Key，再按 `groupId` 找当前快照分组；未绑定分组、分组已删除、快照缺失或 platform 为空时省略该字段（未知），不按模型名、Key 名或站点接入类型推断，不回填旧值。只读本地 `account_management` 快照（单次批量读取，不联网、不写库、不新增表/列/端点/错误码）；快照批量读取或解码失败时该字段按未知降级，来源树其余数据仍返回。
+- **规则**：读取失败时树仍可用，只是所有 Key 读作"倍率未确认"。`providerPlatform` 与站点接入类型 `sites.platform`（`sub2api`/`new-api`）相互独立；仅用于展示与筛选，不参与可见性、准入、路由、计费或探测。
+- **来源**：`internal/httpapi/keyapi/catalog.go`、`internal/domain/management.go`、`internal/persistence/management.go`；前端消费 `web/src/features/upstream/{upstream-key-list.ts,UpstreamKeysPage.tsx}`。
 
 #### FR-DK-036 目录快照的一致性边界 · P2 · ◐
 - **已知边界**：
@@ -564,3 +565,4 @@
 | 1.9 | 2026-12-24 | FR-DK-024 补当前实际并发的只读快照（`GET /downstream-keys/inflight`，复用进程内 `Capacity.keyInflight`，只含正数条目、`items:null` 为未知）；§6 分发 Key 列表由 7 列改为 8 列并新增「并发」列（与「并发上限」并列，按 3 秒独立轮询，未知显示 `—`）。同步 MH-SPEC-08 2.00、10 1.48、11 1.92、docs/README 1.68。 |
 | 1.10 | 2026-12-24 | 新增 FR-DK-038 倒挂自动禁用：策略内 `inversionBlocks` 记录按（下游 Key、上游 Key、模型）阻断，自动巡检 30 分钟 TTL、仍倒挂续禁、未知/不读取恢复；编辑/详情页展示并可手动禁用或解除；`PUT` 不得覆盖服务端记录。同步 MH-SPEC-05 FR-RT-049、07 FR-BILL-049、08 FR-UI-041、10、11、DEC-047。 |
 | 1.11 | 2026-12-24 | 修正 FR-DK-038 倒挂保护语义为半开恢复（DEC-047 同日修订）：禁用 30 分钟到期无条件恢复放行并转 `observing`；仅在恢复后新流量产生的已对账报价证据仍倒挂时重新禁用 30 分钟，已恢复/暂无新证据/未知继续放行；不再凭 7 天旧窗口提前续禁；手动解除 `released` 窗口结束也按放行期间新证据判断；记录新增 `observeAfter` 水位、过期记录交给巡检转换而非存储丢弃。同步 MH-SPEC-07 1.30、05、08 2.02、10 1.50、11 1.94。 |
+| 1.12 | 2026-12-27 | FR-DK-035 来源树新增可选只读 providerPlatform（AI 供应商平台，FR-UI-046）：取本地 account_management 快照中所属 Sub2API 分组 platform 原值（openai/deepseek/kimi/gemini/minimax/composite 等，未知 id 原样），Key 优先 upstream_id、其次 localTokenId 匹配后按 groupId 找当前分组；无快照/未匹配/未绑定/分组已删除/空值省略（未知，不按模型名或站点 platform 推断）；Store.ManagementSnapshots 单次本地批量读、不联网、不写库、不新增表/列/端点/错误码，读取或解码失败该字段降级未知；仅展示与筛选，不参与准入/路由/计费/探测。来源更正为 internal/httpapi/keyapi/catalog.go。同步 MH-SPEC-08 2.17、10 1.59、11 2.11、02 1.15、README 1.87。验证：go test ./... -count=1 全包通过（新增 domain/persistence/keyapi 定向回归）；go vet ./...、gofmt 干净。 |

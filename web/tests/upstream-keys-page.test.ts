@@ -7,6 +7,7 @@ import { ROUTE_KITS } from '../src/app/ui-kit.ts';
 import { FLUSH_ROUTES, isFlushRoute } from '../src/app/page-layout.ts';
 import {
   buildPlatformOptions,
+  buildProviderPlatformOptions,
   clampKeyPage,
   filterKeyRows,
   flattenKeySources,
@@ -21,6 +22,8 @@ import {
   normalizeKeyRateSource,
   orderToRateSort,
   parseRateSort,
+  PROVIDER_PLATFORM_LABELS,
+  providerPlatformLabel,
   rateSortToOrder,
   sortKeyRowsByRate,
 } from '../src/features/upstream/upstream-key-list.ts';
@@ -85,6 +88,7 @@ function row(overrides: Partial<UpstreamKeyRow> & { keyId: number }): UpstreamKe
     siteName: 'site',
     siteEnabled: true,
     platform: 'sub2api',
+    providerPlatform: '',
     modelCount: 0,
     rate: null,
     rateSource: 'unknown',
@@ -121,6 +125,7 @@ function makeSources(): KeySources {
                 modelCount: 4,
                 windowRate: 0.8,
                 windowRateSource: 'snapshot',
+                providerPlatform: 'deepseek',
               },
               {
                 id: 301,
@@ -130,6 +135,7 @@ function makeSources(): KeySources {
                 modelCount: 2,
                 windowRate: 1.2,
                 windowRateSource: 'manual',
+                providerPlatform: 'kimi',
               },
             ],
           },
@@ -146,6 +152,7 @@ function makeSources(): KeySources {
                 modelCount: 0,
                 windowRate: 0.5,
                 windowRateSource: 'log',
+                providerPlatform: 'anthropic',
               },
             ],
           },
@@ -170,6 +177,7 @@ function makeSources(): KeySources {
                 modelCount: 1,
                 windowRate: 0,
                 windowRateSource: 'log',
+                providerPlatform: 'openai',
               },
               {
                 id: 101,
@@ -179,6 +187,7 @@ function makeSources(): KeySources {
                 modelCount: 7,
                 windowRate: 1.2,
                 windowRateSource: 'effective',
+                providerPlatform: 'openai',
               },
               {
                 id: 102,
@@ -188,6 +197,7 @@ function makeSources(): KeySources {
                 modelCount: 0,
                 windowRate: null,
                 windowRateSource: 'unknown',
+                providerPlatform: '   ',
               },
             ],
           },
@@ -204,6 +214,7 @@ function makeSources(): KeySources {
                 modelCount: 3,
                 windowRate: 0.9,
                 windowRateSource: 'snapshot',
+                providerPlatform: 'minimax',
               },
             ],
           },
@@ -228,6 +239,7 @@ function makeSources(): KeySources {
                 modelCount: 5,
                 windowRate: 0.6,
                 windowRateSource: 'effective',
+                providerPlatform: 'gemini',
               },
             ],
           },
@@ -281,6 +293,7 @@ test('flattenKeySources walks every site, account and key and keeps unknown rate
     'keyName',
     'modelCount',
     'platform',
+    'providerPlatform',
     'rate',
     'rateSource',
     'siteEnabled',
@@ -288,6 +301,9 @@ test('flattenKeySources walks every site, account and key and keeps unknown rate
     'siteName',
   ]);
   assert.equal('hasKey' in rows[0], false);
+  assert.equal(rows.find((item) => item.keyId === 300)!.providerPlatform, 'deepseek');
+  assert.equal(rows.find((item) => item.keyId === 102)!.providerPlatform, '', 'blank provider platform is unknown');
+  assert.equal(rows.find((item) => item.keyId === 200)!.platform, 'sub2api', 'site access platform is kept');
 });
 
 test('flattenKeySources tolerates empty trees and turns non-finite or unknown rates into null/unknown', () => {
@@ -327,7 +343,7 @@ test('flattenKeySources tolerates empty trees and turns non-finite or unknown ra
               { id: 10, name: ' nan ', enabled: true, hasKey: false, modelCount: 2, windowRate: Number.NaN, windowRateSource: 'log' },
               { id: 11, name: 'inf', enabled: true, hasKey: false, modelCount: 0, windowRate: Number.POSITIVE_INFINITY, windowRateSource: 'manual' },
               { id: 12, name: 'neg-inf', enabled: false, hasKey: false, modelCount: 1, windowRate: Number.NEGATIVE_INFINITY, windowRateSource: 'snapshot' },
-              { id: 13, name: 'bogus-source', enabled: true, hasKey: false, modelCount: 1, windowRate: 0.75, windowRateSource: 'mystery' },
+              { id: 13, name: 'bogus-source', enabled: true, hasKey: false, modelCount: 1, windowRate: 0.75, windowRateSource: 'mystery', providerPlatform: '  openai  ' },
               { id: 14, name: 'empty-source', enabled: true, hasKey: false, modelCount: 1, windowRate: 0.5, windowRateSource: '' },
             ],
           },
@@ -348,6 +364,9 @@ test('flattenKeySources tolerates empty trees and turns non-finite or unknown ra
   assert.equal(rows[0].siteName, 'Edge', 'display names are trimmed');
   assert.equal(rows[0].accountName, 'acct');
   assert.equal(rows[0].platform, 'sub2api');
+  assert.equal(rows.find((item) => item.keyId === 13)!.providerPlatform, 'openai', 'provider platform is trimmed');
+  assert.equal(rows.find((item) => item.keyId === 14)!.providerPlatform, '', 'older payloads without the field stay unknown');
+  assert.equal(rows.find((item) => item.keyId === 10)!.providerPlatform, '');
   assert.equal(rows[0].keyName, 'nan');
 
   assert.equal(normalizeKeyRateSource(' LOG '), 'log');
@@ -375,6 +394,70 @@ test('buildPlatformOptions dedupes present platforms, drops blanks and sorts asc
   assert.deepEqual(buildPlatformOptions([]), []);
 });
 
+test('provider platform labels cover the Sub2API group platforms and pass unknown ids through raw', () => {
+  // D:\code\sub2api backend/internal/domain/platforms.go (display order + names)
+  // plus composite. Brands are not translated; the raw id stays the filter value.
+  assert.deepEqual(Object.entries(PROVIDER_PLATFORM_LABELS), [
+    ['anthropic', 'Anthropic'],
+    ['openai', 'OpenAI'],
+    ['openai_bps', 'OpenAI BPS'],
+    ['gemini', 'Gemini'],
+    ['antigravity', 'Antigravity'],
+    ['grok', 'Grok'],
+    ['kimi', 'Kimi'],
+    ['zhipu', 'Zhipu GLM'],
+    ['deepseek', 'DeepSeek'],
+    ['minimax', 'MiniMax'],
+    ['opencode_go', 'OpenCode'],
+    ['typesafe', 'TypeSafe / Jev'],
+    ['command_code', 'Command Code'],
+    ['cline', 'Cline'],
+    ['composite', 'Composite'],
+  ]);
+  for (const [id, label] of Object.entries(PROVIDER_PLATFORM_LABELS)) {
+    assert.equal(providerPlatformLabel(id), label);
+    assert.equal(providerPlatformLabel(`  ${id}  `), label, `${id} is trimmed`);
+  }
+  assert.equal(providerPlatformLabel('openai'), 'OpenAI');
+  assert.equal(providerPlatformLabel('deepseek'), 'DeepSeek');
+  assert.equal(providerPlatformLabel('kimi'), 'Kimi');
+  assert.equal(providerPlatformLabel('gemini'), 'Gemini');
+  assert.equal(providerPlatformLabel('minimax'), 'MiniMax');
+  assert.equal(providerPlatformLabel('acme_router'), 'acme_router', 'a future platform id is shown raw');
+  assert.equal(providerPlatformLabel('  acme_router  '), 'acme_router');
+  assert.equal(providerPlatformLabel(''), '');
+  assert.equal(providerPlatformLabel('   '), '');
+  assert.equal(providerPlatformLabel(null), '');
+  assert.equal(providerPlatformLabel(undefined), '');
+});
+
+test('buildProviderPlatformOptions lists only present providers, in Sub2API display order, unknown ids last', () => {
+  const rows = frozenRows();
+  assert.deepEqual(buildProviderPlatformOptions(rows), [
+    'anthropic',
+    'openai',
+    'gemini',
+    'kimi',
+    'deepseek',
+    'minimax',
+  ]);
+  assert.deepEqual(
+    buildProviderPlatformOptions([
+      row({ keyId: 1, providerPlatform: 'zeta' }),
+      row({ keyId: 2, providerPlatform: 'minimax' }),
+      row({ keyId: 3, providerPlatform: 'openai' }),
+      row({ keyId: 4, providerPlatform: '  ' }),
+      row({ keyId: 5, providerPlatform: 'acme_router' }),
+      row({ keyId: 6, providerPlatform: ' openai ' }),
+      row({ keyId: 7, providerPlatform: 'composite' }),
+      row({ keyId: 8, providerPlatform: 'Alpha_Vendor' }),
+    ]),
+    ['openai', 'minimax', 'composite', 'acme_router', 'Alpha_Vendor', 'zeta'],
+  );
+  assert.deepEqual(buildProviderPlatformOptions([]), []);
+  assert.deepEqual(buildProviderPlatformOptions([row({ keyId: 1, providerPlatform: '' })]), []);
+});
+
 test('filterKeyRows matches names, numeric IDs and platform case-insensitively with trimmed input', () => {
   const rows = frozenRows();
   assert.deepEqual(ids(filterKeyRows(rows, { q: 'ALPHA' })), [100, 101, 102, 110]);
@@ -386,6 +469,13 @@ test('filterKeyRows matches names, numeric IDs and platform case-insensitively w
   assert.deepEqual(ids(filterKeyRows(rows, { q: '30' })), [300, 301]);
   assert.deepEqual(ids(filterKeyRows(rows, { q: 'sub2api' })), [100, 101, 102, 110, 200]);
   assert.deepEqual(ids(filterKeyRows(rows, { q: 'new-api' })), [300, 301, 310]);
+  // The AI provider platform participates through both its raw id and its display label.
+  assert.deepEqual(ids(filterKeyRows(rows, { q: 'openai' })), [100, 101]);
+  assert.deepEqual(ids(filterKeyRows(rows, { q: 'DeepSeek' })), [300]);
+  assert.deepEqual(ids(filterKeyRows(rows, { q: 'minimax' })), [110]);
+  assert.deepEqual(ids(filterKeyRows(rows, { q: 'KIMI' })), [301]);
+  assert.deepEqual(ids(filterKeyRows(rows, { q: 'gemini' })), [200]);
+  assert.deepEqual(ids(filterKeyRows(rows, { q: 'anthropic' })), [310]);
   assert.deepEqual(ids(filterKeyRows(rows, { q: 'no-such-key' })), []);
   assert.deepEqual(ids(filterKeyRows(rows, { q: '   ' })), ids(rows), 'whitespace-only keyword does not filter');
   assert.deepEqual(ids(filterKeyRows(rows, { q: '' })), ids(rows));
@@ -415,6 +505,50 @@ test('filterKeyRows applies platform and keyword together and never mutates its 
   assert.equal(hasActiveKeyFilters({ q: '   ', platform: '  ' }), false);
   assert.equal(hasActiveKeyFilters({ q: ' alpha ' }), true);
   assert.equal(hasActiveKeyFilters({ platform: 'sub2api' }), true);
+  assert.equal(hasActiveKeyFilters({ providerPlatform: 'openai' }), true);
+  assert.equal(hasActiveKeyFilters({ providerPlatform: '   ' }), false);
+});
+
+test('filterKeyRows filters by AI provider platform, alone and combined with access platform and keyword', () => {
+  const rows = frozenRows();
+  const before = ids(rows);
+
+  assert.deepEqual(ids(filterKeyRows(rows, { providerPlatform: 'openai' })), [100, 101]);
+  assert.deepEqual(ids(filterKeyRows(rows, { providerPlatform: 'anthropic' })), [310]);
+  assert.deepEqual(ids(filterKeyRows(rows, { providerPlatform: 'gemini' })), [200]);
+  assert.deepEqual(ids(filterKeyRows(rows, { providerPlatform: 'kimi' })), [301]);
+  assert.deepEqual(ids(filterKeyRows(rows, { providerPlatform: 'deepseek' })), [300]);
+  assert.deepEqual(ids(filterKeyRows(rows, { providerPlatform: 'minimax' })), [110]);
+  assert.deepEqual(ids(filterKeyRows(rows, { providerPlatform: 'composite' })), []);
+  assert.deepEqual(ids(filterKeyRows(rows, { providerPlatform: '  ' })), ids(rows), 'blank provider clears the filter');
+  assert.deepEqual(ids(filterKeyRows(rows, { providerPlatform: null })), ids(rows));
+
+  // Unknown provider rows (102) never match a named provider filter and are not
+  // guessed from the model name, key name or site access platform.
+  assert.deepEqual(ids(filterKeyRows(rows, { providerPlatform: 'unknown' })), []);
+  assert.equal(ids(filterKeyRows(rows, { providerPlatform: 'openai' })).includes(102), false);
+
+  // Every active condition must hold (intersection, not union).
+  assert.deepEqual(ids(filterKeyRows(rows, { platform: 'sub2api', providerPlatform: 'openai' })), [100, 101]);
+  assert.deepEqual(ids(filterKeyRows(rows, { platform: 'new-api', providerPlatform: 'deepseek' })), [300]);
+  assert.deepEqual(ids(filterKeyRows(rows, { platform: 'sub2api', providerPlatform: 'deepseek' })), []);
+  assert.deepEqual(ids(filterKeyRows(rows, { providerPlatform: 'kimi', q: 'beta' })), [301]);
+  assert.deepEqual(ids(filterKeyRows(rows, { providerPlatform: 'openai', q: '101' })), [101]);
+  assert.deepEqual(ids(filterKeyRows(rows, { providerPlatform: 'openai', q: 'gamma' })), []);
+  assert.deepEqual(
+    ids(filterKeyRows(rows, { platform: 'sub2api', providerPlatform: 'openai', q: 'alpha' })),
+    [100, 101],
+  );
+
+  // Filtering never reorders or mutates the source rows.
+  assert.deepEqual(ids(rows), before);
+  const filtered = filterKeyRows(rows, { providerPlatform: 'gemini' });
+  assert.notEqual(filtered, rows);
+  assert.deepEqual(ids(sortKeyRowsByRate(filtered, 'desc')), [200]);
+  assert.deepEqual(
+    ids(sortKeyRowsByRate(filterKeyRows(rows, { providerPlatform: 'openai' }), 'desc')),
+    [101, 100],
+  );
 });
 
 test('sortKeyRowsByRate keeps unknown rates last in both directions and keeps the default order for ties', () => {
@@ -482,6 +616,14 @@ test('the rate sort runs on the filtered list and keeps working across filters',
   assert.deepEqual(
     ids(sortKeyRowsByRate(filterKeyRows(rows, { platform: 'new-api' }), 'desc')),
     [301, 300, 310],
+  );
+  assert.deepEqual(
+    ids(sortKeyRowsByRate(filterKeyRows(rows, { providerPlatform: 'openai' }), 'asc')),
+    [100, 101],
+  );
+  assert.deepEqual(
+    ids(sortKeyRowsByRate(filterKeyRows(rows, { providerPlatform: 'openai' }), 'desc')),
+    [101, 100],
   );
 });
 
@@ -673,7 +815,7 @@ test('the page reads only the cached key-sources query and exposes no write or c
   }
 });
 
-test('the page renders the compact hero, four-cell strip, single panel and seven-column table', () => {
+test('the page renders the compact hero, four-cell strip, single panel and eight-column table', () => {
   const page = source('features/upstream/UpstreamKeysPage.tsx');
   for (const token of [
     'mh-dp-page mh-us-page mh-uk-page',
@@ -689,12 +831,17 @@ test('the page renders the compact hero, four-cell strip, single panel and seven
     'mh-uk-panel',
     'mh-uk-toolbar',
     'mh-uk-search',
+    'mh-uk-filter',
+    'mh-uk-filter-label',
     'mh-uk-platform-select',
+    'mh-uk-provider-select',
     'mh-uk-showcount',
     'mh-uk-table-wrap',
     'mh-uk-table',
     'mh-us-pager mh-uk-pager',
     'mh-us-platform-tag',
+    'mh-uk-provider-tag',
+    'providerPlatformLabel',
     'mh-dp-numeric',
     'mh-us-dash',
     'DASH',
@@ -717,6 +864,7 @@ test('the page renders the compact hero, four-cell strip, single panel and seven
     't(\'table.account\')',
     't(\'table.site\')',
     't(\'table.platform\')',
+    't(\'table.providerPlatform\')',
     't(\'common:field.status\')',
     't(\'table.modelCount\')',
     't(\'table.rate\')',
@@ -725,7 +873,11 @@ test('the page renders the compact hero, four-cell strip, single panel and seven
     't(\'toolbar.searchLabel\')',
     't(\'toolbar.searchPlaceholder\')',
     't(\'toolbar.platformAria\')',
+    't(\'toolbar.sitePlatformLabel\')',
     't(\'toolbar.allPlatforms\')',
+    't(\'toolbar.providerPlatformLabel\')',
+    't(\'toolbar.providerAria\')',
+    't(\'toolbar.allProviders\')',
     't(\'toolbar.showCount\'',
     't(\'pager.label\')',
     't(\'pager.range\'',
@@ -743,13 +895,16 @@ test('the page renders the compact hero, four-cell strip, single panel and seven
   assert.ok(page.includes('const availableCount = useMemo(() => rows.filter(isKeyAvailable).length, [rows]);'));
   assert.ok(page.includes('rows.filter((row) => row.rate !== null)'));
   assert.ok(page.includes('const platformChoices = useMemo(() => buildPlatformOptions(rows), [rows]);'));
+  assert.ok(page.includes('const providerChoices = useMemo(() => buildProviderPlatformOptions(rows), [rows]);'));
+  assert.equal((page.match(/<Select<string>/g) ?? []).length, 2, 'one select for each platform dimension');
 
-  // Seven column header entries in the agreed order.
+  // Eight column header entries in the agreed order.
   const headerOrder = [
     "title: t('table.key')",
     "title: t('table.account')",
     "title: t('table.site')",
     "title: t('table.platform')",
+    "title: t('table.providerPlatform')",
     "title: t('common:field.status')",
     "title: t('table.modelCount')",
     "title: t('table.rate')",
@@ -821,30 +976,47 @@ test('the rate column is controlled, comparator-free and always sorts unknown ra
   // The pure function orders the filtered rows, and the page feeds that order
   // to the table (no antd comparator, no unsorted dataSource).
   assert.ok(page.includes('sortKeyRowsByRate(filteredRows, rateSort)'));
-  assert.ok(page.indexOf('filterKeyRows(rows, { q: committedSearch, platform: platformFilter })') < page.indexOf('sortKeyRowsByRate(filteredRows, rateSort)'));
+  assert.ok(
+    page.indexOf(
+      'filterKeyRows(rows, {\n        q: committedSearch,\n        platform: platformFilter,\n        providerPlatform: providerPlatformFilter,\n      })',
+    ) < page.indexOf('sortKeyRowsByRate(filteredRows, rateSort)'),
+  );
   assert.ok(page.includes('dataSource={pageRows}'));
   assert.equal(page.includes('dataSource={orderedRows}'), false);
   assert.ok(page.includes('const pageRows = orderedRows.slice('));
-  assert.ok(page.includes('scroll={{ x: 1076, y: tableBodyHeight > 0 ? tableBodyHeight : undefined }}'));
+  assert.ok(page.includes('scroll={{ x: 1140, y: tableBodyHeight > 0 ? tableBodyHeight : undefined }}'));
   assert.ok(page.includes('new ResizeObserver(measure)'));
 });
 
-test('search, platform and rate sort are URL state with a debounce, page reset and filter-preserving clear', () => {
+test('search, both platform filters and rate sort are URL state with a debounce, page reset and filter-preserving clear', () => {
   const page = source('features/upstream/UpstreamKeysPage.tsx');
   assert.ok(page.includes("searchParams.get('q')"));
   assert.ok(page.includes("searchParams.get('platform')"));
+  assert.ok(page.includes("searchParams.get('providerPlatform')"));
   assert.ok(page.includes("searchParams.get('rateSort')"));
   assert.ok(page.includes('const ALL_PLATFORMS = \'all\';'));
   assert.ok(page.includes('value={platformFilter ?? ALL_PLATFORMS}'));
   assert.ok(page.includes('onChange={(value) => applyParams({ platform: value === ALL_PLATFORMS ? null : value })}'));
+  assert.ok(page.includes('value={providerPlatformFilter ?? ALL_PLATFORMS}'));
+  assert.ok(page.includes('applyParams({ providerPlatform: value === ALL_PLATFORMS ? null : value })'));
+  assert.ok(
+    page.includes("rawProviderPlatform && rawProviderPlatform !== ALL_PLATFORMS ? rawProviderPlatform : null"),
+    'URL value "all" is the same as no provider filter',
+  );
   assert.ok(page.includes('if (searchDraft === \'\') next.delete(\'q\');'));
   assert.ok(page.includes('else next.set(\'q\', searchDraft);'));
   assert.ok(page.includes('}, 300);'), 'search is debounced by 300ms');
   assert.ok(page.includes('t(\'common:action.clearFilters\')'));
-  assert.ok(page.includes('applyParams({ q: null, platform: null })'));
+  assert.ok(page.includes('applyParams({ q: null, platform: null, providerPlatform: null })'));
+  assert.equal(page.includes('applyParams({ q: null, platform: null })'), false, 'clearing also removes the provider filter');
   assert.equal(page.includes('applyParams({ q: null, platform: null, rateSort: null })'), false, 'clearing filters keeps the rate sort');
+  assert.equal(page.includes('providerPlatform: null, rateSort: null'), false, 'clearing filters keeps the rate sort');
 
   assert.ok(page.includes('const filterSignature = '));
+  assert.ok(
+    page.includes("const filterSignature = `${keyword}\\u0000${platformFilter ?? ''}\\u0000${providerPlatformFilter ?? ''}\\u0000${rateSort ?? ''}`;"),
+    'a provider filter change resets to page 1 through the same signature',
+  );
   assert.ok(page.includes('const filterChanged = lastFilterSignature.current !== filterSignature;'));
   assert.ok(page.includes('nextKeyPageAfterChange({'));
   assert.ok(page.includes('}, [filterSignature, orderedRows.length]);'));
@@ -862,7 +1034,8 @@ test('search, platform and rate sort are URL state with a debounce, page reset a
   assert.ok(page.includes('{orderedRows.length > 0 ? ('), 'pager only renders with real results');
   assert.ok(page.includes('t(\'pager.range\''));
   assert.ok(page.includes('{hasFilters ? ('));
-  assert.ok(page.includes('hasActiveKeyFilters({ q: committedSearch, platform: platformFilter })'));
+  assert.ok(page.includes('hasActiveKeyFilters({'));
+  assert.ok(page.includes('providerPlatform: providerPlatformFilter,'));
   assert.ok(page.includes('visible: formatNumber(filteredRows.length, locale)'));
 });
 
@@ -927,10 +1100,14 @@ test('upstream key styles stay on semantic theme tokens and reuse the shared ups
     '.mh-uk-panel',
     '.mh-uk-toolbar',
     '.mh-uk-search',
+    '.mh-uk-filter',
+    '.mh-uk-filter-label',
     '.mh-uk-platform-select',
+    '.mh-uk-provider-select',
     '.mh-uk-table-wrap',
     '.mh-uk-table',
     '.mh-uk-entity',
+    '.mh-uk-provider-tag',
     '.mh-uk-status',
     '.mh-uk-status-dot',
     '.mh-uk-rate',
@@ -990,12 +1167,19 @@ test('upstream key copy carries the agreed wording in both languages', () => {
   assert.equal(zh.summary.total, 'Key 总数');
   assert.equal(zh.summary.available, '可用 Key');
   assert.equal(zh.summary.rateKnown, '已知倍率');
-  assert.equal(zh.summary.platforms, '平台');
+  assert.equal(zh.summary.platforms, '接入平台');
+  assert.ok(zh.summary.platformsHint.includes('AI 供应商平台'));
   assert.ok(zh.summary.availableHint.includes('启用链'));
   assert.ok(zh.summary.availableHint.includes('不代表模型、路由或健康'));
   assert.ok(zh.summary.rateKnownHint.includes('未知'));
-  assert.equal(zh.toolbar.allPlatforms, '全部平台');
+  assert.equal(zh.toolbar.sitePlatformLabel, '接入平台');
+  assert.equal(zh.toolbar.allPlatforms, '全部接入平台');
+  assert.equal(zh.toolbar.providerPlatformLabel, 'AI 供应商平台');
+  assert.equal(zh.toolbar.allProviders, '全部 AI 供应商平台');
+  assert.ok(zh.toolbar.platformAria.includes('接入平台'));
+  assert.ok(zh.toolbar.providerAria.includes('AI 供应商平台'));
   assert.ok(zh.toolbar.searchLabel.includes('搜索'));
+  assert.ok(zh.toolbar.searchLabel.includes('AI 供应商平台'));
   assert.ok(zh.toolbar.searchPlaceholder.includes('搜索'));
   assert.ok(zh.toolbar.showCount.includes('显示'));
   assert.ok(zh.toolbar.showCount.includes('{{visible}}'));
@@ -1005,7 +1189,8 @@ test('upstream key copy carries the agreed wording in both languages', () => {
   assert.equal(zh.table.key, 'Key');
   assert.equal(zh.table.account, '账号');
   assert.equal(zh.table.site, '站点');
-  assert.equal(zh.table.platform, '平台');
+  assert.equal(zh.table.platform, '接入平台');
+  assert.equal(zh.table.providerPlatform, 'AI 供应商平台');
   assert.equal(zh.table.modelCount, '模型数');
   assert.equal(zh.table.rate, '倍率');
   for (const part of ['默认', '升序', '降序', '倍率窗口', '未知', '最后', '站点 ID', '账号 ID', 'Key ID']) {
@@ -1045,6 +1230,13 @@ test('upstream key copy carries the agreed wording in both languages', () => {
   assert.ok(en.page.availableCount.includes('{{count}}'));
   assert.equal(en.table.rate, 'Rate');
   assert.equal(en.table.modelCount, 'Models');
+  assert.equal(en.table.platform, 'Access platform');
+  assert.equal(en.table.providerPlatform, 'AI provider');
+  assert.equal(en.toolbar.sitePlatformLabel, 'Access platform');
+  assert.equal(en.toolbar.providerPlatformLabel, 'AI provider');
+  assert.ok(en.toolbar.allProviders.includes('AI providers'));
+  assert.ok(en.toolbar.providerAria.includes('AI provider platform'));
+  assert.ok(en.summary.platformsHint.includes('AI-provider-platform'));
   assert.match(en.table.rateSortHint, /Unknown rates always sort last/);
   assert.match(en.table.rateSortHint, /rate window/i);
   assert.match(en.aria.sortHint, /rateSort/);

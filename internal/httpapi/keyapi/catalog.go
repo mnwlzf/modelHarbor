@@ -206,6 +206,9 @@ type keySourcesToken struct {
 	ModelCount       int      `json:"modelCount"`
 	WindowRate       *float64 `json:"windowRate"`
 	WindowRateSource string   `json:"windowRateSource"`
+	// ProviderPlatform 是这把 Key 所属上游分组的 AI 供应商平台原值（FR-DK-035/FR-UI-046）：
+	// 只从本地管理快照派生（openai、deepseek、kimi、gemini、minimax 等）；未知省略。
+	ProviderPlatform string `json:"providerPlatform,omitempty"`
 }
 
 type keySourcesAccount struct {
@@ -247,6 +250,14 @@ func (a *api) keySources(w http.ResponseWriter, r *http.Request) {
 	for _, account := range facts.Accounts {
 		accountsBySite[account.SiteID] = append(accountsBySite[account.SiteID], account)
 	}
+	// FR-DK-035：AI 供应商平台取各账号本地上游管理快照中所属分组的 platform，
+	// 只读本地库（一次批量查询、不联网、不写库）。读取或解码失败时降级为未知，
+	// 不拖垮来源树、也不按模型名或站点接入类型猜平台。
+	snapshots, snapErr := a.deps.Store.ManagementSnapshots(r.Context())
+	if snapErr != nil {
+		a.logError("key_sources_provider_platform", snapErr)
+		snapshots = nil
+	}
 	out := keySourcesResponse{Sites: make([]keySourcesSite, 0, len(facts.Sites))}
 	for _, site := range facts.Sites {
 		siteView := keySourcesSite{
@@ -268,6 +279,10 @@ func (a *api) keySources(w http.ResponseWriter, r *http.Request) {
 			for _, tokenID := range tokensByAccount[account.ID] {
 				token, _ := facts.Token(tokenID)
 				rate, source := facts.WindowRate(tokenID)
+				providerPlatform := ""
+				if snapshot := snapshots[account.ID]; snapshot != nil {
+					providerPlatform = snapshot.ProviderPlatform(token.Token.UpstreamID, tokenID)
+				}
 				accountView.Tokens = append(accountView.Tokens, keySourcesToken{
 					ID:               tokenID,
 					Name:             token.Token.Name,
@@ -276,6 +291,7 @@ func (a *api) keySources(w http.ResponseWriter, r *http.Request) {
 					ModelCount:       facts.ModelCount(tokenID),
 					WindowRate:       rate,
 					WindowRateSource: source,
+					ProviderPlatform: providerPlatform,
 				})
 			}
 			siteView.Accounts = append(siteView.Accounts, accountView)
