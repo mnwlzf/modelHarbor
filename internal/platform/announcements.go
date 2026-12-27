@@ -13,8 +13,12 @@
 package platform
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
@@ -23,6 +27,10 @@ import (
 
 // announcementsPath 是 Sub2API 用户可见公告接口。
 const announcementsPath = "/api/v1/announcements"
+
+// ErrAnnouncementsUnsupported 表示上游返回 404/405，未提供用户公告端点。
+// FR-UP-044 旧版上游不支持用户公告时单独归类，不与读取失败或空公告混淆。
+var ErrAnnouncementsUnsupported = errors.New("Sub2API 用户公告接口不支持")
 
 // Sub2APIAnnouncement 是一条当前账号可见的公告（显式映射为 camelCase 响应字段）。
 type Sub2APIAnnouncement struct {
@@ -66,11 +74,24 @@ func FetchSub2APIAnnouncements(
 	if err != nil {
 		return nil, err
 	}
-	data, err := client.getData(ctx, announcementsPath, management, false)
+	status, raw, err := client.do(ctx, http.MethodGet, announcementsPath, management, nil)
 	if err != nil {
 		return nil, err
 	}
-	if len(data) == 0 || data[0] != '[' {
+	if status == http.StatusUnauthorized {
+		return nil, ErrManagementUnauthorized
+	}
+	if status == http.StatusNotFound || status == http.StatusMethodNotAllowed {
+		return nil, ErrAnnouncementsUnsupported
+	}
+	if status != http.StatusOK {
+		return nil, fmt.Errorf("Sub2API 管理接口返回 HTTP %d", status)
+	}
+	data, err := parseManagementData(raw)
+	if err != nil {
+		return nil, err
+	}
+	if bytes.Equal(data, []byte("null")) || len(data) == 0 || data[0] != '[' {
 		return nil, errManagementInvalidResponse
 	}
 	var wire []sub2APIAnnouncementWire
