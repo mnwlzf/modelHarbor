@@ -508,6 +508,16 @@
     },
     "borrowed": "借入",
     "own": "自有",
-    "footnote": "口径：已用 = 自用 + 借出；自留 = 到期续期自留 + 首探预留；可借 = 基础额度 − 已用 − 自留（不小于 0）。互借仅限同站点、仅当前这一轮；失败重试不借。"
+    "footnote": "口径：已用 = 自用 + 借出；自留 = 到期续期自留 + 首探预留；可借 = 基础额度 − 已用 − 自留（不小于 0）。互借仅限同站点、仅当前这一轮；失败重试不借。",
+    "suggestionsTitle": "额度调整建议（仅建议）",
+    "suggestionsCount": "{{count}} 条",
+    "suggestionsUnknown": "旧服务端快照没有额度建议字段；未知不等于没有建议，也不自动调整。",
+    "suggestionsEmpty": "当前没有额度调整建议。",
+    "suggestions": {
+      "increase": "建议每小时额度 {{current}} → {{suggested}}（+一档）",
+      "decrease": "建议每小时额度 {{current}} → {{suggested}}（上游错误保护）",
+      "pressure": "已用 {{used}} · 到期续期自留 {{reserved}} · 首探预留 {{first}} · 占用 {{percent}}%"
+    },
+    "suggestionsFoot": "仅供管理员评估：系统不会自动修改额度。确认后请到「全局设置 › 探测策略 › 账号预算」手工保存；每日花费硬顶尚未实现。"
   }
 }

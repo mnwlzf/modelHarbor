@@ -209,6 +209,43 @@ export function ProbeBudgetDrawer({ open, onClose, budget, locale, timeZone }: P
               )}
             </section>
 
+            <section className="mh-budget-section" aria-labelledby="mh-budget-suggestions-title">
+              <div className="mh-budget-section-head">
+                <h3 id="mh-budget-suggestions-title">{tr('probeBudget.suggestionsTitle')}</h3>
+                {budget?.suggestions ? (
+                  <span>{tr('probeBudget.suggestionsCount', { count: formatNumber(budget.suggestions.length, locale) })}</span>
+                ) : null}
+              </div>
+              {!budget?.suggestions ? (
+                <Alert type="warning" showIcon message={tr('probeBudget.suggestionsUnknown')} />
+              ) : budget.suggestions.length === 0 ? (
+                <p className="mh-budget-none">{tr('probeBudget.suggestionsEmpty')}</p>
+              ) : (
+                <ul className="mh-budget-suggestions">
+                  {budget.suggestions.map((item) => (
+                    <li key={item.id}>
+                      <b>{item.accountName}</b>
+                      <span>
+                        {tr(item.kind === 'account_budget_increase' ? 'probeBudget.suggestions.increase' : 'probeBudget.suggestions.decrease', {
+                          current: formatNumber(item.currentValue, locale),
+                          suggested: formatNumber(item.suggestedValue, locale),
+                        })}
+                      </span>
+                      <em>
+                        {tr('probeBudget.suggestions.pressure', {
+                          used: formatNumber(item.usedOwnHour, locale),
+                          reserved: formatNumber(item.reservedHour, locale),
+                          first: formatNumber(item.firstReservedHour, locale),
+                          percent: formatNumber(item.pressurePercent, locale),
+                        })}
+                      </em>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p className="mh-budget-foot">{tr('probeBudget.suggestionsFoot')}</p>
+            </section>
+
             <section className="mh-budget-section" aria-labelledby="mh-budget-entries-title">
               <div className="mh-budget-section-head">
                 <h3 id="mh-budget-entries-title">{tr('probeBudget.entriesTitle')}</h3>

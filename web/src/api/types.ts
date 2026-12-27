@@ -980,9 +980,27 @@ export interface ProbeBudgetEntry {
   borrowed: boolean;
 }
 
+export interface ProbeBudgetSuggestion {
+  id: string;
+  kind: 'account_budget_increase' | 'account_budget_decrease' | string;
+  siteId: number;
+  accountId: number;
+  accountName: string;
+  field: string;
+  currentValue: number;
+  suggestedValue: number;
+  reason: string;
+  usedOwnHour: number;
+  reservedHour: number;
+  firstReservedHour: number;
+  pressurePercent: number;
+}
+
 export interface ProbeBudgetSnapshot {
   accounts: ProbeBudgetAccount[];
   entries: ProbeBudgetEntry[];
+  /** FR-POOL-050 / GAP-67: advisory only; absent on old servers means unknown. */
+  suggestions?: ProbeBudgetSuggestion[];
   generatedAt: string;
 }
 

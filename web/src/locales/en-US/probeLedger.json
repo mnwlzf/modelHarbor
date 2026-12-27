@@ -508,6 +508,16 @@
     },
     "borrowed": "Borrowed",
     "own": "Own",
-    "footnote": "Definitions: used = own use + lent; reserve = due-renewal reserve + first-probe reserve; lendable = base budget − used − reserve (not below 0). Lending is same-site and this-round only; failed retries never borrow."
+    "footnote": "Definitions: used = own use + lent; reserve = due-renewal reserve + first-probe reserve; lendable = base budget − used − reserve (not below 0). Lending is same-site and this-round only; failed retries never borrow.",
+    "suggestionsTitle": "Quota suggestions (advisory only)",
+    "suggestionsCount": "{{count}} items",
+    "suggestionsUnknown": "This older server snapshot has no suggestion field; unknown is not the same as no suggestions, and nothing is auto-adjusted.",
+    "suggestionsEmpty": "No quota adjustment suggestions right now.",
+    "suggestions": {
+      "increase": "Suggest hourly quota {{current}} → {{suggested}} (+one step)",
+      "decrease": "Suggest hourly quota {{current}} → {{suggested}} (upstream-error guard)",
+      "pressure": "used {{used}} · due-renewal reserve {{reserved}} · first-probe reserve {{first}} · pressure {{percent}}%"
+    },
+    "suggestionsFoot": "For administrator review only: quotas are never changed automatically. Confirm manually in Global settings › Probe strategy › Account budget; the daily spend hard cap is not implemented yet."
   }
 }

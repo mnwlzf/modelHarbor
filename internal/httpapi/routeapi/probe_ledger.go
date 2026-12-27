@@ -104,6 +104,8 @@ type probeLedgerProbeBudget struct {
 	GeneratedAt time.Time                            `json:"generatedAt"`
 	Accounts    []persistence.ProbeBudgetAccountView `json:"accounts"`
 	Entries     []persistence.ProbeBudgetEntryView   `json:"entries"`
+	// FR-POOL-050 / GAP-67: advisory only; applying requires an explicit admin PUT.
+	Suggestions []modelpool.ProbeBudgetSuggestion `json:"suggestions"`
 }
 
 // probeLedgerResponse 是 GET /api/v1/admin/probe-flow/ledger 的完整响应。
@@ -221,6 +223,7 @@ func (d Deps) handleProbeFlowLedger(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, domain.CodeStorageError, "读取探测借账观测失败")
 		return
 	}
+	budgetSuggestions := modelpool.BuildProbeBudgetSuggestions(now, settings, budgetAccounts, backoffs, gates)
 
 	// 所有数组显式初始化为非 nil 空切片，保证 JSON 输出 [] 而非 null。
 	resp := probeLedgerResponse{
@@ -242,6 +245,7 @@ func (d Deps) handleProbeFlowLedger(w http.ResponseWriter, r *http.Request) {
 			GeneratedAt: now,
 			Accounts:    make([]persistence.ProbeBudgetAccountView, 0, len(budgetAccounts)),
 			Entries:     make([]persistence.ProbeBudgetEntryView, 0, len(budgetEntries)),
+			Suggestions: budgetSuggestions,
 		},
 	}
 	resp.Probes = append(resp.Probes, probes...)
