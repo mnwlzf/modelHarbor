@@ -230,5 +230,40 @@
   "switchView": {
     "ledger": "账单明细",
     "analysis": "多维分析"
+  },
+  "hit": {
+    "title": "缓存命中率趋势",
+    "hint": "逐级下钻：站点 → 账号下的分发 Key → 所选 Key 下的模型。",
+    "level": {
+      "site": "站点",
+      "account": "账号",
+      "key": "分发 Key",
+      "model": "模型"
+    },
+    "pathLabel": "命中率下钻路径",
+    "allSites": "全部站点",
+    "basisLabel": "折线分组",
+    "hours": "{{count}} 个业务小时",
+    "days": "{{count}} 个业务日",
+    "seriesCount": "{{count}} 条序列",
+    "comparing": "已选 {{count}} 条序列",
+    "apply": "按此路径筛选整页",
+    "noRows": "此下钻范围内没有已对账小时记录。",
+    "noHours": "当前时间粒度下没有可计算命中率的数据。",
+    "basisNote": "按所选时期的提示侧 token 汇总计算，不计算各时段命中率的简单平均。",
+    "groupNote": "每个业务时段一条命中率数据点，不同对象各占一条折线。",
+    "modelNote": "每个模型仅用自身的已对账提示侧用量；没有该模型数据或分母为零时显示 —。",
+    "seriesLabel": "图例与下钻对象",
+    "drillHint": "查看其下级对象",
+    "drillAria": "查看 {{name}} 下的{{next}}",
+    "compareHint": "点击图例单选或继续选择其他序列；再次点击取消选择。",
+    "seriesAria": "{{label}}，{{color}}色序列，切换对比",
+    "pageHint": "点击对象继续下钻；多条折线可用图例单选对比，点击数据点查看明细。",
+    "reset": "重置选择",
+    "pageOf": "{{from}}–{{to}} / 共 {{total}} 条",
+    "previous": "上一页",
+    "next": "下一页",
+    "noRowsNote": "可在上方路径返回上级范围。",
+    "note": "仅统计已对账账单的提示侧用量；缓存读 ÷（输入 + 缓存读 + 缓存写），缺失点保持断线。"
   }
 }

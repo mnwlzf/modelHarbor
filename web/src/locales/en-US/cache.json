@@ -230,5 +230,40 @@
   "switchView": {
     "ledger": "Billing details",
     "analysis": "Multidimensional analysis"
+  },
+  "hit": {
+    "title": "Cache hit-rate trends",
+    "hint": "Drill down: site → distribution keys under an account → models under the selected key.",
+    "level": {
+      "site": "Sites",
+      "account": "Accounts",
+      "key": "Distribution keys",
+      "model": "Models"
+    },
+    "pathLabel": "Hit-rate drill path",
+    "allSites": "All sites",
+    "basisLabel": "Lines split by",
+    "hours": "{{count}} business hours",
+    "days": "{{count}} business days",
+    "seriesCount": "{{count}} series",
+    "comparing": "{{count}} series selected",
+    "apply": "Filter the page by this path",
+    "noRows": "No reconciled hourly rows in this drill-down.",
+    "noHours": "No data for a hit rate at this time granularity.",
+    "basisNote": "Prompt-side tokens are summed over the selected period; this is not a simple average of period rates.",
+    "groupNote": "Each business bucket has one hit-rate sample per series.",
+    "modelNote": "Each model uses only its own reconciled prompt-side usage; missing models and zero denominators show —.",
+    "seriesLabel": "Legend and drill-down targets",
+    "drillHint": "Open its child objects",
+    "drillAria": "View {{next}} for {{name}}",
+    "compareHint": "Click a legend item to select one series, or add others; click again to remove it.",
+    "seriesAria": "{{label}}, series {{color}}, toggle comparison",
+    "pageHint": "Choose an object to drill down; select legend items to compare, and click a point for details.",
+    "reset": "Reset selection",
+    "pageOf": "{{from}}–{{to}} of {{total}}",
+    "previous": "Previous",
+    "next": "Next",
+    "noRowsNote": "Use the path above to return to a parent scope.",
+    "note": "Reconciled billing rows only; cache read ÷ (input + cache read + cache creation), with missing samples left as gaps."
   }
 }

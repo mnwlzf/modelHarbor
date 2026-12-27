@@ -1,0 +1,62 @@
+/* FR-UI-047: one responsive data view, using the console's light and dark semantic tokens. */
+.mh-hit {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 18px clamp(14px, 2vw, 22px);
+  border: 1px solid var(--mh-border-subtle);
+  border-radius: 20px;
+  background: var(--mh-bg-container);
+  color: var(--mh-text);
+}
+.mh-hit-head { display: flex; justify-content: space-between; align-items: start; flex-wrap: wrap; gap: 8px 16px; }
+.mh-hit-head > div { min-width: 0; flex: 1 1 290px; }
+.mh-hit h2 { margin: 0; font-size: 18px; font-weight: 650; line-height: 24px; }
+.mh-hit p { margin: 3px 0 0; font-size: 12px; color: var(--mh-text-secondary); }
+.mh-hit-route { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; font-size: 11px; color: var(--mh-text-secondary); }
+.mh-hit-route b { font-weight: 500; }
+.mh-hit-route .anticon { font-size: 9px; margin-inline-end: 5px; }
+.mh-hit-path { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; min-width: 0; }
+.mh-hit-path > span { display: flex; align-items: center; gap: 2px; min-width: 0; max-width: 100%; }
+.mh-hit-path > span > .anticon { color: var(--mh-text-tertiary); font-size: 10px; }
+.mh-hit-path .ant-btn { height: auto; padding-inline: 6px; white-space: normal; text-align: start; }
+.mh-hit-path .ant-btn[aria-current='location'] { background: var(--mh-bg-sunken); font-weight: 650; }
+.mh-hit-path small { margin-inline-start: 3px; color: var(--mh-text-secondary); font-weight: 400; }
+.mh-hit-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; min-height: 24px; font-size: 12px; color: var(--mh-text-secondary); }
+.mh-hit-summary strong { color: var(--mh-text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.mh-hit-summary .ant-btn { height: auto; padding-inline: 0; margin-inline-start: auto; }
+.mh-hit-plot { min-width: 0; }
+.mh-hit-plot .mh-cache-charts { grid-template-columns: minmax(0, 1fr); }
+.mh-hit-plot .mh-cache-chart { padding: 12px 0 6px; background: transparent; box-shadow: none; border: 0; border-radius: 0; }
+.mh-hit-plot .mh-cache-chart > header { display: none; }
+.mh-hit-plot .mh-cache-legend { margin-block: 0 6px; font-size: 11px; }
+.mh-hit-plot .mh-cache-legend .ant-btn { max-width: calc(50% - 8px); }
+.mh-hit-plot .mh-cache-series { max-width: 100%; }
+.mh-hit-plot .mh-cache-series span { max-width: clamp(60px, 15vw, 235px); }
+.mh-hit-plot .mh-cache-series b { font-size: 12px; }
+.mh-hit-plot .mh-cache-plot { min-height: 222px; }
+.mh-hit-plot svg { height: 212px; }
+.mh-hit-plot svg text { font-size: 11px; }
+.mh-hit-plot .mh-cache-anchor { top: 52%; }
+.mh-hit-basis { min-height: 18px; }
+.mh-hit-series { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.mh-hit-item { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; padding: 4px 7px; border: 1px solid var(--mh-border-subtle); border-radius: 8px; background: var(--mh-bg-container); cursor: pointer; color: var(--mh-text); font-size: 12px; }
+.mh-hit-item:hover, .mh-hit-item:focus-visible { border-color: var(--mh-brand); }
+.mh-hit-item[aria-pressed='true'] { background: var(--mh-bg-sunken); }
+.mh-hit-item[aria-pressed='false'] { opacity: 0.68; }
+.mh-hit-item > i { flex: none; height: 7px; width: 7px; border-radius: 50%; }
+.mh-hit-item > span { max-width: clamp(120px, 27vw, 330px); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mh-hit-item b { flex: none; color: var(--mh-text-secondary); font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.mh-hit-item[data-visible='true'] b { color: var(--mh-text); }
+.mh-hit-item .anticon { color: var(--mh-text-tertiary); font-size: 9px; }
+.mh-hit-footer { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-height: 24px; font-size: 12px; color: var(--mh-text-secondary); }
+.mh-hit-pager { display: inline-flex; align-items: center; gap: 8px; margin-inline-start: auto; font-size: 11px; font-variant-numeric: tabular-nums; }
+.mh-hit-empty { padding-block: 10px; }
+.mh-hit .mh-hit-note { font-size: 11px; color: var(--mh-text-secondary); margin: 0; }
+@container (max-width: 620px) {
+  .mh-hit { border-radius: 16px; }
+  .mh-hit-route { display: none; }
+  .mh-hit-series { gap: 6px; }
+  .mh-hit-footer { align-items: start; }
+}

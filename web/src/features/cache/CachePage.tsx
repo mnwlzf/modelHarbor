@@ -1,6 +1,6 @@
-import { analysisLabels, metricsLabels, dimensionLabels } from './cache-labels';
+import { analysisLabels, dimensionLabels, metricsLabels } from './cache-labels';
 import { useCacheTranslation } from './cache-labels';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import CacheLedger from './CacheLedger';
 import { useTranslation } from 'react-i18next';
@@ -22,7 +22,9 @@ import { buildCostComparisonLink } from '../cost/report-range';
 import { ReportError } from '../cost/report-parts';
 import ReportFilterToolbar from '../pricing/ReportFilterToolbar';
 import { CacheCharts, type CacheChartSpec } from './CacheCharts';
+import { CacheHitTrends } from './CacheHitTrends';
 import { CacheExplore } from './CacheExplore';
+import { cacheHitLevels, type CacheHitMode, type CacheHitSelection } from './cache-hit-trends';
 import {
   cacheFormat,
   cacheHourKey,
@@ -94,6 +96,16 @@ function CacheAnalysis() {
   const query = { ...controller.query, includeHours: true };
   const report = useQuery({ queryKey: ['cache', 'report', query], queryFn: () => api.cache(query) });
   const hours = report.data?.hours ?? [];
+  const [hitSelection, setHitSelection] = useState<CacheHitSelection>(() => Object.fromEntries(
+    ([['site', 'SiteId'], ['account', 'AccountId'], ['key', 'KeyId']] as const).flatMap(([level, param]) => {
+      const value = Number(controller.getExtra(param) ?? NaN);
+      return Number.isInteger(value) && value > 0 ? [[level, { dim: level, value, label: '—' }]] : [];
+    }),
+  ) as CacheHitSelection);
+  const updateSelection = (next: CacheHitSelection) => controller.setMany(Object.fromEntries(cacheHitLevels.map((level) => [
+    `${level[0].toUpperCase()}${level.slice(1)}Id`,
+    next[level] ? String(next[level].value) : undefined,
+  ])), false);
   const apply = (parts: CachePart[]) => {
     const params: Record<string, string> = {};
     for (const { dim, value } of parts) {
@@ -152,10 +164,14 @@ function CacheAnalysis() {
       {report.isLoading && <Skeleton active paragraph={{ rows: 10 }} />}
       {report.data && (
         <Dashboard
-          key={JSON.stringify(query)}
           report={report.data}
           zone={controller.timeZone}
           onFilter={apply}
+          selection={hitSelection}
+          onSelection={(next) => {
+            setHitSelection(next);
+            updateSelection(next);
+          }}
         />
       )}
     </div>
@@ -165,15 +181,20 @@ function Dashboard({
   report,
   zone,
   onFilter,
+  selection,
+  onSelection,
 }: {
   report: CacheReport;
   zone: string;
   onFilter: (parts: CachePart[]) => void;
+  selection: CacheHitSelection;
+  onSelection: (selection: CacheHitSelection) => void;
 }) {
   const { t, i18n } = useCacheTranslation();
+  const [hitFilter, setHitFilter] = useState(0);
   const locale = i18n.resolvedLanguage?.startsWith('en') ? 'en-US' : 'zh-CN';
   const { totals: s, hours = [] } = report;
-  const [grain, setGrain] = useState(
+  const [grain, setGrain] = useState<CacheHitMode>(
     report.days.length > 7 || !hours.some((r) => r.matched + r.unpriced > 0)
       ? hours.length && report.days.length <= 7
         ? 'continuous'
@@ -188,7 +209,8 @@ function Dashboard({
   };
   const f = (k: CacheMetric, a = s) => cacheFormat(a, k, locale);
   const label = (k: CacheMetric) => t(metricsLabels[k]);
-  const axis = useMemo(() => {
+  // FR-UI-047: every bucket follows the report's business-day window.
+  const axis = (() => {
     if (grain === 'daily') return report.days.map((r) => r.day);
     const active = [
       ...new Set(hours.filter((r) => grain !== 'active' || r.matched + r.unpriced > 0).map(cacheHourKey)),
@@ -197,14 +219,11 @@ function Dashboard({
     return report.days
       .flatMap((d) => Array.from({ length: 24 }, (_, i) => `${d.day}T${String(i).padStart(2, '0')}`))
       .filter((k) => k >= active[0] && k <= active[active.length - 1]);
-  }, [grain, report.days, hours]);
-  const timeline = useMemo(
-    () =>
-      grain === 'daily'
-        ? report.days.map((r) => (r.matched + r.pending + r.unknown + r.unpriced ? r : null))
-        : cacheTimeline(hours, axis),
-    [grain, report.days, hours, axis],
-  );
+  })();
+  const timeline = (() =>
+    grain === 'daily'
+      ? report.days.map((r) => (r.matched + r.pending + r.unknown + r.unpriced ? r : null))
+      : cacheTimeline(hours, axis))();
   const charts: CacheChartSpec[] = trends.map(([id, unit, keys, colors]) => ({
     id,
     title: t(analysisLabels[id]),
@@ -300,6 +319,17 @@ function Dashboard({
         />
       </Flex>
       <small>{t(grain === 'active' ? 'analysis.gaps' : 'analysis.hover')}</small>
+      <CacheHitTrends
+        key={hitFilter}
+        rows={hours}
+        days={report.days.map((day) => day.day)}
+        mode={grain}
+        selection={selection}
+        locale={locale}
+        onChange={onSelection}
+        onInspect={inspect}
+        onFilter={(parts) => { onFilter(parts); setHitFilter((count) => count + 1); }}
+      />
       <CacheCharts
         charts={charts}
         onInspect={(i) =>
