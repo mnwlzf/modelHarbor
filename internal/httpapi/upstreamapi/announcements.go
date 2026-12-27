@@ -30,6 +30,9 @@ const announcementSourceConcurrency = 4
 // codeAnnouncementFetchFailed 是单个来源读取/解析失败的稳定码（MH-SPEC-10 §5.1）。
 const codeAnnouncementFetchFailed = "announcements_fetch_failed"
 
+// FR-UP-044 codeAnnouncementsUnsupported 表示上游版本未提供用户公告接口（404/405）。
+const codeAnnouncementsUnsupported = "announcements_unsupported"
+
 type announcementSourceResponse struct {
 	AccountID     int64                      `json:"accountId"`
 	AccountName   string                     `json:"accountName"`
@@ -232,6 +235,8 @@ func announcementSourceErrorCode(err error) string {
 		return domain.CodeSyncDisabled
 	case errors.Is(err, managementauth.ErrUnsupported):
 		return domain.CodeSyncUnsupported
+	case errors.Is(err, platform.ErrAnnouncementsUnsupported):
+		return codeAnnouncementsUnsupported
 	case errors.Is(err, managementauth.ErrReauthRequired),
 		errors.Is(err, platform.ErrManagementUnauthorized):
 		return domain.CodeReauthRequired
