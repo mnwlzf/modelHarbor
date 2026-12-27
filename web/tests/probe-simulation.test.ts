@@ -7,7 +7,12 @@ import {
   simulateProbeQueues,
   validatePriorityTargets,
 } from '../src/features/settings/probe-simulation.ts';
-import type { KeySources, ProbeFlowLedger, ProbeSettings } from '../src/api/types.ts';
+import type {
+  KeySources,
+  ProbeBudgetAccount,
+  ProbeFlowLedger,
+  ProbeSettings,
+} from '../src/api/types.ts';
 
 // FR-UI-043 / FR-POOL-047: the settings-tab projection is pure, deterministic and
 // grounded in one real ledger snapshot. These tests pin the worker rules it mirrors.
@@ -65,7 +70,12 @@ function keySources(): KeySources {
 function baseLedger(overrides: Partial<ProbeFlowLedger> = {}): ProbeFlowLedger {
   return {
     generatedAt: iso(AT),
-    settings: { ...PROBE_SETTING_DEFAULTS },
+    // Existing projections below pin the legacy shared-site fallback; v2 cases
+    // opt in explicitly with an accountBudget draft and a probeBudget snapshot.
+    settings: {
+      ...PROBE_SETTING_DEFAULTS,
+      accountBudget: { ...PROBE_SETTING_DEFAULTS.accountBudget, enabled: false },
+    },
     probes: [],
     firstQueue: [],
     traffic: [],
@@ -123,6 +133,7 @@ interface ActiveOpts {
   validUntil?: string;
   nextAt?: string;
   protocol?: string;
+  autoRetryPaused?: boolean;
 }
 
 function addActive(ledger: ProbeFlowLedger, opts: ActiveOpts) {
@@ -137,6 +148,7 @@ function addActive(ledger: ProbeFlowLedger, opts: ActiveOpts) {
     ...(opts.validUntil ? { validUntil: opts.validUntil } : {}),
     ...(opts.dueAt ? { dueAt: opts.dueAt } : {}),
     ...(opts.nextAt ? { nextAt: opts.nextAt } : {}),
+    ...(opts.autoRetryPaused ? { autoRetryPaused: true } : {}),
   });
 }
 
@@ -325,6 +337,40 @@ test('active-queue projection mirrors due, P0 vs recovery traffic, account, gate
     optimisticDrainMinutes: 0.25,
     conservativeDrainMinutes: 1,
   });
+});
+
+test('FR-POOL-053 / GAP-72: autoRetryPaused rows have their own bucket and are not due or merely not-due', () => {
+  const ledger = baseLedger({
+    siteProbeUsage: [
+      { siteId: 1, minuteUsed: 0, hourUsed: 0 },
+      { siteId: 2, minuteUsed: 0, hourUsed: 0 },
+    ],
+  });
+  addActive(ledger, {
+    tokenId: 101,
+    model: 'paused-retry',
+    status: 'failed',
+    failureClass: 'transport',
+    nextAt: iso(AT + HOUR),
+    autoRetryPaused: true,
+  });
+  addActive(ledger, {
+    tokenId: 101,
+    model: 'ordinary-wait',
+    status: 'retry',
+    failureClass: 'transport',
+    nextAt: iso(AT + HOUR),
+  });
+  const sim = simulateProbeQueues({ ledger, keySources: keySources() });
+  assert.equal(sim.active.retryPaused, 1);
+  assert.equal(sim.active.notDue, 1);
+  assert.equal(sim.active.due, 0);
+  assert.equal(sim.active.readyNow, 0);
+  assert.equal(sim.active.blockedByAccount, 0);
+  const site = sim.active.sites.find((row) => row.siteId === 1);
+  assert.equal(site?.retryPaused, 1);
+  assert.equal(site?.due, 0);
+  assert.equal(site?.readyNow, 0);
 });
 
 test('FR-POOL-048/049: draft class policy blocks image coverage; textHot is display-only and never blocks a due review', () => {
@@ -664,6 +710,234 @@ test('old snapshots without accountBudget/scheduling normalise to defaults; real
   assert.equal(merged.scheduling.staggerEnabled, false);
   assert.equal(merged.scheduling.priorityTargets, '34|m|responses');
   assert.equal(merged.scheduling.revisitSafetyMinutes, saved.scheduling.revisitSafetyMinutes);
+});
+
+function v2Settings(overrides: Partial<ProbeSettings['accountBudget']> = {}): ProbeSettings {
+  return {
+    ...PROBE_SETTING_DEFAULTS,
+    accountBudget: { ...PROBE_SETTING_DEFAULTS.accountBudget, enabled: true, ...overrides },
+  };
+}
+
+function budgetRow(overrides: Partial<ProbeBudgetAccount> = {}): ProbeBudgetAccount {
+  return {
+    siteId: 1,
+    siteName: 'alpha',
+    accountId: 10,
+    accountName: 'alpha-a',
+    baseMinute: 4,
+    baseHour: 60,
+    siteCapMinute: 8,
+    siteCapHour: 120,
+    usedOwnMinute: 0,
+    usedOwnHour: 0,
+    selfUsedMinute: 0,
+    selfUsedHour: 0,
+    borrowedMinute: 0,
+    borrowedHour: 0,
+    lentMinute: 0,
+    lentHour: 0,
+    reservedMinute: 0,
+    reservedHour: 0,
+    firstReservedMinute: 0,
+    firstReservedHour: 0,
+    lendableMinute: 4,
+    lendableHour: 60,
+    firstPending: 0,
+    borrowers: [],
+    ...overrides,
+  };
+}
+
+test('GAP-69: v2 active projection uses own quota, lending and protected reserves instead of legacy site rates', () => {
+  const settings = v2Settings();
+  const ledger = baseLedger({
+    settings,
+    siteProbeUsage: [{ siteId: 1, minuteUsed: 8, hourUsed: 120 }],
+    probeBudget: {
+      generatedAt: iso(AT),
+      entries: [],
+      accounts: [
+        budgetRow({ usedOwnMinute: 4, usedOwnHour: 4, selfUsedMinute: 4, selfUsedHour: 4, lendableMinute: 0, lendableHour: 0 }),
+        budgetRow({ accountId: 11, accountName: 'alpha-b' }),
+      ],
+    },
+  });
+  addActive(ledger, { tokenId: 101, model: 'renewal-borrows', dueAt: iso(AT - MIN), validUntil: iso(AT + 6 * HOUR) });
+  addActive(ledger, {
+    tokenId: 101,
+    model: 'retry-no-borrow',
+    status: 'failed',
+    failureClass: 'transport',
+    nextAt: iso(AT - MIN),
+  });
+  const sim = simulateProbeQueues({ ledger, keySources: keySources() });
+  assert.equal(sim.active.budget.borrowedReady, 1, 'a due renewal borrows same-site lendable minute+hour budget');
+  assert.equal(sim.active.budget.ownReady, 0);
+  assert.equal(sim.active.budget.blockedAccount, 1, 'retry cannot borrow and own quota is exhausted');
+  assert.equal(sim.active.budget.blockedReserved, 0);
+  assert.equal(sim.active.budget.unknown, 0);
+  assert.equal(sim.active.readyNow, 1);
+  assert.equal(sim.active.blockedByAccount, 0, 'budget block is not confused with account backoff');
+  assert.equal(sim.active.blockedByRate, 0, 'legacy site rate is off in v2');
+  const site = sim.active.sites.find((row) => row.siteId === 1);
+  assert.equal(site?.minuteLimit, 8, 'two enabled accounts × 4/min');
+  assert.equal(site?.hourLimit, 120, 'two enabled accounts × 60/h');
+  assert.equal(site?.readyNow, 1, 'site observation cap being reached does not pre-reject an account-budget candidate');
+  assert.equal(site?.minuteFull, true, 'usage equal to the automatic observational site cap is shown, not used as a deny');
+
+  const reserveLedger = baseLedger({
+    settings,
+    probeBudget: {
+      generatedAt: iso(AT),
+      entries: [],
+      accounts: [budgetRow({ usedOwnMinute: 1, usedOwnHour: 1, selfUsedMinute: 1, selfUsedHour: 1 })],
+    },
+  });
+  addActive(reserveLedger, { tokenId: 101, model: 'due-a', dueAt: iso(AT - MIN), validUntil: iso(AT + 6 * HOUR) });
+  addActive(reserveLedger, { tokenId: 101, model: 'due-b', dueAt: iso(AT - MIN), validUntil: iso(AT + 6 * HOUR) });
+  addActive(reserveLedger, { tokenId: 101, model: 'due-c', dueAt: iso(AT - MIN), validUntil: iso(AT + 6 * HOUR) });
+  addActive(reserveLedger, {
+    tokenId: 101,
+    model: 'retry-keeps-due-reserve',
+    status: 'failed',
+    failureClass: 'transport',
+    nextAt: iso(AT - MIN),
+  });
+  const reserveSim = simulateProbeQueues({ ledger: reserveLedger, keySources: keySources() });
+  assert.equal(reserveSim.active.budget.ownReady, 3, 'three due renewals each fit their own quota');
+  assert.equal(reserveSim.active.budget.blockedReserved, 1, 'retry must keep due-renewal reserve');
+  assert.equal(reserveSim.active.budget.blockedAccount, 0);
+  assert.equal(reserveSim.active.readyNow, 3);
+});
+
+test('GAP-69: v2 first projection shares account budget, respects first reserve and same-site lending', () => {
+  const settings = v2Settings();
+  const lendingLedger = baseLedger({
+    settings,
+    siteUsage: [{ siteId: 1, minuteUsed: 4, hourUsed: 60 }],
+    probeBudget: {
+      generatedAt: iso(AT),
+      entries: [],
+      accounts: [
+        budgetRow({ usedOwnMinute: 4, usedOwnHour: 4, selfUsedMinute: 4, selfUsedHour: 4, lendableMinute: 0, lendableHour: 0 }),
+        budgetRow({ accountId: 11, accountName: 'alpha-b' }),
+      ],
+    },
+  });
+  addFirst(lendingLedger, { tokenId: 101, model: 'first-borrows' });
+  const lending = simulateProbeQueues({ ledger: lendingLedger, keySources: keySources() });
+  assert.equal(lending.first.budget.borrowedReady, 1);
+  assert.equal(lending.first.budget.blockedAccount, 0);
+  assert.equal(lending.first.readyNow, 1);
+  assert.equal(lending.first.blockedByRate, 0, 'legacy firstSiteRate is not used in v2');
+  assert.equal(lending.first.sites[0]?.minuteLimit, 8);
+  assert.equal(lending.first.sites[0]?.hourLimit, 120);
+
+  const exhaustedLedger = baseLedger({
+    settings,
+    probeBudget: {
+      generatedAt: iso(AT),
+      entries: [],
+      accounts: [budgetRow({ usedOwnMinute: 4, usedOwnHour: 4, selfUsedMinute: 4, selfUsedHour: 4, lendableMinute: 0, lendableHour: 0 })],
+    },
+  });
+  addFirst(exhaustedLedger, { tokenId: 101, model: 'first-no-budget' });
+  const exhausted = simulateProbeQueues({ ledger: exhaustedLedger, keySources: keySources() });
+  assert.equal(exhausted.first.budget.blockedAccount, 1);
+  assert.equal(exhausted.first.readyNow, 0);
+  assert.equal(exhausted.first.pending, 1, 'budget-blocked first probe is still pending in the queue');
+  assert.equal(exhausted.first.live, 2, 'legacy live formula counts the pending row plus its blocking outcome');
+
+  // A due renewal guard reserves budget that a renewal may not spend on a first probe
+  // of the same account when no peer can lend.
+  const reservedLedger = baseLedger({
+    settings,
+    probeBudget: {
+      generatedAt: iso(AT),
+      entries: [],
+      accounts: [budgetRow({ usedOwnMinute: 1, usedOwnHour: 1, selfUsedMinute: 1, selfUsedHour: 1 })],
+    },
+  });
+  addActive(reservedLedger, { tokenId: 101, model: 'due-renewal-a', dueAt: iso(AT - MIN), validUntil: iso(AT + 6 * HOUR) });
+  addActive(reservedLedger, { tokenId: 101, model: 'due-renewal-b', dueAt: iso(AT - MIN), validUntil: iso(AT + 6 * HOUR) });
+  addActive(reservedLedger, { tokenId: 101, model: 'due-renewal-c', dueAt: iso(AT - MIN), validUntil: iso(AT + 6 * HOUR) });
+  addFirst(reservedLedger, { tokenId: 101, model: 'first-keeps-due-reserve' });
+  const reserved = simulateProbeQueues({ ledger: reservedLedger, keySources: keySources() });
+  assert.equal(reserved.active.budget.ownReady, 3, 'renewal uses own quota while preserving only first-probe reserve');
+  assert.equal(reserved.first.budget.blockedReserved, 1, 'first probe cannot consume due-renewal reserve');
+  assert.equal(reserved.first.budget.blockedAccount, 0);
+});
+
+test('GAP-69: v2 explicit site cap and unknown budget observation are separated from account quota', () => {
+  const explicitSettings = v2Settings({ siteCapPerMinute: 4, siteCapPerHour: 60 });
+  const capped = baseLedger({
+    settings: explicitSettings,
+    siteProbeUsage: [{ siteId: 1, minuteUsed: 4, hourUsed: 4 }],
+    probeBudget: {
+      generatedAt: iso(AT),
+      entries: [],
+      accounts: [budgetRow(), budgetRow({ accountId: 11, accountName: 'alpha-b' })],
+    },
+  });
+  addActive(capped, { tokenId: 101, model: 'site-cap-full', dueAt: iso(AT - MIN), validUntil: iso(AT + 6 * HOUR) });
+  const cappedSim = simulateProbeQueues({ ledger: capped, keySources: keySources() });
+  assert.equal(cappedSim.active.budget.blockedRate, 1);
+  assert.equal(cappedSim.active.budget.ownReady, 0);
+  assert.equal(cappedSim.active.readyNow, 0);
+  assert.equal(cappedSim.active.blockedByRate, 0, 'v2 explicit cap uses budget.blockedRate, not legacy site-rate counters');
+
+  const unknown = baseLedger({ settings: v2Settings() });
+  addActive(unknown, { tokenId: 101, model: 'unknown-active', dueAt: iso(AT - MIN), validUntil: iso(AT + 6 * HOUR) });
+  addFirst(unknown, { tokenId: 101, model: 'unknown-first' });
+  const unknownSim = simulateProbeQueues({ ledger: unknown, keySources: keySources() });
+  assert.equal(unknownSim.active.budget.unknown, 1);
+  assert.equal(unknownSim.active.readyNow, 0);
+  assert.equal(unknownSim.first.budget.unknown, 1);
+  assert.equal(unknownSim.first.readyNow, 0);
+  assert.equal(unknownSim.active.budget.blockedAccount + unknownSim.active.budget.blockedReserved + unknownSim.active.budget.blockedRate, 0);
+  assert.equal(unknownSim.first.blockedByRate, 0);
+});
+
+test('GAP-69: low-peak early review candidates count only overloaded future hours past the earliest review point', () => {
+  const settings = v2Settings({ perHour: 2 });
+  const ledger = baseLedger({
+    settings,
+    probeBudget: {
+      generatedAt: iso(AT),
+      entries: [],
+      accounts: [budgetRow({ usedOwnMinute: 0, usedOwnHour: 0, lendableMinute: 2, lendableHour: 2 })],
+    },
+  });
+  for (const model of ['future-a', 'future-b', 'future-c']) {
+    addActive(ledger, {
+      tokenId: 101,
+      model,
+      testedAt: iso(AT - 20 * HOUR),
+      dueAt: iso(AT + 2 * HOUR + MIN),
+      validUntil: iso(AT + 4 * HOUR),
+    });
+  }
+  const sim = simulateProbeQueues({ ledger, keySources: keySources() });
+  assert.equal(sim.active.earlyReview.candidates, 3, '3 future rows exceed the account per-hour base of 2');
+  assert.equal(sim.active.earlyReview.ownReady, 3);
+  assert.equal(sim.active.earlyReview.blockedAccount + sim.active.earlyReview.blockedReserved + sim.active.earlyReview.blockedRate, 0);
+  assert.equal(sim.active.readyNow, 0, 'early candidates are not due-now work');
+  assert.equal(sim.active.due, 0);
+  assert.equal(sim.active.notDue, 3);
+
+  const noLookahead = simulateProbeQueues({
+    ledger,
+    keySources: keySources(),
+    draft: { ...settings, scheduling: { ...settings.scheduling, lookaheadHours: 0 } },
+  });
+  assert.equal(noLookahead.active.earlyReview.candidates, 0);
+  const staggerOff = simulateProbeQueues({
+    ledger,
+    keySources: keySources(),
+    draft: { ...settings, scheduling: { ...settings.scheduling, staggerEnabled: false } },
+  });
+  assert.equal(staggerOff.active.earlyReview.candidates, 0);
 });
 
 test('priorityTargets accepts tokenId|model|protocol lines, ignores blanks, and reports the first invalid line', () => {

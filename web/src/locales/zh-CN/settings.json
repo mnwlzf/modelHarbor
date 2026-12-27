@@ -244,6 +244,9 @@
         "lessThanMinute": "<1 分钟",
         "dash": "—"
       },
+      "budget": {
+        "line": "账号预算：自有可放行 {{own}} · 借入可放行 {{borrowed}} · 账号额度已满 {{account}} · 自留/首探预留阻挡 {{reserved}} · 显式站点总闸满 {{rate}} · 观测缺失未知 {{unknown}}（单件静态判定，不模拟同轮竞争）"
+      },
       "throughput": {
         "title": "吞吐与清空估算",
         "optimistic": "节拍上限（忽略上游耗时）",
@@ -263,6 +266,7 @@
         "ready": "可放行 {{count}}",
         "blocked": "受限 {{count}}",
         "paused": "暂停 {{count}}",
+        "retryPaused": "重试暂停 {{count}}",
         "minuteFull": "分钟额度已满",
         "hourFull": "小时额度已满",
         "open": "有余额"
@@ -278,13 +282,13 @@
         "ready": "可进入下一轮",
         "readyHint": "未被站点速率或每 Key 日限挡住",
         "limited": "被上限挡住",
-        "limitedHint": "站点限速 {{rate}} · 每 Key 日限 {{daily}}",
+        "limitedHint": "旧站点限速 {{rate}} · 每 Key 日限 {{daily}} · 账号预算 {{budget}} · 账号退避 {{account}} · 站点门 {{gate}}",
         "retry": "退避等待",
         "retryHint": "重试时间未到；另有 {{pendingWaiting}} 条待首探未到点",
         "foot": "另有已过期 {{expired}} 条 · 次数用尽 {{exhausted}} 条 · 已结束 {{ended}} 条 · 停用目标 {{disabled}} 条不参与推演。",
         "sitesEmpty": "当前没有启用且在队的首探项需要展示站点额度。",
         "notes": {
-          "usage": "站点分钟/小时用量取首探独立预算 siteUsage；首探上限在本推演中仍按本页 firstSiteRate* 估算（旧规则回退字段），不模拟账号预算、首探预留、互借与共享账号退避/站点门；每 Key 今日已用次数取 firstKeyUsage。",
+          "usage": "账号预算开启时：每 Key 今日已用次数取 firstKeyUsage；首探与主动探测共用账号预算、首探预留、同站点短借、账号退避与站点门。推演按快照的自有已用、草稿基础额度、预留窗/预留比例重算；同轮多件竞争与完整轮次顺序不模拟。账号预算关闭时回退 firstSiteRate* + siteUsage 旧站点速率。",
           "dailyUnknown": "旧快照不含 firstKeyUsage：开启每 Key 每日上限时，{{count}} 条无法判断日限，暂按不阻挡展示（未知不当作 0 或已满）。",
           "stored": "firstQueueTtlHours 与 firstRetryDelayMinutes 只影响之后新入队或新失败的项，当前行沿用快照已存的 expiresAt / nextAt；firstMaxAttempts 会立即重判尝试次数是否用尽。",
           "futureOnly": "firstValidityHours 与 firstMaxOutputTokens 只影响之后的首探结果与请求体，不改变当前在队排期。"
@@ -301,17 +305,20 @@
         "ready": "可放行待执行",
         "readyHint": "未被退避、失败重试流量暂缓、站点门或速率挡住",
         "blocked": "被挡在门外",
-        "blockedHint": "账号退避 {{account}} · 图像策略跳过 {{policy}} · 站点短退避 {{gate}} · 失败重试暂缓 {{traffic}} · 站点速率 {{rate}}",
+        "blockedHint": "账号退避 {{account}} · 图像策略跳过 {{policy}} · 站点短退避 {{gate}} · 失败重试暂缓 {{traffic}} · 旧站点速率 {{rate}} · 账号预算 {{budget}}",
         "notDue": "尚未到点",
         "notDueHint": "证据仍有效或行退避未到期",
+        "retryPaused": "自动重试已暂停",
+        "retryPausedHint": "达到最长等待后再次失败，等待人工复测成功或同目标真实成功唤醒；不计入到点或尚未到点",
+        "earlyLine": "低峰提前候选 {{candidates}} 条 · 预算可放行：自有 {{own}} / 借入 {{borrowed}} · 预算阻挡 {{blocked}} · 观测缺失未知 {{unknown}}（只读估算，不写到期时间）",
         "foot": "启用中的主动证据 {{evidence}} 条 · 停用目标 {{disabled}} 条不参与推演。",
         "sitesEmpty": "当前没有到点的启用主动证据需要展示站点额度。",
         "notes": {
-          "usage": "站点分钟/小时用量取主动探测独立预算 siteProbeUsage；上限取本页 activeSiteRatePerMinute / activeSiteRatePerHour（旧规则回退字段）。",
+          "usage": "站点分钟/小时用量取 siteProbeUsage。账号预算开启时按草稿 perMinute/perHour、到期与首探预留、同站点可借额度逐件判定；显式 siteCap* 前置，siteCap*=0 的自动总闸只展示、不前置拒绝。账号预算关闭时才回退 activeSiteRate* 旧站点速率。",
           "traffic": "trafficDelayMinutes 只暂缓之前主动检查失败、正在等待重试的记录，且只匹配同一 Key、同一模型、同一种调用方式；到期续期不延后，人工定向复测与首探不受影响。",
           "validity": "activeValidityHours 仅在错峰关闭（scheduling.staggerEnabled=false）时重算当前 passed 行的临期阈值（剩余有效期 < 1/6）与错峰 offset>0 行的旧起点；错峰开启时按每行自己的 dueAt 判断，不提前触发。快照已写入的 dueAt / nextAt / 退避与流量时间不回写。",
           "snapshotOnly": "账号退避、站点短退避与流量窗口取当前快照。可放行只表示通过静态闸门，实际选中还受同 Key 恢复配额、租约与并发槽位限制；仅存于进程内的人工定向复测请求和转换链探测不在快照中，不纳入推演。",
-          "accountBudget": "账号预算与互借的实时账目见台账「账号预算」抽屉；本推演仍按旧 activeSiteRatePerMinute / activeSiteRatePerHour 估算站点速率上限，不模拟账号预算、错峰或自适应重试。"
+          "accountBudget": "账号预算与互借已纳入逐项判定：按快照自有已用与草稿基础额度/预留窗/首探预留重算，续期与首探可借同站点额度，重试不借；显式站点总闸前置，siteCap=0 的自动总闸只展示不前置拒绝。autoRetryPaused 单列；低峰提前只按未来 lookahead 小时过载列候选、不写 dueAt。同轮多件争抢、租约/并发与跨轮预算收回仍以实际运行结果为准。"
         }
       }
     },

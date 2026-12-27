@@ -154,6 +154,10 @@
   background: color-mix(in srgb, var(--mh-bg-sunken) 55%, transparent);
 }
 
+.mh-probe-sim-metric.is-wide {
+  grid-column: 1 / -1;
+}
+
 .mh-probe-sim-metric-label {
   color: var(--mh-text-secondary);
   font-size: 10px;
@@ -187,6 +191,16 @@
 .mh-probe-sim-foot {
   margin: 0;
   color: var(--mh-text-tertiary);
+  font-size: 9.5px;
+  line-height: 1.55;
+}
+
+.mh-probe-sim-budgetline {
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--mh-brand) 6%, transparent);
+  color: var(--mh-text-secondary);
   font-size: 9.5px;
   line-height: 1.55;
 }

@@ -93,7 +93,8 @@ export interface CanvasSiteBudget {
   siteId: number;
   siteName: string;
   hourUsed: number | null;
-  hourBudget: number;
+  /** Effective hour cap; null means the snapshot/draft lacks enough data (unknown). */
+  hourBudget: number | null;
   full: boolean | null;
 }
 

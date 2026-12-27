@@ -124,6 +124,11 @@
     "labelSuccess24h": "24h 成功请求",
     "labelSuccess7d": "7d 成功请求",
     "labelLastSuccess": "最近真实成功",
+    "labelCalibration": "热门阈值口径",
+    "calibrationCalibrated": "滚动校准 · 样本 {{samples}} 个文本目标",
+    "calibrationFallback": "配置阈值回退 · 样本 {{samples}} 个（不足 20）",
+    "labelEffectiveThresholds": "生效阈值",
+    "effectiveThresholds": "24h ≥ {{d24}} · 7d ≥ {{d7}} · 新鲜期 ≤ {{fresh}}h",
     "labelCoverage": "图像自动覆盖",
     "labelBlock": "当前策略状态",
     "blockNone": "无策略阻断",
@@ -212,6 +217,18 @@
       "title": "站点闸门冷却中",
       "detail": "v2：最近 1 分钟同站点 ≥2 个不同账号的传输失败才设置站点短退避；同站点后续探测与首探一起等待"
     },
+    "budget-account": {
+      "title": "账号探测基础额度已用尽",
+      "detail": "本账号的分钟或小时基础额度已被自用与借出占满，同站点暂无可用借出额度；等待滚动窗口回落，或在「全局设置 › 探测策略 › 账号预算」调整。首探与自动探测共用账号额度。"
+    },
+    "budget-reserved": {
+      "title": "账号额度已为续期与首探保留",
+      "detail": "本账号仍有余量，但必须留足到期续期与首探预留，且同站点暂无可用借出额度；本次首探暂不发起，等待滚动窗口回落。"
+    },
+    "budget-rate": {
+      "title": "站点保护总闸已满",
+      "detail": "显式配置的站点分钟或小时保护总闸已用满；本次首探暂不发起，等待滚动窗口回落或人工调整站点保护总闸。"
+    },
     "backoff-row": {
       "titleTransport": "传输退避中",
       "titleAccount": "账号失败 · 等重试",
@@ -255,7 +272,9 @@
     "disabled": "不参与调度",
     "disabledHint": "本地启停关闭",
     "paused": "待唤醒",
-    "pausedHint": "人工 / 真实成功"
+    "pausedHint": "人工 / 真实成功",
+    "budget": "等额度回落",
+    "budgetHint": "账号 / 首探预留 / 站点总闸"
   },
   "countdown": {
     "days": "{{days}}天 {{hours}}小时",
@@ -489,6 +508,16 @@
     },
     "borrowed": "借入",
     "own": "自有",
-    "footnote": "口径：已用 = 自用 + 借出；自留 = 到期续期自留 + 首探预留；可借 = 基础额度 − 已用 − 自留（不小于 0）。互借仅限同站点、仅当前这一轮；失败重试不借。"
+    "footnote": "口径：已用 = 自用 + 借出；自留 = 到期续期自留 + 首探预留；可借 = 基础额度 − 已用 − 自留（不小于 0）。互借仅限同站点、仅当前这一轮；失败重试不借。",
+    "suggestionsTitle": "额度调整建议（仅建议）",
+    "suggestionsCount": "{{count}} 条",
+    "suggestionsUnknown": "旧服务端快照没有额度建议字段；未知不等于没有建议，也不自动调整。",
+    "suggestionsEmpty": "当前没有额度调整建议。",
+    "suggestions": {
+      "increase": "建议每小时额度 {{current}} → {{suggested}}（+一档）",
+      "decrease": "建议每小时额度 {{current}} → {{suggested}}（上游错误保护）",
+      "pressure": "已用 {{used}} · 到期续期自留 {{reserved}} · 首探预留 {{first}} · 占用 {{percent}}%"
+    },
+    "suggestionsFoot": "仅供管理员评估：系统不会自动修改额度。确认后请到「全局设置 › 探测策略 › 账号预算」手工保存；每日花费硬顶尚未实现。"
   }
 }

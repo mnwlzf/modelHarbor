@@ -2,10 +2,12 @@ package modelpool
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
 	"modelharbor/internal/domain"
+	"modelharbor/internal/persistence"
 )
 
 // 图像类类别策略（FR-POOL-048）：默认有效期 168h、可关闭、覆盖 K=1，
@@ -398,12 +400,93 @@ func TestProbePolicySnapshotReflectsTextHotWithoutWriting(t *testing.T) {
 		found.TextSuccess7d < 3 || found.PolicyBlockReason != "" {
 		t.Fatalf("text policy row = %+v, want hot display with counts and no scheduling block", found)
 	}
+	if found.TextHotCalibrated || found.TextHotCalibrationSample != 1 ||
+		found.TextHotMin24hSuccess != 2 || found.TextHotMin7dSuccess != 3 || found.TextHotFreshHours != 1 {
+		t.Fatalf("small-sample calibration view = %+v, want configured fallback 2/3/1 with 1 sample", found)
+	}
 	hotTargets, err := h.store.ListTextHotTargets(ctx)
 	if err != nil {
 		t.Fatalf("list text hot targets: %v", err)
 	}
 	if len(hotTargets) != 0 {
 		t.Fatalf("read-only snapshot must not persist hot state: %+v", hotTargets)
+	}
+}
+
+// FR-POOL-049 / GAP-70: with at least 20 active text targets that have 7d
+// traffic, the rolling P90 lifts both count thresholds and the freshness
+// window; configured values remain floors. A stale high-volume target is still
+// cold because it falls outside the calibrated freshness window.
+func TestTextHotRollingCalibrationUpliftsThresholdsAndFreshness(t *testing.T) {
+	now := time.Date(2026, 12, 27, 6, 0, 0, 0, time.UTC)
+	settings := domain.DefaultProbeSettings()
+	settings.TextHot = domain.ProbeHotPolicy{
+		Enabled: true, Min24hSuccess: 5, Min7dSuccess: 10, FreshHours: 2,
+	}
+	probes := make([]domain.Probe, 0, 20)
+	byTarget := make(map[domain.ProbeTrafficTarget]persistence.ProbeTrafficSuccess, 20)
+	lastTraffic := make(map[domain.ProbeTrafficTarget]time.Time, 20)
+	for i := 0; i < 20; i++ {
+		model := fmt.Sprintf("text-%02d", i)
+		probe := domain.Probe{TokenID: 1, Model: model, Protocol: domain.ProtocolChat, Status: domain.ProbePassed, Owner: domain.ProbeOwnerActive}
+		probes = append(probes, probe)
+		target := targetOfProbe(probe)
+		if i < 18 {
+			byTarget[target] = persistence.ProbeTrafficSuccess{Target: target, Success24h: 100, Success7d: 500}
+			age := time.Hour
+			if i == 17 {
+				age = 3 * time.Hour
+			}
+			lastTraffic[target] = now.Add(-age)
+		} else {
+			byTarget[target] = persistence.ProbeTrafficSuccess{Target: target, Success24h: 1, Success7d: 5}
+			lastTraffic[target] = now.Add(-time.Hour)
+		}
+	}
+	allow := map[int64]bool{1: true}
+	hot, changes, thresholds := classifyTextHot(settings, now, probes, allow, lastTraffic, byTarget, nil)
+	if !thresholds.Calibrated || thresholds.SampleTargets != 20 {
+		t.Fatalf("thresholds = %+v, want calibrated with 20 samples", thresholds)
+	}
+	if thresholds.Min24hSuccess != 100 || thresholds.Min7dSuccess != 500 || thresholds.FreshHours != 2 {
+		t.Fatalf("calibrated thresholds = %+v, want 100/500/2", thresholds)
+	}
+	high := domain.ProbeTrafficTarget{TokenID: 1, Model: "text-00", Protocol: domain.ProtocolChat}
+	stale := domain.ProbeTrafficTarget{TokenID: 1, Model: "text-17", Protocol: domain.ProtocolChat}
+	low := domain.ProbeTrafficTarget{TokenID: 1, Model: "text-18", Protocol: domain.ProtocolChat}
+	if !hot[high] {
+		t.Fatalf("top-volume fresh target should be hot: %+v", hot)
+	}
+	if hot[stale] {
+		t.Fatalf("high-volume target last seen 3h ago must be cold under calibrated fresh window 2h")
+	}
+	if hot[low] {
+		t.Fatalf("low-volume target must stay cold below calibrated P90 thresholds")
+	}
+	if len(changes) != 17 {
+		t.Fatalf("hot changes = %d, want 17 (high fresh; stale and low stay cold)", len(changes))
+	}
+
+	// Fewer than 20 observed text targets: no calibration, configured thresholds
+	// are the fallback and a 10/50 target is hot under the manual 5/10/2 values.
+	small := probes[:19]
+	hotSmall, _, smallThresholds := classifyTextHot(settings, now, small, allow, lastTraffic, byTarget, nil)
+	if smallThresholds.Calibrated || smallThresholds.SampleTargets != 19 ||
+		smallThresholds.Min24hSuccess != 5 || smallThresholds.Min7dSuccess != 10 || smallThresholds.FreshHours != 2 {
+		t.Fatalf("small-sample thresholds = %+v, want configured fallback 5/10/2 with 19 samples", smallThresholds)
+	}
+	manual := domain.ProbeTrafficTarget{TokenID: 1, Model: "text-00", Protocol: domain.ProtocolChat}
+	if !hotSmall[manual] {
+		t.Fatalf("manual fallback should classify 100/500 fresh target as hot")
+	}
+
+	// Configured floors win when they are above the observed P90.
+	highFloor := settings
+	highFloor.TextHot.Min24hSuccess = 600
+	highFloor.TextHot.Min7dSuccess = 700
+	_, _, floorThresholds := classifyTextHot(highFloor, now, probes, allow, lastTraffic, byTarget, nil)
+	if floorThresholds.Min24hSuccess != 600 || floorThresholds.Min7dSuccess != 700 || floorThresholds.FreshHours != 2 {
+		t.Fatalf("floor thresholds = %+v, want configured floors 600/700 and fresh 2h", floorThresholds)
 	}
 }
 

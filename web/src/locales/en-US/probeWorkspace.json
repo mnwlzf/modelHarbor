@@ -137,12 +137,12 @@
         "description": "Could not be classified into the states above."
       },
       "budget": {
-        "label": "Site hourly budget used up",
-        "description": "Review or recovery is due, but the site hourly budget is used up (the cap is activeSiteRatePerHour from the probe strategy)."
+        "label": "Probe budget blocked",
+        "description": "A due renewal or recovery cannot reserve budget now: account quota, renewal/first-probe reserves or an explicit site cap is insufficient. With account budgets off the legacy shared site cap applies. Missing observation is unknown, not 0 or permission."
       },
       "pass": {
         "label": "Cleared, waiting to run",
-        "description": "Due and not blocked by site budget or backoff; waiting to be picked this round."
+        "description": "Due and not blocked by the probe budget, account backoff or the short site gate; waiting to be picked this round."
       },
       "account": {
         "label": "Account backing off",
@@ -187,6 +187,10 @@
       "recovery_waiting": {
         "label": "Backoff wait",
         "description": "A failed or retrying item's next probe time has not arrived; keep waiting in backoff."
+      },
+      "paused": {
+        "label": "Automatic retry paused",
+        "description": "Failed again after the longest retry wait; automatic retry is paused until a successful manual retest or a real success on the same target."
       },
       "traffic_fresh": {
         "label": "Failed retry postponed",
@@ -255,10 +259,17 @@
     "validityEffect": "activeValidityHours: validity of healthy evidence after an active probe passes; with stagger on, review is due at 2/3 of validity + a stable offset, and with stagger off the legacy rule (due_at or remaining validity < 1/6) applies. Affects 05 Next round and 02 route queue. First-probe evidence uses firstValidityHours.",
     "trafficTitle": "Retry delay for failed checks when traffic succeeds",
     "trafficEffect": "trafficDelayMinutes: when the same Key, model and call protocol has a recent real success, this failed check waits before retrying; due renewals of passed records are never skipped, and other protocols, manual targeted retests and first probes are unaffected.",
-    "rateTitle": "Site per-minute cap (legacy fallback)",
-    "rateEffect": "activeSiteRatePerMinute: legacy shared-site per-minute cap, only used when account budgets are off (accountBudget.enabled=false). With account budgets on, the site minute cap is accountBudget.siteCapPerMinute (0 = sum of enabled accounts' base budgets); live entries are in the ledger's Account budgets drawer.",
-    "siteTitle": "Site per-hour budget (legacy fallback)",
-    "siteEffect": "activeSiteRatePerHour: legacy shared-site per-hour cap, only used when account budgets are off (accountBudget.enabled=false); with account budgets on, the site hour cap is accountBudget.siteCapPerHour (0 = sum of enabled accounts' base budgets).",
+    "rateTitle": "Site per-minute probe budget",
+    "rateEffect": "With account budgets on, the site minute cap is accountBudget.siteCapPerMinute. Zero means automatic: the sum of enabled accounts' per-minute base budgets, used for observation only and never a site-level pre-reject; per-account quota and lending still decide each task. Only accountBudget.enabled=false falls back to the legacy activeSiteRatePerMinute.",
+    "siteTitle": "Site per-hour probe budget",
+    "siteEffect": "With account budgets on, the site hour cap is accountBudget.siteCapPerHour. Zero means the sum of enabled accounts' hourly base budgets, kept as an upstream observation; it does not replace account quota, reserves or lending. Only accountBudget.enabled=false falls back to the legacy activeSiteRatePerHour. The table below shows each site's effective cap.",
+    "accountBudgetTitle": "Account budgets, reserves and same-site lending",
+    "accountBudgetEffect": "Every enabled account owns a base budget. Renewals use their own quota while protecting only the first-probe reserve; first probes protect only due-renewal reserve; failed retries and conversions use own quota only and must keep both reserves. Renewals and first probes may borrow same-site lendable budget when own quota cannot fit. Live lending entries and per-account reserves are in the ledger's Account budgets drawer.",
+    "accountBudgetValue": "{{minute}}/min and {{hour}}/h per account · lending {{lending}} · renewal reserve {{reserve}} min · first-probe reserve {{first}}%",
+    "legacyValue": "Account budgets off · legacy shared-site rules",
+    "auto": "auto",
+    "on": "on",
+    "off": "off",
     "paceTitle": "Scan cadence, concurrency and timeout",
     "paceEffect": "activeIntervalSeconds / activeConcurrency / activeTimeoutSeconds: active-probe scan interval, in-process concurrency and per-visit timeout; they decide how many items can pass per round and drive the throughput estimate in simulation.",
     "paceValue": "{{concurrency}} concurrent · every {{interval}}s · {{timeout}}s timeout",

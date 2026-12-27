@@ -12,6 +12,7 @@
 
 import type {
   KeySources,
+  ProbeBudgetSnapshot,
   ProbeFlowLedger,
   ProbeFlowLedgerAccountBackoff,
   ProbeFlowLedgerEvent,
@@ -67,6 +68,9 @@ export type LedgerReasonCode =
   | 'review-wait'
   | 'backoff'
   | 'gate'
+  | 'budget-account'
+  | 'budget-reserved'
+  | 'budget-rate'
   | 'backoff-row'
   | 'retry-paused'
   | 'queued-check'
@@ -179,6 +183,8 @@ export interface LedgerModel {
   accountBackoffs: ProbeFlowLedgerAccountBackoff[];
   gates: ProbeFlowLedgerGate[];
   siteUsage: Map<number, ProbeFlowLedgerSiteUsage>;
+  siteProbeUsage: Map<number, ProbeFlowLedgerSiteUsage>;
+  probeBudget: ProbeBudgetSnapshot | null;
   decisions: LedgerDecisionGroup[];
 }
 
@@ -343,6 +349,18 @@ export function buildLedgerModel(
 
   const siteUsage = new Map<number, ProbeFlowLedgerSiteUsage>();
   for (const row of ledger.siteUsage ?? []) siteUsage.set(row.siteId, row);
+  const siteProbeUsage = new Map<number, ProbeFlowLedgerSiteUsage>();
+  for (const row of ledger.siteProbeUsage ?? []) {
+    if (row && typeof row.siteId === 'number' && Number.isFinite(row.siteId)) {
+      siteProbeUsage.set(row.siteId, row);
+    }
+  }
+  const probeBudget =
+    ledger.probeBudget &&
+    Array.isArray(ledger.probeBudget.accounts) &&
+    Array.isArray(ledger.probeBudget.entries)
+      ? ledger.probeBudget
+      : null;
 
   const decisions = new Map<string, number>();
   for (const row of ledger.decisions24h ?? []) {
@@ -408,6 +426,8 @@ export function buildLedgerModel(
     accountBackoffs: ledger.accountBackoffs ?? [],
     gates: ledger.gates ?? [],
     siteUsage,
+    siteProbeUsage,
+    probeBudget,
     decisions: [...decisions.entries()]
       .map(([reason, count]) => ({ reason, count }))
       .sort((a, b) => (b.count - a.count) || a.reason.localeCompare(b.reason)),
@@ -483,6 +503,67 @@ function firstLegacySiteRateReason(model: LedgerModel, target: LedgerTarget): Le
       ? { window: 'hour', used: rate.hourUsed, limit: rate.hourLimit }
       : { window: 'minute', used: rate.minuteUsed, limit: rate.minuteLimit },
   };
+}
+
+/**
+ * FR-POOL-050/051/056 / GAP-72: explain a first-probe row held by the v2
+ * account budget instead of falling through to "wait for the next scan".
+ *
+ * This mirrors the reservation decision in persistence.ReserveProbeBudget:
+ * explicit site caps first, then the account's own first-probe fit (usedOwn +
+ * due reserve), then a same-site lender's hourly/minute lendable budget.
+ * Missing budget observation is unknown: never claim a block in that case.
+ */
+function firstBudgetReason(model: LedgerModel, target: LedgerTarget): LedgerReason | null {
+  if (model.settings?.accountBudget?.enabled === false) return null;
+  const budget = model.probeBudget;
+  if (!budget) return null;
+  const accountId = target.token?.accountId ?? target.accountId;
+  const siteId = target.token?.siteId ?? target.siteId;
+  if (accountId === null || siteId === null) return null;
+  const account = budget.accounts.find((row) => row.accountId === accountId);
+  if (!account) return null;
+  const policy = model.settings?.accountBudget;
+  const siteMinuteCap = finiteNumber(policy?.siteCapPerMinute);
+  const siteHourCap = finiteNumber(policy?.siteCapPerHour);
+  const explicitSiteCap = siteMinuteCap > 0 || siteHourCap > 0;
+  if (explicitSiteCap) {
+    const usage = model.siteProbeUsage.get(siteId);
+    if (!usage) return null;
+    const siteMinuteUsed = finiteNumber(usage.minuteUsed);
+    const siteHourUsed = finiteNumber(usage.hourUsed);
+    if (
+      (siteMinuteCap > 0 && siteMinuteUsed + 1 > siteMinuteCap) ||
+      (siteHourCap > 0 && siteHourUsed + 1 > siteHourCap)
+    ) {
+      return { code: 'budget-rate', tone: 'amber', until: null, params: {} };
+    }
+  }
+  const baseMinute = finiteNumber(account.baseMinute);
+  const baseHour = finiteNumber(account.baseHour);
+  if (!(baseMinute > 0) || !(baseHour > 0)) return null;
+  const usedOwnMinute = finiteNumber(account.usedOwnMinute);
+  const usedOwnHour = finiteNumber(account.usedOwnHour);
+  const dueReservedMinute = finiteNumber(account.reservedMinute);
+  const dueReservedHour = finiteNumber(account.reservedHour);
+  const ownFits =
+    usedOwnMinute + dueReservedMinute < baseMinute &&
+    usedOwnHour + dueReservedHour < baseHour;
+  if (ownFits) return null;
+  if (policy?.lendingEnabled !== false) {
+    const lenderAvailable = budget.accounts.some(
+      (row) =>
+        row.accountId !== accountId &&
+        row.siteId === siteId &&
+        finiteNumber(row.lendableMinute) > 0 &&
+        finiteNumber(row.lendableHour) > 0,
+    );
+    if (lenderAvailable) return null;
+  }
+  const exhausted = usedOwnMinute >= baseMinute || usedOwnHour >= baseHour;
+  return exhausted
+    ? { code: 'budget-account', tone: 'amber', until: null, params: {} }
+    : { code: 'budget-reserved', tone: 'amber', until: null, params: {} };
 }
 
 /**
@@ -768,6 +849,11 @@ export function whyOf(model: LedgerModel, target: LedgerTarget, at: number): Led
       if (shared) return shared;
       const rate = firstLegacySiteRateReason(model, target);
       if (rate) return rate;
+      const nextMs = parseMs(queue.nextAt);
+      if (!Number.isFinite(nextMs) || nextMs <= at) {
+        const budget = firstBudgetReason(model, target);
+        if (budget) return budget;
+      }
       return {
         code: 'first-next',
         tone: 'blue',
@@ -793,6 +879,8 @@ export function whyOf(model: LedgerModel, target: LedgerTarget, at: number): Led
       if (shared) return shared;
       const rate = firstLegacySiteRateReason(model, target);
       if (rate) return rate;
+      const budget = firstBudgetReason(model, target);
+      if (budget) return budget;
       return { code: 'first-retry-ready', tone: 'blue', until: null, params: {} };
     }
     return { code: 'first-ended', tone: 'muted', until: null, params: {} };
@@ -922,6 +1010,9 @@ const URGENCY_ORDER: Partial<Record<LedgerReasonCode, number>> = {
   backoff: 2,
   'retry-paused': 2.5,
   gate: 3,
+  'budget-rate': 3.5,
+  'budget-account': 3.6,
+  'budget-reserved': 3.7,
   'first-rate': 4,
   'backoff-row': 5,
   'first-backoff': 6,
