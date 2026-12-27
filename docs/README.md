@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档集编号 | MH-SPEC |
-| 版本 | 1.93 |
+| 版本 | 1.94 |
 | 状态 | 基线（Baseline） |
 | 适用系统 | ModelHarbor（Go 网关 + React 管理台），代码基线 `E:\zf\ModelHarbor` |
 | 编写依据 | 现有实现（代码）、`docs/` 下既有设计与实测记录、原始手写说明 `详细说明.md` |
@@ -257,3 +257,4 @@ NFR-<域>-<三位序号>     非功能需求（Non-Functional Requirement）
 | 1.91 | 2026-12-27 | GAP-67 部分：新增 `probeBudget.suggestions[]` 只读额度建议（需求压力 +25%、账号退避/站点门 -20%、显式站点总闸余量约束、不自动调额），台账预算抽屉新增只读建议区/缺字段未知/人工确认说明；仍无自动加额、一键确认应用留痕和每日花费硬顶。同步 MH-SPEC-04 1.20、08 2.20、10 1.62、11 2.15；GAP-67/68 仍开放。 | 实现同步 |
 | 1.92 | 2026-12-27 | 修复线上观察发现的 v2 恢复配额残留：旧 `allowRecovery` 1/4 配额只在 `accountBudget.enabled=false` legacy 路径执行并产生 `recovery_budget`；v2 清除旧计数按 FR-POOL-052 全局顺序选 retry。legacy 测试显式关闭账号预算，新增 v2 回归；需重新构建部署验证。同步 MH-SPEC-04 1.21、11 2.17、DEC-052。 | 修复同步 |
 | 1.93 | 2026-12-27 | 基于最新 main（0106096，1.92）变基重建并同步 Sub2API 公告 404/405 不支持状态文档与追踪（FR-UP-044、FR-UI-040 `announcements_unsupported`、FR-UP-013~015 边界及无参 GET/本地未读 `unread_only` 口径），保留 main 探测 v2 恢复配额修复（11 2.17 与 §3.34）及 FR-UI-047 缓存命中率三级折线全部内容；公告验收证据小节编为 11 §3.35。同步 MH-SPEC-02 1.16、08 2.22、10 1.63、11 2.18。 | 实现同步 |
+| 1.94 | 2026-12-27 | FR-UI-033 补真实浏览器明暗主题台账视觉证据（MH-SPEC-11 §3.21、2.19）：修正 `scripts/pricing-visual-evidence.mjs` 文案精确断言、浅色抽屉强制与校验、失败断言落盘、明暗颜色互异断言与导航期等待重试；在 headless Edge `Edg/159.0.4402.78` 打开 `/pricing?priceTab=upstreams` 重新生成 `light-ledger.png`、`dark-ledger.png`、明暗 strip 特写、`light-drawer.png`（已确认为浅色主题）与 `computed-styles.json` 到 `docs/evidence/pricing-downstream-tone/`。倒挂/未核验/未倒挂文案与 RGB 在明暗两态均与期望一致，32/32 断言通过、`failedAssertions=[]`；完整保留 main 侧探测 v2 恢复配额修复、公告 404/405 追踪与 FR-UI-047 验收内容。 | 证据补充 |
