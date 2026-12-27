@@ -116,6 +116,9 @@ func TestPruneProbeHistory(t *testing.T) {
 		if err := s.AddOriginRead(ctx, "site:1", "probe", at, 1); err != nil {
 			t.Fatal(err)
 		}
+		if err := s.AddTransportFailure(ctx, 1, 2, at, "upstream_timeout"); err != nil {
+			t.Fatal(err)
+		}
 	}
 	// 19h 前保留（48h 窗口内），49h 前的读取预算应清除。
 	if err := s.AddFirstRead(ctx, "site:1", "probe", now.Add(-49*time.Hour), 1); err != nil {
@@ -124,16 +127,19 @@ func TestPruneProbeHistory(t *testing.T) {
 	if err := s.AddOriginRead(ctx, "site:1", "probe", now.Add(-49*time.Hour), 1); err != nil {
 		t.Fatal(err)
 	}
+	if err := s.AddTransportFailure(ctx, 1, 2, now.Add(-49*time.Hour), "upstream_timeout"); err != nil {
+		t.Fatal(err)
+	}
 	res, err := s.PruneProbeHistory(ctx, now, 7*24*time.Hour, 7*24*time.Hour, 1, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Decisions != 1 || res.Events != 1 || res.FirstReads != 2 || res.OriginReads != 2 {
+	if res.Decisions != 1 || res.Events != 1 || res.FirstReads != 2 || res.OriginReads != 2 || res.TransportFailures != 2 {
 		t.Fatalf("prune result = %+v", res)
 	}
 	for table, want := range map[string]int{
 		"model_pool_probe_decisions": 1, "model_pool_probe_events": 1,
-		"model_pool_first_reads": 1, "model_pool_origin_reads": 1,
+		"model_pool_first_reads": 1, "model_pool_origin_reads": 1, "model_pool_transport_failures": 1,
 	} {
 		var got int
 		if err := s.db.QueryRow(`SELECT COUNT(*) FROM ` + table).Scan(&got); err != nil {

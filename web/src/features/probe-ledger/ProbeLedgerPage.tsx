@@ -165,6 +165,9 @@ const REASON_TITLE_KEYS: Record<LedgerReasonCode, string> = {
   'review-wait': 'reason.review-wait.title',
   backoff: 'reason.backoff.title',
   gate: 'reason.gate.title',
+  'budget-account': 'reason.budget-account.title',
+  'budget-reserved': 'reason.budget-reserved.title',
+  'budget-rate': 'reason.budget-rate.title',
   'backoff-row': 'reason.backoff-row.titleDefault',
   'retry-paused': 'reason.retry-paused.title',
   'queued-check': 'reason.queued-check.title',
@@ -189,6 +192,9 @@ const REASON_DETAIL_KEYS: Record<LedgerReasonCode, string> = {
   'review-wait': 'reason.review-wait.detail',
   backoff: 'reason.backoff.detail',
   gate: 'reason.gate.detail',
+  'budget-account': 'reason.budget-account.detail',
+  'budget-reserved': 'reason.budget-reserved.detail',
+  'budget-rate': 'reason.budget-rate.detail',
   'backoff-row': 'reason.backoff-row.detailDefault',
   'retry-paused': 'reason.retry-paused.detail',
   'queued-check': 'reason.queued-check.detail',
@@ -394,6 +400,10 @@ function nextActionText(
     case 'first-rate':
     case 'first-expired':
       return { main: t('rowNext.rate'), sub: t('rowNext.rateHint') };
+    case 'budget-account':
+    case 'budget-reserved':
+    case 'budget-rate':
+      return { main: t('rowNext.budget'), sub: t('rowNext.budgetHint') };
     case 'first-next':
     case 'first-retry-ready':
       return {
@@ -568,7 +578,12 @@ function LedgerInspector({
   } else if (why.until) {
     timeTitle = formatShortTime(why.until, locale, timeZone);
     timeDesc = t('causal.timeUntilDesc', { dateTime: formatDateTime(why.until, locale, timeZone) });
-  } else if (why.code === 'first-rate') {
+  } else if (
+    why.code === 'first-rate' ||
+    why.code === 'budget-account' ||
+    why.code === 'budget-reserved' ||
+    why.code === 'budget-rate'
+  ) {
     timeTitle = t('causal.timeRateTitle');
     timeDesc = t('causal.timeRateDesc');
   } else if (why.code === 'first-next' || why.code === 'first-retry-ready') {
@@ -586,7 +601,12 @@ function LedgerInspector({
   }
 
   let checkDesc: string;
-  if (why.code === 'first-rate') checkDesc = t('causal.checkRate');
+  if (
+    why.code === 'first-rate' ||
+    why.code === 'budget-account' ||
+    why.code === 'budget-reserved' ||
+    why.code === 'budget-rate'
+  ) checkDesc = t('causal.checkRate');
   else if (trafficBlocking) checkDesc = t('causal.checkTraffic');
   else if (why.code === 'retry-paused') checkDesc = t('causal.checkPaused');
   else if (why.code === 'backoff' || why.code === 'backoff-row' || why.code === 'gate') checkDesc = t('causal.checkGate');
@@ -713,7 +733,11 @@ function LedgerInspector({
     ? `${formatDateTime(why.until, locale, timeZone)} · ${countdownText(why.until, now, t, locale)}`
     : why.code === 'retry-paused'
       ? t('inspector.nextPaused')
-      : why.code === 'first-rate' || why.code === 'first-expired'
+      : why.code === 'first-rate' ||
+          why.code === 'first-expired' ||
+          why.code === 'budget-account' ||
+          why.code === 'budget-reserved' ||
+          why.code === 'budget-rate'
         ? t('inspector.nextRate')
         : why.code === 'first-next' || why.code === 'first-retry-ready'
           ? t('inspector.nextScan')

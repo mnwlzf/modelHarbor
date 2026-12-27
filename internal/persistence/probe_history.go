@@ -7,10 +7,11 @@ import (
 
 // ProbeHistoryPruneResult 是一次历史清理的删除行数（用于后台任务日志，不对外暴露）。
 type ProbeHistoryPruneResult struct {
-	Decisions   int64
-	Events      int64
-	FirstReads  int64
-	OriginReads int64
+	Decisions         int64
+	Events            int64
+	FirstReads        int64
+	OriginReads       int64
+	TransportFailures int64
 }
 
 func (s *Store) pruneProbeTableBefore(ctx context.Context, table string, cutoffMS int64, batch int) (int64, error) {
@@ -31,6 +32,11 @@ func (s *Store) pruneProbeTableBefore(ctx context.Context, table string, cutoffM
 	case "model_pool_origin_reads":
 		query = `DELETE FROM model_pool_origin_reads
 			WHERE id IN (SELECT id FROM model_pool_origin_reads WHERE at_ms < ? ORDER BY id LIMIT ?)`
+	case "model_pool_transport_failures":
+		// FR-POOL-054 / GAP-71: only the last minute feeds the site-gate decision;
+		// retain it alongside the other read observations for 48h, then prune in batches.
+		query = `DELETE FROM model_pool_transport_failures
+			WHERE id IN (SELECT id FROM model_pool_transport_failures WHERE at_ms < ? ORDER BY id LIMIT ?)`
 	default:
 		return 0, nil
 	}
@@ -70,6 +76,7 @@ func (s *Store) PruneProbeHistory(ctx context.Context, now time.Time,
 		{"model_pool_probe_events", now.Add(-eventRetention).UnixMilli(), &out.Events},
 		{"model_pool_first_reads", now.Add(-readRetention).UnixMilli(), &out.FirstReads},
 		{"model_pool_origin_reads", now.Add(-readRetention).UnixMilli(), &out.OriginReads},
+		{"model_pool_transport_failures", now.Add(-readRetention).UnixMilli(), &out.TransportFailures},
 	}
 	for _, task := range tasks {
 		for i := 0; i < maxBatches; i++ {

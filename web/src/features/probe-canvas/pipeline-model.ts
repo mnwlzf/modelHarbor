@@ -110,6 +110,7 @@ export function chipPosition(flow: CanvasModelFlow): ChipPosition {
     if (queue.p1 > 0) return at('queue', 'p1');
     return at('queue', 'p2');
   }
+  if (count('next', 'paused') > 0) return at('next', 'paused');
   if (count('next', 'traffic_fresh') > 0) return at('next', 'traffic_fresh');
   if (count('next', 'policy_blocked') > 0) return at('next', 'policy_blocked');
   if (count('next', 'healthy') > 0) return at('next', 'healthy');

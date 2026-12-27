@@ -137,12 +137,12 @@
         "description": "未能归入以上状态。"
       },
       "budget": {
-        "label": "站点小时预算已满",
-        "description": "到期复核 / 恢复已经该跑，但站点小时预算已用完（上限取探测策略的 activeSiteRatePerHour）。"
+        "label": "探测预算受阻",
+        "description": "到期续期 / 恢复已该跑，但账号额度、自留/首探预留或显式站点总闸不足；账号预算关闭时按旧站点共享上限。所得不足显示为预算受阻，观测缺失则未知，不当作 0 或可放行。"
       },
       "pass": {
         "label": "可放行待执行",
-        "description": "已经到点且没有被站点预算或退避挡住，等待下一轮选中。"
+        "description": "已经到点且没有被探测预算、账号退避或站点短退避挡住，等待下一轮选中。"
       },
       "account": {
         "label": "账号退避中",
@@ -187,6 +187,10 @@
       "recovery_waiting": {
         "label": "退避等待",
         "description": "失败 / 重试项还没到下次探测时间；继续退避等待。"
+      },
+      "paused": {
+        "label": "自动重试已暂停",
+        "description": "失败重试走到最长等待后再次失败，已暂停自动重试；等待人工复测成功或同目标真实成功唤醒。"
       },
       "traffic_fresh": {
         "label": "失败重试暂缓",
@@ -255,10 +259,17 @@
     "validityEffect": "activeValidityHours：主动探测通过后的健康证据有效期；开启错峰时在有效期内 2/3 处 + 稳定 offset 到期复核，关闭错峰时按 due_at 或剩余有效期 < 1/6。影响 05 下一轮与 02 选路排队。首探证据使用 firstValidityHours。",
     "trafficTitle": "有流量时的失败检查重试延迟",
     "trafficEffect": "trafficDelayMinutes：同一 Key、同一模型、同一种调用方式近期有真实成功时，暂缓这条失败检查的重试；不会跳过已通过记录的到期续期，也不影响其它调用方式、人工定向复测与首探。",
-    "rateTitle": "站点每分钟上限（旧规则回退）",
-    "rateEffect": "activeSiteRatePerMinute：旧站点共享规则的每分钟上限，仅在账号预算关闭（accountBudget.enabled=false）时生效。账号预算启用时，站点分钟总闸取 accountBudget.siteCapPerMinute（0 = 启用账号基础额度之和）；实时账目见台账「账号预算」抽屉。",
-    "siteTitle": "站点每小时预算（旧规则回退）",
-    "siteEffect": "activeSiteRatePerHour：旧站点共享规则的每小时上限，仅在账号预算关闭（accountBudget.enabled=false）时生效；账号预算启用时，站点小时总闸取 accountBudget.siteCapPerHour（0 = 启用账号基础额度之和）。",
+    "rateTitle": "站点每分钟探测预算",
+    "rateEffect": "账号预算启用时，站点分钟总闸取 accountBudget.siteCapPerMinute；为 0 表示自动，按启用账号的每分钟基础额度之和计算，仅用于观测、不做站点前置拒绝，逐账号额度与互借仍会拦截。仅在 accountBudget.enabled=false 时回退旧 activeSiteRatePerMinute。",
+    "siteTitle": "站点每小时探测预算",
+    "siteEffect": "账号预算启用时，站点小时总闸取 accountBudget.siteCapPerHour；为 0 时等于启用账号每小时基础额度之和，仅作上游观测，不替代账号额度、自留与互借。仅在 accountBudget.enabled=false 时回退旧 activeSiteRatePerHour。下表显示各站点生效上限。",
+    "accountBudgetTitle": "账号预算、自留与同站点互借",
+    "accountBudgetEffect": "每个启用账号拥有独立的基础额度。到期续期先来自用并只让出首探预留；首探只让出到期续期预留；失败重试与转换只用自有额度且必须留足两类自留。续期与首探不足时可借同站点其他账号的可借额度；实时借账与逐账号自留见台账「账号预算」抽屉。",
+    "accountBudgetValue": "每账号 {{minute}}/min、{{hour}}/h · 互借 {{lending}} · 续期预留窗 {{reserve}} 分钟 · 首探预留 {{first}}%",
+    "legacyValue": "账号预算关闭 · 回退旧站点共享规则",
+    "auto": "自动",
+    "on": "开",
+    "off": "关",
     "paceTitle": "扫描节拍、并发与超时",
     "paceEffect": "activeIntervalSeconds / activeConcurrency / activeTimeoutSeconds：主动探测每轮扫描间隔、进程内并发与单次访问超时；影响每轮能放行多少条以及推演中的吞吐估算。",
     "paceValue": "并发 {{concurrency}} · 每 {{interval}} 秒 · 超时 {{timeout}} 秒",

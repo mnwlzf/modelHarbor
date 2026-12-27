@@ -10,6 +10,7 @@ import {
 import type { CanvasModel } from '../src/features/probe-canvas/canvas-contract.ts';
 import type {
   KeySources,
+  ProbeBudgetAccount,
   ProbeFlowLedger,
   ProbeFlowLedgerEvent,
   ProbeFlowLedgerProbe,
@@ -54,7 +55,9 @@ const SETTINGS: ProbeSettings = {
   firstMaxOutputTokens: 32,
   firstValidityHours: 24,
   accountBudget: {
-    enabled: true,
+    // Most legacy canvas fixtures below pin the shared-site fallback; the v2
+    // account-budget cases opt back in explicitly with a probeBudget snapshot.
+    enabled: false,
     perMinute: 4,
     perHour: 60,
     siteCapPerMinute: 0,
@@ -73,6 +76,41 @@ const SETTINGS: ProbeSettings = {
     priorityTargets: '',
   },
 };
+
+const V2_SETTINGS: ProbeSettings = {
+  ...SETTINGS,
+  accountBudget: { ...SETTINGS.accountBudget, enabled: true },
+};
+
+function budgetAccount(overrides: Partial<ProbeBudgetAccount> = {}): ProbeBudgetAccount {
+  return {
+    siteId: 1,
+    siteName: 'spec',
+    accountId: 10,
+    accountName: 'acct-one',
+    baseMinute: 4,
+    baseHour: 60,
+    siteCapMinute: 8,
+    siteCapHour: 120,
+    usedOwnMinute: 0,
+    usedOwnHour: 0,
+    selfUsedMinute: 0,
+    selfUsedHour: 0,
+    borrowedMinute: 0,
+    borrowedHour: 0,
+    lentMinute: 0,
+    lentHour: 0,
+    reservedMinute: 0,
+    reservedHour: 0,
+    firstReservedMinute: 0,
+    firstReservedHour: 0,
+    lendableMinute: 4,
+    lendableHour: 60,
+    firstPending: 0,
+    borrowers: [],
+    ...overrides,
+  };
+}
 
 function iso(offsetMs: number): string {
   return new Date(AT + offsetMs).toISOString();
@@ -479,6 +517,7 @@ test('normal snapshot: five nodes in process order with counts, state membership
     expired: 1,
     recovery_due: 3,
     recovery_waiting: 2,
+    paused: 0,
     traffic_fresh: 1,
     account_backoff: 1,
     site_gate: 2,
@@ -1494,4 +1533,155 @@ test('FR-POOL-048/049 v2: textHot is display-only and never blocks a due review;
   assert.deepEqual(titlesFor(model, 'next', 'policy_blocked'), ['gpt-image-2']);
   assert.equal(titlesFor(model, 'next', 'policy_blocked').includes('policy-text'), false);
   assert.equal(stateOf(model, 'next', 'policy_blocked').count, 1);
+});
+
+test('FR-POOL-053 / GAP-72: autoRetryPaused is its own next-round stage and is not queued as ordinary recovery', () => {
+  const ledger = makeLedger({
+    probes: [
+      failing({
+        tokenId: 100,
+        model: 'paused-retry',
+        nextAt: iso(HOUR),
+        autoRetryPaused: true,
+      }),
+    ],
+  });
+  const model = buildCanvasModel(ledger, makeKeySources(), { timeZone: 'Asia/Shanghai', locale: 'en-US' });
+  assert.deepEqual(titlesFor(model, 'next', 'paused'), ['paused-retry']);
+  assert.equal(stateOf(model, 'next', 'paused').count, 1);
+  assert.equal(model.itemsFor.next.paused[0]?.meta, 'paused');
+  assert.deepEqual(titlesFor(model, 'queue', 'waiting'), ['paused-retry']);
+  assert.deepEqual(titlesFor(model, 'gates', 'waiting'), ['paused-retry']);
+  assert.equal(titlesFor(model, 'queue', 'p1').length, 0);
+  assert.equal(titlesFor(model, 'next', 'recovery_waiting').length, 0);
+});
+
+test('GAP-69: canvas v2 site hour budget is effective per site, not the legacy activeSiteRatePerHour', () => {
+  const ledger = makeLedger({
+    settings: V2_SETTINGS,
+    probes: [
+      passing({ tokenId: 100, model: 'site-one-active' }),
+      passing({
+        tokenId: 200,
+        model: 'site-two-active',
+        siteId: 2,
+        siteName: 'magic',
+        accountId: 20,
+        accountName: 'acct-magic',
+        tokenName: 'key-gamma',
+      }),
+    ],
+    siteProbeUsage: [
+      { siteId: 1, minuteUsed: 0, hourUsed: 60 },
+      { siteId: 2, minuteUsed: 0, hourUsed: 60 },
+    ],
+  });
+  const model = buildCanvasModel(ledger, makeKeySources(), { timeZone: 'Asia/Shanghai', locale: 'en-US' });
+  const site1 = model.siteBudgets?.find((row) => row.siteId === 1);
+  const site2 = model.siteBudgets?.find((row) => row.siteId === 2);
+  assert.equal(site1?.hourBudget, 120, 'site 1 has two enabled accounts × 60/h');
+  assert.equal(site1?.full, false);
+  assert.equal(site2?.hourBudget, 60, 'site 2 has one enabled account × 60/h');
+  assert.equal(site2?.full, true);
+  assert.equal(canvasSiteProbeBudget({ settings: V2_SETTINGS }, 2), 120);
+  assert.equal(canvasSiteProbeBudget({ settings: V2_SETTINGS }), null, 'without account observation the v2 cap is unknown');
+
+  const explicitSettings: ProbeSettings = {
+    ...V2_SETTINGS,
+    accountBudget: { ...V2_SETTINGS.accountBudget, siteCapPerHour: 45, siteCapPerMinute: 3 },
+  };
+  const explicit = buildCanvasModel(
+    { ...ledger, settings: explicitSettings },
+    makeKeySources(),
+    { timeZone: 'Asia/Shanghai', locale: 'en-US' },
+  );
+  assert.ok((explicit.siteBudgets ?? []).every((row) => row.hourBudget === 45));
+
+  const storedCap = makeLedger({
+    settings: V2_SETTINGS,
+    probes: [passing({ tokenId: 100, model: 'site-one-active' })],
+    siteProbeUsage: [{ siteId: 1, minuteUsed: 0, hourUsed: 88 }],
+    probeBudget: {
+      generatedAt: NOW,
+      accounts: [budgetAccount({ siteCapHour: 88 })],
+      entries: [],
+    },
+  });
+  const storedModel = buildCanvasModel(storedCap, makeKeySources(), {
+    timeZone: 'Asia/Shanghai',
+    locale: 'en-US',
+  });
+  assert.equal(storedModel.siteBudgets?.find((row) => row.siteId === 1)?.hourBudget, 88);
+  assert.equal(storedModel.siteBudgets?.find((row) => row.siteId === 1)?.full, true);
+
+  const noSources = buildCanvasModel(ledger, null, { timeZone: 'Asia/Shanghai', locale: 'en-US' });
+  assert.ok((noSources.siteBudgets ?? []).every((row) => row.hourBudget === null && row.full === null));
+});
+
+test('GAP-69: canvas v2 gates use account quota, reserves and lending; auto site cap is observational only', () => {
+  const probes = [
+    passing({
+      tokenId: 100,
+      model: 'renewal-borrows',
+      dueAt: iso(-MIN),
+      nextAt: iso(-MIN),
+      validUntil: iso(6 * HOUR),
+    }),
+    failing({
+      tokenId: 100,
+      model: 'retry-cannot-borrow',
+      nextAt: iso(-MIN),
+    }),
+  ];
+  const accounts = [
+    budgetAccount({
+      usedOwnMinute: 4,
+      usedOwnHour: 4,
+      selfUsedMinute: 4,
+      selfUsedHour: 4,
+      lendableMinute: 0,
+      lendableHour: 0,
+    }),
+    budgetAccount({
+      accountId: 11,
+      accountName: 'acct-two',
+      lendableMinute: 4,
+      lendableHour: 60,
+    }),
+  ];
+  const ledger = makeLedger({
+    settings: V2_SETTINGS,
+    probes,
+    probeBudget: { generatedAt: NOW, accounts, entries: [] },
+    siteProbeUsage: [{ siteId: 1, minuteUsed: 8, hourUsed: 120 }],
+  });
+  const model = buildCanvasModel(ledger, makeKeySources(), { timeZone: 'Asia/Shanghai', locale: 'en-US' });
+  assert.equal(stateOf(model, 'gates', 'budget').count, 1);
+  assert.deepEqual(titlesFor(model, 'gates', 'budget'), ['retry-cannot-borrow']);
+  assert.ok(titlesFor(model, 'gates', 'pass').includes('renewal-borrows'));
+  assert.equal(model.itemsFor.gates.budget[0]?.meta, 'budget');
+  assert.equal(
+    model.itemsFor.gates.pass.find((item) => item.title === 'renewal-borrows')?.meta,
+    'review_due',
+  );
+
+  const missing = makeLedger({ settings: V2_SETTINGS, probes, siteProbeUsage: ledger.siteProbeUsage });
+  const unknown = buildCanvasModel(missing, makeKeySources(), { timeZone: 'Asia/Shanghai', locale: 'en-US' });
+  assert.equal(stateOf(unknown, 'gates', 'budget').count, 0);
+  assert.equal(nodeOf(unknown, 'gates').metric, '\u2014', 'missing probeBudget is unknown, not zero blocks');
+
+  const explicitSettings: ProbeSettings = {
+    ...V2_SETTINGS,
+    accountBudget: {
+      ...V2_SETTINGS.accountBudget,
+      siteCapPerMinute: 8,
+      siteCapPerHour: 120,
+    },
+  };
+  const capped = buildCanvasModel(
+    { ...ledger, settings: explicitSettings },
+    makeKeySources(),
+    { timeZone: 'Asia/Shanghai', locale: 'en-US' },
+  );
+  assert.equal(stateOf(capped, 'gates', 'budget').count, 2, 'explicit site cap blocks before lending');
 });

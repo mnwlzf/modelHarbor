@@ -22,6 +22,7 @@ import {
 } from '../src/features/probe-ledger/probe-ledger-model.ts';
 import type {
   KeySources,
+  ProbeBudgetAccount,
   ProbeFlowLedger,
   ProbeFlowLedgerEvent,
   ProbeFlowLedgerFirstQueueRow,
@@ -187,6 +188,36 @@ function ledger(overrides: Partial<ProbeFlowLedger> = {}): ProbeFlowLedger {
     ],
     recentEvents: [],
     decisions24h: [],
+    ...overrides,
+  };
+}
+
+function budgetAccount(overrides: Partial<ProbeBudgetAccount> = {}): ProbeBudgetAccount {
+  return {
+    siteId: 1,
+    siteName: 'spec',
+    accountId: 10,
+    accountName: 'agent2api',
+    baseMinute: 4,
+    baseHour: 60,
+    siteCapMinute: 8,
+    siteCapHour: 120,
+    usedOwnMinute: 0,
+    usedOwnHour: 0,
+    selfUsedMinute: 0,
+    selfUsedHour: 0,
+    borrowedMinute: 0,
+    borrowedHour: 0,
+    lentMinute: 0,
+    lentHour: 0,
+    reservedMinute: 0,
+    reservedHour: 0,
+    firstReservedMinute: 0,
+    firstReservedHour: 0,
+    lendableMinute: 4,
+    lendableHour: 60,
+    firstPending: 0,
+    borrowers: [],
     ...overrides,
   };
 }
@@ -1175,4 +1206,86 @@ test('FR-POOL-048/049 v2: textHot stays visible but never blocks; image coverage
   assert.equal(byModel.get('gpt-image-3')?.why.code, 'policy-class-disabled');
   assert.equal(byModel.get('text-hot')?.target.policy?.textSuccess24h, 25);
   assert.equal(byModel.get('gpt-image-2')?.target.policy?.imageCoverage, 'candidate');
+});
+
+test('FR-POOL-050/051/056 / GAP-72: first-probe why explains v2 account, reserve, lending and explicit site-cap blocks', () => {
+  const first = probe({ model: 'first-budget', owner: 'first', status: 'pending' });
+  const pendingDue = queue({ model: 'first-budget', status: 'pending', nextAt: iso(AT - MIN) });
+  const snapshot = (accounts: ReturnType<typeof budgetAccount>[], extra: Partial<ProbeFlowLedger> = {}) =>
+    modelOf({
+      probes: [first],
+      firstQueue: [pendingDue],
+      probeBudget: { generatedAt: iso(AT), accounts, entries: [] },
+      ...extra,
+    });
+
+  const exhausted = snapshot([budgetAccount({ usedOwnMinute: 4, usedOwnHour: 60 })]);
+  let row = buildLedgerRows(exhausted, AT)[0];
+  assert.equal(row.why.code, 'budget-account');
+  assert.equal(row.why.until, null);
+
+  const reserved = snapshot([budgetAccount({ usedOwnMinute: 3, reservedMinute: 2, reservedHour: 2 })]);
+  row = buildLedgerRows(reserved, AT)[0];
+  assert.equal(row.why.code, 'budget-reserved');
+
+  // Same-site lendable budget lets this first probe proceed; a lender on another site does not.
+  const sameSiteLender = snapshot([
+    budgetAccount({ usedOwnMinute: 4 }),
+    budgetAccount({ accountId: 11, accountName: 'peer', lendableMinute: 1, lendableHour: 10 }),
+  ]);
+  assert.equal(buildLedgerRows(sameSiteLender, AT)[0].why.code, 'first-next');
+  const otherSiteLender = snapshot([
+    budgetAccount({ usedOwnMinute: 4 }),
+    budgetAccount({ siteId: 2, siteName: 'other', accountId: 20, lendableMinute: 1, lendableHour: 10 }),
+  ]);
+  assert.equal(buildLedgerRows(otherSiteLender, AT)[0].why.code, 'budget-account');
+
+  // Explicit site cap is evaluated before the account budget, using real siteProbeUsage.
+  const cappedSettings: ProbeSettings = {
+    ...SETTINGS,
+    accountBudget: { ...SETTINGS.accountBudget, siteCapPerMinute: 4, siteCapPerHour: 60 },
+  };
+  const siteCapped = snapshot([budgetAccount()], {
+    settings: cappedSettings,
+    siteProbeUsage: [{ siteId: 1, minuteUsed: 4, hourUsed: 10 }],
+  });
+  assert.equal(buildLedgerRows(siteCapped, AT)[0].why.code, 'budget-rate');
+  const capUsageUnknown = snapshot([budgetAccount()], { settings: cappedSettings });
+  assert.equal(
+    buildLedgerRows(capUsageUnknown, AT)[0].why.code,
+    'first-next',
+    'missing siteProbeUsage is unknown, not a proven site-cap block',
+  );
+
+  // Missing observation, a pending row not yet due, and legacy mode never invent a budget block.
+  assert.equal(buildLedgerRows(modelOf({ probes: [first], firstQueue: [pendingDue] }), AT)[0].why.code, 'first-next');
+  const notDue = queue({ model: 'first-budget', status: 'pending', nextAt: iso(AT + 2 * MIN) });
+  const notDueModel = modelOf({
+    probes: [first],
+    firstQueue: [notDue],
+    probeBudget: { generatedAt: iso(AT), accounts: [budgetAccount({ usedOwnMinute: 4 })], entries: [] },
+  });
+  assert.equal(
+    buildLedgerRows(notDueModel, AT)[0].why.code,
+    'first-next',
+  );
+  const legacySettings: ProbeSettings = {
+    ...SETTINGS,
+    accountBudget: { ...SETTINGS.accountBudget, enabled: false },
+  };
+  const legacy = snapshot([budgetAccount({ usedOwnMinute: 4 })], {
+    settings: legacySettings,
+    siteUsage: [{ siteId: 1, minuteUsed: 0, hourUsed: 0 }],
+  });
+  assert.equal(buildLedgerRows(legacy, AT)[0].why.code, 'first-next');
+
+  // A due first retry reports the same budget reason instead of first-retry-ready.
+  const retryFirst = probe({ model: 'first-retry', owner: 'first', status: 'failed' });
+  const retryQueue = queue({ model: 'first-retry', status: 'failed', attempts: 1, nextAt: iso(AT - MIN) });
+  const retryBlocked = modelOf({
+    probes: [retryFirst],
+    firstQueue: [retryQueue],
+    probeBudget: { generatedAt: iso(AT), accounts: [budgetAccount({ usedOwnMinute: 4 })], entries: [] },
+  });
+  assert.equal(buildLedgerRows(retryBlocked, AT)[0].why.code, 'budget-account');
 });

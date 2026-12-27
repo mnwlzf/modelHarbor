@@ -93,6 +93,7 @@ const STATE_TEXT_KEYS: Record<string, { label: string; description: string }> = 
   expired: { label: 'canvas.state.expired.label', description: 'canvas.state.expired.description' },
   recovery_due: { label: 'canvas.state.recovery_due.label', description: 'canvas.state.recovery_due.description' },
   recovery_waiting: { label: 'canvas.state.recovery_waiting.label', description: 'canvas.state.recovery_waiting.description' },
+  paused: { label: 'canvas.state.paused.label', description: 'canvas.state.paused.description' },
   traffic_fresh: { label: 'canvas.state.traffic_fresh.label', description: 'canvas.state.traffic_fresh.description' },
 };
 
@@ -451,7 +452,9 @@ export function MultiFlowCanvas({ model, empty = false }: MultiFlowCanvasProps) 
   const visibleWorldH = viewportHeight > 0 ? Math.min(worldHeight, viewportHeight / view.k) : worldHeight;
 
   const budgetStatus = (budget: CanvasSiteBudget | undefined): string => {
-    if (!budget || budget.hourUsed === null) return t('canvas.flow.siteUnknown');
+    if (!budget || budget.hourUsed === null || budget.hourBudget === null) {
+      return t('canvas.flow.siteUnknown');
+    }
     return budget.full ? t('canvas.flow.siteFull') : t('canvas.flow.siteOpen');
   };
 
@@ -535,7 +538,9 @@ export function MultiFlowCanvas({ model, empty = false }: MultiFlowCanvasProps) 
 
           {groups.map((group, groupIndex) => {
             const budget = group.budget;
-            const known = Boolean(budget && budget.hourUsed !== null);
+            const known = Boolean(
+              budget && budget.hourUsed !== null && budget.hourBudget !== null,
+            );
             const tone = !known ? 'unknown' : budget?.full ? 'full' : 'open';
             return (
               <section
@@ -552,7 +557,9 @@ export function MultiFlowCanvas({ model, empty = false }: MultiFlowCanvasProps) 
                   <span className={`mf-budget mf-budget-${tone}`}>
                     {t('canvas.flow.siteBudget', {
                       used: known ? fmt(budget?.hourUsed ?? 0) : DASH,
-                      budget: budget?.hourBudget ?? 30,
+                      budget: budget?.hourBudget === null || budget?.hourBudget === undefined
+                        ? DASH
+                        : fmt(budget.hourBudget),
                     })}
                     <i aria-hidden="true">·</i>
                     {budgetStatus(budget)}

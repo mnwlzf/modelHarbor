@@ -32,10 +32,11 @@ func (a *App) runProbeHistoryPruner(ctx context.Context) {
 				}
 				continue
 			}
-			if result.Decisions+result.Events+result.FirstReads+result.OriginReads > 0 {
+			if result.Decisions+result.Events+result.FirstReads+result.OriginReads+result.TransportFailures > 0 {
 				a.Logger.Info("probe history pruned",
 					"decisions", result.Decisions, "events", result.Events,
-					"firstReads", result.FirstReads, "originReads", result.OriginReads)
+					"firstReads", result.FirstReads, "originReads", result.OriginReads,
+					"transportFailures", result.TransportFailures)
 			}
 		}
 	}

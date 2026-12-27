@@ -9,7 +9,14 @@
 //   - throughput is a bounded estimate from configured concurrency, scan cadence,
 //     timeout and the number of keys that really have runnable work in the snapshot.
 
-import type { KeySources, ProbeFlowLedger, ProbeSettings } from '../../api/types.ts';
+import type {
+  KeySources,
+  ProbeAccountBudgetPolicy,
+  ProbeBudgetAccount,
+  ProbeFlowLedger,
+  ProbeSettings,
+} from '../../api/types.ts';
+import { evaluateProbeBudgetGate } from '../probe-ledger/probe-budget-gate.ts';
 import {
   accountBackoffFor,
   buildLedgerModel,
@@ -282,6 +289,26 @@ export interface ProbeSiteProjection {
   readyNow: number;
   blocked: number;
   paused: number;
+  /** FR-POOL-053 / GAP-72: rows whose automatic retry is paused, separate from queue off. */
+  retryPaused: number;
+}
+
+/** FR-POOL-050/051 / GAP-69: v2 account-budget projection for one queue. */
+export interface ProbeBudgetProjection {
+  /** Items whose own account quota fits (including the kind's protected reserves). */
+  ownReady: number;
+  /** Items that fit only by borrowing a same-site account's lendable budget. */
+  borrowedReady: number;
+  blockedAccount: number;
+  blockedReserved: number;
+  blockedRate: number;
+  /** Budget observation is missing/incomplete; neither ready nor proven blocked. */
+  unknown: number;
+}
+
+/** FR-POOL-052 / GAP-69: projected low-peak early reviews (future overload buckets only). */
+export interface ProbeEarlyProjection extends ProbeBudgetProjection {
+  candidates: number;
 }
 
 export interface FirstQueueProjection {
@@ -297,6 +324,10 @@ export interface FirstQueueProjection {
   blockedByMinute: number;
   blockedByHour: number;
   blockedByDaily: number;
+  /** Shared v2 gates for first probes. */
+  blockedByAccount: number;
+  blockedByGate: number;
+  budget: ProbeBudgetProjection;
   /** Items that would be runnable but for firstEnabled=false. */
   paused: number;
   expired: number;
@@ -326,7 +357,13 @@ export interface ActiveQueueProjection {
   blockedByTraffic: number;
   /** FR-POOL-048/049: due targets skipped by class/hot/coverage/recovery policy. */
   blockedByPolicy: number;
+  /** FR-POOL-050/051: v2 account-budget gate classification (all zeros in legacy mode). */
+  budget: ProbeBudgetProjection;
+  /** FR-POOL-052: passed rows already past their earliest review point in an overloaded future hour. */
+  earlyReview: ProbeEarlyProjection;
   paused: number;
+  /** FR-POOL-053 / GAP-72: autoRetryPaused rows are not due work; they wait for manual/real success. */
+  retryPaused: number;
   disabled: number;
   sites: ProbeSiteProjection[];
   throughput: ProbeThroughputProjection;
@@ -356,6 +393,7 @@ interface SiteAccumulator {
   readyNow: number;
   blocked: number;
   paused: number;
+  retryPaused: number;
 }
 
 function finiteMs(value: string | null | undefined): number {
@@ -438,7 +476,232 @@ function siteRow(
     readyNow: acc.readyNow,
     blocked: acc.blocked,
     paused: acc.paused,
+    retryPaused: acc.retryPaused,
   };
+}
+
+function emptyBudgetProjection(): ProbeBudgetProjection {
+  return { ownReady: 0, borrowedReady: 0, blockedAccount: 0, blockedReserved: 0, blockedRate: 0, unknown: 0 };
+}
+
+function budgetBlockedCount(budget: ProbeBudgetProjection): number {
+  return budget.blockedAccount + budget.blockedReserved + budget.blockedRate;
+}
+
+function addBudgetBlock(budget: ProbeBudgetProjection, code: string): void {
+  if (code === 'budget_account') budget.blockedAccount += 1;
+  else if (code === 'budget_reserved') budget.blockedReserved += 1;
+  else if (code === 'budget_rate') budget.blockedRate += 1;
+}
+
+/**
+ * GAP-69: rebuild the per-account budget observation under the current draft.
+ * UsedOwn comes from the real snapshot; base budgets, due/first-probe reserves
+ * and lendable amounts are recomputed from the draft and the current targets.
+ * Missing probeBudget remains null -> every gate result is unknown, not zero.
+ */
+function buildDraftBudgetAccounts(
+  ledger: ProbeFlowLedger,
+  model: LedgerModel,
+  draft: ProbeSettings,
+  at: number,
+): ProbeBudgetAccount[] | null {
+  const raw = ledger.probeBudget?.accounts;
+  if (!Array.isArray(raw)) return null;
+  const policy = draft.accountBudget;
+  const dueMinute = new Map<number, number>();
+  const dueWindow = new Map<number, number>();
+  const firstPending = new Map<number, number>();
+  for (const target of model.targets) {
+    const accountId = target.token?.accountId ?? target.accountId;
+    if (typeof accountId !== 'number' || !Number.isFinite(accountId)) continue;
+    if (target.phase === 'active' && target.status === 'passed' && target.dueAt) {
+      const due = finiteMs(target.dueAt);
+      if (Number.isFinite(due)) {
+        if (due <= at + 60_000) dueMinute.set(accountId, (dueMinute.get(accountId) ?? 0) + 1);
+        if (due <= at + policy.reserveWindowMinutes * 60_000) {
+          dueWindow.set(accountId, (dueWindow.get(accountId) ?? 0) + 1);
+        }
+      }
+    }
+    if (
+      target.phase === 'first' &&
+      target.queue &&
+      (target.queue.status === 'pending' || target.queue.status === 'failed')
+    ) {
+      const expires = finiteMs(target.queue.expiresAt);
+      if (!Number.isFinite(expires) || expires > at) {
+        firstPending.set(accountId, (firstPending.get(accountId) ?? 0) + 1);
+      }
+    }
+  }
+  const baseMinute = policy.perMinute;
+  const baseHour = policy.perHour;
+  const baseBySiteMinute = new Map<number, number>();
+  const baseBySiteHour = new Map<number, number>();
+  for (const row of raw) {
+    baseBySiteMinute.set(row.siteId, (baseBySiteMinute.get(row.siteId) ?? 0) + baseMinute);
+    baseBySiteHour.set(row.siteId, (baseBySiteHour.get(row.siteId) ?? 0) + baseHour);
+  }
+  const siteCapMinute = (siteId: number): number =>
+    policy.siteCapPerMinute > 0 ? policy.siteCapPerMinute : baseBySiteMinute.get(siteId) ?? 0;
+  const siteCapHour = (siteId: number): number =>
+    policy.siteCapPerHour > 0 ? policy.siteCapPerHour : baseBySiteHour.get(siteId) ?? 0;
+  return raw.map((row) => {
+    const dueMinuteCount = dueMinute.get(row.accountId) ?? 0;
+    const dueHourCount = dueWindow.get(row.accountId) ?? 0;
+    const pending = firstPending.get(row.accountId) ?? 0;
+    const firstMinute = Math.min(
+      pending,
+      Math.ceil((baseMinute * Math.max(0, policy.firstReservePercent)) / 100),
+    );
+    const firstHour = Math.min(
+      pending,
+      Math.ceil((baseHour * Math.max(0, policy.firstReservePercent)) / 100),
+    );
+    const usedOwnMinute = Math.max(0, numberOr(row.usedOwnMinute, 0));
+    const usedOwnHour = Math.max(0, numberOr(row.usedOwnHour, 0));
+    return {
+      ...row,
+      baseMinute,
+      baseHour,
+      siteCapMinute: siteCapMinute(row.siteId),
+      siteCapHour: siteCapHour(row.siteId),
+      usedOwnMinute,
+      usedOwnHour,
+      reservedMinute: dueMinuteCount,
+      reservedHour: dueHourCount,
+      firstReservedMinute: firstMinute,
+      firstReservedHour: firstHour,
+      firstPending: pending,
+      lendableMinute: Math.max(0, baseMinute - usedOwnMinute - dueMinuteCount - firstMinute),
+      lendableHour: Math.max(0, baseHour - usedOwnHour - dueHourCount - firstHour),
+    };
+  });
+}
+
+interface DraftSiteLimit {
+  minute: number;
+  hour: number;
+}
+
+/** Effective v2 site caps under the draft (explicit cap, else enabled accounts × base). */
+function buildDraftSiteLimits(
+  draft: ProbeSettings,
+  keySources: KeySources | null | undefined,
+  budgetAccounts: readonly ProbeBudgetAccount[] | null,
+): Map<number, DraftSiteLimit> {
+  const policy = draft.accountBudget;
+  const limits = new Map<number, DraftSiteLimit>();
+  for (const site of keySources?.sites ?? []) {
+    const enabled = (site.accounts ?? []).filter((account) => account.enabled).length;
+    if (enabled <= 0 && policy.siteCapPerMinute <= 0 && policy.siteCapPerHour <= 0) continue;
+    limits.set(site.id, {
+      minute: policy.siteCapPerMinute > 0 ? policy.siteCapPerMinute : enabled * policy.perMinute,
+      hour: policy.siteCapPerHour > 0 ? policy.siteCapPerHour : enabled * policy.perHour,
+    });
+  }
+  const counts = new Map<number, number>();
+  for (const row of budgetAccounts ?? []) {
+    counts.set(row.siteId, (counts.get(row.siteId) ?? 0) + 1);
+  }
+  for (const [siteId, enabled] of counts) {
+    if (limits.has(siteId)) continue;
+    limits.set(siteId, {
+      minute: policy.siteCapPerMinute > 0 ? policy.siteCapPerMinute : enabled * policy.perMinute,
+      hour: policy.siteCapPerHour > 0 ? policy.siteCapPerHour : enabled * policy.perHour,
+    });
+  }
+  return limits;
+}
+
+function emptyEarlyProjection(): ProbeEarlyProjection {
+  return { candidates: 0, ...emptyBudgetProjection() };
+}
+
+/**
+ * FR-POOL-052 / GAP-69: mirror computeEarlyReviews on one ledger snapshot.
+ *
+ * Only v2 + stagger on + lookahead>0. A passed, not-yet-due row qualifies when
+ * its preferred review bucket (next UTC hour bucket inside the lookahead) has
+ * more rows than the account's per-hour base or the effective site hour cap,
+ * and the row has already reached its earliest review point (tested_at +
+ * validity - validity/3). This is read-only projection; it writes no due_at.
+ */
+function earlyReviewCandidateKeys(
+  model: LedgerModel,
+  draft: ProbeSettings,
+  at: number,
+  siteLimits: ReadonlyMap<number, DraftSiteLimit>,
+): Set<string> {
+  const out = new Set<string>();
+  if (
+    !draft.accountBudget.enabled ||
+    !draft.scheduling.staggerEnabled ||
+    draft.scheduling.lookaheadHours <= 0 ||
+    !Number.isFinite(at)
+  ) {
+    return out;
+  }
+  const currentBucket = Math.floor(at / HOUR_MS) * HOUR_MS;
+  const endBucket = Math.floor((at + draft.scheduling.lookaheadHours * HOUR_MS) / HOUR_MS) * HOUR_MS;
+  interface EarlyRow {
+    key: string;
+    bucket: number;
+    accountId: number;
+    siteId: number;
+    earliest: number;
+  }
+  const rows: EarlyRow[] = [];
+  const accountCount = new Map<string, number>();
+  const siteCount = new Map<string, number>();
+  const bump = (map: Map<string, number>, key: string): void => {
+    map.set(key, (map.get(key) ?? 0) + 1);
+  };
+  for (const target of model.targets) {
+    if (target.phase !== 'active' || target.status !== 'passed') continue;
+    const accountId = target.token?.accountId ?? target.accountId;
+    const siteId = target.token?.siteId ?? target.siteId;
+    if (accountId === null || siteId === null) continue;
+    const validityHours =
+      target.policy?.class === 'image'
+        ? numberOr(draft.imagePolicy.validityHours, 168)
+        : numberOr(draft.activeValidityHours, 24);
+    const validity = Math.max(1, validityHours) * HOUR_MS;
+    let preferred = finiteMs(target.dueAt ?? undefined);
+    if (!Number.isFinite(preferred) && target.validUntil) {
+      const valid = finiteMs(target.validUntil);
+      if (Number.isFinite(valid)) preferred = valid - validity / 3;
+    }
+    if (!Number.isFinite(preferred) || preferred <= at) continue;
+    if (preferred > endBucket + HOUR_MS - 1) continue;
+    const bucket = Math.floor(preferred / HOUR_MS) * HOUR_MS;
+    if (bucket <= currentBucket) continue;
+    let earliest: number;
+    const tested = finiteMs(target.testedAt ?? undefined);
+    const valid = finiteMs(target.validUntil ?? undefined);
+    if (Number.isFinite(tested)) earliest = tested + validity - validity / 3;
+    else if (Number.isFinite(valid)) earliest = valid - validity / 3;
+    else earliest = preferred - (target.staggerOffsetSeconds ?? 0) * 1000;
+    rows.push({ key: target.key, bucket, accountId, siteId, earliest });
+    bump(accountCount, `${bucket}:${accountId}`);
+    bump(siteCount, `${bucket}:${siteId}`);
+  }
+  const overloaded = new Set<number>();
+  const perHour = draft.accountBudget.perHour;
+  for (const row of rows) {
+    if ((accountCount.get(`${row.bucket}:${row.accountId}`) ?? 0) > perHour) {
+      overloaded.add(row.bucket);
+    }
+    const siteCap = siteLimits.get(row.siteId)?.hour ?? 0;
+    if (siteCap > 0 && (siteCount.get(`${row.bucket}:${row.siteId}`) ?? 0) > siteCap) {
+      overloaded.add(row.bucket);
+    }
+  }
+  for (const row of rows) {
+    if (overloaded.has(row.bucket) && row.earliest <= at) out.add(row.key);
+  }
+  return out;
 }
 
 function liveTargets(model: LedgerModel, phase: 'first' | 'active'): LedgerTarget[] {
@@ -541,9 +804,11 @@ export function simulateProbeQueues(input: ProbeSimulationInput): ProbeSimulatio
   const at = snapshotMs(ledger, input.at);
   const ledgerWithDraft: ProbeFlowLedger = { ...ledger, settings: draft };
   const model = buildLedgerModel(ledgerWithDraft, keySources);
+  const budgetAccounts = buildDraftBudgetAccounts(ledger, model, draft, at);
+  const siteLimits = buildDraftSiteLimits(draft, keySources, budgetAccounts);
 
-  const first = projectFirst(ledger, model, draft, at);
-  const active = projectActive(ledger, model, draft, at);
+  const first = projectFirst(ledger, model, draft, at, budgetAccounts, siteLimits);
+  const active = projectActive(ledger, model, draft, at, budgetAccounts, siteLimits);
   return { atMs: at, first, active };
 }
 
@@ -552,6 +817,8 @@ function projectFirst(
   model: LedgerModel,
   draft: ProbeSettings,
   at: number,
+  budgetAccounts: readonly ProbeBudgetAccount[] | null,
+  siteLimits: ReadonlyMap<number, DraftSiteLimit>,
 ): FirstQueueProjection {
   const targets = liveTargets(model, 'first');
   const rawFirst = (ledger.probes ?? []).filter((probe) => probe.owner === 'first');
@@ -574,6 +841,10 @@ function projectFirst(
   let blockedByMinute = 0;
   let blockedByHour = 0;
   let blockedByDaily = 0;
+  let blockedByAccount = 0;
+  let blockedByGate = 0;
+  const budget = emptyBudgetProjection();
+  const v2 = draft.accountBudget.enabled;
   let expired = 0;
   let exhausted = 0;
   let ended = 0;
@@ -590,12 +861,13 @@ function projectFirst(
         siteName: target.token?.siteName ?? target.siteName ?? `#${siteId}`,
         minuteUsed: 0,
         hourUsed: 0,
-        minuteLimit,
-        hourLimit,
+        minuteLimit: v2 ? siteLimits.get(siteId)?.minute ?? 0 : minuteLimit,
+        hourLimit: v2 ? siteLimits.get(siteId)?.hour ?? 0 : hourLimit,
         due: 0,
         readyNow: 0,
         blocked: 0,
         paused: 0,
+        retryPaused: 0,
       };
       sites.set(siteId, acc);
     }
@@ -633,17 +905,32 @@ function projectFirst(
     }
     // This row is due now; judge the draft gates without mutating the snapshot.
     const siteId = target.token?.siteId ?? target.siteId;
+    if (v2) {
+      const accountId = target.token?.accountId ?? target.accountId;
+      if (accountBackoffFor(model, accountId, at)) {
+        blockedByAccount += 1;
+        const blockedSite = ensureSite(target);
+        if (blockedSite) blockedSite.blocked += 1;
+        continue;
+      }
+      if (gateFor(model, siteId, at)) {
+        blockedByGate += 1;
+        const blockedSite = ensureSite(target);
+        if (blockedSite) blockedSite.blocked += 1;
+        continue;
+      }
+    }
     const usage = typeof siteId === 'number' ? siteUsage.get(siteId) : undefined;
     const minuteUsed = usage?.minuteUsed ?? 0;
     const hourUsed = usage?.hourUsed ?? 0;
     const acc = ensureSite(target);
     if (acc) acc.due += 1;
-    if (hourUsed >= hourLimit) {
+    if (!v2 && hourUsed >= hourLimit) {
       blockedByHour += 1;
       if (acc) acc.blocked += 1;
       continue;
     }
-    if (minuteUsed >= minuteLimit) {
+    if (!v2 && minuteUsed >= minuteLimit) {
       blockedByMinute += 1;
       if (acc) acc.blocked += 1;
       continue;
@@ -659,21 +946,60 @@ function projectFirst(
         continue;
       }
     }
+    if (v2) {
+      const accountId = target.token?.accountId ?? target.accountId;
+      const decision = evaluateProbeBudgetGate({
+        policy: draft.accountBudget,
+        accounts: budgetAccounts,
+        probeUsage: ledger.siteProbeUsage,
+        siteId,
+        accountId,
+        kind: 'first',
+      });
+      if (!decision.known) {
+        budget.unknown += 1;
+        continue;
+      }
+      if (!decision.allowed) {
+        addBudgetBlock(budget, decision.code);
+        if (acc) acc.blocked += 1;
+        continue;
+      }
+      if (decision.borrowed) budget.borrowedReady += 1;
+      else budget.ownReady += 1;
+    }
     rawReady += 1;
     if (acc) acc.readyNow += 1;
     readyKeySet.add(target.tokenId);
   }
 
-  const live = pending + retryWaiting + rawReady + blockedByMinute + blockedByHour + blockedByDaily;
+  const budgetBlocked = budgetBlockedCount(budget);
+  const live =
+    pending +
+    retryWaiting +
+    rawReady +
+    blockedByMinute +
+    blockedByHour +
+    blockedByDaily +
+    blockedByAccount +
+    blockedByGate +
+    budgetBlocked +
+    budget.unknown;
   const enabled = draft.firstEnabled;
-  const rawBlocked = blockedByMinute + blockedByHour + blockedByDaily;
+  const rawBlocked =
+    blockedByMinute +
+    blockedByHour +
+    blockedByDaily +
+    blockedByAccount +
+    blockedByGate +
+    budgetBlocked;
   const siteRows: ProbeSiteProjection[] = [...sites.values()].map((acc) =>
     siteRow(
       acc.siteId,
       acc.siteName,
       siteUsage.get(acc.siteId),
-      minuteLimit,
-      hourLimit,
+      acc.minuteLimit,
+      acc.hourLimit,
       enabled
         ? acc
         : {
@@ -696,6 +1022,9 @@ function projectFirst(
     blockedByMinute: enabled ? blockedByMinute : 0,
     blockedByHour: enabled ? blockedByHour : 0,
     blockedByDaily: enabled ? blockedByDaily : 0,
+    blockedByAccount: enabled ? blockedByAccount : 0,
+    blockedByGate: enabled ? blockedByGate : 0,
+    budget: enabled ? budget : emptyBudgetProjection(),
     paused: enabled ? 0 : rawReady + rawBlocked,
     expired,
     exhausted,
@@ -719,6 +1048,8 @@ function projectActive(
   model: LedgerModel,
   draft: ProbeSettings,
   at: number,
+  budgetAccounts: readonly ProbeBudgetAccount[] | null,
+  siteLimits: ReadonlyMap<number, DraftSiteLimit>,
 ): ActiveQueueProjection {
   const targets = liveTargets(model, 'active');
   const rawActive = (ledger.probes ?? []).filter((probe) => probe.owner !== 'first');
@@ -736,9 +1067,14 @@ function projectActive(
   let blockedByGate = 0;
   let blockedByTraffic = 0;
   let blockedByPolicy = 0;
+  let retryPaused = 0;
+  const budget = emptyBudgetProjection();
+  const earlyReview = emptyEarlyProjection();
+  const v2 = draft.accountBudget.enabled;
   const readyKeySet = new Set<number>();
   const sites = new Map<number, SiteAccumulator>();
   const coveredImage = imageCoveredByDraft(targets, draft, at);
+  const earlyKeys = earlyReviewCandidateKeys(model, draft, at, siteLimits);
   const ensureSite = (target: LedgerTarget): SiteAccumulator | null => {
     const siteId = target.token?.siteId ?? target.siteId;
     if (typeof siteId !== 'number' || !Number.isFinite(siteId)) return null;
@@ -749,12 +1085,13 @@ function projectActive(
         siteName: target.token?.siteName ?? target.siteName ?? `#${siteId}`,
         minuteUsed: 0,
         hourUsed: 0,
-        minuteLimit,
-        hourLimit,
+        minuteLimit: v2 ? siteLimits.get(siteId)?.minute ?? 0 : minuteLimit,
+        hourLimit: v2 ? siteLimits.get(siteId)?.hour ?? 0 : hourLimit,
         due: 0,
         readyNow: 0,
         blocked: 0,
         paused: 0,
+        retryPaused: 0,
       };
       sites.set(siteId, acc);
     }
@@ -762,7 +1099,30 @@ function projectActive(
   };
 
   for (const target of targets) {
+    if (target.status !== 'passed' && target.autoRetryPaused) {
+      retryPaused += 1;
+      const pausedSite = ensureSite(target);
+      if (pausedSite) pausedSite.retryPaused += 1;
+      continue;
+    }
     if (!isWorkDue(model, target, at)) {
+      if (earlyKeys.has(target.key)) {
+        earlyReview.candidates += 1;
+        const earlySiteId = target.token?.siteId ?? target.siteId;
+        const earlyAccountId = target.token?.accountId ?? target.accountId;
+        const earlyDecision = evaluateProbeBudgetGate({
+          policy: draft.accountBudget,
+          accounts: budgetAccounts,
+          probeUsage: ledger.siteProbeUsage,
+          siteId: earlySiteId,
+          accountId: earlyAccountId,
+          kind: 'renewal',
+        });
+        if (!earlyDecision.known) earlyReview.unknown += 1;
+        else if (!earlyDecision.allowed) addBudgetBlock(earlyReview, earlyDecision.code);
+        else if (earlyDecision.borrowed) earlyReview.borrowedReady += 1;
+        else earlyReview.ownReady += 1;
+      }
       notDue += 1;
       continue;
     }
@@ -796,18 +1156,40 @@ function projectActive(
       if (acc) acc.blocked += 1;
       continue;
     }
-    const usage = typeof siteId === 'number' ? siteUsage.get(siteId) : undefined;
-    const minuteUsed = usage?.minuteUsed ?? 0;
-    const hourUsed = usage?.hourUsed ?? 0;
-    if (hourUsed >= hourLimit) {
-      blockedByHour += 1;
-      if (acc) acc.blocked += 1;
-      continue;
-    }
-    if (minuteUsed >= minuteLimit) {
-      blockedByMinute += 1;
-      if (acc) acc.blocked += 1;
-      continue;
+    if (v2) {
+      const decision = evaluateProbeBudgetGate({
+        policy: draft.accountBudget,
+        accounts: budgetAccounts,
+        probeUsage: ledger.siteProbeUsage,
+        siteId,
+        accountId,
+        kind: isReview ? 'renewal' : 'retry',
+      });
+      if (!decision.known) {
+        budget.unknown += 1;
+        continue;
+      }
+      if (!decision.allowed) {
+        addBudgetBlock(budget, decision.code);
+        if (acc) acc.blocked += 1;
+        continue;
+      }
+      if (decision.borrowed) budget.borrowedReady += 1;
+      else budget.ownReady += 1;
+    } else {
+      const usage = typeof siteId === 'number' ? siteUsage.get(siteId) : undefined;
+      const minuteUsed = usage?.minuteUsed ?? 0;
+      const hourUsed = usage?.hourUsed ?? 0;
+      if (hourUsed >= hourLimit) {
+        blockedByHour += 1;
+        if (acc) acc.blocked += 1;
+        continue;
+      }
+      if (minuteUsed >= minuteLimit) {
+        blockedByMinute += 1;
+        if (acc) acc.blocked += 1;
+        continue;
+      }
     }
     rawReady += 1;
     if (acc) acc.readyNow += 1;
@@ -816,14 +1198,22 @@ function projectActive(
 
   const due = reviewDue + recoveryDue;
   const enabled = draft.activeEnabled;
-  const rawBlocked = blockedByAccount + blockedByGate + blockedByTraffic + blockedByPolicy + blockedByMinute + blockedByHour;
+  const budgetBlocked = budgetBlockedCount(budget);
+  const rawBlocked =
+    blockedByAccount +
+    blockedByGate +
+    blockedByTraffic +
+    blockedByPolicy +
+    blockedByMinute +
+    blockedByHour +
+    budgetBlocked;
   const siteRows: ProbeSiteProjection[] = [...sites.values()].map((acc) =>
     siteRow(
       acc.siteId,
       acc.siteName,
       siteUsage.get(acc.siteId),
-      minuteLimit,
-      hourLimit,
+      acc.minuteLimit,
+      acc.hourLimit,
       enabled
         ? acc
         : {
@@ -850,9 +1240,12 @@ function projectActive(
     blockedByGate: enabled ? blockedByGate : 0,
     blockedByTraffic: enabled ? blockedByTraffic : 0,
     blockedByPolicy: enabled ? blockedByPolicy : 0,
+    budget: enabled ? budget : emptyBudgetProjection(),
+    earlyReview: enabled ? earlyReview : emptyEarlyProjection(),
     paused: enabled ? 0 : rawReady + rawBlocked,
+    retryPaused,
     disabled: Math.max(0, rawActive.length - targets.length),
-    sites: siteRows.filter((row) => row.due > 0 || row.paused > 0),
+    sites: siteRows.filter((row) => row.due > 0 || row.paused > 0 || row.retryPaused > 0),
     throughput: throughputProjection(
       draft.activeIntervalSeconds,
       draft.activeConcurrency,

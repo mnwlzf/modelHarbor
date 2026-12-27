@@ -523,21 +523,28 @@ test('canvas page CSS keeps the flush full-height layout and never scrolls the p
   assert.match(tabsCss, /@media \(prefers-reduced-motion: reduce\)/);
 });
 
-test('canvas budget reads active-probe siteProbeUsage and the saved activeSiteRatePerHour; legacy snapshots keep 30/h', () => {
+test('canvas budget keeps active-probe usage, legacy 30/h fallback, and v2 account-budget gates', () => {
   const modelCode = stripComments(modelSource);
 
   // Budget inputs: active-probe usage, read structurally; first-probe `siteUsage` is
   // never consulted, not even as a fallback.
   assert.match(modelCode, /const rawUsage = \(ledger as CanvasLedger\)\.siteProbeUsage;/);
   assert.match(modelCode, /const usageAvailable = Array\.isArray\(rawUsage\);/);
-  assert.match(modelCode, /const budgetKnown =[\s\S]*?usageAvailable && dueRecords\.every\(/);
+  assert.match(modelCode, /let budgetKnown = false;/);
+  assert.match(modelCode, /if \(!accountBudget\.enabled\) \{[\s\S]*?usageAvailable &&[\s\S]*?siteHourBudget !== null &&[\s\S]*?dueRecords\.every\(/);
+  assert.match(modelCode, /const budgetAccounts = ledger\.probeBudget\?\.accounts;/);
+  assert.match(modelCode, /evaluateProbeBudgetGate\(\{/);
+  assert.match(modelCode, /budgetKnown = dueRecords\.every\(\(record\) => record\.budget !== 'unknown'\);/);
   assert.match(modelCode, /CANVAS_SITE_PROBE_BUDGET_PER_HOUR = 30/);
-  assert.match(modelCode, /export function canvasSiteProbeBudget\(ledger: Pick<ProbeFlowLedger, 'settings'>\): number/);
+  assert.match(modelCode, /export function canvasSiteProbeBudget\(/);
+  assert.match(modelCode, /export function canvasLegacySiteProbeBudget\(/);
   assert.match(modelCode, /activeSiteRatePerHour/);
-  assert.match(modelCode, /const siteHourBudget = canvasSiteProbeBudget\(ledger\);/);
-  assert.match(modelCode, /used >= siteHourBudget \? 'full' : 'open'/);
-  assert.match(modelCode, /const hourBudget = canvasSiteProbeBudget\(ledger\);/);
-  assert.match(modelCode, /hourBudget,\s*full: hourUsed === null \? null : hourUsed >= hourBudget/);
+  assert.match(modelCode, /if \(!policy\.enabled\) return canvasLegacySiteProbeBudget\(ledger\);/);
+  assert.match(modelCode, /if \(policy\.siteCapPerHour > 0\) return Math\.floor\(policy\.siteCapPerHour\);/);
+  assert.match(modelCode, /const siteHourBudget = accountBudget\.enabled[\s\S]*?canvasLegacySiteProbeBudget\(ledger\)/);
+  assert.match(modelCode, /used >= \(siteHourBudget as number\) \? 'full' : 'open'/);
+  assert.match(modelCode, /const hourBudget = effectiveSiteHourBudget\(ledger, keySources, siteId\);/);
+  assert.match(modelCode, /full: hourUsed === null \|\| hourBudget === null \? null : hourUsed >= hourBudget/);
   assert.match(modelCode, /function fullSites\(usageBySite: Map<number, number>, hourBudget: number\): number/);
   assert.equal(/\bsiteUsage\b/.test(modelCode), false, 'canvas-model.ts must never read the first-probe siteUsage field');
   assert.equal(/\bsiteProbeUsage\b/.test(modelCode), true);

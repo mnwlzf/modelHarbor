@@ -7,6 +7,7 @@ import { errorText } from '@/lib/errors';
 import { formatDateTime } from '@/lib/format';
 import {
   simulateProbeQueues,
+  type ProbeBudgetProjection,
   type ProbeSiteProjection,
   type ProbeThroughputProjection,
 } from './probe-simulation';
@@ -35,6 +36,10 @@ function meterTone(used: number, limit: number): 'full' | 'near' | 'open' {
   if (limit > 0 && used >= limit) return 'full';
   if (limit > 0 && used / limit >= 0.8) return 'near';
   return 'open';
+}
+
+function budgetBlocked(budget: ProbeBudgetProjection): number {
+  return budget.blockedAccount + budget.blockedReserved + budget.blockedRate;
 }
 
 export function ProbeSimulationPanel({
@@ -108,9 +113,42 @@ export function ProbeSimulationPanel({
   }
 
   const { first, active } = simulation;
-  const firstLimited = first.blockedByRate + first.blockedByDaily;
+  const firstBudgetBlocked = budgetBlocked(first.budget);
+  const activeBudgetBlocked = budgetBlocked(active.budget);
+  const earlyReview = active.earlyReview;
+  const earlyBlocked =
+    earlyReview.blockedAccount + earlyReview.blockedReserved + earlyReview.blockedRate;
+  const showEarly =
+    draft.accountBudget.enabled &&
+    draft.scheduling.staggerEnabled &&
+    draft.scheduling.lookaheadHours > 0;
+  const firstLimited =
+    first.blockedByRate +
+    first.blockedByDaily +
+    first.blockedByAccount +
+    first.blockedByGate +
+    firstBudgetBlocked;
   const activeBlocked =
-    active.blockedByAccount + active.blockedByGate + active.blockedByTraffic + active.blockedByPolicy + active.blockedByRate;
+    active.blockedByAccount +
+    active.blockedByGate +
+    active.blockedByTraffic +
+    active.blockedByPolicy +
+    active.blockedByRate +
+    activeBudgetBlocked;
+
+  const budgetLine = (budget: ProbeBudgetProjection) =>
+    draft.accountBudget.enabled ? (
+      <p className="mh-probe-sim-budgetline">
+        {t('probe.simulation.budget.line', {
+          own: count(budget.ownReady),
+          borrowed: count(budget.borrowedReady),
+          account: count(budget.blockedAccount),
+          reserved: count(budget.blockedReserved),
+          rate: count(budget.blockedRate),
+          unknown: count(budget.unknown),
+        })}
+      </p>
+    ) : null;
 
   const renderSites = (sites: ProbeSiteProjection[], emptyText: string) => {
     if (sites.length === 0) return <p className="mh-probe-sim-empty">{emptyText}</p>;
@@ -136,6 +174,11 @@ export function ProbeSimulationPanel({
                   {site.paused > 0 ? (
                     <span className="mh-probe-sim-chip is-muted">
                       {t('probe.simulation.sites.paused', { count: count(site.paused) })}
+                    </span>
+                  ) : null}
+                  {site.retryPaused > 0 ? (
+                    <span className="mh-probe-sim-chip is-warn">
+                      {t('probe.simulation.sites.retryPaused', { count: count(site.retryPaused) })}
                     </span>
                   ) : null}
                 </span>
@@ -266,7 +309,13 @@ export function ProbeSimulationPanel({
             <span className="mh-probe-sim-metric-label">{t('probe.simulation.first.limited')}</span>
             <strong>{count(firstLimited)}</strong>
             <span className="mh-probe-sim-metric-hint">
-              {t('probe.simulation.first.limitedHint', { rate: count(first.blockedByRate), daily: count(first.blockedByDaily) })}
+              {t('probe.simulation.first.limitedHint', {
+                rate: count(first.blockedByRate),
+                daily: count(first.blockedByDaily),
+                budget: count(firstBudgetBlocked),
+                account: count(first.blockedByAccount),
+                gate: count(first.blockedByGate),
+              })}
             </span>
           </div>
           <div className="mh-probe-sim-metric">
@@ -285,6 +334,7 @@ export function ProbeSimulationPanel({
             disabled: count(first.disabled),
           })}
         </p>
+        {budgetLine(first.budget)}
         {first.enabled ? renderThroughput(first.throughput, first.readyNow) : null}
         <h4 className="mh-probe-sim-subhead">{t('probe.simulation.sites.title')}</h4>
         {renderSites(first.sites, t('probe.simulation.first.sitesEmpty'))}
@@ -339,6 +389,7 @@ export function ProbeSimulationPanel({
                 traffic: count(active.blockedByTraffic),
                 rate: count(active.blockedByRate),
                 policy: count(active.blockedByPolicy),
+                budget: count(activeBudgetBlocked),
               })}
             </span>
           </div>
@@ -347,10 +398,27 @@ export function ProbeSimulationPanel({
             <strong>{count(active.notDue)}</strong>
             <span className="mh-probe-sim-metric-hint">{t('probe.simulation.active.notDueHint')}</span>
           </div>
+          <div className={`mh-probe-sim-metric is-wide${active.retryPaused > 0 ? ' is-warn' : ''}`}>
+            <span className="mh-probe-sim-metric-label">{t('probe.simulation.active.retryPaused')}</span>
+            <strong>{count(active.retryPaused)}</strong>
+            <span className="mh-probe-sim-metric-hint">{t('probe.simulation.active.retryPausedHint')}</span>
+          </div>
         </div>
         <p className="mh-probe-sim-foot">
           {t('probe.simulation.active.foot', { evidence: count(active.evidence), disabled: count(active.disabled) })}
         </p>
+        {budgetLine(active.budget)}
+        {showEarly ? (
+          <p className="mh-probe-sim-budgetline">
+            {t('probe.simulation.active.earlyLine', {
+              candidates: count(earlyReview.candidates),
+              own: count(earlyReview.ownReady),
+              borrowed: count(earlyReview.borrowedReady),
+              blocked: count(earlyBlocked),
+              unknown: count(earlyReview.unknown),
+            })}
+          </p>
+        ) : null}
         {active.enabled ? renderThroughput(active.throughput, active.readyNow) : null}
         <h4 className="mh-probe-sim-subhead">{t('probe.simulation.sites.title')}</h4>
         {renderSites(active.sites, t('probe.simulation.active.sitesEmpty'))}

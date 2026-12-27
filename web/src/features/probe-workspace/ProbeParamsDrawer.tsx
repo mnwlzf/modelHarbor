@@ -34,7 +34,7 @@ function numberOr(value: number | undefined, fallback: number): number {
 }
 
 function budgetStatus(budget: CanvasSiteBudget, labels: { unknown: string; full: string; open: string }): string {
-  if (budget.hourUsed === null) return labels.unknown;
+  if (budget.hourUsed === null || budget.hourBudget === null) return labels.unknown;
   return budget.full ? labels.full : labels.open;
 }
 
@@ -53,10 +53,36 @@ export function ProbeParamsDrawer({
   // legacy config. Old snapshots that predate a field fall back to its documented
   // default instead of showing a fabricated per-Key mixture.
   const validity = settings ? `${numberOr(settings.activeValidityHours, 24)}h` : t('params.unknown');
+  const budgetOn = settings?.accountBudget?.enabled !== false;
+  const perMinute = numberOr(settings?.accountBudget?.perMinute, 4);
+  const perHour = numberOr(settings?.accountBudget?.perHour, 60);
+  const siteCapPerMinute = numberOr(settings?.accountBudget?.siteCapPerMinute, 0);
+  const siteCapPerHour = numberOr(settings?.accountBudget?.siteCapPerHour, 0);
   const rate = settings
-    ? `${numberOr(settings.activeSiteRatePerMinute, 2)}/min`
+    ? budgetOn
+      ? siteCapPerMinute > 0
+        ? `${siteCapPerMinute}/min`
+        : `${t('params.auto')} · ${perMinute}/min × ${config.enabled}`
+      : `${numberOr(settings.activeSiteRatePerMinute, 2)}/min`
     : t('params.unknown');
-  const hourBudget = settings ? numberOr(settings.activeSiteRatePerHour, 30) : 30;
+  const hourBudget = settings
+    ? budgetOn
+      ? siteCapPerHour > 0
+        ? `${siteCapPerHour}/hour`
+        : `${t('params.auto')} · ${perHour}/hour × ${config.enabled}`
+      : `${numberOr(settings.activeSiteRatePerHour, 30)}/hour`
+    : t('params.unknown');
+  const accountBudgetValue = settings
+    ? budgetOn
+      ? t('params.accountBudgetValue', {
+          minute: perMinute,
+          hour: perHour,
+          lending: settings.accountBudget?.lendingEnabled !== false ? t('params.on') : t('params.off'),
+          reserve: numberOr(settings.accountBudget?.reserveWindowMinutes, 60),
+          first: numberOr(settings.accountBudget?.firstReservePercent, 10),
+        })
+      : t('params.legacyValue')
+    : t('params.unknown');
   const pace = settings
     ? t('params.paceValue', {
         concurrency: numberOr(settings.activeConcurrency, 3),
@@ -101,6 +127,13 @@ export function ProbeParamsDrawer({
         </div>
         <div className="mh-probe-params-card">
           <div className="mh-probe-params-card-head">
+            <h3>{t('params.accountBudgetTitle')}</h3>
+            <Tag>{t('params.current')}: {accountBudgetValue}</Tag>
+          </div>
+          <p>{t('params.accountBudgetEffect')}</p>
+        </div>
+        <div className="mh-probe-params-card">
+          <div className="mh-probe-params-card-head">
             <h3>{t('params.trafficTitle')}</h3>
             <Tag>{t('params.current')}: {trafficDelay}</Tag>
           </div>
@@ -115,10 +148,8 @@ export function ProbeParamsDrawer({
         </div>
         <div className="mh-probe-params-card">
           <div className="mh-probe-params-card-head">
-            <h3>{t('params.siteTitle')}</h3>
-            <Tag>
-              {t('params.current')}: {hourBudget}/hour
-            </Tag>
+              <h3>{t('params.siteTitle')}</h3>
+              <Tag>{t('params.current')}: {hourBudget}</Tag>
           </div>
           <p>{t('params.siteEffect')}</p>
         </div>
@@ -153,10 +184,19 @@ export function ProbeParamsDrawer({
                   <tr key={budget.siteId}>
                     <td>{budget.siteName}</td>
                     <td className="mh-probe-params-num">
-                      {budget.hourUsed === null ? '—' : budget.hourUsed} / {budget.hourBudget}
+                      {budget.hourUsed === null ? '—' : budget.hourUsed} /{' '}
+                      {budget.hourBudget === null ? '—' : budget.hourBudget}
                     </td>
                     <td>
-                      <Tag color={budget.hourUsed === null ? 'default' : budget.full ? 'error' : 'success'}>
+                      <Tag
+                        color={
+                          budget.hourUsed === null || budget.hourBudget === null
+                            ? 'default'
+                            : budget.full
+                              ? 'error'
+                              : 'success'
+                        }
+                      >
                         {budgetStatus(budget, budgetLabels)}
                       </Tag>
                     </td>

@@ -244,6 +244,9 @@
         "lessThanMinute": "<1 min",
         "dash": "—"
       },
+      "budget": {
+        "line": "Account budget: own cleared {{own}} · borrowed cleared {{borrowed}} · account quota full {{account}} · reserve/first-probe hold {{reserved}} · explicit site cap full {{rate}} · observation missing/unknown {{unknown}} (per-item static check; same-round contention is not simulated)"
+      },
       "throughput": {
         "title": "Throughput and drain estimate",
         "optimistic": "Cadence ceiling (ignores upstream latency)",
@@ -263,6 +266,7 @@
         "ready": "{{count}} runnable",
         "blocked": "{{count}} limited",
         "paused": "{{count}} paused",
+        "retryPaused": "{{count}} retry paused",
         "minuteFull": "Minute budget full",
         "hourFull": "Hour budget full",
         "open": "Budget available"
@@ -278,13 +282,13 @@
         "ready": "Runnable next round",
         "readyHint": "Not held by site rate or the per-Key daily cap",
         "limited": "Held by limits",
-        "limitedHint": "Site rate {{rate}} · per-Key daily cap {{daily}}",
+        "limitedHint": "Legacy site rate {{rate}} · per-Key daily cap {{daily}} · account budget {{budget}} · account backoff {{account}} · site gate {{gate}}",
         "retry": "Backoff waiting",
         "retryHint": "Retry time not reached; plus {{pendingWaiting}} pending rows not due yet",
         "foot": "Also excluded: {{expired}} expired · {{exhausted}} attempts exhausted · {{ended}} ended · {{disabled}} targets on disabled chains.",
         "sitesEmpty": "No enabled live first-probe rows need a site budget row right now.",
         "notes": {
-          "usage": "Site minute/hour usage comes from the independent first-probe siteUsage; this projection still estimates first limits with this page's firstSiteRate* (legacy fallback fields) and does not simulate account budgets, the first-probe reserve, lending, or the shared account backoff/site gate; per-Key daily usage comes from firstKeyUsage.",
+          "usage": "With account budgets on: per-Key daily usage comes from firstKeyUsage, and first probes share the account budget, first-probe reserve, same-site lending, account backoff and site gate with active probes. The projection recomputes from snapshot used-own amounts and draft base budgets/reserve window/percentage; same-round multi-item contention and full round order are not modelled. With account budgets off it falls back to legacy firstSiteRate* + siteUsage.",
           "dailyUnknown": "This older snapshot has no firstKeyUsage: with a per-Key daily cap on, {{count}} rows cannot be judged and are shown as not blocked (unknown is neither 0 nor full).",
           "stored": "firstQueueTtlHours and firstRetryDelayMinutes only affect future enqueues/failures; current rows keep their stored expiresAt / nextAt. firstMaxAttempts immediately re-judges exhausted attempts.",
           "futureOnly": "firstValidityHours and firstMaxOutputTokens only affect future first-probe outcomes and request bodies; they do not change current queue timing."
@@ -301,17 +305,20 @@
         "ready": "Cleared to run",
         "readyHint": "Not held by backoff, the failure-retry traffic delay, site gate or rate",
         "blocked": "Held by gates",
-        "blockedHint": "Account backoff {{account}} · image policy skip {{policy}} · site short backoff {{gate}} · failure-retry traffic delay {{traffic}} · site rate {{rate}}",
+        "blockedHint": "Account backoff {{account}} · image policy skip {{policy}} · site short backoff {{gate}} · failure-retry traffic delay {{traffic}} · legacy site rate {{rate}} · account budget {{budget}}",
         "notDue": "Not due yet",
         "notDueHint": "Evidence still valid or row backoff not elapsed",
+        "retryPaused": "Automatic retry paused",
+        "retryPausedHint": "Failed again after the longest wait, waiting for a successful manual retest or real success on the same target; excluded from due and not-due counts",
+        "earlyLine": "Low-peak early candidates {{candidates}} · budget-cleared: own {{own}} / borrowed {{borrowed}} · budget-blocked {{blocked}} · observation missing/unknown {{unknown}} (read-only estimate; writes no due time)",
         "foot": "{{evidence}} active evidence rows on enabled chains · {{disabled}} targets on disabled chains excluded.",
         "sitesEmpty": "No enabled active evidence is due right now, so there is no site budget row to show.",
         "notes": {
-          "usage": "Site minute/hour usage comes from the active-probe siteProbeUsage; limits come from this page's activeSiteRatePerMinute / activeSiteRatePerHour (legacy fallback fields).",
+          "usage": "Site minute/hour usage comes from siteProbeUsage. With account budgets on, each item is judged against draft perMinute/perHour, due and first-probe reserves and same-site lendable budget; explicit siteCap* runs first, while siteCap*=0 automatic caps are display-only and never a pre-reject. Only account budgets off falls back to legacy activeSiteRate* site rates.",
           "traffic": "trafficDelayMinutes only postpones records whose earlier active check failed and that wait to retry, and only matches the same Key, model and call protocol; due renewals are not postponed, and manual targeted retests and first probes are unaffected.",
           "validity": "activeValidityHours only re-judges the near-expiry threshold for passed rows (remaining validity < 1/6) and the legacy base for rows with offset > 0 when stagger is off (scheduling.staggerEnabled=false); with stagger on, each row's own dueAt is the only trigger and nothing is pulled in early. Stored dueAt / nextAt / backoff and traffic timestamps are not rewritten.",
           "snapshotOnly": "Account backoff, site short backoff and traffic windows come from the snapshot. \"Cleared to run\" only means static gates pass; actual selection is still limited by the per-Key recovery quota, leases and concurrency slots. In-memory manual targeted retests and conversion-chain probes are not in the ledger and are not projected.",
-          "accountBudget": "Live account-budget and lending entries are in the ledger's Account budgets drawer; this projection still estimates the site rate caps with the legacy activeSiteRatePerMinute / activeSiteRatePerHour fields and does not simulate account budgets, stagger or adaptive retry."
+          "accountBudget": "Account budgets and lending are included per item: snapshot used-own amounts plus draft base budgets/reserve window/first-probe reserve are recomputed; renewals and first probes may borrow same-site budget, retries cannot; explicit site caps run first, while siteCap=0 automatic caps are display-only, not a pre-reject. autoRetryPaused has its own bucket; low-peak early review lists candidates only for overloaded future lookahead hours and writes no dueAt. Same-round contention, leases/concurrency and cross-round lending recall still follow runtime results."
         }
       }
     },

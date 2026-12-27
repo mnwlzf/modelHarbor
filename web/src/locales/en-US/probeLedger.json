@@ -212,6 +212,18 @@
       "title": "Site gate cooling down",
       "detail": "v2: a short site backoff is set only after transport failures on at least 2 different accounts of the same site within 1 minute; follow-up probes and first probes on that site wait together."
     },
+    "budget-account": {
+      "title": "Account probe base budget exhausted",
+      "detail": "This account's minute or hour base budget is fully used by its own probes and lending, and no same-site account has lendable budget left. Wait for the rolling window or adjust Account budget under Settings › Probe strategy. First probes and automatic probes share the account budget."
+    },
+    "budget-reserved": {
+      "title": "Account budget reserved for renewals and first probes",
+      "detail": "This account still has headroom, but it must be kept for due renewals and the first-probe reserve, and no same-site account has lendable budget left. This first probe waits for the rolling window."
+    },
+    "budget-rate": {
+      "title": "Explicit site protection cap reached",
+      "detail": "An explicitly configured site minute or hour protection cap is full. This first probe waits for the rolling window or a manual change to the site protection cap."
+    },
     "backoff-row": {
       "titleTransport": "Transport backoff",
       "titleAccount": "Account failure · retry wait",
@@ -255,7 +267,9 @@
     "disabled": "Not scheduled",
     "disabledHint": "Local switches off",
     "paused": "Waiting for wake-up",
-    "pausedHint": "manual / real success"
+    "pausedHint": "manual / real success",
+    "budget": "Waiting for budget",
+    "budgetHint": "account / first reserve / site cap"
   },
   "countdown": {
     "days": "{{days}}d {{hours}}h",

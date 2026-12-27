@@ -10,7 +10,13 @@
 // literals in src. The stable `node.id` / `state.id` (and the evidence stage code
 // used as `CanvasItem.meta`) are the i18n keys; the page localizes them by id.
 
-import type { KeySources, ProbeFlowLedger } from '../../api/types.ts';
+import type {
+  KeySources,
+  ProbeAccountBudgetPolicy,
+  ProbeBudgetAccount,
+  ProbeFlowLedger,
+} from '../../api/types.ts';
+import { evaluateProbeBudgetGate } from '../probe-ledger/probe-budget-gate.ts';
 import {
   accountBackoffFor,
   activePassedDue,
@@ -52,6 +58,7 @@ export const CANVAS_STATE_IDS = {
     'expired',
     'recovery_due',
     'recovery_waiting',
+    'paused',
     'traffic_fresh',
     'account_backoff',
     'site_gate',
@@ -66,6 +73,17 @@ export const CANVAS_STATE_IDS = {
  * old snapshots without it keep the historical 30 reads/hour default.
  */
 export const CANVAS_SITE_PROBE_BUDGET_PER_HOUR = 30;
+
+const DEFAULT_ACCOUNT_BUDGET: ProbeAccountBudgetPolicy = {
+  enabled: true,
+  perMinute: 4,
+  perHour: 60,
+  siteCapPerMinute: 0,
+  siteCapPerHour: 0,
+  lendingEnabled: true,
+  reserveWindowMinutes: 60,
+  firstReservePercent: 10,
+};
 
 /** Active-probe site reads, when the backend snapshot provides them. */
 export interface CanvasSiteProbeUsageRow {
@@ -83,10 +101,99 @@ type CanvasLedger = ProbeFlowLedger & {
   siteProbeUsage?: readonly CanvasSiteProbeUsageRow[] | null;
 };
 
-/** Effective active-probe site hour budget from the snapshot settings, with legacy fallback. */
-export function canvasSiteProbeBudget(ledger: Pick<ProbeFlowLedger, 'settings'>): number {
+function canvasAccountBudget(ledger: Pick<ProbeFlowLedger, 'settings'>): ProbeAccountBudgetPolicy {
+  const raw = (ledger.settings as Partial<ProbeFlowLedger['settings']> | undefined)?.accountBudget;
+  if (!raw) return { ...DEFAULT_ACCOUNT_BUDGET };
+  return {
+    enabled: raw.enabled !== false,
+    perMinute:
+      typeof raw.perMinute === 'number' && Number.isFinite(raw.perMinute) && raw.perMinute > 0
+        ? raw.perMinute
+        : DEFAULT_ACCOUNT_BUDGET.perMinute,
+    perHour:
+      typeof raw.perHour === 'number' && Number.isFinite(raw.perHour) && raw.perHour > 0
+        ? raw.perHour
+        : DEFAULT_ACCOUNT_BUDGET.perHour,
+    siteCapPerMinute:
+      typeof raw.siteCapPerMinute === 'number' && Number.isFinite(raw.siteCapPerMinute)
+        ? Math.max(0, raw.siteCapPerMinute)
+        : 0,
+    siteCapPerHour:
+      typeof raw.siteCapPerHour === 'number' && Number.isFinite(raw.siteCapPerHour)
+        ? Math.max(0, raw.siteCapPerHour)
+        : 0,
+    lendingEnabled: raw.lendingEnabled !== false,
+    reserveWindowMinutes:
+      typeof raw.reserveWindowMinutes === 'number' && Number.isFinite(raw.reserveWindowMinutes)
+        ? Math.max(1, raw.reserveWindowMinutes)
+        : DEFAULT_ACCOUNT_BUDGET.reserveWindowMinutes,
+    firstReservePercent:
+      typeof raw.firstReservePercent === 'number' && Number.isFinite(raw.firstReservePercent)
+        ? Math.max(0, raw.firstReservePercent)
+        : DEFAULT_ACCOUNT_BUDGET.firstReservePercent,
+  };
+}
+
+/**
+ * FR-POOL-050 / GAP-69: effective active-probe site hour budget.
+ *
+ * - legacy mode (`accountBudget.enabled=false`): old activeSiteRatePerHour / 30;
+ * - v2 explicit site cap: configured value;
+ * - v2 automatic cap: enabled accounts × per-account base (or the snapshot's
+ *   per-site effective cap), which is observational and never a pre-dispatch deny.
+ * Missing inputs return null (unknown), never the legacy 30 as a fake v2 value.
+ */
+export function canvasSiteProbeBudget(
+  ledger: Pick<ProbeFlowLedger, 'settings'> & Partial<Pick<ProbeFlowLedger, 'probeBudget'>>,
+  enabledAccounts?: number,
+  siteAccounts?: readonly ProbeBudgetAccount[],
+): number | null {
+  const policy = canvasAccountBudget(ledger);
+  if (!policy.enabled) return canvasLegacySiteProbeBudget(ledger);
+  if (policy.siteCapPerHour > 0) return Math.floor(policy.siteCapPerHour);
+  const rows = siteAccounts ?? [];
+  if (rows.length > 0) {
+    const storedCap = finiteNumber(rows[0]?.siteCapHour);
+    if (storedCap !== null && storedCap > 0) return Math.floor(storedCap);
+    const sumBase = rows.reduce((sum, row) => sum + Math.max(0, finiteNumber(row.baseHour) ?? 0), 0);
+    if (sumBase > 0) return Math.floor(sumBase);
+  }
+  if (typeof enabledAccounts === 'number' && enabledAccounts > 0) {
+    return Math.floor(enabledAccounts * policy.perHour);
+  }
+  return null;
+}
+
+/** Legacy shared-site hour budget (activeSiteRatePerHour, historical 30/h fallback). */
+export function canvasLegacySiteProbeBudget(ledger: Pick<ProbeFlowLedger, 'settings'>): number {
   const configured = finiteNumber((ledger.settings as Partial<ProbeFlowLedger['settings']> | undefined)?.activeSiteRatePerHour);
   return configured !== null && configured > 0 ? Math.floor(configured) : CANVAS_SITE_PROBE_BUDGET_PER_HOUR;
+}
+
+function enabledAccountsAtSite(keySources: KeySources | null | undefined, siteId: number): number {
+  const site = keySources?.sites?.find((row) => row.id === siteId);
+  if (!site) return 0;
+  return (site.accounts ?? []).filter((account) => account.enabled === true).length;
+}
+
+function effectiveSiteHourBudget(
+  ledger: ProbeFlowLedger,
+  keySources: KeySources | null | undefined,
+  siteId: number,
+): number | null {
+  const policy = canvasAccountBudget(ledger);
+  if (!policy.enabled) return canvasLegacySiteProbeBudget(ledger);
+  if (policy.siteCapPerHour > 0) return Math.floor(policy.siteCapPerHour);
+  const budgetAccounts = ledger.probeBudget?.accounts;
+  if (Array.isArray(budgetAccounts)) {
+    const rows = budgetAccounts.filter((row) => row.siteId === siteId);
+    if (rows.length > 0) return canvasSiteProbeBudget(ledger, undefined, rows);
+  }
+  if (keySources) {
+    const enabled = enabledAccountsAtSite(keySources, siteId);
+    if (enabled > 0) return canvasSiteProbeBudget(ledger, enabled);
+  }
+  return null;
 }
 
 export interface CanvasModelOptions {
@@ -104,6 +211,7 @@ type EvidenceStage =
   | 'expired'
   | 'recovery_due'
   | 'recovery_waiting'
+  | 'paused'
   | 'traffic_fresh'
   | 'account_backoff'
   | 'site_gate'
@@ -117,6 +225,7 @@ const STAGE_TONE: Record<EvidenceStage, CanvasTone> = {
   expired: 'danger',
   recovery_due: 'danger',
   recovery_waiting: 'muted',
+  paused: 'warning',
   traffic_fresh: 'info',
   account_backoff: 'danger',
   site_gate: 'warning',
@@ -152,11 +261,14 @@ interface EvidenceRecord {
   model: string;
   protocol: string;
   siteId: number | null;
+  accountId: number | null;
   siteName: string;
   tokenName: string;
   failureClass: string | null;
   stage: EvidenceStage;
   budget: 'full' | 'open' | 'unknown' | 'none';
+  /** FR-POOL-050/051: the work category used by the v2 account-budget gate. */
+  budgetKind: 'renewal' | 'retry' | null;
   /** Sort key: the moment the row is waiting for, `at` when it is due now. */
   whenMs: number;
   item: CanvasItem;
@@ -427,6 +539,12 @@ function enabledEvidence(
     stage = 'policy_blocked';
     whenMs = at;
     when = ctx.nowWord;
+  } else if (target.status !== 'passed' && target.autoRetryPaused) {
+    // FR-POOL-053 / GAP-72: after the longest retry wait failed again, the row
+    // waits for a manual or real-success wake-up. It is not an ordinary backoff.
+    stage = 'paused';
+    whenMs = at;
+    when = ctx.nowWord;
   } else if (backoff) {
     stage = 'account_backoff';
     whenMs = parseMs(backoff.nextAt);
@@ -477,11 +595,18 @@ function enabledEvidence(
     model: target.model,
     protocol: target.protocol,
     siteId,
+    accountId,
     siteName: textOrDash(target.siteName),
     tokenName: textOrDash(target.tokenName),
     failureClass: target.failureClass,
     stage,
     budget: isDueStage(stage) ? 'unknown' : 'none',
+    budgetKind:
+      stage === 'review_due' || stage === 'expired'
+        ? 'renewal'
+        : stage === 'recovery_due'
+          ? 'retry'
+          : null,
     whenMs,
     item: {
       id: `evidence:${target.key}`,
@@ -510,11 +635,13 @@ function disabledEvidence(
     model: probe.model,
     protocol: probe.protocol,
     siteId: token?.siteId ?? (typeof probe.siteId === 'number' ? probe.siteId : null),
+    accountId: token?.accountId ?? (typeof probe.accountId === 'number' ? probe.accountId : null),
     siteName,
     tokenName,
     failureClass: probe.failureClass ?? null,
     stage: 'disabled',
     budget: 'none',
+    budgetKind: null,
     whenMs: Number.POSITIVE_INFINITY,
     item: {
       id: `evidence:${key}`,
@@ -556,6 +683,7 @@ function queueStateOf(record: EvidenceRecord): string {
     case 'recovery_due':
     case 'recovery_waiting':
       return record.failureClass === 'model' ? 'p2' : 'p1';
+    case 'paused':
     case 'account_backoff':
     case 'site_gate':
     case 'traffic_fresh':
@@ -581,6 +709,7 @@ function gateStateOf(record: EvidenceRecord, budgetKnown: boolean): string {
     case 'healthy':
       return 'idle';
     case 'recovery_waiting':
+    case 'paused':
     case 'traffic_fresh':
     case 'policy_blocked':
       return 'waiting';
@@ -687,6 +816,12 @@ const NEXT_STATES: StateSpec[] = [
     label: 'Recovery waiting',
     tone: 'muted',
     description: 'failed / retry and next_at is still ahead; keep backing off.',
+  },
+  {
+    id: 'paused',
+    label: 'Retry paused',
+    tone: 'warning',
+    description: 'failed / retry after the longest wait; automatic retry is paused until a manual success or real success on the same target.',
   },
   {
     id: 'traffic_fresh',
@@ -869,7 +1004,10 @@ function buildSingleCanvasModel(
   const ctx = buildFormatContext(at, options.timeZone, options.locale);
   const base = buildLedgerModel(ledger, keySources);
   const tokens = buildTokenIndex(keySources);
-  const siteHourBudget = canvasSiteProbeBudget(ledger);
+  const accountBudget = canvasAccountBudget(ledger);
+  const siteHourBudget = accountBudget.enabled
+    ? null
+    : canvasLegacySiteProbeBudget(ledger);
 
   // Active-probe site budget usage. Absent / incomplete -> unknown, never 0.
   const rawUsage = (ledger as CanvasLedger).siteProbeUsage;
@@ -898,15 +1036,43 @@ function buildSingleCanvasModel(
     records.push(disabledEvidence(probe, tokens));
   }
 
-  // Budget can only be asserted when the active-probe usage is present and every
-  // due row's site has a usage row. A partial snapshot is treated as unknown.
+  // FR-POOL-050/051 / GAP-69: v2 uses the per-account budget gate; legacy uses
+  // the shared site hour cap. A partial/old snapshot stays unknown, never 0.
   const dueRecords = records.filter((record) => isDueStage(record.stage));
-  const budgetKnown =
-    usageAvailable && dueRecords.every((record) => record.siteId !== null && usageBySite.has(record.siteId));
-  if (budgetKnown) {
-    for (const record of dueRecords) {
-      const used = usageBySite.get(record.siteId as number) ?? 0;
-      record.budget = used >= siteHourBudget ? 'full' : 'open';
+  let budgetKnown = false;
+  if (!accountBudget.enabled) {
+    budgetKnown =
+      usageAvailable &&
+      siteHourBudget !== null &&
+      dueRecords.every((record) => record.siteId !== null && usageBySite.has(record.siteId));
+    if (budgetKnown) {
+      for (const record of dueRecords) {
+        const used = usageBySite.get(record.siteId as number) ?? 0;
+        record.budget = used >= (siteHourBudget as number) ? 'full' : 'open';
+      }
+    }
+  } else {
+    const budgetAccounts = ledger.probeBudget?.accounts;
+    if (Array.isArray(budgetAccounts)) {
+      for (const record of dueRecords) {
+        if (record.budgetKind === null) {
+          record.budget = 'unknown';
+          continue;
+        }
+        const decision = evaluateProbeBudgetGate({
+          policy: accountBudget,
+          accounts: budgetAccounts,
+          probeUsage: usageAvailable ? (rawUsage as readonly CanvasSiteProbeUsageRow[]) : undefined,
+          siteId: record.siteId,
+          accountId: record.accountId,
+          kind: record.budgetKind,
+        });
+        record.budget = !decision.known ? 'unknown' : decision.allowed ? 'open' : 'full';
+      }
+      budgetKnown = dueRecords.every((record) => record.budget !== 'unknown');
+    }
+    if (!budgetKnown) {
+      for (const record of dueRecords) record.budget = 'unknown';
     }
   }
   for (const record of records) record.item.meta = evidenceMeta(record, budgetKnown);
@@ -976,19 +1142,25 @@ function buildSingleCanvasModel(
     [
       {
         id: 'budget',
-        label: 'Site hour budget full',
+        label: accountBudget.enabled ? 'Probe budget blocked' : 'Site hour budget full',
         tone: 'danger',
         description: budgetKnown
-          ? `A due recheck or recovery should run, but the site ${siteHourBudget}-per-hour budget is used up.`
-          : 'Active-probe site hour budget usage is not in this snapshot; this is unknown, not 0.',
+          ? accountBudget.enabled
+            ? 'A due renewal or retry has no usable account budget now (own quota, protected reserve and same-site lending are all exhausted, or an explicit site cap is full).'
+            : `A due recheck or recovery should run, but the site ${siteHourBudget}-per-hour budget is used up.`
+          : accountBudget.enabled
+            ? 'Account-budget observation is missing or incomplete in this snapshot; budget blocks are unknown, not 0.'
+            : 'Active-probe site hour budget usage is not in this snapshot; this is unknown, not 0.',
       },
       {
         id: 'pass',
         label: 'Ready to dispatch',
         tone: 'good',
         description: budgetKnown
-          ? 'Due and not held by site budget or backoff; waiting to be selected next round.'
-          : 'Due and not held by account or site backoff; site hour budget is not counted because its usage is unknown.',
+          ? accountBudget.enabled
+            ? 'Due and the account budget gate fits (own quota or same-site lending); waiting to be selected next round.'
+            : 'Due and not held by site budget or backoff; waiting to be selected next round.'
+          : 'Due and not held by account or site backoff; the missing budget observation is unknown, not permission or a proven block.',
       },
       {
         id: 'account',
@@ -1036,13 +1208,17 @@ function buildSingleCanvasModel(
     metricUnit: budgetKnown ? 'blocked by budget' : 'budget usage unknown',
     headline: budgetKnown
       ? `budget blocks ${formatCount(budgetCount)}` +
-        (fullSites(usageBySite, siteHourBudget) > 0
+        (!accountBudget.enabled && siteHourBudget !== null && fullSites(usageBySite, siteHourBudget) > 0
           ? `${SEP}${formatCount(fullSites(usageBySite, siteHourBudget))} sites at cap`
           : '')
-      : 'budget blocks unknown (no active-probe site usage in snapshot)',
+      : accountBudget.enabled
+        ? 'budget blocks unknown (account-budget observation missing)'
+        : 'budget blocks unknown (no active-probe site usage in snapshot)',
     caption: budgetKnown
-      ? 'Site short backoff, site hour budget, account backoff and Key concurrency slots are shared; manual triggers cannot skip short backoff.'
-      : 'Active-probe site hour budget usage is not in this snapshot, so budget blocks are unknown (not 0). Site short backoff, account backoff and real-traffic windows are judged from the snapshot.',
+      ? accountBudget.enabled
+        ? 'v2 account budgets: renewals and first probes may borrow same-site lendable budget; retries and conversions use their own quota and keep both reserves. Explicit site caps still apply; automatic site caps are observational only.'
+        : 'Site short backoff, site hour budget, account backoff and Key concurrency slots are shared; manual triggers cannot skip short backoff.'
+      : 'Budget observation is missing or incomplete in this snapshot, so budget blocks are unknown (not 0). Site short backoff, account backoff and real-traffic windows are still judged from the snapshot.',
     states: gatesResolved.states,
     rowKind: 'evidence',
     defaultState: pickDefault(gatesResolved.states, [
@@ -1085,9 +1261,10 @@ function buildSingleCanvasModel(
   const expiredCount = countOf(nextBuckets, 'expired');
   const recoveryDueCount = countOf(nextBuckets, 'recovery_due');
   const recoveryWaitingCount = countOf(nextBuckets, 'recovery_waiting');
+  const pausedCount = countOf(nextBuckets, 'paused');
   const trafficFreshCount = countOf(nextBuckets, 'traffic_fresh');
   const nextDueCount = reviewDueCount + expiredCount + recoveryDueCount;
-  const nextWaitingCount = recoveryWaitingCount + trafficFreshCount;
+  const nextWaitingCount = recoveryWaitingCount + pausedCount + trafficFreshCount;
   const nextNode: CanvasNode = {
     id: 'next',
     num: '05',
@@ -1106,6 +1283,7 @@ function buildSingleCanvasModel(
       'review_due',
       'recovery_due',
       'recovery_waiting',
+      'paused',
       'healthy',
       'traffic_fresh',
       'account_backoff',
@@ -1206,8 +1384,8 @@ function scopeLedger(
 function collectSiteBudgets(
   ledger: ProbeFlowLedger,
   scopes: readonly FlowScope[],
+  keySources: KeySources | null,
 ): CanvasSiteBudget[] {
-  const hourBudget = canvasSiteProbeBudget(ledger);
   const usage = new Map<number, number>();
   const raw = (ledger as CanvasLedger).siteProbeUsage;
   if (Array.isArray(raw)) {
@@ -1223,12 +1401,13 @@ function collectSiteBudgets(
   }
   return [...names.entries()].map(([siteId, siteName]) => {
     const hourUsed = usage.has(siteId) ? usage.get(siteId) ?? null : null;
+    const hourBudget = effectiveSiteHourBudget(ledger, keySources, siteId);
     return {
       siteId,
       siteName,
       hourUsed,
       hourBudget,
-      full: hourUsed === null ? null : hourUsed >= hourBudget,
+      full: hourUsed === null || hourBudget === null ? null : hourUsed >= hourBudget,
     };
   });
 }
@@ -1381,7 +1560,7 @@ export function buildCanvasModel(
     .filter((flow) => flow.total > 0)
     .sort((a, b) => b.total - a.total || a.siteId - b.siteId || a.accountId - b.accountId);
   model.flows = flows;
-  model.siteBudgets = collectSiteBudgets(ledger, scopes);
+  model.siteBudgets = collectSiteBudgets(ledger, scopes, keySources);
   return model;
 }
 
