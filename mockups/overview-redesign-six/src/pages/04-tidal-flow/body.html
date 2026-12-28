@@ -1,0 +1,28 @@
+<div class="tf-page">
+  <header class="tf-hero"><div><div class="tf-eyebrow"><span class="tf-wave-mark">≈</span>TIDAL FLOW <i>/</i> 潮汐流转 <i>/</i> 运行概览</div><h1>每一次调用，<span>都有迹可循。</span></h1><p>顺着请求往下看：从下游进入，经过路由选择与上游尝试，最后落到账单和利润。现在是 ModelHarbor 2026-12-28 10:17 的真实水位。</p></div><div class="tf-controls"><div class="tf-seg" role="group" aria-label="统计范围"><button type="button" class="tf-seg-btn is-active" data-range="today">今日</button><button type="button" class="tf-seg-btn" data-range="week">近 7 天</button></div><span id="tf-asof">2026-12-28 · 截至 10:17 · Asia/Shanghai</span></div></header>
+  <section class="tf-ribbon">
+    <div class="tf-rib-item"><span class="tf-rib-label"><i class="tf-dot tf-dot-teal"></i>请求量 <em>REQUEST LOG</em></span><div><strong id="tf-requests">1,244</strong><small id="tf-requests-unit">次调用</small></div><p id="tf-requests-note">其中成功 1,232 次</p></div>
+    <div class="tf-rib-item"><span class="tf-rib-label"><i class="tf-dot tf-dot-blue"></i>成功率 <em>SUCCESS RATE</em></span><div><strong id="tf-rate">99.04%</strong><small id="tf-rate-sub">1,232 / 1,244</small></div><div class="tf-rib-progress"><i id="tf-rate-bar"></i></div></div>
+    <div class="tf-rib-item"><span class="tf-rib-label"><i class="tf-dot tf-dot-amber"></i>实付 <em>UPSTREAM SPEND</em></span><div><strong id="tf-spend">$1.4454</strong><small id="tf-spend-sub">含探测</small></div><p id="tf-spend-note">请求 $1.3937 · 探测 $0.0517</p></div>
+    <div class="tf-rib-item"><span class="tf-rib-label"><i class="tf-dot tf-dot-coral"></i>异常与在途 <em>NOT SUCCEEDED</em></span><div><strong id="tf-anomalies">12</strong><small id="tf-anomalies-unit">次未计入成功</small></div><p id="tf-anomalies-note">失败 2 · 未知 7 · 取消 2 · 运行 1</p></div>
+    <div class="tf-rib-item tf-rib-margin"><span class="tf-rib-label"><i class="tf-dot tf-dot-ink"></i>已确认毛利 <em>NON-FINAL</em></span><div><strong id="tf-margin">$10.8190</strong><small id="tf-margin-pct">88.21%</small></div><p>已确认收入 − 已确认成本，不是最终利润</p></div>
+  </section>
+  <section class="tf-journey">
+    <header><div><span class="tf-kicker">THE JOURNEY · 一周流转</span><h2>五次交接，一条完整的链路</h2></div><span class="tf-scope">01–03 为路由快照滚动 7 日 · 04–05 为当前运营口径 · 不同阶段不强行配平</span></header>
+    <div class="tf-stages" id="tf-stages"></div>
+    <div class="tf-detail" id="tf-detail"></div>
+  </section>
+  <section class="tf-lower">
+    <article class="tf-tide-card">
+      <header><div><span class="tf-kicker">TRAFFIC TIDE</span><h2 id="tf-chart-title">过去 7 天，请求的潮起潮落</h2></div><div class="tf-legend"><span><i class="tf-legend-ok"></i>成功</span><span><i class="tf-legend-bad"></i>其余状态</span></div></header>
+      <div class="tf-chart-top"><div><strong id="tf-chart-total">25,375</strong><span id="tf-chart-label">次请求 · 滚动 7 日</span></div><div><span>成功占比</span><b id="tf-chart-rate">98.36%</b></div></div>
+      <div class="tf-chart" id="tf-chart" aria-label="请求潮汐曲线"></div>
+      <footer><span>悬停或聚焦任意小时查看真实拆分</span><span id="tf-chart-window">12-21 10:17 — 12-28 10:17</span></footer>
+    </article>
+    <div class="tf-side">
+      <article class="tf-mini tf-sites"><header><div><span class="tf-kicker">SITE TIDE</span><h2>钱流向哪些站点</h2></div><span>近 7 天 · 含探测</span></header><div id="tf-sites"></div><footer>站点实付按 combinedActualUsd 排序；多账号站点在路由快照中的水位未知，不在此补 0。</footer></article>
+      <article class="tf-mini tf-bill"><header><div><span class="tf-kicker">BILLING CURRENT</span><h2>回写浅滩</h2></div><span class="tf-status"><i></i>运行中</span></header><div class="tf-bill-main"><div><strong>93</strong><span>笔待回写</span></div><div><b>54</b><span>正常待匹配 · 最久 9 分钟</span></div><div class="is-warn"><b>39</b><span>上游失败待补 · 最久约 6.7 天</span></div></div><footer>账本冲突 0 · 过期 0 · 读取 P50 221 ms / P95 844 ms</footer></article>
+    </div>
+  </section>
+  <footer class="tf-footer"><span>ModelHarbor · 潮汐流转 · 设计稿 04</span><span>真实快照 2026-12-28 10:17:16 CST · 只读</span></footer>
+</div>

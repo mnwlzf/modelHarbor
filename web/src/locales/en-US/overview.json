@@ -1,92 +1,181 @@
 {
-  "header": {
-    "subtitle": "Review overall health, key counts, first-run setup progress and recent anomalies in one place.",
-    "overall": "Overall status: {{state}}",
-    "updatedAt": "Data updated at {{time}}"
+  "hero": {
+    "greeting": {
+      "morning": "Good morning",
+      "afternoon": "Good afternoon",
+      "evening": "Good evening",
+      "night": "Good evening"
+    },
+    "titleHealthy": "{{greeting}}. Everything is running smoothly.",
+    "titleDegraded": "{{greeting}}. Some core components need attention.",
+    "titleLoading": "{{greeting}}. Reading system status.",
+    "subtitle": "{{sites}} sites and {{keys}} upstream keys are enabled. This is ModelHarbor's live operating snapshot as of {{time}}.",
+    "coreOnline": "Core components online",
+    "coreAttention": "Core components need attention",
+    "coreUnknown": "Reading core status",
+    "database": "Database: {{state}}",
+    "gateway": "Gateway: {{state}}",
+    "workers": "Background loops: {{state}}"
   },
-  "status": {
-    "unknown": "Status unknown"
+  "range": {
+    "aria": "Statistics range",
+    "today": "Today",
+    "week": "Last 7 days"
   },
-  "error": {
-    "partialTitle": "Some data is temporarily unavailable",
-    "fullDescription": "Unable to load overview data: {{message}}. Confirm the local service is reachable and retry.",
-    "partialDescription": "Some data is temporarily unavailable: {{message}}. The other cards show whichever data is available."
+  "asof": {
+    "today": "{{date}} · Business day in progress",
+    "week": "{{start}} to {{end}} · Includes today"
+  },
+  "actions": {
+    "provenance": "Data notes"
+  },
+  "kpi": {
+    "spend": {
+      "label": "Paid · Upstream bills",
+      "chipToday": "Today · as of {{time}}",
+      "chipWeek": "Last 7 days · includes today",
+      "sub": "Request spend + probe spend",
+      "request": "Requests",
+      "probe": "Probes",
+      "foot": "Actual upstream consumption",
+      "ratio": "Paid / list price {{value}}"
+    },
+    "requests": {
+      "label": "Requests · Request log",
+      "todayNote": "downstream calls · as of {{time}}",
+      "weekNote": "downstream calls · {{start}} to {{end}}",
+      "success": "{{count}} succeeded"
+    },
+    "margin": {
+      "label": "Confirmed margin",
+      "chip": "Not final profit",
+      "sub": "Confirmed revenue − confirmed cost",
+      "rate": "Margin rate",
+      "revenue": "Attributed revenue",
+      "cost": "Confirmed cost",
+      "foot": "Pending and unmatchable costs can still change the result"
+    },
+    "anomalies": {
+      "label": "Exceptions & in-flight",
+      "today": "Not counted as succeeded · today",
+      "week": "Not counted as succeeded · last 7 days",
+      "failed": "Failed",
+      "unknown": "Outcome unknown",
+      "cancelled": "Cancelled",
+      "running": "Running",
+      "other": "Other states",
+      "foot": "Not all failures: includes unknown outcomes, cancellations and requests still running"
+    }
+  },
+  "chart": {
+    "kicker": "TRAFFIC RHYTHM",
+    "titleToday": "Today's request rhythm since midnight",
+    "titleWeek": "Request rhythm over the last 7 days",
+    "legendOk": "Succeeded",
+    "legendBad": "Other states",
+    "meta": "Hourly · business timezone",
+    "totalLabel": "requests · routing snapshot rolling window",
+    "rateLabel": "Success share",
+    "hint": "Hover or focus any interval to see succeeded and exception splits",
+    "windowToday": "Since {{date}} 00:00 · business timezone",
+    "windowWeek": "Rolling 7 days · through {{time}}",
+    "aria": "Hourly request bar chart",
+    "tooltip": "{{hour}}\n{{total}} requests\nSucceeded {{ok}} · other {{bad}}",
+    "noData": "No hourly traffic data yet."
+  },
+  "sites": {
+    "kicker": "UPSTREAM PULSE",
+    "title": "Upstream site pulse",
+    "enabledBadge": "{{count}} enabled",
+    "keysEnabled": "Upstream keys enabled",
+    "keysPassed": "Keys with passing evidence",
+    "withTraffic": "Sites with traffic",
+    "keyCount": "{{enabled}}/{{total}} keys enabled",
+    "attempts": "{{count}} attempts",
+    "noSupply": "No supply yet",
+    "noAccounts": "No accounts connected",
+    "passedEvidence": "{{count}} passing evidence records",
+    "noPassed": "No passing evidence yet",
+    "disabledSite": "Site disabled",
+    "tooltip": "{{name}}\n{{note}}\n{{lanes}} lanes · {{probes}} probe records · site enabled",
+    "tooltipEmpty": "{{name}}\nSite is enabled, but no account or upstream key is connected yet",
+    "footer": "Select a site to inspect supply, rates and routes it carries",
+    "openRouting": "Open routing tower",
+    "empty": "No site data yet."
+  },
+  "probe": {
+    "kicker": "PROBE EVIDENCE",
+    "title": "Probe evidence pool",
+    "open": "Model probing",
+    "passLabel": "probes passed",
+    "passed": "Passed",
+    "pending": "Pending",
+    "retry": "Retry",
+    "failed": "Failed",
+    "share": "{{pct}} of {{total}} probes",
+    "note": "Passing does not guarantee availability now; cooldowns, rate limits, protocols and live traffic decide routing together."
   },
   "billing": {
-    "title": "Today's actual spend",
-    "description": "Upstream ledger for business day {{date}} ({{timeZone}}): business actual + probe spend; unknown shows — and a failure never blocks the other cards.",
-    "actual": "Actual spend (incl. probe)",
-    "business": "Business actual",
-    "probe": "Probe spend",
-    "pending": "Pending rows",
-    "openCost": "Open amounts & consumption"
+    "kicker": "BILLING WRITEBACK",
+    "title": "Billing writeback",
+    "running": "Running · not paused",
+    "paused": "Paused",
+    "disabled": "Disabled",
+    "pending": "rows awaiting writeback",
+    "normal": "Normal pending",
+    "failed": "Upstream failed, awaiting repair",
+    "oldest": "oldest {{age}}",
+    "minutes": "{{value}} min",
+    "hours": "about {{value}} h",
+    "days": "about {{value}} days",
+    "calloutCleanTitle": "The ledger is clean, but some old rows are still unresolved.",
+    "calloutIssuesTitle": "The ledger cache has issues that need attention.",
+    "calloutBody": "{{rows}} matched ledger rows cached; {{conflicts}} conflicts, {{expired}} expired and {{pending}} pending key matches. Watch the upstream-failed queue separately.",
+    "lastMatched": "Last matched {{time}}",
+    "heartbeat": "Heartbeat {{time}}",
+    "open": "Log probing"
   },
-  "health": {
-    "title": "System health",
-    "description": "The database and capability switches come from GET /status.",
+  "runtime": {
+    "kicker": "SCHEDULER & RUNTIME",
+    "title": "Background tasks & runtime",
     "database": "Database",
     "gateway": "Gateway",
     "workers": "Background loops",
-    "openRuntime": "Open model probing"
+    "staticNote": "Only a static task list is available right now. available=false means runtime metrics are unavailable; zero runs does not indicate a failure.",
+    "taskAvailable": "Execution data available",
+    "taskUnavailable": "No execution data",
+    "taskRuns": "{{count}} runs",
+    "footer": "{{name}} v{{version}} · Task telemetry {{available}} / {{total}}"
   },
-  "sources": {
-    "title": "Upstream sources",
-    "description": "Counts and enabled state for sites, accounts and upstream keys.",
-    "sites": "Sites",
-    "accounts": "Accounts",
-    "tokens": "Upstream keys",
-    "enabledHint": "{{count}} enabled",
-    "openUpstream": "Manage sites and accounts",
-    "openKeys": "Manage distribution keys"
-  },
-  "routing": {
-    "title": "Model pools and routes",
-    "description": "Model pools and route health derived from local probe evidence.",
-    "poolsTotal": "Models in pools",
-    "poolsReachable": "Reachable models",
-    "poolsUnreachable": "Unreachable models",
-    "poolsLoaded": "{{loaded}} of {{total}} models loaded on this page",
-    "routesTotal": "Routes",
-    "routesCooling": "Cooling channels",
-    "openRouting": "Open model pools and routes"
-  },
-  "requests": {
-    "title": "Requests today",
-    "description": "Request statistics for business day {{date}} ({{timeZone}}).",
-    "total": "Total requests",
+  "drawer": {
+    "title": "Site · {{name}}",
+    "subtitle": "Site #{{id}} · {{platform}} · {{state}} · {{evidence}}",
+    "enabled": "Enabled",
+    "disabled": "Disabled",
+    "accountsKeys": "Accounts / upstream keys",
+    "accountsKeysValue": "{{accounts}} / {{tokens}}",
+    "keysEnabled": "{{count}} keys enabled",
+    "lanesRoutes": "Lanes / routes carried",
+    "lanesRoutesValue": "{{lanes}} / {{routes}}",
+    "attempts": "{{count}} upstream attempts",
+    "noAttempts": "No attempts in this window",
+    "probes": "Probe records",
+    "passedRecords": "{{count}} passing records",
+    "waterSingle": "Single-account site: balance {{balance}} · site spend today {{today}} · concurrency {{concurrency}}",
+    "waterMulti": "For multi-account or unconnected sites, balance, spend today and concurrency are not aggregated at site level. Open Accounts to inspect each account.",
+    "synced": "Last synced: {{time}}",
+    "notSynced": "No sync time yet",
+    "rates": "Rate window: {{rates}}",
+    "routesTitle": "Routes carried · {{count}}",
+    "route": "Route",
+    "lanes": "Site lanes",
+    "attemptsShort": "7d attempts",
     "successRate": "Success rate",
-    "successRateHint": "{{succeeded}} succeeded of {{total}}",
-    "failed": "Failed requests",
-    "tokens": "Token usage",
-    "tokensKnown": "Usage reported for {{known}} of {{total}} requests",
-    "tokensUnknown": "No request has reported usage yet",
-    "averageDuration": "Average duration",
-    "durationValue": "{{value}} ms",
-    "openRequests": "Open request log"
-  },
-  "card": {
-    "unavailable": "Data temporarily unavailable"
-  },
-  "strip": {
-    "ready": "Ready channels",
-    "readyValue": "{{ready}} / {{total}}",
-    "cooling": "Cooling",
-    "spend": "Today's spend",
-    "anomalies": "Open anomalies"
-  },
-  "metrics": {
-    "channels": "Ready channels",
-    "channelsHint": "{{total}} total · {{cooling}} cooling · {{disabled}} disabled",
-    "anomalies": "Open anomalies",
-    "anomaliesHint": "{{unreachable}} unreachable models · {{failed}} failed requests",
-    "spendHint": "Business {{business}} + probe {{probe}}"
-  },
-  "lanes": {
-    "title": "Channel health",
-    "description": "Channel state per upstream site; counts repeat the state in words.",
-    "legend": "Legend",
-    "count": "{{ready}} {{readyLabel}} · {{cooling}} {{coolingLabel}} · {{disabled}} {{disabledLabel}}",
-    "empty": "No channels yet. Routes create channels automatically once probing succeeds."
+    "noRoutes": "No route currently uses this site's lanes, so it receives no live traffic.",
+    "eventsTitle": "Recent probe events · {{count}} of the 24 retained in this snapshot",
+    "noEvents": "None of the latest 24 probe events came from this site. That does not mean it has no probe history.",
+    "httpState": "{{state}} · HTTP {{code}}",
+    "close": "Close site details"
   },
   "checklist": {
     "title": "Get started",
@@ -134,29 +223,37 @@
       }
     }
   },
-  "anomalies": {
-    "title": "Recent anomalies",
-    "description": "Unreachable models, failed requests today and the top candidate exclusion reason.",
-    "unreachable": "Unreachable models",
-    "failed": "Failed requests today",
-    "topReason": "Top candidate exclusion reason",
-    "reasonCount": "{{count}} times",
-    "noReason": "No exclusion reasons recorded",
-    "none": "No unreachable models or failed requests found right now.",
-    "openRouting": "Open model pools and routes",
-    "openRequests": "Open request log",
-    "openRuntime": "Open model probing"
+  "error": {
+    "partialTitle": "Some data is temporarily unavailable",
+    "fullDescription": "Unable to load overview data: {{message}}. Confirm the local service is reachable and retry.",
+    "partialDescription": "Some data is temporarily unavailable: {{message}}. The other cards show whichever data is available."
   },
-  "scheduler": {
-    "title": "Background tasks",
-    "description": "Task list and execution state from GET /scheduler.",
-    "available": "Execution data available",
-    "unavailable": "No execution data",
-    "taskDetail": "{{runs}} runs · last run {{at}}",
-    "runsValue": "{{count}} runs",
-    "staticTitle": "Execution state unavailable",
-    "staticDescription": "This milestone returns only a static task list; available=false means runtime metrics are unavailable and 0 runs does not indicate a failure.",
-    "empty": "No task records.",
-    "loadFailed": "Unable to read the task list."
+  "unavailable": "Data temporarily unavailable",
+  "provenance": {
+    "kicker": "DATA PROVENANCE",
+    "title": "Data notes & snapshot sources",
+    "lead": "This page is read-only: the browser calls only this site's admin API, never upstreams, and triggers no probing or billing sync. Missing amounts and ratios show —; a real zero stays zero.",
+    "timeTitle": "Collection time",
+    "timeRouting": "Routing snapshot",
+    "timeRequests": "Request summaries",
+    "timeFinance": "Consumption & profit",
+    "timeBilling": "Billing reconciliation",
+    "sourceTitle": "Data sources",
+    "sourceRuntime": "Runtime · GET /status and the background task list",
+    "sourceRequests": "Requests · GET /requests/summary",
+    "sourceRouting": "Supply, routes & probes · GET /model-pool-routing/snapshot?window=7d",
+    "sourceBilling": "Writeback queue · GET /billing/overview",
+    "sourceProfit": "Amounts & margin · GET /consumption and /profit/margin",
+    "boundsTitle": "How to read the numbers",
+    "boundWindow": "Today is the current business day through collection time and is not finished. Last 7 days means seven business days including today. Request logs and the routing snapshot use different windows, so their request totals are not forced to match.",
+    "boundSpend": "Today's paid amount uses consumption combinedActualUsd (request spend plus probe spend). Profit analysis uses its own confirmed basis; probe cost confirmation timing can differ slightly.",
+    "boundMargin": "Confirmed margin = attributed revenue − confirmed cost. It is not final profit; pending, unmatchable and unseeded costs can still change the result.",
+    "boundUnknown": "Success rate counts request-log states. Exceptions and in-flight also include unknown outcomes, cancellations and running requests. Missing values show — and are never estimated or filled with zero.",
+    "boundTasks": "The scheduler currently returns only a static task list. available=false means runtime metrics are unavailable; zero runs indicates neither failure nor success.",
+    "boundSecurity": "The page never displays admin tokens, upstream credentials, plaintext distribution keys or request bodies."
+  },
+  "footer": {
+    "brand": "ModelHarbor · Runtime overview · Harbor Brief",
+    "updated": "Data updated {{time}} · {{timeZone}} · read-only"
   }
 }

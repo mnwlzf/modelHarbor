@@ -1,0 +1,48 @@
+<div class="nw-page">
+  <header class="nw-head">
+    <div><div class="nw-eyebrow"><span class="nw-blink"></span>NIGHTWATCH <i>/</i> 夜航指挥舱 <em>LIVE SNAPSHOT</em></div><h1>全部核心组件在线<span>。</span></h1><p>网关、后台进程与数据库均已就绪；主机余量充足。下面是 ModelHarbor 在 2026-12-28 10:17 的真实运行切面。</p></div>
+    <div class="nw-clock"><span>业务时区 · ASIA/SHANGHAI</span><strong>10:17:16</strong><em>UTC+08 · 快照已冻结</em></div>
+  </header>
+  <section class="nw-top">
+    <article class="nw-command">
+      <div class="nw-command-head"><span><i></i>SYSTEM NOMINAL</span><span class="nw-mono">GW ONLINE · WORKERS ONLINE · DB READY</span></div>
+      <div class="nw-command-body">
+        <div class="nw-gauge-wrap"><svg class="nw-gauge" viewBox="0 0 220 220" role="img" aria-label="今日请求成功率 99.04%"><defs><linearGradient id="nwRing" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4de1ff"/><stop offset="1" stop-color="#5cf2b5"/></linearGradient><filter id="nwGlow"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><circle cx="110" cy="110" r="88" fill="none" stroke="#16324a" stroke-width="9"/><circle cx="110" cy="110" r="88" fill="none" stroke="url(#nwRing)" stroke-width="9" stroke-linecap="round" stroke-dasharray="547.5 552.9" transform="rotate(-90 110 110)" filter="url(#nwGlow)"/><circle cx="110" cy="110" r="70" fill="none" stroke="#1a3a54" stroke-width="1" stroke-dasharray="2 7"/></svg><div class="nw-gauge-center"><span>今日请求成功率</span><strong>99.04<small>%</small></strong><em>1,232 / 1,244 成功</em></div></div>
+        <div class="nw-readouts">
+          <div class="nw-readout"><span>今日请求 <em>REQUESTS · TODAY</em></span><strong>1,244<small>次</small></strong><div class="nw-micro"><i style="height:32%"></i><i style="height:69%"></i><i style="height:52%"></i><i style="height:58%"></i><i style="height:23%"></i><i style="height:6%"></i><i style="height:11%"></i><i style="height:8%"></i><i style="height:89%"></i><i style="height:50%"></i></div></div>
+          <div class="nw-readout"><span>今日实付 <em>SPEND · TODAY</em></span><strong class="nw-cyan">$1.4454</strong><em class="nw-sub">请求 $1.3937 + 探测 $0.0517</em></div>
+          <div class="nw-readout"><span>已确认毛利 <em>CONFIRMED MARGIN</em></span><strong class="nw-green">$10.8190</strong><em class="nw-sub">毛利率 88.21% · 非最终利润</em></div>
+          <div class="nw-readout"><span>主机 CPU <em>HOST · 2s SAMPLE</em></span><strong>19.92<small>%</small></strong><em class="nw-sub">4 核 · load 1.31 / 1.04 / 0.94</em></div>
+        </div>
+      </div>
+      <div class="nw-command-foot"><span><b>v0.1.0-m0</b> · ghcr.io/mnwlzf/modelharbor:latest</span><span>容器 <b class="nw-green">healthy</b> · 已运行 17h09m · PID 12</span><span>业务时区 <b>Asia/Shanghai</b></span></div>
+    </article>
+    <aside class="nw-watch">
+      <header><div><span class="nw-mono">ON-CALL / WATCHLIST</span><h2>值班关注</h2></div><span class="nw-count">3 项</span></header>
+      <div class="nw-watch-item is-amber"><div class="nw-watch-top"><span class="nw-watch-no">01</span><strong>上游失败待补账</strong><span class="nw-tag">需跟进</span></div><div class="nw-watch-num">39<small>笔</small><em>最久约 6.7 天</em></div><p>正常待匹配 54 笔，最久仅 9 分钟；回写进程未暂停，账本冲突与过期均为 0。</p></div>
+      <div class="nw-watch-item is-red"><div class="nw-watch-top"><span class="nw-watch-no">02</span><strong>探测失败与重试</strong><span class="nw-tag">持续观察</span></div><div class="nw-watch-num">533<small>条</small><em>失败 293 · 重试 240</em></div><p>另有 157 条待验证、630 条通过。失败集中在模型与传输两类，不代表全部路由不可用。</p></div>
+      <div class="nw-watch-item is-green"><div class="nw-watch-top"><span class="nw-watch-no">03</span><strong>主机与运行时</strong><span class="nw-tag">正常</span></div><div class="nw-watch-num">19.92<small>% CPU</small><em>内存 10.65% · 磁盘 19%</em></div><p>Ubuntu 24.04.5 LTS · kernel 7.0.0-1013-oracle · 已连续运行 20 天 1 小时 43 分。</p></div>
+    </aside>
+  </section>
+  <section class="nw-grid">
+    <article class="nw-panel nw-supply"><header><div><span class="nw-mono">SUPPLY CHAIN / 01</span><h2>供给链水位</h2></div><span class="nw-live-tag"><i></i>8 / 8 站点启用</span></header>
+      <div class="nw-metrics"><div><span>站点</span><b>8<small>/8</small></b><em>全部启用</em></div><div><span>账号</span><b>8<small>/8</small></b><em>全部启用</em></div><div><span>上游 Key</span><b>39<small>/44</small></b><em>5 个停用</em></div><div><span>路由</span><b>38<small>/38</small></b><em>10 条有流量</em></div></div>
+      <div class="nw-bar-label"><span>全协议通过航道</span><b>249 <small>/ 311</small></b></div><div class="nw-stack"><i style="width:80.06%"></i></div>
+      <div class="nw-stack-legend"><span><i class="ok"></i>全协议通过 249</span><span><i class="dim"></i>部分证据 62</span><span><i class="off"></i>父 Key 停用 4</span></div>
+      <div class="nw-sites" id="nw-sites"></div>
+    </article>
+    <article class="nw-panel nw-probes"><header><div><span class="nw-mono">PROBE ARRAY / 02</span><h2>探测阵列</h2></div><span class="nw-mono nw-dim">N = 1,320</span></header>
+      <div class="nw-probe-stack" id="nw-probe-stack"></div>
+      <div class="nw-probe-grid" id="nw-probe-grid"></div>
+      <div class="nw-event-head"><span>最近探测事件</span><span>快照保留 24 条 · 展示最近 5 条</span></div>
+      <div class="nw-events" id="nw-events"></div>
+    </article>
+    <article class="nw-panel nw-ledger"><header><div><span class="nw-mono">BILLING PIPELINE / 03</span><h2>账单回写遥测</h2></div><span class="nw-live-tag"><i></i>运行中</span></header>
+      <div class="nw-ledger-hero"><div><span>待回写</span><strong>93<small>笔</small></strong></div><div class="nw-split"><div><span><i class="ok"></i>正常待匹配</span><b>54</b><em>最久 9 分钟</em></div><div><span><i class="warn"></i>上游失败待补</span><b>39</b><em>最久 9,663 分钟 ≈ 6.7 天</em></div></div></div>
+      <div class="nw-ledger-rows"><div><span>已匹配账本缓存</span><b>3,342 <small>行</small></b></div><div><span>账本冲突 / 过期</span><b class="nw-green">0 <small>/ 0</small></b></div><div><span>待匹配 Key</span><b>0</b></div><div><span>回写暂停标记</span><b class="nw-green">false</b></div></div>
+      <div class="nw-telemetry"><div class="nw-tele-head"><span>读取耗时 · 最近 24h</span><span>32,882 样本 · 失败 0</span></div><div class="nw-tele-bars"><div><span>P50</span><i><b style="width:26.2%"></b></i><strong>221<small>ms</small></strong></div><div><span>P90</span><i><b style="width:37.7%"></b></i><strong>318<small>ms</small></strong></div><div><span>P95</span><i><b style="width:100%"></b></i><strong>844<small>ms</small></strong></div><div><span>MAX</span><i><b style="width:42.6%"></b></i><strong>3,597<small>ms</small></strong></div></div><p>均值 272 ms · 样本只包含已提交读取或上游失败落状态的读取遥测。</p></div>
+      <footer><span>最近匹配 <b>10:15:47</b></span><span>最近心跳 <b>10:17:08</b></span><button type="button" class="nw-link" data-prov>口径说明 →</button></footer>
+    </article>
+  </section>
+  <footer class="nw-footer"><span>MODELHARBOR / NIGHTWATCH 02</span><span>真实快照 2026-12-28 10:17:16 CST · 只读 · 无外部资源请求</span></footer>
+</div>

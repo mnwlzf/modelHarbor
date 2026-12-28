@@ -1,0 +1,42 @@
+<div class="ld-page">
+  <header class="ld-hero">
+    <div><div class="ld-eyebrow"><span>LEDGER LENS</span><i>·</i>金衡经营账<i>·</i>运行概览</div><h1 id="ld-title">今天，已确认留下 <em>$10.8190</em>。</h1><p id="ld-sub">每一美元归因收入，扣除上游已确认成本后，今天暂时留下 88.21 美分。这里只报已确认的毛利，不是最终利润。</p></div>
+    <div class="ld-controls"><div class="ld-seg" role="group" aria-label="统计范围"><button type="button" class="ld-seg-btn is-active" data-range="today">今日</button><button type="button" class="ld-seg-btn" data-range="week">近 7 天</button></div><span id="ld-asof">2026-12-28 · 业务日进行中 · 截至 10:17</span></div>
+  </header>
+  <section class="ld-top">
+    <article class="ld-paper ld-margin">
+      <header><div><span class="ld-label">已确认毛利 <i>CONFIRMED MARGIN</i></span><h2 id="ld-margin-kicker">今天已确认的毛利</h2></div><span class="ld-chip">非最终利润</span></header>
+      <div class="ld-margin-main"><div class="ld-margin-big"><small>US$</small><strong id="ld-margin">10.8190</strong></div><div class="ld-margin-rate"><span>已确认毛利率</span><strong id="ld-rate">88.21%</strong><em>每 $100 收入留下 $88.21</em></div></div>
+      <div class="ld-equation"><div><span>归因实收</span><strong id="ld-revenue">$12.2645</strong><em>下游实际归属到本站的收入</em></div><b>−</b><div><span>已确认成本</span><strong class="ld-cost" id="ld-cost">$1.4455</strong><em>请求 $1.3937 + 探测 $0.0518</em></div><b>=</b><div><span>已确认毛利</span><strong class="ld-green" id="ld-eq-margin">$10.8190</strong><em>尚未扣除未知与待补成本</em></div></div>
+      <div class="ld-split-bar"><i class="ld-split-cost" id="ld-split-cost"></i><i class="ld-split-margin" id="ld-split-margin"></i></div>
+      <div class="ld-split-legend"><span><i class="ld-dot ld-dot-cost"></i>已确认成本 <b id="ld-cost-pct">11.79%</b></span><span><i class="ld-dot ld-dot-margin"></i>已确认毛利 <b id="ld-margin-pct">88.21%</b></span><em id="ld-excluded">另有已排除收入 $1.0071，不计入本站归因实收。</em></div>
+      <div class="ld-warning"><span>!</span><p>这不是最终利润：还有未决成本可能让利润继续变化。未知不等于 0，也不估算填入。</p></div>
+    </article>
+    <aside class="ld-forest ld-evidence">
+      <header><div><span class="ld-label ld-label-light">成本证据 <i>COST EVIDENCE</i></span><h2>利润的底气，来自证据。</h2></div><span class="ld-outline-chip">盈亏状态 · ok</span></header>
+      <div class="ld-ev-main"><div class="ld-ring" id="ld-ring"><div><strong id="ld-ring-pct">93.56%</strong><span>请求行已确认</span></div></div><div class="ld-ev-copy"><strong id="ld-ev-lead">1,243 条请求证据行，<br>1,163 条已核到成本。</strong><p id="ld-ev-note">其余 58 条待补账、3 条无法匹配、19 条未播种。它们仍可能改变最终利润。</p></div></div>
+      <div class="ld-ev-grid"><div><span>已确认</span><b id="ld-ev-confirmed">1,163</b><em>matched / actual</em></div><div><span>待补账</span><b id="ld-ev-pending">58</b><em>pending</em></div><div><span>无法匹配</span><b id="ld-ev-unmatch">3</b><em>unmatchable</em></div><div><span>未播种</span><b id="ld-ev-unseeded">19</b><em>unseeded</em></div></div>
+      <div class="ld-probe-ev"><div><span>探测成本证据</span><strong id="ld-probe-cost">$0.0518</strong></div><p><b id="ld-probe-confirmed">316</b> 条探测已确认成本，<b id="ld-probe-unpriced">86</b> 条尚未定价；未定价部分不补 0。</p></div>
+      <footer><span>口径来源 · 盈亏分析 /profit/margin</span><span id="ld-archive">实时 · 未封存业务日</span></footer>
+    </aside>
+  </section>
+  <section class="ld-lower">
+    <article class="ld-paper ld-models">
+      <header><div><span class="ld-label">模型贡献 <i>MODEL MIX</i></span><h2 id="ld-models-title">今天的钱，主要花在哪个模型上？</h2></div><span class="ld-note">按请求实付降序 · 不含探测成本</span></header>
+      <div class="ld-model-list" id="ld-models"></div>
+      <footer><span>横条长度 = 该模型请求实付；金额取上游账单精确小数，仅做显示舍入。</span><button type="button" class="ld-link" data-global="盈亏分析">查看完整盈亏分析 →</button></footer>
+    </article>
+    <article class="ld-paper ld-daily">
+      <header><div><span class="ld-label">每日实付 <i>DAILY SPEND</i></span><h2>近 7 天，钱在哪一天流出去？</h2></div><span class="ld-note">含探测 · 上游账单口径</span></header>
+      <div class="ld-daily-bars" id="ld-daily"></div>
+      <footer><span>每日均含未决账单，柱高仅表示当前已记录的实付；今日截至 10:17。</span></footer>
+    </article>
+    <article class="ld-paper ld-cache">
+      <header><div><span class="ld-label">缓存读数 <i>CACHE READS</i></span><h2>少付的钱，有多少来自缓存？</h2></div></header>
+      <div class="ld-cache-main"><div class="ld-cache-ring" id="ld-cache-ring"><div><strong id="ld-cache-pct">97.63%</strong><span>提示侧为缓存读取</span></div></div><div class="ld-cache-num"><strong id="ld-cache-read">5.36 亿</strong><span>cache read tokens</span><small>另有普通输入 <b id="ld-input">1,303 万</b></small></div></div>
+      <div class="ld-cache-foot"><div><span>实付 / 标价</span><b id="ld-list-ratio">6.89%</b></div><div><span>标价合计</span><b id="ld-listed">$20.9728</b></div></div>
+      <p>缓存读取是提示侧 token 的主要来源；节省来自上游计费与缓存命中，不等同于本站利润。</p>
+    </article>
+  </section>
+  <footer class="ld-footer"><span>ModelHarbor · 金衡经营账 · 设计稿 03</span><span>真实快照 2026-12-28 10:17:16 CST · 已确认毛利非最终利润 · 未知不补 0</span></footer>
+</div>

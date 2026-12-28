@@ -1,0 +1,700 @@
+{
+  "generatedAt": "2026-12-28T03:51:28.781Z",
+  "viewports": {},
+  "functional": [
+    {
+      "name": "01-harbor-brief 1440px no horizontal overflow (1440/1440)",
+      "ok": true
+    },
+    {
+      "name": "01-harbor-brief 1440px no JS/console errors",
+      "ok": true
+    },
+    {
+      "name": "01-harbor-brief 1440px no external requests",
+      "ok": true
+    },
+    {
+      "name": "01-harbor-brief 1280px no horizontal overflow (1280/1280)",
+      "ok": true
+    },
+    {
+      "name": "01-harbor-brief 1280px no JS/console errors",
+      "ok": true
+    },
+    {
+      "name": "01-harbor-brief 1280px no external requests",
+      "ok": true
+    },
+    {
+      "name": "01-harbor-brief 1024px no horizontal overflow (1024/1024)",
+      "ok": true
+    },
+    {
+      "name": "01-harbor-brief 1024px no JS/console errors",
+      "ok": true
+    },
+    {
+      "name": "01-harbor-brief 1024px no external requests",
+      "ok": true
+    },
+    {
+      "name": "01-harbor-brief 768px no horizontal overflow (768/768)",
+      "ok": true
+    },
+    {
+      "name": "01-harbor-brief 768px no JS/console errors",
+      "ok": true
+    },
+    {
+      "name": "01-harbor-brief 768px no external requests",
+      "ok": true
+    },
+    {
+      "name": "01 week requests = 24,019",
+      "ok": true
+    },
+    {
+      "name": "01 week spend = $74.6649",
+      "ok": true
+    },
+    {
+      "name": "01 week margin = $144.3280",
+      "ok": true
+    },
+    {
+      "name": "01 week success = 98.37%",
+      "ok": true
+    },
+    {
+      "name": "01 today requests = 1,244",
+      "ok": true
+    },
+    {
+      "name": "01 today margin = $10.8190",
+      "ok": true
+    },
+    {
+      "name": "01-harbor-brief drawer opens (折云)",
+      "ok": true
+    },
+    {
+      "name": "01-harbor-brief drawer title contains 折云",
+      "ok": true
+    },
+    {
+      "name": "01-harbor-brief drawer body not empty",
+      "ok": true
+    },
+    {
+      "name": "01-harbor-brief Esc closes drawer",
+      "ok": true
+    },
+    {
+      "name": "01-harbor-brief drawer opens (magic)",
+      "ok": true
+    },
+    {
+      "name": "01-harbor-brief drawer title contains magic",
+      "ok": true
+    },
+    {
+      "name": "01-harbor-brief drawer body not empty",
+      "ok": true
+    },
+    {
+      "name": "01-harbor-brief Esc closes drawer",
+      "ok": true
+    },
+    {
+      "name": "01-harbor-brief provenance modal opens",
+      "ok": true
+    },
+    {
+      "name": "01-harbor-brief provenance lists sources and caveats",
+      "ok": true
+    },
+    {
+      "name": "01-harbor-brief Esc closes provenance",
+      "ok": true
+    },
+    {
+      "name": "01-harbor-brief desktop no JS/console errors",
+      "ok": true
+    },
+    {
+      "name": "01-harbor-brief desktop no external requests",
+      "ok": true
+    },
+    {
+      "name": "02-nightwatch 1440px no horizontal overflow (1440/1440)",
+      "ok": true
+    },
+    {
+      "name": "02-nightwatch 1440px no JS/console errors",
+      "ok": true
+    },
+    {
+      "name": "02-nightwatch 1440px no external requests",
+      "ok": true
+    },
+    {
+      "name": "02-nightwatch 1280px no horizontal overflow (1280/1280)",
+      "ok": true
+    },
+    {
+      "name": "02-nightwatch 1280px no JS/console errors",
+      "ok": true
+    },
+    {
+      "name": "02-nightwatch 1280px no external requests",
+      "ok": true
+    },
+    {
+      "name": "02-nightwatch 1024px no horizontal overflow (1024/1024)",
+      "ok": true
+    },
+    {
+      "name": "02-nightwatch 1024px no JS/console errors",
+      "ok": true
+    },
+    {
+      "name": "02-nightwatch 1024px no external requests",
+      "ok": true
+    },
+    {
+      "name": "02-nightwatch 768px no horizontal overflow (768/768)",
+      "ok": true
+    },
+    {
+      "name": "02-nightwatch 768px no JS/console errors",
+      "ok": true
+    },
+    {
+      "name": "02-nightwatch 768px no external requests",
+      "ok": true
+    },
+    {
+      "name": "02-nightwatch drawer opens (sail)",
+      "ok": true
+    },
+    {
+      "name": "02-nightwatch drawer title contains sail",
+      "ok": true
+    },
+    {
+      "name": "02-nightwatch drawer body not empty",
+      "ok": true
+    },
+    {
+      "name": "02-nightwatch Esc closes drawer",
+      "ok": true
+    },
+    {
+      "name": "02 drawer explains multi-account unknown",
+      "ok": true
+    },
+    {
+      "name": "02-nightwatch provenance modal opens",
+      "ok": true
+    },
+    {
+      "name": "02-nightwatch provenance lists sources and caveats",
+      "ok": true
+    },
+    {
+      "name": "02-nightwatch Esc closes provenance",
+      "ok": true
+    },
+    {
+      "name": "02-nightwatch desktop no JS/console errors",
+      "ok": true
+    },
+    {
+      "name": "02-nightwatch desktop no external requests",
+      "ok": true
+    },
+    {
+      "name": "03-ledger-lens 1440px no horizontal overflow (1440/1440)",
+      "ok": true
+    },
+    {
+      "name": "03-ledger-lens 1440px no JS/console errors",
+      "ok": true
+    },
+    {
+      "name": "03-ledger-lens 1440px no external requests",
+      "ok": true
+    },
+    {
+      "name": "03-ledger-lens 1280px no horizontal overflow (1280/1280)",
+      "ok": true
+    },
+    {
+      "name": "03-ledger-lens 1280px no JS/console errors",
+      "ok": true
+    },
+    {
+      "name": "03-ledger-lens 1280px no external requests",
+      "ok": true
+    },
+    {
+      "name": "03-ledger-lens 1024px no horizontal overflow (1024/1024)",
+      "ok": true
+    },
+    {
+      "name": "03-ledger-lens 1024px no JS/console errors",
+      "ok": true
+    },
+    {
+      "name": "03-ledger-lens 1024px no external requests",
+      "ok": true
+    },
+    {
+      "name": "03-ledger-lens 768px no horizontal overflow (768/768)",
+      "ok": true
+    },
+    {
+      "name": "03-ledger-lens 768px no JS/console errors",
+      "ok": true
+    },
+    {
+      "name": "03-ledger-lens 768px no external requests",
+      "ok": true
+    },
+    {
+      "name": "03 week margin = 144.3280",
+      "ok": true
+    },
+    {
+      "name": "03 week rate = 65.91%",
+      "ok": true
+    },
+    {
+      "name": "03 week revenue = $218.9930",
+      "ok": true
+    },
+    {
+      "name": "03-ledger-lens drawer opens (gpt-6.3-astra)",
+      "ok": true
+    },
+    {
+      "name": "03-ledger-lens drawer title contains gpt-6.3-astra",
+      "ok": true
+    },
+    {
+      "name": "03-ledger-lens drawer body not empty",
+      "ok": true
+    },
+    {
+      "name": "03-ledger-lens Esc closes drawer",
+      "ok": true
+    },
+    {
+      "name": "03-ledger-lens drawer opens (gpt-6.2-sol)",
+      "ok": true
+    },
+    {
+      "name": "03-ledger-lens drawer title contains gpt-6.2-sol",
+      "ok": true
+    },
+    {
+      "name": "03-ledger-lens drawer body not empty",
+      "ok": true
+    },
+    {
+      "name": "03-ledger-lens Esc closes drawer",
+      "ok": true
+    },
+    {
+      "name": "03-ledger-lens provenance modal opens",
+      "ok": true
+    },
+    {
+      "name": "03-ledger-lens provenance lists sources and caveats",
+      "ok": true
+    },
+    {
+      "name": "03-ledger-lens Esc closes provenance",
+      "ok": true
+    },
+    {
+      "name": "03-ledger-lens desktop no JS/console errors",
+      "ok": true
+    },
+    {
+      "name": "03-ledger-lens desktop no external requests",
+      "ok": true
+    },
+    {
+      "name": "04-tidal-flow 1440px no horizontal overflow (1440/1440)",
+      "ok": true
+    },
+    {
+      "name": "04-tidal-flow 1440px no JS/console errors",
+      "ok": true
+    },
+    {
+      "name": "04-tidal-flow 1440px no external requests",
+      "ok": true
+    },
+    {
+      "name": "04-tidal-flow 1280px no horizontal overflow (1280/1280)",
+      "ok": true
+    },
+    {
+      "name": "04-tidal-flow 1280px no JS/console errors",
+      "ok": true
+    },
+    {
+      "name": "04-tidal-flow 1280px no external requests",
+      "ok": true
+    },
+    {
+      "name": "04-tidal-flow 1024px no horizontal overflow (1024/1024)",
+      "ok": true
+    },
+    {
+      "name": "04-tidal-flow 1024px no JS/console errors",
+      "ok": true
+    },
+    {
+      "name": "04-tidal-flow 1024px no external requests",
+      "ok": true
+    },
+    {
+      "name": "04-tidal-flow 768px no horizontal overflow (768/768)",
+      "ok": true
+    },
+    {
+      "name": "04-tidal-flow 768px no JS/console errors",
+      "ok": true
+    },
+    {
+      "name": "04-tidal-flow 768px no external requests",
+      "ok": true
+    },
+    {
+      "name": "04 stage 04 shows billing detail",
+      "ok": true
+    },
+    {
+      "name": "04 week requests = 24,019",
+      "ok": true
+    },
+    {
+      "name": "04 week rate = 98.37%",
+      "ok": true
+    },
+    {
+      "name": "04 week chart title",
+      "ok": true
+    },
+    {
+      "name": "04 today rate = 99.04%",
+      "ok": true
+    },
+    {
+      "name": "04-tidal-flow provenance modal opens",
+      "ok": true
+    },
+    {
+      "name": "04-tidal-flow provenance lists sources and caveats",
+      "ok": true
+    },
+    {
+      "name": "04-tidal-flow Esc closes provenance",
+      "ok": true
+    },
+    {
+      "name": "04-tidal-flow desktop no JS/console errors",
+      "ok": true
+    },
+    {
+      "name": "04-tidal-flow desktop no external requests",
+      "ok": true
+    },
+    {
+      "name": "05-bento-ops 1440px no horizontal overflow (1440/1440)",
+      "ok": true
+    },
+    {
+      "name": "05-bento-ops 1440px no JS/console errors",
+      "ok": true
+    },
+    {
+      "name": "05-bento-ops 1440px no external requests",
+      "ok": true
+    },
+    {
+      "name": "05-bento-ops 1280px no horizontal overflow (1280/1280)",
+      "ok": true
+    },
+    {
+      "name": "05-bento-ops 1280px no JS/console errors",
+      "ok": true
+    },
+    {
+      "name": "05-bento-ops 1280px no external requests",
+      "ok": true
+    },
+    {
+      "name": "05-bento-ops 1024px no horizontal overflow (1024/1024)",
+      "ok": true
+    },
+    {
+      "name": "05-bento-ops 1024px no JS/console errors",
+      "ok": true
+    },
+    {
+      "name": "05-bento-ops 1024px no external requests",
+      "ok": true
+    },
+    {
+      "name": "05-bento-ops 768px no horizontal overflow (768/768)",
+      "ok": true
+    },
+    {
+      "name": "05-bento-ops 768px no JS/console errors",
+      "ok": true
+    },
+    {
+      "name": "05-bento-ops 768px no external requests",
+      "ok": true
+    },
+    {
+      "name": "05 week requests = 24,019",
+      "ok": true
+    },
+    {
+      "name": "05 week spend = $74.6649",
+      "ok": true
+    },
+    {
+      "name": "05 week margin = $144.3280",
+      "ok": true
+    },
+    {
+      "name": "05 week cache = 65.50%",
+      "ok": true
+    },
+    {
+      "name": "05-bento-ops drawer opens (上游供给)",
+      "ok": true
+    },
+    {
+      "name": "05-bento-ops drawer title contains 上游供给",
+      "ok": true
+    },
+    {
+      "name": "05-bento-ops drawer body not empty",
+      "ok": true
+    },
+    {
+      "name": "05-bento-ops Esc closes drawer",
+      "ok": true
+    },
+    {
+      "name": "05-bento-ops drawer opens (路由与航道)",
+      "ok": true
+    },
+    {
+      "name": "05-bento-ops drawer title contains 路由与航道",
+      "ok": true
+    },
+    {
+      "name": "05-bento-ops drawer body not empty",
+      "ok": true
+    },
+    {
+      "name": "05-bento-ops Esc closes drawer",
+      "ok": true
+    },
+    {
+      "name": "05-bento-ops drawer opens (探测阵列)",
+      "ok": true
+    },
+    {
+      "name": "05-bento-ops drawer title contains 探测阵列",
+      "ok": true
+    },
+    {
+      "name": "05-bento-ops drawer body not empty",
+      "ok": true
+    },
+    {
+      "name": "05-bento-ops Esc closes drawer",
+      "ok": true
+    },
+    {
+      "name": "05-bento-ops drawer opens (账单回写)",
+      "ok": true
+    },
+    {
+      "name": "05-bento-ops drawer title contains 账单回写",
+      "ok": true
+    },
+    {
+      "name": "05-bento-ops drawer body not empty",
+      "ok": true
+    },
+    {
+      "name": "05-bento-ops Esc closes drawer",
+      "ok": true
+    },
+    {
+      "name": "05-bento-ops drawer opens (请求与费用)",
+      "ok": true
+    },
+    {
+      "name": "05-bento-ops drawer title contains 请求与费用",
+      "ok": true
+    },
+    {
+      "name": "05-bento-ops drawer body not empty",
+      "ok": true
+    },
+    {
+      "name": "05-bento-ops Esc closes drawer",
+      "ok": true
+    },
+    {
+      "name": "05 supply drawer lists all sites",
+      "ok": true
+    },
+    {
+      "name": "05-bento-ops provenance modal opens",
+      "ok": true
+    },
+    {
+      "name": "05-bento-ops provenance lists sources and caveats",
+      "ok": true
+    },
+    {
+      "name": "05-bento-ops Esc closes provenance",
+      "ok": true
+    },
+    {
+      "name": "05-bento-ops desktop no JS/console errors",
+      "ok": true
+    },
+    {
+      "name": "05-bento-ops desktop no external requests",
+      "ok": true
+    },
+    {
+      "name": "06-swiss-signal 1440px no horizontal overflow (1440/1440)",
+      "ok": true
+    },
+    {
+      "name": "06-swiss-signal 1440px no JS/console errors",
+      "ok": true
+    },
+    {
+      "name": "06-swiss-signal 1440px no external requests",
+      "ok": true
+    },
+    {
+      "name": "06-swiss-signal 1280px no horizontal overflow (1280/1280)",
+      "ok": true
+    },
+    {
+      "name": "06-swiss-signal 1280px no JS/console errors",
+      "ok": true
+    },
+    {
+      "name": "06-swiss-signal 1280px no external requests",
+      "ok": true
+    },
+    {
+      "name": "06-swiss-signal 1024px no horizontal overflow (1024/1024)",
+      "ok": true
+    },
+    {
+      "name": "06-swiss-signal 1024px no JS/console errors",
+      "ok": true
+    },
+    {
+      "name": "06-swiss-signal 1024px no external requests",
+      "ok": true
+    },
+    {
+      "name": "06-swiss-signal 768px no horizontal overflow (768/768)",
+      "ok": true
+    },
+    {
+      "name": "06-swiss-signal 768px no JS/console errors",
+      "ok": true
+    },
+    {
+      "name": "06-swiss-signal 768px no external requests",
+      "ok": true
+    },
+    {
+      "name": "06 week requests = 24,019",
+      "ok": true
+    },
+    {
+      "name": "06 week margin = $144.3280",
+      "ok": true
+    },
+    {
+      "name": "06 models tab updates title",
+      "ok": true
+    },
+    {
+      "name": "06 models table populated",
+      "ok": true
+    },
+    {
+      "name": "06 today models title updates",
+      "ok": true
+    },
+    {
+      "name": "06-swiss-signal drawer opens (路由档案)",
+      "ok": true
+    },
+    {
+      "name": "06-swiss-signal drawer title contains 路由档案",
+      "ok": true
+    },
+    {
+      "name": "06-swiss-signal drawer body not empty",
+      "ok": true
+    },
+    {
+      "name": "06-swiss-signal Esc closes drawer",
+      "ok": true
+    },
+    {
+      "name": "06 drawer lists real upstream lanes",
+      "ok": true
+    },
+    {
+      "name": "06-swiss-signal provenance modal opens",
+      "ok": true
+    },
+    {
+      "name": "06-swiss-signal provenance lists sources and caveats",
+      "ok": true
+    },
+    {
+      "name": "06-swiss-signal Esc closes provenance",
+      "ok": true
+    },
+    {
+      "name": "06-swiss-signal desktop no JS/console errors",
+      "ok": true
+    },
+    {
+      "name": "06-swiss-signal desktop no external requests",
+      "ok": true
+    }
+  ],
+  "totals": {
+    "assertions": 172,
+    "passed": 172,
+    "failed": 0
+  },
+  "failed": []
+}

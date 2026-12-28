@@ -1,0 +1,36 @@
+<div class="sw-page">
+  <header class="sw-masthead">
+    <div class="sw-mast-left"><div class="sw-issue"><span>MODELHARBOR</span><span>OVERVIEW / 运行概览</span><span>REPORT № 06</span><span>2026.12.28 · 10:17 CST</span></div><h1>运行正常，<br><em>账单有尾款。</em></h1></div>
+    <div class="sw-mast-right"><div class="sw-stamp">SYSTEM STATUS <b>● OPERATIONAL</b></div><p>网关在线、后台进程在线、数据库 ready、容器 healthy。今天真正的待办不是救火，而是把 39 笔因上游失败而滞留的旧账补回来。</p><div class="sw-controls"><div class="sw-seg" role="group" aria-label="统计范围"><button type="button" class="sw-seg-btn is-active" data-range="today">今日</button><button type="button" class="sw-seg-btn" data-range="week">近 7 天</button></div><span id="sw-asof">业务日进行中 · 截至 10:17</span></div></div>
+  </header>
+  <section class="sw-numbers" aria-label="关键数字">
+    <div class="sw-num-item sw-num-first"><div class="sw-num-head"><span>01</span>请求量 <em>REQUESTS</em></div><strong id="sw-requests">1,244</strong><p id="sw-requests-note">成功 1,232 · 失败 2 · 未知 7 · 取消 2 · 运行 1</p></div>
+    <div class="sw-num-item"><div class="sw-num-head"><span>02</span>成功率 <em>SUCCESS RATE</em></div><strong id="sw-rate">99.04<small>%</small></strong><p id="sw-rate-note">按请求日志最终状态计数</p></div>
+    <div class="sw-num-item"><div class="sw-num-head"><span>03</span>实付 <em>UPSTREAM SPEND</em></div><strong id="sw-spend">$1.4454</strong><p id="sw-spend-note">请求 $1.3937 + 探测 $0.0517</p></div>
+    <div class="sw-num-item"><div class="sw-num-head"><span>04</span>已确认毛利 <em>NON-FINAL</em></div><strong id="sw-margin">$10.8190</strong><p id="sw-margin-note">毛利率 88.21% · 不是最终利润</p></div>
+  </section>
+  <section class="sw-report">
+    <article class="sw-ledger">
+      <header><div class="sw-section-no">02</div><div><span class="sw-kicker">THE LEDGER / 明细</span><h2 id="sw-table-title">谁在承载真实流量？</h2></div><div class="sw-tabs" role="tablist" aria-label="明细维度"><button type="button" class="sw-tab is-active" data-tab="routes" role="tab">按路由 · 7 日</button><button type="button" class="sw-tab" data-tab="models" role="tab">按模型 · 实付</button></div></header>
+      <div class="sw-table-wrap"><table class="sw-table" id="sw-table"></table></div>
+      <footer><span id="sw-table-foot">来源 · 路由快照滚动 7 日 · 点击路由行查看上游航道明细</span><span id="sw-table-meta">25,375 次请求 · 38 条路由</span></footer>
+    </article>
+    <aside class="sw-right">
+      <article class="sw-evidence">
+        <header><div class="sw-section-no">03</div><div><span class="sw-kicker">EVIDENCE / 探测证据</span><h2>1,320 条探针，630 条通过。</h2></div></header>
+        <div class="sw-probes" id="sw-probes"></div>
+        <div class="sw-probe-note"><span><b>249</b> / 311 航道全协议通过</span><span><b>34</b> / 44 个 Key 有通过证据</span><span><b>91.7%</b> 请求集中在 Top 3 路由</span></div>
+      </article>
+      <article class="sw-alert">
+        <div class="sw-alert-top"><span>04 / BILLING WATCH</span><span>回写进程运行中 · 未暂停</span></div>
+        <div class="sw-alert-main"><strong>39</strong><div><b>笔上游失败待补账</b><span>最久等待 9,663 分钟，约 6.7 天。</span></div></div>
+        <p>另有 54 笔正常待匹配，最久仅 9 分钟；账本缓存 3,342 行，冲突 0、过期 0、待匹配 Key 0。读取 P50 221 ms / P95 844 ms，24 小时 32,882 个样本无失败。</p>
+      </article>
+    </aside>
+  </section>
+  <section class="sw-bottom">
+    <div class="sw-bottom-label"><span>05</span><b>RUNTIME &amp; HOST</b><em>运行底座</em></div>
+    <div class="sw-runtime"><div><span>站点启用</span><b>8<small>/8</small></b></div><div><span>账号启用</span><b>8<small>/8</small></b></div><div><span>上游 Key 启用</span><b>39<small>/44</small></b></div><div><span>启用路由</span><b>38<small>/38</small></b></div><div><span>有流量路由</span><b>10<small>/38</small></b></div><div class="sw-runtime-accent"><span>主机 CPU</span><b>19.92<small>%</small></b></div><div><span>内存</span><b>10.65<small>%</small></b></div><div><span>根磁盘</span><b>19<small>%</small></b></div><div><span>容器 CPU</span><b>1.50<small>%</small></b></div><div><span>容器内存</span><b>217.4<small>MiB</small></b></div></div>
+  </section>
+  <footer class="sw-footer"><span>MODELHARBOR · 运行概览设计稿 06 · SWISS SIGNAL</span><span>真实快照 2026-12-28 10:17:16 CST · 未知不补 0 · 已确认毛利非最终利润</span><button type="button" class="sw-foot-link" data-prov>数据口径 ↗</button></footer>
+</div>

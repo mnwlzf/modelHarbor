@@ -1,0 +1,73 @@
+<div class="bt-page">
+  <header class="bt-hero"><div><div class="bt-eyebrow"><span class="bt-eyebrow-dot"></span>BENTO OPS <i>/</i> 模块舱 <i>/</i> 运行概览</div><h1>系统现在的样子，<span>一屏刚刚好。</span></h1><p>8 个站点全部启用，ModelHarbor 容器健康，主机余量充足。下面是 2026-12-28 10:17 的真实数据快照。</p></div><div class="bt-controls"><div class="bt-seg" role="group" aria-label="统计范围"><button type="button" class="bt-seg-btn is-active" data-range="today">今日</button><button type="button" class="bt-seg-btn" data-range="week">近 7 天</button></div><span id="bt-asof">截至 10:17 · 业务日进行中</span></div></header>
+  <section class="bt-grid" aria-label="运行状态模块舱">
+    <article class="bt-tile bt-requests">
+      <div class="bt-orb bt-orb-a"></div><div class="bt-orb bt-orb-b"></div>
+      <header><span class="bt-tile-label"><i class="bt-icon bt-icon-bolt">↗</i>请求量</span><span class="bt-pill bt-pill-glass" id="bt-range-chip">今日 · 请求日志</span></header>
+      <div class="bt-big-row"><div><strong id="bt-requests">1,244</strong><span id="bt-requests-unit">次调用</span></div><div class="bt-mini-bars" id="bt-mini-bars" aria-hidden="true"></div></div>
+      <footer><span><i class="bt-ok-dot"></i><b id="bt-success-count">1,232</b> 次成功 · <b id="bt-success-rate">99.04%</b></span><button type="button" class="bt-glass-link" data-bt="requests">看请求构成 →</button></footer>
+    </article>
+    <article class="bt-tile bt-success">
+      <header><span class="bt-tile-label"><i class="bt-icon bt-icon-blue">✓</i>请求成功率</span><span class="bt-chip-green">稳定</span></header>
+      <div class="bt-success-body"><div class="bt-ring" id="bt-ring"><div><strong id="bt-ring-val">99.04%</strong><span>成功占比</span></div></div><div class="bt-side-stat"><span>成功 / 总量</span><b id="bt-ring-frac">1,232 / 1,244</b><em id="bt-ring-note">12 次未计入成功</em></div></div>
+    </article>
+    <article class="bt-tile bt-spend">
+      <div class="bt-orb bt-orb-c"></div><header><span class="bt-tile-label bt-ink"><i class="bt-icon bt-icon-coral">$</i>今日实付</span><span class="bt-pill bt-pill-dark" id="bt-spend-chip">含探测</span></header>
+      <div class="bt-big-row"><div><strong class="bt-ink" id="bt-spend">$1.4454</strong></div><span class="bt-spend-arrow">↗</span></div>
+      <div class="bt-spend-split"><span>请求 <b id="bt-spend-req">$1.3937</b></span><i></i><span>探测 <b id="bt-spend-probe">$0.0517</b></span></div>
+      <footer class="bt-ink-foot"><span>上游实际消耗 · 实付约为标价的 <b id="bt-list-ratio">6.89%</b></span></footer>
+    </article>
+    <article class="bt-tile bt-margin">
+      <header><span class="bt-tile-label bt-ink"><i class="bt-icon bt-icon-violet">✦</i>已确认毛利</span></header>
+      <strong class="bt-margin-val" id="bt-margin">$10.8190</strong>
+      <div class="bt-margin-pill"><span>毛利率</span><b id="bt-margin-pct">88.21%</b></div>
+      <footer class="bt-ink-foot"><span id="bt-margin-note">已确认收入 − 成本 · 非最终利润</span></footer>
+    </article>
+    <article class="bt-tile bt-white bt-supply bt-click" tabindex="0" data-bt="supply">
+      <header><span class="bt-tile-label"><i class="bt-icon bt-icon-navy">▦</i>上游供给</span><span class="bt-more">详情 →</span></header>
+      <div class="bt-supply-top"><div><strong>8<small>/8</small></strong><span>站点启用</span></div><div><strong>39<small>/44</small></strong><span>Key 启用</span></div><div><strong>8<small>/8</small></strong><span>账号启用</span></div></div>
+      <div class="bt-site-dots" id="bt-site-dots"></div>
+      <footer><span>8 个站点中 6 个已接入账号 · 5 个有流量</span></footer>
+    </article>
+    <article class="bt-tile bt-sky bt-routes bt-click" tabindex="0" data-bt="routes">
+      <header><span class="bt-tile-label"><i class="bt-icon bt-icon-cyan">⑂</i>路由与航道</span><span class="bt-more">详情 →</span></header>
+      <div class="bt-route-main"><strong>38<small>条路由</small></strong><span class="bt-route-pill">10 条有流量</span></div>
+      <div class="bt-progress-label"><span>全协议通过航道</span><b>249 <small>/ 311</small></b></div><div class="bt-progress"><i style="width:80.06%"></i></div>
+      <footer><span>部分证据 62 条 · 父 Key 停用 4 条 · 28 条路由暂无流量</span></footer>
+    </article>
+    <article class="bt-tile bt-white bt-probes bt-click" tabindex="0" data-bt="probes">
+      <header><span class="bt-tile-label"><i class="bt-icon bt-icon-green">◎</i>探测阵列</span><span class="bt-more">详情 →</span></header>
+      <div class="bt-probe-top"><strong>630<small>通过</small></strong><span>/ 1,320 条探针</span></div>
+      <div class="bt-probe-pills" id="bt-probe-pills"></div>
+      <div class="bt-probe-track" id="bt-probe-track"></div>
+      <footer><span>另有 24 条近期事件可下钻 · 通过不等于当前一定可用</span></footer>
+    </article>
+    <article class="bt-tile bt-amber bt-billing bt-click" tabindex="0" data-bt="billing">
+      <header><span class="bt-tile-label bt-ink"><i class="bt-icon bt-icon-amber">↺</i>账单回写</span><span class="bt-chip-dark">运行中</span></header>
+      <div class="bt-billing-main"><strong class="bt-ink">93</strong><span>笔待回写</span></div>
+      <div class="bt-billing-split"><span><i></i>正常 54 <em>最久 9 分钟</em></span><span><i></i>上游失败 39 <em>最久约 6.7 天</em></span></div>
+      <footer class="bt-ink-foot"><span>账本冲突 0 · 过期 0 · 读取 P95 844 ms</span></footer>
+    </article>
+    <article class="bt-tile bt-white bt-host">
+      <header><span class="bt-tile-label"><i class="bt-icon bt-icon-indigo">▣</i>主机与容器</span><span class="bt-chip-green"><i></i>healthy</span></header>
+      <div class="bt-host-name"><strong>arm-server</strong><span>Ubuntu 24.04.5 LTS · 4 核 · 已运行 20 天 1 小时 43 分</span></div>
+      <div class="bt-res-grid">
+        <div><span>主机 CPU <b>19.92%</b></span><div class="bt-res-track"><i style="width:19.92%"></i></div><em>load 1.31 / 1.04 / 0.94 · 2 秒采样</em></div>
+        <div><span>内存 <b>10.65%</b></span><div class="bt-res-track"><i style="width:10.65%"></i></div><em>已用 2.49 GiB / 23.41 GiB · 余 20.92 GiB</em></div>
+        <div><span>根磁盘 <b>19%</b></span><div class="bt-res-track"><i style="width:19%"></i></div><em>已用 17.62 GiB / 95.82 GiB · 余 78.19 GiB</em></div>
+      </div>
+      <footer><span>ModelHarbor v0.1.0-m0 · 容器 CPU 1.50% · 内存 217.4 MiB · PID 12 · 已运行 17 小时 9 分</span></footer>
+    </article>
+    <article class="bt-tile bt-mint bt-cache">
+      <header><span class="bt-tile-label bt-ink"><i class="bt-icon bt-icon-teal">ϟ</i>缓存读数</span><span class="bt-chip-dark">提示侧</span></header>
+      <div class="bt-cache-body"><div class="bt-cache-ring" id="bt-cache-ring"><div><strong id="bt-cache-pct">97.63%</strong><span>来自缓存读取</span></div></div><div><strong class="bt-ink" id="bt-cache-read">5.36 亿</strong><span>cache read tokens</span><em>普通输入仅 <b id="bt-cache-input">1,303 万</b></em></div></div>
+      <footer class="bt-ink-foot"><span>标价合计 <b id="bt-cache-listed">$20.9728</b> · 缓存读取为提示侧主要来源</span></footer>
+    </article>
+    <article class="bt-tile bt-dark bt-notes">
+      <header><span class="bt-tile-label bt-light"><i class="bt-icon bt-icon-lime">✦</i>值班便笺</span><span class="bt-pill bt-pill-glass">3 条</span></header>
+      <ul class="bt-note-list"><li><i class="bt-note-amber"></i><div><strong>39 笔上游失败待补账</strong><span>最久约 6.7 天；正常队列仅最久 9 分钟</span></div></li><li><i class="bt-note-coral"></i><div><strong>293 条探针失败 · 240 条重试</strong><span>1,320 条探针中 630 条通过，157 条待验证</span></div></li><li><i class="bt-note-lime"></i><div><strong>主机与容器均在正常运行</strong><span>网关、后台进程、数据库全部就绪</span></div></li></ul>
+      <footer><button type="button" class="bt-glass-link" data-prov>查看数据口径与快照来源 →</button></footer>
+    </article>
+  </section>
+  <footer class="bt-footer"><span>ModelHarbor · Bento Ops 模块舱 · 设计稿 05</span><span>真实快照 2026-12-28 10:17:16 CST · 只读 · 点击状态模块可查看明细</span></footer>
+</div>

@@ -1,0 +1,98 @@
+<div class="hb-page">
+  <section class="hb-hero">
+    <div class="hb-hero-copy">
+      <div class="hb-eyebrow"><span class="hb-eyebrow-line"></span>OVERVIEW · 运行概览</div>
+      <h1 id="hb-headline">上午好，系统运行平稳。</h1>
+      <p id="hb-sub">8 个站点全部启用，网关与后台进程在线。这里是 ModelHarbor 截至 10:17 的真实经营快照。</p>
+      <div class="hb-hero-tags"><span class="hb-live"><i></i>核心组件在线</span><span>数据库 ready</span><span>容器 healthy</span><span>主机负载正常</span></div>
+    </div>
+    <div class="hb-hero-side">
+      <div class="hb-seg" role="group" aria-label="统计范围">
+        <button type="button" class="hb-seg-btn is-active" data-range="today">今日</button>
+        <button type="button" class="hb-seg-btn" data-range="week">近 7 天</button>
+      </div>
+      <div class="hb-asof"><span id="hb-range-label">2026-12-28 · 业务日进行中</span><button type="button" class="hb-link" data-prov>数据口径</button></div>
+    </div>
+  </section>
+
+  <section class="hb-kpis" aria-label="关键指标">
+    <article class="hb-kpi hb-kpi-primary">
+      <div class="hb-kpi-head"><span>实付 · 上游账单</span><span class="hb-kpi-chip" id="hb-spend-chip">今日</span></div>
+      <div class="hb-kpi-value" id="hb-spend">$1.4454</div>
+      <div class="hb-kpi-label">请求实付 + 探测实付</div>
+      <div class="hb-kpi-split" id="hb-spend-split"></div>
+      <div class="hb-kpi-foot"><span>上游实际消耗</span><span class="hb-mini-badge" id="hb-spend-ratio"></span></div>
+      <div class="hb-orbit hb-orbit-a"></div><div class="hb-orbit hb-orbit-b"></div>
+    </article>
+    <article class="hb-kpi">
+      <div class="hb-kpi-head"><span>请求量 · 请求日志</span><span class="hb-kpi-ico">↗</span></div>
+      <div class="hb-kpi-value hb-ink" id="hb-requests">1,244</div>
+      <div class="hb-kpi-label">次下游调用 <span id="hb-requests-note">截至 10:17</span></div>
+      <div class="hb-success-row"><span>成功 <b id="hb-success-count">1,232</b></span><strong id="hb-success-rate">99.04%</strong></div>
+      <div class="hb-meter"><i id="hb-success-bar"></i></div>
+    </article>
+    <article class="hb-kpi">
+      <div class="hb-kpi-head"><span>已确认毛利</span><span class="hb-kpi-chip hb-chip-plain">非最终利润</span></div>
+      <div class="hb-kpi-value hb-ink" id="hb-margin">$10.8190</div>
+      <div class="hb-kpi-label">已确认收入 − 已确认成本</div>
+      <div class="hb-margin-grid"><div><span>毛利率</span><b id="hb-margin-pct">88.21%</b></div><div><span>归因收入</span><b id="hb-revenue">$12.2645</b></div><div><span>已确认成本</span><b id="hb-cost">$1.4455</b></div></div>
+      <div class="hb-kpi-foot"><span>待补账、无法匹配成本仍可能改变结果</span></div>
+    </article>
+    <article class="hb-kpi">
+      <div class="hb-kpi-head"><span>异常与在途</span><span class="hb-kpi-ico hb-ico-warm">!</span></div>
+      <div class="hb-kpi-value hb-warm" id="hb-anomalies">12</div>
+      <div class="hb-kpi-label">未计入成功 <span id="hb-anomaly-window">今日</span></div>
+      <div class="hb-anomaly-list" id="hb-anomaly-list"></div>
+      <div class="hb-kpi-foot"><span id="hb-anomaly-note">不代表全部失败：含结果未知、取消与仍在运行</span></div>
+    </article>
+  </section>
+
+  <section class="hb-main-grid">
+    <article class="hb-card hb-chart-card">
+      <header class="hb-card-head">
+        <div><span class="hb-kicker">TRAFFIC RHYTHM</span><h2 id="hb-chart-title">过去 7 天的请求节律</h2></div>
+        <div class="hb-legend"><span><i class="hb-dot hb-dot-ok"></i>成功</span><span><i class="hb-dot hb-dot-bad"></i>其余状态</span><span class="hb-chart-meta" id="hb-chart-meta">按小时聚合 · 业务时区</span></div>
+      </header>
+      <div class="hb-chart-top"><div><strong id="hb-chart-total">25,375</strong><span>次请求 · 路由快照滚动窗口</span></div><div class="hb-chart-success"><strong id="hb-chart-rate">98.36%</strong><span>成功占比</span></div></div>
+      <div class="hb-chart" id="hb-chart" aria-label="小时请求柱状图"></div>
+      <footer class="hb-chart-foot"><span><i></i>悬停或聚焦任意时段查看成功与异常拆分</span><span id="hb-chart-window">2026-12-21 10:17 — 12-28 10:17</span></footer>
+    </article>
+
+    <article class="hb-card hb-sites-card">
+      <header class="hb-card-head">
+        <div><span class="hb-kicker">UPSTREAM PULSE</span><h2>上游站点脉搏</h2></div>
+        <span class="hb-count-badge">8 个启用</span>
+      </header>
+      <div class="hb-site-summary"><div><strong>39</strong><span>/44 个上游 Key 启用</span></div><div><strong>34</strong><span>个 Key 有通过证据</span></div><div><strong>5</strong><span>个站点有流量</span></div></div>
+      <div class="hb-site-list" id="hb-site-list"></div>
+      <footer class="hb-card-foot"><span>点击站点查看当前供给、倍率与承载路由</span><button type="button" class="hb-link" data-global="模型池与路由">查看路由塔台 →</button></footer>
+    </article>
+  </section>
+
+  <section class="hb-lower-grid">
+    <article class="hb-card hb-probe-card">
+      <header class="hb-card-head"><div><span class="hb-kicker">PROBE EVIDENCE</span><h2>探测证据池</h2></div><button type="button" class="hb-link" data-global="模型探测">模型探测 →</button></header>
+      <div class="hb-probe-body"><div class="hb-donut" id="hb-probe-donut"><div><strong>47.7%</strong><span>探针通过</span></div></div><div class="hb-probe-list" id="hb-probe-list"></div></div>
+      <div class="hb-probe-note">通过不等于当前一定可用；冷却、倍率、协议与实时流量共同决定选路。</div>
+    </article>
+    <article class="hb-card hb-billing-card">
+      <header class="hb-card-head"><div><span class="hb-kicker">BILLING WRITEBACK</span><h2>账单回写</h2></div><span class="hb-health-pill"><i></i>运行中 · 未暂停</span></header>
+      <div class="hb-billing-main"><div><strong>93</strong><span>笔待回写</span></div><div class="hb-billing-bar"><i id="hb-bill-normal"></i><i id="hb-bill-fail"></i></div></div>
+      <div class="hb-billing-split"><div><span class="hb-dot hb-dot-ok"></span><span>正常待匹配</span><b>54</b><em>最久 9 分钟</em></div><div><span class="hb-dot hb-dot-bad"></span><span>上游失败待补</span><b>39</b><em>最久约 6.7 天</em></div></div>
+      <div class="hb-callout"><span class="hb-callout-mark">!</span><div><strong>账本本身是干净的，但有一批旧账未补齐。</strong><p>已匹配缓存 3,342 行，冲突 0、过期 0、待匹配 Key 0；上游失败队列需要单独关注。</p></div></div>
+      <footer class="hb-card-foot"><span>最近匹配 <b>10:15:47</b> · 心跳 <b>10:17:08</b></span><button type="button" class="hb-link" data-global="日志探测">日志探测 →</button></footer>
+    </article>
+    <article class="hb-card hb-host-card">
+      <header class="hb-card-head"><div><span class="hb-kicker">HOST &amp; RUNTIME</span><h2>主机与容器</h2></div><span class="hb-host-name">arm-server</span></header>
+      <div class="hb-host-title"><div><strong>ModelHarbor</strong><span>v0.1.0-m0 · ghcr.io/mnwlzf/modelharbor:latest</span></div><span class="hb-health-pill"><i></i>healthy</span></div>
+      <div class="hb-res-list">
+        <div class="hb-res"><div><span>CPU 使用率</span><b>19.92%</b></div><div class="hb-res-bar"><i style="width:19.92%"></i></div><em>4 核 · 2 秒采样 · load 1.31 / 1.04 / 0.94</em></div>
+        <div class="hb-res"><div><span>内存</span><b>10.65%</b></div><div class="hb-res-bar"><i style="width:10.65%"></i></div><em>已用 2.49 GiB / 总计 23.41 GiB · 可用 20.92 GiB</em></div>
+        <div class="hb-res"><div><span>根磁盘</span><b>19%</b></div><div class="hb-res-bar"><i style="width:19%"></i></div><em>已用 17.62 GiB / 95.82 GiB · 余 78.19 GiB</em></div>
+      </div>
+      <div class="hb-host-stats"><div><span>容器 CPU</span><b>1.50%</b></div><div><span>容器内存</span><b>217.4 MiB</b></div><div><span>进程数</span><b>12</b></div><div><span>已运行</span><b>17 小时 9 分</b></div></div>
+      <footer class="hb-card-foot"><span>Ubuntu 24.04.5 LTS · kernel 7.0.0-1013-oracle · 主机已运行 20 天 1 小时 43 分</span></footer>
+    </article>
+  </section>
+  <footer class="hb-footer"><span>ModelHarbor · 运行概览设计稿 01 Harbor Brief</span><span>真实数据快照 2026-12-28 10:17:16 CST · 只读展示</span></footer>
+</div>
