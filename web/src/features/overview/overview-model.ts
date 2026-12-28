@@ -14,28 +14,6 @@ import type {
 
 export type OverviewRange = 'today' | 'week';
 
-export type GreetingKey = 'morning' | 'afternoon' | 'evening' | 'night';
-
-/** Business timezone decides the greeting, never the browser's local clock. */
-export function businessHour(timeZone: string, at: Date = new Date()): number {
-  try {
-    const hour = new Intl.DateTimeFormat('en-US', {
-      timeZone, hour: 'numeric', hourCycle: 'h23',
-    }).format(at);
-    const parsed = Number.parseInt(hour, 10);
-    return Number.isFinite(parsed) ? parsed : 0;
-  } catch {
-    return 0;
-  }
-}
-
-export function greetingKey(hour: number): GreetingKey {
-  if (hour >= 5 && hour < 12) return 'morning';
-  if (hour >= 12 && hour < 18) return 'afternoon';
-  if (hour >= 18 && hour < 23) return 'evening';
-  return 'night';
-}
-
 export interface RequestSummaryView {
   total: number | null;
   succeeded: number | null;

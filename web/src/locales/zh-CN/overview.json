@@ -1,30 +1,8 @@
 {
-  "hero": {
-    "greeting": {
-      "morning": "上午好",
-      "afternoon": "下午好",
-      "evening": "晚上好",
-      "night": "夜深了"
-    },
-    "titleHealthy": "{{greeting}}，系统运行平稳。",
-    "titleDegraded": "{{greeting}}，部分核心组件需要关注。",
-    "titleLoading": "{{greeting}}，正在读取系统状态。",
-    "subtitle": "{{sites}} 个站点已启用，{{keys}} 个上游 Key 已启用。这里是 ModelHarbor 截至 {{time}} 的真实经营快照。",
-    "coreOnline": "核心组件在线",
-    "coreAttention": "核心组件需要关注",
-    "coreUnknown": "核心状态读取中",
-    "database": "数据库：{{state}}",
-    "gateway": "网关：{{state}}",
-    "workers": "后台循环：{{state}}"
-  },
   "range": {
     "aria": "统计范围",
     "today": "今日",
     "week": "近 7 天"
-  },
-  "asof": {
-    "today": "{{date}} · 业务日进行中",
-    "week": "{{start}} 至 {{end}} · 含今日"
   },
   "actions": {
     "provenance": "数据口径"
@@ -32,60 +10,44 @@
   "kpi": {
     "spend": {
       "label": "实付 · 上游账单",
-      "chipToday": "今日 · 截至 {{time}}",
-      "chipWeek": "近 7 天 · 含今日",
-      "sub": "请求实付 + 探测实付",
       "request": "请求",
       "probe": "探测",
-      "foot": "上游实际消耗",
       "ratio": "实付 / 标价 {{value}}"
     },
     "requests": {
       "label": "请求量 · 请求日志",
-      "todayNote": "次下游调用 · 截至 {{time}}",
-      "weekNote": "次下游调用 · {{start}} 至 {{end}}",
       "success": "成功 {{count}}"
     },
     "margin": {
       "label": "已确认毛利",
       "chip": "非最终利润",
-      "sub": "已确认收入 − 已确认成本",
       "rate": "毛利率",
       "revenue": "归因收入",
-      "cost": "已确认成本",
-      "foot": "待补账、无法匹配成本仍可能改变结果"
+      "cost": "已确认成本"
     },
     "anomalies": {
       "label": "异常与在途",
-      "today": "未计入成功 · 今日",
-      "week": "未计入成功 · 近 7 天",
       "failed": "失败",
       "unknown": "结果未知",
       "cancelled": "已取消",
       "running": "运行中",
       "other": "其他状态",
-      "foot": "不代表全部失败：含结果未知、取消与仍在运行"
+      "notSuccess": "未计入成功"
     }
   },
   "chart": {
-    "kicker": "TRAFFIC RHYTHM",
-    "titleToday": "今天从零点到现在的请求节律",
-    "titleWeek": "过去 7 天的请求节律",
+    "titleToday": "今日小时请求",
+    "titleWeek": "近 7 天请求趋势",
     "legendOk": "成功",
     "legendBad": "其余状态",
-    "meta": "按小时聚合 · 业务时区",
-    "totalLabel": "次请求 · 路由快照滚动窗口",
+    "totalLabel": "次请求 · 滚动窗口",
     "rateLabel": "成功占比",
-    "hint": "悬停或聚焦任意时段查看成功与异常拆分",
-    "windowToday": "{{date}} 00:00 起 · 业务时区",
-    "windowWeek": "滚动 7 日 · 截止 {{time}}",
     "aria": "小时请求柱状图",
     "tooltip": "{{hour}}\n共 {{total}} 次请求\n成功 {{ok}} · 其余 {{bad}}",
     "noData": "暂无小时流量数据。"
   },
   "sites": {
-    "kicker": "UPSTREAM PULSE",
-    "title": "上游站点脉搏",
+    "title": "上游站点",
     "enabledBadge": "{{count}} 个启用",
     "keysEnabled": "上游 Key 启用",
     "keysPassed": "有通过证据的 Key",
@@ -99,24 +61,19 @@
     "disabledSite": "站点已停用",
     "tooltip": "{{name}}\n{{note}}\n{{lanes}} 条航道 · {{probes}} 条探测记录 · 站点已启用",
     "tooltipEmpty": "{{name}}\n站点已启用，但还没有账号和上游 Key",
-    "footer": "点击站点查看当前供给、倍率与承载路由",
-    "openRouting": "查看路由塔台",
     "empty": "暂无站点数据。"
   },
   "probe": {
-    "kicker": "PROBE EVIDENCE",
-    "title": "探测证据池",
+    "title": "探测证据",
     "open": "模型探测",
     "passLabel": "探针通过",
     "passed": "通过",
     "pending": "待验证",
     "retry": "重试",
     "failed": "失败",
-    "share": "占 {{total}} 条的 {{pct}}",
-    "note": "通过不等于当前一定可用；冷却、倍率、协议与实时流量共同决定选路。"
+    "share": "占 {{total}} 条的 {{pct}}"
   },
   "billing": {
-    "kicker": "BILLING WRITEBACK",
     "title": "账单回写",
     "running": "运行中 · 未暂停",
     "paused": "已暂停",
@@ -128,24 +85,20 @@
     "minutes": "{{value}} 分钟",
     "hours": "约 {{value}} 小时",
     "days": "约 {{value}} 天",
-    "calloutCleanTitle": "账本本身是干净的，但有一批旧账未补齐。",
-    "calloutIssuesTitle": "账本缓存出现需要处理的异常。",
-    "calloutBody": "已匹配缓存 {{rows}} 行，冲突 {{conflicts}}、过期 {{expired}}、待匹配 Key {{pending}}；上游失败队列需要单独关注。",
     "lastMatched": "最近匹配 {{time}}",
     "heartbeat": "心跳 {{time}}",
-    "open": "日志探测"
+    "ledger": "账本",
+    "conflicts": "冲突",
+    "expired": "过期",
+    "pendingKeyMatch": "待匹配"
   },
   "runtime": {
-    "kicker": "SCHEDULER & RUNTIME",
-    "title": "后台任务与运行时",
+    "title": "任务与运行时",
     "database": "数据库",
     "gateway": "网关",
     "workers": "后台循环",
-    "staticNote": "当前仅返回静态任务清单；available=false 表示没有运行时指标，0 次执行不代表故障。",
-    "taskAvailable": "有执行数据",
-    "taskUnavailable": "无执行数据",
-    "taskRuns": "已运行 {{count}} 次",
-    "footer": "{{name}} v{{version}} · 任务执行遥测 {{available}} / {{total}}"
+    "staticNote": "任务执行遥测未接入，0 次不代表故障。",
+    "taskRuns": "已运行 {{count}} 次"
   },
   "drawer": {
     "title": "站点 · {{name}}",
@@ -252,8 +205,7 @@
     "boundTasks": "调度器当前仅返回静态任务清单；available=false 表示没有运行时指标，0 次执行不代表失败或成功。",
     "boundSecurity": "页面不展示管理员令牌、上游凭证、分发 Key 明文或请求正文。"
   },
-  "footer": {
-    "brand": "ModelHarbor · 运行概览 · Harbor Brief",
-    "updated": "数据更新于 {{time}} · {{timeZone}} · 只读展示"
+  "header": {
+    "snapshotAt": "快照时间 · {{time}}"
   }
 }

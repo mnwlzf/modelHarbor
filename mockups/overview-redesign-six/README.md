@@ -87,4 +87,4 @@ mockups/overview-redesign-six/
 └─ assets/qa-report.json     自动走查结果
 ```
 
-选定方案 01 后，已按 `docs/08`、`13`、`14`、`15` 的规范落成真实 `/` 页面：`OverviewPage.tsx` + `overview-model.ts` + `OverviewPage.css`，双语文案、12 项概览单测与文档同步（MH-SPEC-08 2.24、MH-SPEC-11 2.21、DEC-054）；同日补充首屏性能热修：只取当前时间窗、移除 key-sources、错峰加载重查询并加缓存与有限重试。本目录的六套 HTML 设计稿与生成器保持原样，作为评审记录；没有修改 `internal/` 后端或任何线上数据，也尚未部署线上。
+选定方案 01 后，已按 `docs/08`、`13`、`14`、`15` 的规范落成真实 `/` 页面：`OverviewPage.tsx` + `overview-model.ts` + `OverviewPage.css`，双语文案、12 项概览单测与文档同步（MH-SPEC-08 2.25、MH-SPEC-11 2.22、DEC-054）；同日补充首屏性能热修：只取当前时间窗、移除 key-sources、错峰加载重查询并加缓存与有限重试；随后按反馈改为数据优先紧凑文案，页头只保留完整快照时间点与功能控件，移除问候、装饰眉题、操作提示、完成态引导、页脚品牌及废弃双语词条。本目录的六套 HTML 设计稿与生成器保持原样，作为评审记录；没有修改 `internal/` 后端或任何线上数据，也尚未部署线上。

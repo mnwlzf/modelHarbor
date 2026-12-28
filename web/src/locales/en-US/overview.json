@@ -1,30 +1,8 @@
 {
-  "hero": {
-    "greeting": {
-      "morning": "Good morning",
-      "afternoon": "Good afternoon",
-      "evening": "Good evening",
-      "night": "Good evening"
-    },
-    "titleHealthy": "{{greeting}}. Everything is running smoothly.",
-    "titleDegraded": "{{greeting}}. Some core components need attention.",
-    "titleLoading": "{{greeting}}. Reading system status.",
-    "subtitle": "{{sites}} sites and {{keys}} upstream keys are enabled. This is ModelHarbor's live operating snapshot as of {{time}}.",
-    "coreOnline": "Core components online",
-    "coreAttention": "Core components need attention",
-    "coreUnknown": "Reading core status",
-    "database": "Database: {{state}}",
-    "gateway": "Gateway: {{state}}",
-    "workers": "Background loops: {{state}}"
-  },
   "range": {
     "aria": "Statistics range",
     "today": "Today",
     "week": "Last 7 days"
-  },
-  "asof": {
-    "today": "{{date}} · Business day in progress",
-    "week": "{{start}} to {{end}} · Includes today"
   },
   "actions": {
     "provenance": "Data notes"
@@ -32,60 +10,44 @@
   "kpi": {
     "spend": {
       "label": "Paid · Upstream bills",
-      "chipToday": "Today · as of {{time}}",
-      "chipWeek": "Last 7 days · includes today",
-      "sub": "Request spend + probe spend",
       "request": "Requests",
       "probe": "Probes",
-      "foot": "Actual upstream consumption",
       "ratio": "Paid / list price {{value}}"
     },
     "requests": {
       "label": "Requests · Request log",
-      "todayNote": "downstream calls · as of {{time}}",
-      "weekNote": "downstream calls · {{start}} to {{end}}",
       "success": "{{count}} succeeded"
     },
     "margin": {
       "label": "Confirmed margin",
       "chip": "Not final profit",
-      "sub": "Confirmed revenue − confirmed cost",
       "rate": "Margin rate",
       "revenue": "Attributed revenue",
-      "cost": "Confirmed cost",
-      "foot": "Pending and unmatchable costs can still change the result"
+      "cost": "Confirmed cost"
     },
     "anomalies": {
       "label": "Exceptions & in-flight",
-      "today": "Not counted as succeeded · today",
-      "week": "Not counted as succeeded · last 7 days",
       "failed": "Failed",
       "unknown": "Outcome unknown",
       "cancelled": "Cancelled",
       "running": "Running",
       "other": "Other states",
-      "foot": "Not all failures: includes unknown outcomes, cancellations and requests still running"
+      "notSuccess": "Not counted as succeeded"
     }
   },
   "chart": {
-    "kicker": "TRAFFIC RHYTHM",
-    "titleToday": "Today's request rhythm since midnight",
-    "titleWeek": "Request rhythm over the last 7 days",
+    "titleToday": "Hourly requests today",
+    "titleWeek": "7-day request trend",
     "legendOk": "Succeeded",
     "legendBad": "Other states",
-    "meta": "Hourly · business timezone",
-    "totalLabel": "requests · routing snapshot rolling window",
+    "totalLabel": "requests · rolling window",
     "rateLabel": "Success share",
-    "hint": "Hover or focus any interval to see succeeded and exception splits",
-    "windowToday": "Since {{date}} 00:00 · business timezone",
-    "windowWeek": "Rolling 7 days · through {{time}}",
     "aria": "Hourly request bar chart",
     "tooltip": "{{hour}}\n{{total}} requests\nSucceeded {{ok}} · other {{bad}}",
     "noData": "No hourly traffic data yet."
   },
   "sites": {
-    "kicker": "UPSTREAM PULSE",
-    "title": "Upstream site pulse",
+    "title": "Upstream sites",
     "enabledBadge": "{{count}} enabled",
     "keysEnabled": "Upstream keys enabled",
     "keysPassed": "Keys with passing evidence",
@@ -99,24 +61,19 @@
     "disabledSite": "Site disabled",
     "tooltip": "{{name}}\n{{note}}\n{{lanes}} lanes · {{probes}} probe records · site enabled",
     "tooltipEmpty": "{{name}}\nSite is enabled, but no account or upstream key is connected yet",
-    "footer": "Select a site to inspect supply, rates and routes it carries",
-    "openRouting": "Open routing tower",
     "empty": "No site data yet."
   },
   "probe": {
-    "kicker": "PROBE EVIDENCE",
-    "title": "Probe evidence pool",
+    "title": "Probe evidence",
     "open": "Model probing",
     "passLabel": "probes passed",
     "passed": "Passed",
     "pending": "Pending",
     "retry": "Retry",
     "failed": "Failed",
-    "share": "{{pct}} of {{total}} probes",
-    "note": "Passing does not guarantee availability now; cooldowns, rate limits, protocols and live traffic decide routing together."
+    "share": "{{pct}} of {{total}} probes"
   },
   "billing": {
-    "kicker": "BILLING WRITEBACK",
     "title": "Billing writeback",
     "running": "Running · not paused",
     "paused": "Paused",
@@ -128,24 +85,20 @@
     "minutes": "{{value}} min",
     "hours": "about {{value}} h",
     "days": "about {{value}} days",
-    "calloutCleanTitle": "The ledger is clean, but some old rows are still unresolved.",
-    "calloutIssuesTitle": "The ledger cache has issues that need attention.",
-    "calloutBody": "{{rows}} matched ledger rows cached; {{conflicts}} conflicts, {{expired}} expired and {{pending}} pending key matches. Watch the upstream-failed queue separately.",
     "lastMatched": "Last matched {{time}}",
     "heartbeat": "Heartbeat {{time}}",
-    "open": "Log probing"
+    "ledger": "Ledger",
+    "conflicts": "Conflicts",
+    "expired": "Expired",
+    "pendingKeyMatch": "Pending key match"
   },
   "runtime": {
-    "kicker": "SCHEDULER & RUNTIME",
-    "title": "Background tasks & runtime",
+    "title": "Tasks & runtime",
     "database": "Database",
     "gateway": "Gateway",
     "workers": "Background loops",
-    "staticNote": "Only a static task list is available right now. available=false means runtime metrics are unavailable; zero runs does not indicate a failure.",
-    "taskAvailable": "Execution data available",
-    "taskUnavailable": "No execution data",
-    "taskRuns": "{{count}} runs",
-    "footer": "{{name}} v{{version}} · Task telemetry {{available}} / {{total}}"
+    "staticNote": "Task execution telemetry is unavailable; zero runs does not mean failure.",
+    "taskRuns": "{{count}} runs"
   },
   "drawer": {
     "title": "Site · {{name}}",
@@ -252,8 +205,7 @@
     "boundTasks": "The scheduler currently returns only a static task list. available=false means runtime metrics are unavailable; zero runs indicates neither failure nor success.",
     "boundSecurity": "The page never displays admin tokens, upstream credentials, plaintext distribution keys or request bodies."
   },
-  "footer": {
-    "brand": "ModelHarbor · Runtime overview · Harbor Brief",
-    "updated": "Data updated {{time}} · {{timeZone}} · read-only"
+  "header": {
+    "snapshotAt": "Snapshot · {{time}}"
   }
 }

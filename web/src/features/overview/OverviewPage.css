@@ -76,6 +76,20 @@
 .mh-hb-skel-row { display: block; height: 26px; width: 100%; margin: 6px 0; border-radius: 8px; }
 .mh-hb-skel-block { display: block; width: 100%; height: 130px; border-radius: 12px; margin-top: 14px; }
 .mh-hb-skel-chart { display: block; width: 100%; height: 190px; border-radius: 12px; }
+.mh-hb-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+/* Compact data-first toolbar: the snapshot timestamp is the only header copy. */
+.mh-hb-topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; min-height: 34px; margin-bottom: 13px; }
+.mh-hb-snapshot { display: inline-flex; align-items: center; gap: 8px; color: var(--hb-muted); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mh-hb-snapshot-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--hb-faint); }
+.mh-hb-snapshot-dot.is-live { background: var(--mh-status-success); box-shadow: 0 0 0 3px color-mix(in srgb, var(--mh-status-success) 15%, transparent); }
+.mh-hb-snapshot-dot.is-attention { background: var(--mh-status-warning); box-shadow: 0 0 0 3px color-mix(in srgb, var(--mh-status-warning) 16%, transparent); }
+.mh-hb-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 11px; }
+.mh-hb-kpi-foot.is-end { justify-content: flex-end; }
+.mh-hb-ledger-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; margin-top: 13px; padding: 9px 10px; border: 1px solid var(--hb-line); border-radius: 9px; background: var(--hb-brand-tint); color: var(--hb-muted); font-size: 9px; }
+.mh-hb-ledger-line span { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }
+.mh-hb-ledger-line b { color: var(--hb-ink-2); font-family: var(--hb-num); font-size: 12px; font-variant-numeric: tabular-nums; font-weight: 620; }
+.mh-hb-ledger-line.is-bad { border-color: color-mix(in srgb, var(--mh-status-error) 28%, var(--hb-border)); background: color-mix(in srgb, var(--mh-status-error) 7%, var(--hb-card-solid)); }
 
 /* Hero */
 .mh-hb-hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 20px; }
@@ -259,6 +273,7 @@
 
 /* Onboarding (FR-UX-015) */
 .mh-hb-onboard { margin-bottom: 16px; padding: 16px 18px; border: 1px solid var(--hb-border); border-radius: 17px; background: var(--hb-card); box-shadow: var(--hb-shadow); }
+.mh-hb-onboard-kicker { display: block; margin-bottom: 3px; color: var(--hb-brand-ink); font-family: var(--hb-mono); font-size: 8.5px; font-weight: 650; letter-spacing: .14em; }
 .mh-hb-onboard.is-complete { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 16px 0 0; padding: 12px 16px; }
 .mh-hb-onboard-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .mh-hb-onboard h2 { margin: 0; font-family: var(--hb-serif); font-size: 17px; font-weight: 650; }
@@ -334,6 +349,8 @@
   .mh-hb-hero h1 { font-size: 34px; }
 }
 @container hb (max-width: 760px) {
+  .mh-hb-topbar { flex-wrap: wrap; align-items: flex-start; }
+  .mh-hb-toolbar { justify-content: flex-start; }
   .mh-hb-hero { flex-direction: column; align-items: flex-start; gap: 14px; }
   .mh-hb-hero-side { align-items: flex-start; }
   .mh-hb-asof { justify-content: flex-start; }

@@ -5,9 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   billingAge,
-  businessHour,
   clampPercent,
-  greetingKey,
   hourlyAxisLabels,
   hourlySeries,
   pendingSplitPercent,
@@ -181,15 +179,6 @@ test('billing age buckets and pending split preserve unknown', () => {
   assert.ok(Math.abs(split!.normalPct + split!.failedPct - 100) < 1e-9);
 });
 
-test('greeting follows the business timezone, not the machine clock', () => {
-  assert.equal(businessHour('Asia/Shanghai', new Date('2026-12-28T02:00:00Z')), 10);
-  assert.equal(businessHour('Asia/Shanghai', new Date('2026-12-28T17:00:00Z')), 1);
-  assert.equal(greetingKey(8), 'morning');
-  assert.equal(greetingKey(14), 'afternoon');
-  assert.equal(greetingKey(20), 'evening');
-  assert.equal(greetingKey(1), 'night');
-});
-
 test('Harbor Brief contract: one HeroUI page, read-only admin APIs, theme tokens and bilingual copy', () => {
   const page = readFileSync(join(srcRoot, 'features/overview/OverviewPage.tsx'), 'utf8');
   const css = readFileSync(join(srcRoot, 'features/overview/OverviewPage.css'), 'utf8');
@@ -209,10 +198,37 @@ test('Harbor Brief contract: one HeroUI page, read-only admin APIs, theme tokens
   const zh = JSON.parse(readFileSync(join(srcRoot, 'locales/zh-CN/overview.json'), 'utf8'));
   const en = JSON.parse(readFileSync(join(srcRoot, 'locales/en-US/overview.json'), 'utf8'));
   const lookup = (dictionary: any, key: string) => key.split('.').reduce((value, part) => value?.[part], dictionary);
-  for (const key of ['hero.titleHealthy', 'kpi.margin.foot', 'provenance.boundMargin', 'drawer.waterMulti', 'runtime.staticNote', 'checklist.steps.call.title']) {
+  for (const key of ['header.snapshotAt', 'kpi.anomalies.notSuccess', 'billing.ledger', 'provenance.boundMargin', 'drawer.waterMulti', 'runtime.staticNote', 'checklist.steps.call.title']) {
     assert.equal(typeof lookup(zh, key), 'string', `zh missing ${key}`);
     assert.equal(typeof lookup(en, key), 'string', `en missing ${key}`);
   }
+});
+
+test('Harbor Brief compact copy: only the snapshot time remains in the header, no greeting or filler notes', () => {
+  const page = readFileSync(join(srcRoot, 'features/overview/OverviewPage.tsx'), 'utf8');
+  const css = readFileSync(join(srcRoot, 'features/overview/OverviewPage.css'), 'utf8');
+  const zh = JSON.parse(readFileSync(join(srcRoot, 'locales/zh-CN/overview.json'), 'utf8'));
+  const en = JSON.parse(readFileSync(join(srcRoot, 'locales/en-US/overview.json'), 'utf8'));
+  assert.match(page, /className="mh-hb-topbar"/);
+  assert.match(page, /t\('header\.snapshotAt', \{ time: snapshotTime \}\)/);
+  assert.match(page, /formatDateTime\(snapshotIso, locale, timeZone\)/);
+  assert.equal(page.includes('mh-hb-hero-copy'), false);
+  assert.equal(page.includes('heroTitle'), false);
+  assert.equal(page.includes('heroSubtitle'), false);
+  assert.equal(page.includes('chart.hint'), false);
+  assert.equal(page.includes('sites.footer'), false);
+  assert.equal(page.includes('probe.note'), false);
+  assert.equal(page.includes('billing.callout'), false);
+  assert.equal(page.includes('mh-hb-kicker'), false);
+  assert.equal(page.includes('onboardPanel(true)'), false, 'completed onboarding must not linger as extra copy');
+  assert.equal(zh.hero, undefined);
+  assert.equal(en.hero, undefined);
+  assert.equal(zh.footer, undefined);
+  assert.equal(en.footer, undefined);
+  assert.equal(zh.header.snapshotAt, '快照时间 · {{time}}');
+  assert.equal(en.header.snapshotAt, 'Snapshot · {{time}}');
+  assert.match(css, /\.mh-hb-topbar\s*\{/);
+  assert.match(css, /\.mh-hb-snapshot\s*\{/);
 });
 
 test('Harbor Brief performance contract: single active window, staged heavy queries, bounded retry and cache', () => {

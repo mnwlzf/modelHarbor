@@ -8,7 +8,6 @@ import { Alert, Button, Skeleton } from '@heroui/react';
 import {
   ApiOutlined,
   ArrowRightOutlined,
-  CheckCircleOutlined,
   CloseOutlined,
   CloudServerOutlined,
   PartitionOutlined,
@@ -28,6 +27,7 @@ import { errorText } from '@/lib/errors';
 import {
   DASH,
   decimalSharePercent,
+  formatDateTime,
   formatNumber,
   formatPercentFloor,
   formatRate,
@@ -40,9 +40,7 @@ import {
 import { businessLabel, enumLabel, toggleBusinessState, type BusinessState } from '@/lib/status';
 import {
   billingAge,
-  businessHour,
   clampPercent,
-  greetingKey,
   hourlyAxisLabels,
   hourlySeries,
   pendingSplitPercent,
@@ -53,7 +51,6 @@ import {
   siteRouteLoads,
   siteTone,
   summarizeRequests,
-  type GreetingKey,
   type OverviewRange,
   type ProbeKey,
   type RequestSummaryView,
@@ -396,7 +393,6 @@ export default function OverviewPage() {
   const allOverviewFailed = overviewQueries.every((query) => query.isError);
   const hasError = Boolean(statusError) || failedQueries.length > 0;
   const updatedAt = Math.max(0, ...overviewQueries.filter((query) => query.data !== undefined).map((query) => query.dataUpdatedAt));
-  const asOfTime = formatShortTime(new Date(updatedAt || now).toISOString(), locale, timeZone).slice(0, 5);
 
   const refresh = async () => {
     setRefreshing(true);
@@ -422,25 +418,9 @@ export default function OverviewPage() {
 
   const statusHealth = databaseBusinessState(status?.database);
   const healthy = status?.database === 'ready' && status.capabilities.gateway && status.capabilities.workers;
-  const greeting: GreetingKey = greetingKey(businessHour(timeZone, new Date(now)));
-  const greetingText = greeting === 'morning'
-    ? t('hero.greeting.morning')
-    : greeting === 'afternoon'
-      ? t('hero.greeting.afternoon')
-      : greeting === 'evening'
-        ? t('hero.greeting.evening')
-        : t('hero.greeting.night');
-  const heroTitle = statusLoading && !status
-    ? t('hero.titleLoading', { greeting: greetingText })
-    : healthy ? t('hero.titleHealthy', { greeting: greetingText }) : t('hero.titleDegraded', { greeting: greetingText });
-  const heroSubtitle = t('hero.subtitle', {
-    sites: formatNumber(overview?.sitesEnabled, locale),
-    keys: formatNumber(overview?.tokensEnabled, locale),
-    time: asOfTime,
-  });
-  const asOfLabel = range === 'today'
-    ? t('asof.today', { date: today })
-    : t('asof.week', { start: weekStart, end: today });
+  const snapshotMs = updatedAt || now;
+  const snapshotIso = new Date(snapshotMs).toISOString();
+  const snapshotTime = formatDateTime(snapshotIso, locale, timeZone);
 
   const spend = consumption?.totals;
   const spendValue = formatUsd(spend?.combinedActualUsd, locale, { minFractionDigits: 4, maxFractionDigits: 4 });
@@ -493,7 +473,6 @@ export default function OverviewPage() {
     ? ledger.conflicts === 0 && ledger.expired === 0 && ledger.pendingKeyMatch === 0
     : null;
   const tasks = scheduler?.tasks ?? [];
-  const availableTasks = tasks.filter((task) => task.available).length;
   const runtimeRows: Array<{ key: string; label: string; state: BusinessState | null }> = [
     { key: 'database', label: t('runtime.database'), state: statusHealth },
     { key: 'gateway', label: t('runtime.gateway'), state: status ? toggleBusinessState(status.capabilities.gateway) : null },
@@ -531,27 +510,25 @@ export default function OverviewPage() {
     billing: billing?.generatedAt ? formatShortTime(billing.generatedAt, locale, timeZone) : DASH,
   };
 
-  const onboardPanel = (complete: boolean) => (
-    <section className={`mh-hb-onboard${complete ? ' is-complete' : ''}`} aria-label={t('checklist.title')}>
+  const onboardPanel = () => (
+    <section className="mh-hb-onboard" aria-label={t('checklist.title')}>
       <div className="mh-hb-onboard-head">
         <div>
-          <span className="mh-hb-kicker">{t('checklist.title')}</span>
+          <span className="mh-hb-onboard-kicker">{t('checklist.title')}</span>
           <h2>{t('checklist.progress', { done: formatNumber(completedCount, locale), total: formatNumber(checklistSteps.length, locale) })}</h2>
-          {!complete ? <p>{t('checklist.description')}</p> : null}
+          <p>{t('checklist.description')}</p>
         </div>
         <div className="mh-hb-onboard-actions">
-          {!complete ? (
-            <Button size="sm" variant="ghost" onPress={() => setChecklistCollapsed((value) => !value)}>
-              {checklistCollapsed ? t('checklist.expand') : t('checklist.collapse')}
-            </Button>
-          ) : null}
+          <Button size="sm" variant="ghost" onPress={() => setChecklistCollapsed((value) => !value)}>
+            {checklistCollapsed ? t('checklist.expand') : t('checklist.collapse')}
+          </Button>
           <Button size="sm" variant="ghost" onPress={dismissChecklist}>
             <CloseOutlined aria-hidden="true" />
             {t('checklist.dismiss')}
           </Button>
         </div>
       </div>
-      {!complete && !checklistCollapsed ? (
+      {!checklistCollapsed ? (
         <>
           <ol className="mh-hb-onboard-steps">
             {checklistSteps.map((step) => (
@@ -574,42 +551,28 @@ export default function OverviewPage() {
           ) : null}
         </>
       ) : null}
-      {complete ? <CheckCircleOutlined className="mh-hb-onboard-check" aria-hidden="true" /> : null}
     </section>
   );
 
   return (
     <div className="mh-hb">
-      <section className="mh-hb-hero">
-        <div className="mh-hb-hero-copy">
-          <div className="mh-hb-eyebrow"><span className="mh-hb-eyebrow-line" />OVERVIEW · {t('common:nav.overview')}</div>
-          <h1>{heroTitle}</h1>
-          <p>{heroSubtitle}</p>
-          <div className="mh-hb-hero-tags">
-            <span className={healthy ? 'is-live' : 'is-attention'}><i />{statusLoading && !status ? t('hero.coreUnknown') : healthy ? t('hero.coreOnline') : t('hero.coreAttention')}</span>
-            {status ? (
-              <>
-                <span>{t('hero.database', { state: businessLabel(statusHealth ?? 'pending') })}</span>
-                <span>{t('hero.gateway', { state: businessLabel(toggleBusinessState(status.capabilities.gateway)) })}</span>
-                <span>{t('hero.workers', { state: businessLabel(toggleBusinessState(status.capabilities.workers)) })}</span>
-              </>
-            ) : null}
-          </div>
+      <header className="mh-hb-topbar">
+        <h1 className="mh-hb-sr-only">{t('common:nav.overview')}</h1>
+        <div className="mh-hb-snapshot">
+          <i className={`mh-hb-snapshot-dot${healthy ? ' is-live' : ' is-attention'}`} aria-hidden="true" />
+          <span>{t('header.snapshotAt', { time: snapshotTime })}</span>
         </div>
-        <div className="mh-hb-hero-side">
+        <div className="mh-hb-toolbar">
           <div className="mh-hb-seg" role="group" aria-label={t('range.aria')}>
             <button type="button" className={`mh-hb-seg-btn${range === 'today' ? ' is-active' : ''}`} aria-pressed={range === 'today'} onClick={() => setRange('today')}>{t('range.today')}</button>
             <button type="button" className={`mh-hb-seg-btn${range === 'week' ? ' is-active' : ''}`} aria-pressed={range === 'week'} onClick={() => setRange('week')}>{t('range.week')}</button>
           </div>
-          <div className="mh-hb-asof">
-            <span>{asOfLabel}</span>
-            <button type="button" className="mh-hb-link" onClick={() => setProvenanceOpen(true)}>{t('actions.provenance')}</button>
-            <Button size="sm" variant="ghost" className="mh-hb-refresh" isPending={refreshing} isDisabled={refreshing} onPress={() => void refresh()}>
-              {({ isPending }) => (<>{isPending ? null : <ReloadOutlined aria-hidden="true" />}{t('common:action.refresh')}</>)}
-            </Button>
-          </div>
+          <button type="button" className="mh-hb-link" onClick={() => setProvenanceOpen(true)}>{t('actions.provenance')}</button>
+          <Button size="sm" variant="ghost" className="mh-hb-refresh" isPending={refreshing} isDisabled={refreshing} onPress={() => void refresh()}>
+            {({ isPending }) => (<>{isPending ? null : <ReloadOutlined aria-hidden="true" />}{t('common:action.refresh')}</>)}
+          </Button>
         </div>
-      </section>
+      </header>
 
       {hasError ? (
         <Alert status={allOverviewFailed ? 'danger' : 'warning'} className="mh-hb-alert">
@@ -626,25 +589,23 @@ export default function OverviewPage() {
         </Alert>
       ) : null}
 
-      {!checklistDismissed && !checklistLoading && !allComplete ? onboardPanel(false) : null}
+      {!checklistDismissed && !checklistLoading && !allComplete ? onboardPanel() : null}
 
       <section className="mh-hb-kpis" aria-label={t('common:nav.overview')}>
         <article className="mh-hb-kpi mh-hb-kpi-primary">
-          <div className="mh-hb-kpi-head"><span>{t('kpi.spend.label')}</span><span className="mh-hb-chip">{range === 'today' ? t('kpi.spend.chipToday', { time: asOfTime }) : t('kpi.spend.chipWeek')}</span></div>
+          <div className="mh-hb-kpi-head"><span>{t('kpi.spend.label')}</span></div>
           {activeConsQuery.isLoading && !consumption ? <Skeleton className="mh-hb-skel mh-hb-skel-value" /> : <div className="mh-hb-kpi-value">{spendValue}</div>}
-          <div className="mh-hb-kpi-label">{t('kpi.spend.sub')}</div>
           <div className="mh-hb-kpi-split">
             <span>{t('kpi.spend.request')} <b>{formatUsd(spend?.actualUsd, locale, { minFractionDigits: 4, maxFractionDigits: 4 })}</b></span>
             <span>{t('kpi.spend.probe')} <b>{formatUsd(spend?.probe.actualUsd, locale, { minFractionDigits: 4, maxFractionDigits: 4 })}</b></span>
           </div>
-          <div className="mh-hb-kpi-foot"><span>{t('kpi.spend.foot')}</span><span className="mh-hb-mini-badge">{t('kpi.spend.ratio', { value: spendRatio })}</span></div>
+          <div className="mh-hb-kpi-foot is-end"><span className="mh-hb-mini-badge">{t('kpi.spend.ratio', { value: spendRatio })}</span></div>
           <div className="mh-hb-orbit mh-hb-orbit-a" /><div className="mh-hb-orbit mh-hb-orbit-b" />
         </article>
 
         <article className="mh-hb-kpi">
-          <div className="mh-hb-kpi-head"><span>{t('kpi.requests.label')}</span><span className="mh-hb-kpi-ico" aria-hidden="true">↗</span></div>
+          <div className="mh-hb-kpi-head"><span>{t('kpi.requests.label')}</span></div>
           {activeSummaryQuery.isLoading && !activeSummaryQuery.data ? <Skeleton className="mh-hb-skel mh-hb-skel-value" /> : <div className="mh-hb-kpi-value">{formatNumber(requests.total, locale)}</div>}
-          <div className="mh-hb-kpi-label">{range === 'today' ? t('kpi.requests.todayNote', { time: asOfTime }) : t('kpi.requests.weekNote', { start: weekStart, end: today })}</div>
           <div className="mh-hb-success-row"><span>{t('kpi.requests.success', { count: formatNumber(requests.succeeded, locale) })}</span><strong>{successRate}</strong></div>
           <div className="mh-hb-meter"><i style={{ width: `${clampPercent(requests.successRatePct)}%` }} /></div>
         </article>
@@ -652,33 +613,30 @@ export default function OverviewPage() {
         <article className="mh-hb-kpi">
           <div className="mh-hb-kpi-head"><span>{t('kpi.margin.label')}</span><span className="mh-hb-chip mh-hb-chip-plain">{t('kpi.margin.chip')}</span></div>
           {activeProfitQuery.isLoading && !profit ? <Skeleton className="mh-hb-skel mh-hb-skel-value" /> : <div className="mh-hb-kpi-value">{marginValue}</div>}
-          <div className="mh-hb-kpi-label">{t('kpi.margin.sub')}</div>
           <div className="mh-hb-margin-grid">
             <div><span>{t('kpi.margin.rate')}</span><b>{marginRate}</b></div>
             <div><span>{t('kpi.margin.revenue')}</span><b>{formatUsd(profit?.totals.attributedRevenueUsd, locale, { minFractionDigits: 4, maxFractionDigits: 4 })}</b></div>
             <div><span>{t('kpi.margin.cost')}</span><b>{formatUsd(profit?.totals.confirmedCostUsd, locale, { minFractionDigits: 4, maxFractionDigits: 4 })}</b></div>
           </div>
-          <div className="mh-hb-kpi-foot"><span>{t('kpi.margin.foot')}</span></div>
         </article>
 
         <article className="mh-hb-kpi">
-          <div className="mh-hb-kpi-head"><span>{t('kpi.anomalies.label')}</span><span className="mh-hb-kpi-ico is-warm" aria-hidden="true">!</span></div>
+          <div className="mh-hb-kpi-head"><span>{t('kpi.anomalies.label')}</span></div>
           {activeSummaryQuery.isLoading && !activeSummaryQuery.data ? <Skeleton className="mh-hb-skel mh-hb-skel-value" /> : <div className="mh-hb-kpi-value is-warm">{formatNumber(requests.nonSuccess, locale)}</div>}
-          <div className="mh-hb-kpi-label">{range === 'today' ? t('kpi.anomalies.today') : t('kpi.anomalies.week')}</div>
+          <div className="mh-hb-kpi-label">{t('kpi.anomalies.notSuccess')}</div>
           <div className="mh-hb-anomaly-list">
             {anomalyRows.map(([label, value, cls]) => (
               <div key={label} className={cls}><span>{label}</span><b>{formatNumber(value, locale)}</b></div>
             ))}
           </div>
-          <div className="mh-hb-kpi-foot"><span>{t('kpi.anomalies.foot')}</span></div>
         </article>
       </section>
 
       <section className="mh-hb-main-grid">
         <article className="mh-hb-card mh-hb-chart-card">
           <header className="mh-hb-card-head">
-            <div><span className="mh-hb-kicker">{t('chart.kicker')}</span><h2>{range === 'today' ? t('chart.titleToday') : t('chart.titleWeek')}</h2></div>
-            <div className="mh-hb-legend"><span><i className="mh-hb-dot is-ok" />{t('chart.legendOk')}</span><span><i className="mh-hb-dot is-warn" />{t('chart.legendBad')}</span><span className="mh-hb-chart-meta">{t('chart.meta')}</span></div>
+            <div><h2>{range === 'today' ? t('chart.titleToday') : t('chart.titleWeek')}</h2></div>
+            <div className="mh-hb-legend"><span><i className="mh-hb-dot is-ok" />{t('chart.legendOk')}</span><span><i className="mh-hb-dot is-warn" />{t('chart.legendBad')}</span></div>
           </header>
           <div className="mh-hb-chart-top">
             <div><strong>{chartLoading ? DASH : formatNumber(hourly.total, locale)}</strong><span>{t('chart.totalLabel')}</span></div>
@@ -724,15 +682,11 @@ export default function OverviewPage() {
               </div>
             </div>
           )}
-          <footer className="mh-hb-chart-foot">
-            <span><i />{t('chart.hint')}</span>
-            <span>{range === 'today' ? t('chart.windowToday', { date: today }) : t('chart.windowWeek', { time: snapshot ? formatShortTime(snapshot.meta.capturedAtUtc, locale, timeZone) : DASH })}</span>
-          </footer>
         </article>
 
         <article className="mh-hb-card mh-hb-sites-card">
           <header className="mh-hb-card-head">
-            <div><span className="mh-hb-kicker">{t('sites.kicker')}</span><h2>{t('sites.title')}</h2></div>
+            <div><h2>{t('sites.title')}</h2></div>
             <span className="mh-hb-count-badge">{t('sites.enabledBadge', { count: formatNumber(overview?.sitesEnabled, locale) })}</span>
           </header>
           <div className="mh-hb-site-summary">
@@ -767,13 +721,12 @@ export default function OverviewPage() {
               })}
             </div>
           ) : <p className="mh-hb-empty">{routingQuery.isError ? t('unavailable') : t('sites.empty')}</p>}
-          <footer className="mh-hb-card-foot"><span>{t('sites.footer')}</span><button type="button" className="mh-hb-link" onClick={() => navigate('/routing')}>{t('sites.openRouting')} →</button></footer>
         </article>
       </section>
 
       <section className="mh-hb-lower-grid">
         <article className="mh-hb-card mh-hb-probe-card">
-          <header className="mh-hb-card-head"><div><span className="mh-hb-kicker">{t('probe.kicker')}</span><h2>{t('probe.title')}</h2></div><button type="button" className="mh-hb-link" onClick={() => navigate('/runtime/probe')}>{t('probe.open')} →</button></header>
+          <header className="mh-hb-card-head"><div><h2>{t('probe.title')}</h2></div><button type="button" className="mh-hb-link" onClick={() => navigate('/runtime/probe')}>{t('probe.open')} →</button></header>
           <div className="mh-hb-probe-body">
             <div className="mh-hb-donut" style={donutStyle}><div><strong>{probePassRate}</strong><span>{t('probe.passLabel')}</span></div></div>
             <div className="mh-hb-probe-list">
@@ -782,12 +735,11 @@ export default function OverviewPage() {
               ))}
             </div>
           </div>
-          <div className="mh-hb-probe-note">{t('probe.note')}</div>
         </article>
 
         <article className="mh-hb-card mh-hb-billing-card">
           <header className="mh-hb-card-head">
-            <div><span className="mh-hb-kicker">{t('billing.kicker')}</span><h2>{t('billing.title')}</h2></div>
+            <div><h2>{t('billing.title')}</h2></div>
             {billingState !== 'unknown' ? <span className={`mh-hb-health-pill is-${billingState}`}><i />{billingState === 'running' ? t('billing.running') : billingState === 'paused' ? t('billing.paused') : t('billing.disabled')}</span> : null}
           </header>
           {!secondaryEnabled || (billingQuery.isLoading && !billing) ? <Skeleton className="mh-hb-skel-block" /> : billingQuery.isError && !billing ? <p className="mh-hb-empty">{t('unavailable')}</p> : (
@@ -801,18 +753,20 @@ export default function OverviewPage() {
                 <div><span className="mh-hb-dot is-bad" /><span>{t('billing.failed')}</span><b>{formatNumber(freshness?.upstreamFailedPendingRows, locale)}</b><em>{t('billing.oldest', { age: ageLabel(t, locale, freshness?.oldestUpstreamFailedPendingMinutes) })}</em></div>
               </div>
               {ledger ? (
-                <div className={`mh-hb-callout${ledgerClean ? '' : ' is-bad'}`}>
-                  <span className="mh-hb-callout-mark" aria-hidden="true">{ledgerClean ? 'i' : '!'}</span>
-                  <div><strong>{ledgerClean ? t('billing.calloutCleanTitle') : t('billing.calloutIssuesTitle')}</strong><p>{t('billing.calloutBody', { rows: formatNumber(ledger.rows, locale), conflicts: formatNumber(ledger.conflicts, locale), expired: formatNumber(ledger.expired, locale), pending: formatNumber(ledger.pendingKeyMatch, locale) })}</p></div>
+                <div className={`mh-hb-ledger-line${ledgerClean ? '' : ' is-bad'}`}>
+                  <span>{t('billing.ledger')} <b>{formatNumber(ledger.rows, locale)}</b></span>
+                  <span>{t('billing.conflicts')} <b>{formatNumber(ledger.conflicts, locale)}</b></span>
+                  <span>{t('billing.expired')} <b>{formatNumber(ledger.expired, locale)}</b></span>
+                  <span>{t('billing.pendingKeyMatch')} <b>{formatNumber(ledger.pendingKeyMatch, locale)}</b></span>
                 </div>
               ) : null}
-              <footer className="mh-hb-card-foot"><span>{t('billing.lastMatched', { time: formatShortTime(freshness?.lastMatchedAt, locale, timeZone) })} · {t('billing.heartbeat', { time: formatShortTime(freshness?.lastHeartbeatAt, locale, timeZone) })}</span><button type="button" className="mh-hb-link" onClick={() => navigate('/runtime/log-probe')}>{t('billing.open')} →</button></footer>
+              <footer className="mh-hb-card-foot"><span>{t('billing.lastMatched', { time: formatShortTime(freshness?.lastMatchedAt, locale, timeZone) })} · {t('billing.heartbeat', { time: formatShortTime(freshness?.lastHeartbeatAt, locale, timeZone) })}</span></footer>
             </>
           )}
         </article>
 
         <article className="mh-hb-card mh-hb-runtime-card">
-          <header className="mh-hb-card-head"><div><span className="mh-hb-kicker">{t('runtime.kicker')}</span><h2>{t('runtime.title')}</h2></div><span className="mh-hb-host-name">{status?.name ?? DASH}</span></header>
+          <header className="mh-hb-card-head"><div><h2>{t('runtime.title')}</h2></div><span className="mh-hb-host-name">{status?.name ?? DASH}</span></header>
           {statusLoading && !status ? <Skeleton className="mh-hb-skel-block" /> : (
             <>
               <div className="mh-hb-runtime-status">
@@ -827,24 +781,16 @@ export default function OverviewPage() {
                     {tasks.map((task) => (
                       <span key={task.name} className={`mh-hb-task${task.available ? ' is-on' : ''}`}>
                         <i /><span>{enumLabel('schedulerTask', task.name)}</span>
-                        <em>{task.available ? t('runtime.taskRuns', { count: formatNumber(task.runs, locale) }) : t('runtime.taskUnavailable')}</em>
+                        {task.available ? <em>{t('runtime.taskRuns', { count: formatNumber(task.runs, locale) })}</em> : null}
                       </span>
                     ))}
                   </div>
                 </>
               )}
-              <footer className="mh-hb-card-foot"><span>{t('runtime.footer', { name: status?.name ?? DASH, version: status?.version ?? DASH, available: formatNumber(scheduler ? availableTasks : null, locale), total: formatNumber(scheduler ? tasks.length : null, locale) })}</span></footer>
             </>
           )}
         </article>
       </section>
-
-      {!checklistDismissed && !checklistLoading && allComplete ? onboardPanel(true) : null}
-
-      <footer className="mh-hb-footer">
-        <span>{t('footer.brand')}</span>
-        <span>{t('footer.updated', { time: timeText(updatedAt, locale, timeZone), timeZone })}</span>
-      </footer>
 
       {provenanceOpen ? <ProvenanceModal t={t} locale={locale} timeZone={timeZone} times={times} onClose={() => setProvenanceOpen(false)} /> : null}
       {selectedSiteId !== null && snapshot ? <SiteDrawer snapshot={snapshot} siteId={selectedSiteId} locale={locale} timeZone={timeZone} t={t} onClose={() => setSelectedSiteId(null)} /> : null}
