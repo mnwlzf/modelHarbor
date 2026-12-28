@@ -228,6 +228,7 @@
   "modelsdev_sync_in_progress": "标准价同步正在进行中，请稍后重试",
   "modelsdev_sync_failed": "标准价同步失败，已保留上次成功目录",
   "announcements_fetch_failed": "公告读取失败，请检查该账号的管理凭证或稍后重试",
+  "announcements_unsupported": "当前上游版本不支持用户公告接口（HTTP 404/405）",
   "invalid_announcement_read": "公告标识非法：siteId 与 id 必须为正整数",
   "invalid_probe_target": "定向复测目标非法：请提供模型与合法的上游协议；转换探测还需提供与上游协议不同的客户端协议",
   "probe_target_not_found": "该上游 Key 下不存在指定的原生或转换探测目标",
