@@ -1,0 +1,323 @@
+{
+  "commitSha": "31fe9a6ec122de3667aa1c0ed9e6e4920d8580b0",
+  "date": "2026-12-27",
+  "entry": "/pricing?priceTab=upstreams",
+  "targetUrl": "http://127.0.0.1:13653/pricing?priceTab=upstreams",
+  "browser": {
+    "executable": "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+    "product": "Edg/159.0.4402.78",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0"
+  },
+  "themes": {
+    "light": {
+      "summaryVisibility": [
+        {
+          "text": "下游 1 · 1 倒挂",
+          "top": 335.9375,
+          "bottom": 354.9375,
+          "panelClientHeight": 999,
+          "inViewport": true
+        },
+        {
+          "text": "下游 1 · 1 未核验",
+          "top": 395.6875,
+          "bottom": 414.6875,
+          "panelClientHeight": 999,
+          "inViewport": true
+        },
+        {
+          "text": "下游 1 · 未倒挂",
+          "top": 455.4375,
+          "bottom": 474.4375,
+          "panelClientHeight": 999,
+          "inViewport": true
+        }
+      ],
+      "states": {
+        "danger": {
+          "text": "下游 1 · 1 倒挂",
+          "class": "mh-px-downsummary is-danger",
+          "color": "rgb(179, 38, 30)",
+          "borderTopColor": "color(srgb 0.899608 0.73098 0.735294)",
+          "backgroundColor": "color(srgb 0.956078 0.897255 0.911765)",
+          "height": "19px",
+          "strip": {
+            "text": "下游 1 · 1 倒挂",
+            "class": "mh-px-downstrip is-danger",
+            "color": "rgb(179, 38, 30)",
+            "borderTopColor": "color(srgb 0.899608 0.73098 0.735294)",
+            "backgroundColor": "color(srgb 0.956078 0.897255 0.911765)"
+          }
+        },
+        "warn": {
+          "text": "下游 1 · 1 未核验",
+          "class": "mh-px-downsummary is-warn",
+          "color": "rgb(178, 106, 0)",
+          "borderTopColor": "color(srgb 0.88698 0.788392 0.66)",
+          "backgroundColor": "color(srgb 0.949961 0.912627 0.88)",
+          "height": "19px",
+          "strip": {
+            "text": "下游 1 · 1 未核验",
+            "class": "mh-px-downstrip is-warn",
+            "color": "rgb(178, 106, 0)",
+            "borderTopColor": "color(srgb 0.88698 0.788392 0.66)",
+            "backgroundColor": "color(srgb 0.949961 0.912627 0.88)"
+          }
+        },
+        "ok": {
+          "text": "下游 1 · 未倒挂",
+          "class": "mh-px-downsummary is-ok",
+          "color": "rgb(46, 125, 50)",
+          "borderTopColor": "color(srgb 0.743137 0.833333 0.758824)",
+          "backgroundColor": "color(srgb 0.895882 0.926471 0.911569)",
+          "height": "19px",
+          "strip": {
+            "text": "下游 1 · 未倒挂",
+            "class": "mh-px-downstrip is-ok",
+            "color": "rgb(46, 125, 50)",
+            "borderTopColor": "color(srgb 0.743137 0.833333 0.758824)",
+            "backgroundColor": "color(srgb 0.895882 0.926471 0.911569)"
+          }
+        }
+      }
+    },
+    "dark": {
+      "summaryVisibility": [
+        {
+          "text": "下游 1 · 1 倒挂",
+          "top": 335.9375,
+          "bottom": 354.9375,
+          "panelClientHeight": 999,
+          "inViewport": true
+        },
+        {
+          "text": "下游 1 · 1 未核验",
+          "top": 395.6875,
+          "bottom": 414.6875,
+          "panelClientHeight": 999,
+          "inViewport": true
+        },
+        {
+          "text": "下游 1 · 未倒挂",
+          "top": 455.4375,
+          "bottom": 474.4375,
+          "panelClientHeight": 999,
+          "inViewport": true
+        }
+      ],
+      "states": {
+        "danger": {
+          "text": "下游 1 · 1 倒挂",
+          "class": "mh-px-downsummary is-danger",
+          "color": "rgb(224, 115, 107)",
+          "borderTopColor": "color(srgb 0.340392 0.231373 0.246667)",
+          "backgroundColor": "color(srgb 0.186667 0.168627 0.197255)",
+          "height": "19px",
+          "strip": {
+            "text": "下游 1 · 1 倒挂",
+            "class": "mh-px-downstrip is-danger",
+            "color": "rgb(224, 115, 107)",
+            "borderTopColor": "color(srgb 0.340392 0.231373 0.246667)",
+            "backgroundColor": "color(srgb 0.186667 0.168627 0.197255)"
+          }
+        },
+        "warn": {
+          "text": "下游 1 · 1 未核验",
+          "class": "mh-px-downsummary is-warn",
+          "color": "rgb(215, 154, 58)",
+          "borderTopColor": "color(srgb 0.359137 0.295922 0.191216)",
+          "backgroundColor": "color(srgb 0.197804 0.193255 0.179137)",
+          "height": "19px",
+          "strip": {
+            "text": "下游 1 · 1 未核验",
+            "class": "mh-px-downstrip is-warn",
+            "color": "rgb(215, 154, 58)",
+            "borderTopColor": "color(srgb 0.359137 0.295922 0.191216)",
+            "backgroundColor": "color(srgb 0.197804 0.193255 0.179137)"
+          }
+        },
+        "ok": {
+          "text": "下游 1 · 未倒挂",
+          "class": "mh-px-downsummary is-ok",
+          "color": "rgb(99, 179, 104)",
+          "borderTopColor": "color(srgb 0.193333 0.306667 0.243137)",
+          "backgroundColor": "color(srgb 0.140431 0.199373 0.198431)",
+          "height": "19px",
+          "strip": {
+            "text": "下游 1 · 未倒挂",
+            "class": "mh-px-downstrip is-ok",
+            "color": "rgb(99, 179, 104)",
+            "borderTopColor": "color(srgb 0.193333 0.306667 0.243137)",
+            "backgroundColor": "color(srgb 0.140431 0.199373 0.198431)"
+          }
+        }
+      }
+    }
+  },
+  "consoleErrors": [],
+  "pageErrors": [],
+  "unhandledApi": [
+    "/api/v1/admin/model-pools",
+    "/api/v1/admin/routes",
+    "/api/v1/admin/downstream-keys",
+    "/api/v1/admin/scheduler",
+    "/api/v1/admin/requests",
+    "/api/v1/admin/requests/summary",
+    "/api/v1/admin/consumption",
+    "/api/v1/admin/model-pools",
+    "/api/v1/admin/routes",
+    "/api/v1/admin/downstream-keys",
+    "/api/v1/admin/scheduler",
+    "/api/v1/admin/requests",
+    "/api/v1/admin/requests/summary",
+    "/api/v1/admin/consumption"
+  ],
+  "assertions": [
+    {
+      "ok": true,
+      "label": "light/danger summary color rgb(179, 38, 30) == rgb(179, 38, 30)"
+    },
+    {
+      "ok": true,
+      "label": "light/danger bds-key color rgb(179, 38, 30) == rgb(179, 38, 30)"
+    },
+    {
+      "ok": true,
+      "label": "light/danger tone text matches expectation: 下游 1 · 1 倒挂"
+    },
+    {
+      "ok": true,
+      "label": "light/danger height 19px == 19px"
+    },
+    {
+      "ok": true,
+      "label": "light/warn summary color rgb(178, 106, 0) == rgb(178, 106, 0)"
+    },
+    {
+      "ok": true,
+      "label": "light/warn bds-key color rgb(178, 106, 0) == rgb(178, 106, 0)"
+    },
+    {
+      "ok": true,
+      "label": "light/warn tone text matches expectation: 下游 1 · 1 未核验"
+    },
+    {
+      "ok": true,
+      "label": "light/warn height 19px == 19px"
+    },
+    {
+      "ok": true,
+      "label": "light/ok summary color rgb(46, 125, 50) == rgb(46, 125, 50)"
+    },
+    {
+      "ok": true,
+      "label": "light/ok bds-key color rgb(46, 125, 50) == rgb(46, 125, 50)"
+    },
+    {
+      "ok": true,
+      "label": "light/ok tone text matches expectation: 下游 1 · 未倒挂"
+    },
+    {
+      "ok": true,
+      "label": "light/ok height 19px == 19px"
+    },
+    {
+      "ok": true,
+      "label": "light three summary colors pairwise distinct"
+    },
+    {
+      "ok": true,
+      "label": "dark/danger summary color rgb(224, 115, 107) == rgb(224, 115, 107)"
+    },
+    {
+      "ok": true,
+      "label": "dark/danger bds-key color rgb(224, 115, 107) == rgb(224, 115, 107)"
+    },
+    {
+      "ok": true,
+      "label": "dark/danger tone text matches expectation: 下游 1 · 1 倒挂"
+    },
+    {
+      "ok": true,
+      "label": "dark/danger height 19px == 19px"
+    },
+    {
+      "ok": true,
+      "label": "dark/warn summary color rgb(215, 154, 58) == rgb(215, 154, 58)"
+    },
+    {
+      "ok": true,
+      "label": "dark/warn bds-key color rgb(215, 154, 58) == rgb(215, 154, 58)"
+    },
+    {
+      "ok": true,
+      "label": "dark/warn tone text matches expectation: 下游 1 · 1 未核验"
+    },
+    {
+      "ok": true,
+      "label": "dark/warn height 19px == 19px"
+    },
+    {
+      "ok": true,
+      "label": "dark/ok summary color rgb(99, 179, 104) == rgb(99, 179, 104)"
+    },
+    {
+      "ok": true,
+      "label": "dark/ok bds-key color rgb(99, 179, 104) == rgb(99, 179, 104)"
+    },
+    {
+      "ok": true,
+      "label": "dark/ok tone text matches expectation: 下游 1 · 未倒挂"
+    },
+    {
+      "ok": true,
+      "label": "dark/ok height 19px == 19px"
+    },
+    {
+      "ok": true,
+      "label": "dark three summary colors pairwise distinct"
+    },
+    {
+      "ok": true,
+      "label": "drawer theme == light (actual light)"
+    },
+    {
+      "ok": true,
+      "label": "danger light color rgb(179, 38, 30) != dark color rgb(224, 115, 107)"
+    },
+    {
+      "ok": true,
+      "label": "warn light color rgb(178, 106, 0) != dark color rgb(215, 154, 58)"
+    },
+    {
+      "ok": true,
+      "label": "ok light color rgb(46, 125, 50) != dark color rgb(99, 179, 104)"
+    },
+    {
+      "ok": true,
+      "label": "consoleErrors == 0 (actual 0)"
+    },
+    {
+      "ok": true,
+      "label": "pageErrors == 0 (actual 0)"
+    }
+  ],
+  "drawer": {
+    "theme": "light",
+    "drawerBackgroundColor": "rgb(253, 253, 255)",
+    "tags": [
+      {
+        "text": "倒挂",
+        "color": "rgb(207, 19, 34)",
+        "borderTopColor": "rgb(255, 163, 158)",
+        "backgroundColor": "rgb(255, 241, 240)",
+        "class": "ant-tag ant-tag-red mh-px-tag css-1yjmf5r"
+      }
+    ],
+    "hasInverted": true,
+    "hasWeighted": false
+  },
+  "consoleErrorCount": 0,
+  "pageErrorCount": 0,
+  "failedAssertions": []
+}
