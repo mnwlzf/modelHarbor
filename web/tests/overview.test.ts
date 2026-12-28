@@ -195,9 +195,10 @@ test('Harbor Brief contract: one HeroUI page, read-only admin APIs, theme tokens
   const css = readFileSync(join(srcRoot, 'features/overview/OverviewPage.css'), 'utf8');
   assert.match(page, /from '@heroui\/react'/);
   assert.equal(/\bfrom\s+['"]antd['"]/.test(page), false);
-  for (const call of ['api.keySources', 'api.modelPoolRoutingSnapshot', 'api.billingOverview', 'api.scheduler', 'api.requestSummary', 'api.consumption', 'api.profitMargin']) {
+  for (const call of ['api.modelPoolRoutingSnapshot', 'api.billingOverview', 'api.scheduler', 'api.requestSummary', 'api.consumption', 'api.profitMargin']) {
     assert.ok(page.includes(call), `missing real API call ${call}`);
   }
+  assert.equal(page.includes('api.keySources'), false, 'overview must not fan out to /key-sources');
   assert.equal(/fetch\s*\(/.test(page), false);
   assert.equal(/mh\.overview\.checklist\.dismissed/.test(page), true);
   assert.match(page, /createPortal/);
@@ -212,4 +213,23 @@ test('Harbor Brief contract: one HeroUI page, read-only admin APIs, theme tokens
     assert.equal(typeof lookup(zh, key), 'string', `zh missing ${key}`);
     assert.equal(typeof lookup(en, key), 'string', `en missing ${key}`);
   }
+});
+
+test('Harbor Brief performance contract: single active window, staged heavy queries, bounded retry and cache', () => {
+  const page = readFileSync(join(srcRoot, 'features/overview/OverviewPage.tsx'), 'utf8');
+  assert.equal((page.match(/queryFn: \(\) => api\.requestSummary/g) ?? []).length, 1);
+  assert.equal((page.match(/queryFn: \(\) => api\.consumption/g) ?? []).length, 1);
+  assert.equal((page.match(/queryFn: \(\) => api\.profitMargin/g) ?? []).length, 1);
+  assert.match(page, /const activeFrom = range === 'today' \? fromToday : fromWeek/);
+  assert.match(page, /const activeStart = range === 'today' \? today : weekStart/);
+  assert.match(page, /enabled: secondaryEnabled/);
+  assert.match(page, /window\.setTimeout\(\(\) => setSecondaryEnabled\(true\), 5_000\)/);
+  assert.equal((page.match(/refetchOnWindowFocus: false/g) ?? []).length >= 6, true);
+  assert.equal((page.match(/retry: 1/g) ?? []).length >= 4, true);
+  assert.equal((page.match(/retry: false/g) ?? []).length >= 2, true);
+  assert.match(page, /staleTime: 30_000/);
+  assert.match(page, /staleTime: 60_000/);
+  assert.equal(page.includes('summaryWeekQuery'), false);
+  assert.equal(page.includes('consWeekQuery'), false);
+  assert.equal(page.includes('profitWeekQuery'), false);
 });

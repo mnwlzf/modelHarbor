@@ -291,6 +291,7 @@ export default function OverviewPage() {
   const [range, setRange] = useState<OverviewRange>('today');
   const [now, setNow] = useState(() => Date.now());
   const [refreshing, setRefreshing] = useState(false);
+  const [secondaryEnabled, setSecondaryEnabled] = useState(false);
   const [selectedSiteId, setSelectedSiteId] = useState<number | null>(null);
   const [provenanceOpen, setProvenanceOpen] = useState(false);
   const [checklistCollapsed, setChecklistCollapsed] = useState(false);
@@ -320,47 +321,63 @@ export default function OverviewPage() {
   const tomorrow = isoDateTimeInZone(nextDay(today), '00:00:00', timeZone);
   const fromToday = isoDateTimeInZone(today, '00:00:00', timeZone);
   const fromWeek = isoDateTimeInZone(weekStart, '00:00:00', timeZone);
-
-  const keySourcesQuery = useQuery({ queryKey: ['key-sources'], queryFn: api.keySources });
+  // Harbor Brief performance: only the active window is requested. The other window is
+  // fetched on demand and stays cached; no background focus refetch can stampede SQLite.
+  const activeFrom = range === 'today' ? fromToday : fromWeek;
+  const activeStart = range === 'today' ? today : weekStart;
+  const activeSummaryQuery = useQuery({
+    queryKey: ['requests', 'summary', { from: activeFrom, to: tomorrow }],
+    queryFn: () => api.requestSummary({ from: activeFrom, to: tomorrow }),
+    staleTime: 30_000,
+    refetchOnWindowFocus: false,
+    retry: 1,
+  });
+  const activeConsQuery = useQuery({
+    queryKey: ['consumption', 'overview', { start: activeStart, end: today }],
+    queryFn: () => api.consumption({ start: activeStart, end: today }),
+    staleTime: 30_000,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+  const activeProfitQuery = useQuery({
+    queryKey: ['profit-margin', activeStart, today, timeZone],
+    queryFn: () => api.profitMargin({ start: activeStart, end: today }),
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+  const schedulerQuery = useQuery({
+    queryKey: ['scheduler'], queryFn: api.scheduler,
+    staleTime: 60_000, refetchOnWindowFocus: false, retry: 1,
+  });
+  // Heavy secondary aggregations start after the three headline cards settle, or after a
+  // short fallback delay if one of them is slow. This caps concurrent management scans.
+  const coreSettled = !activeSummaryQuery.isLoading && !activeConsQuery.isLoading;
+  useEffect(() => {
+    if (secondaryEnabled) return undefined;
+    if (coreSettled) {
+      setSecondaryEnabled(true);
+      return undefined;
+    }
+    const timer = window.setTimeout(() => setSecondaryEnabled(true), 5_000);
+    return () => window.clearTimeout(timer);
+  }, [coreSettled, secondaryEnabled]);
   const routingQuery = useQuery({
     queryKey: SNAPSHOT_QUERY_KEY,
     queryFn: () => api.modelPoolRoutingSnapshot('7d'),
-    staleTime: 15_000,
+    enabled: secondaryEnabled,
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+    retry: 1,
   });
-  const billingQuery = useQuery({ queryKey: ['billing-overview'], queryFn: api.billingOverview });
-  const schedulerQuery = useQuery({ queryKey: ['scheduler'], queryFn: api.scheduler });
-  const summaryTodayQuery = useQuery({
-    queryKey: ['requests', 'summary', { from: fromToday, to: tomorrow }],
-    queryFn: () => api.requestSummary({ from: fromToday, to: tomorrow }),
-  });
-  const summaryWeekQuery = useQuery({
-    queryKey: ['requests', 'summary', { from: fromWeek, to: tomorrow }],
-    queryFn: () => api.requestSummary({ from: fromWeek, to: tomorrow }),
-  });
-  const consTodayQuery = useQuery({
-    queryKey: ['consumption', 'overview', { start: today, end: today }],
-    queryFn: () => api.consumption({ start: today, end: today }),
-    retry: false,
-  });
-  const consWeekQuery = useQuery({
-    queryKey: ['consumption', 'overview', { start: weekStart, end: today }],
-    queryFn: () => api.consumption({ start: weekStart, end: today }),
-    retry: false,
-  });
-  const profitTodayQuery = useQuery({
-    queryKey: ['profit-margin', today, today, timeZone],
-    queryFn: () => api.profitMargin({ start: today, end: today }),
-    retry: false,
-  });
-  const profitWeekQuery = useQuery({
-    queryKey: ['profit-margin', weekStart, today, timeZone],
-    queryFn: () => api.profitMargin({ start: weekStart, end: today }),
-    retry: false,
+  const billingQuery = useQuery({
+    queryKey: ['billing-overview'], queryFn: api.billingOverview,
+    enabled: secondaryEnabled,
+    staleTime: 30_000,
+    refetchOnWindowFocus: false,
+    retry: 1,
   });
 
-  const activeSummaryQuery = range === 'today' ? summaryTodayQuery : summaryWeekQuery;
-  const activeConsQuery = range === 'today' ? consTodayQuery : consWeekQuery;
-  const activeProfitQuery = range === 'today' ? profitTodayQuery : profitWeekQuery;
   const requests = summarizeRequests(activeSummaryQuery.data);
   const consumption = activeConsQuery.data;
   const profit = activeProfitQuery.data;
@@ -371,9 +388,8 @@ export default function OverviewPage() {
   const scheduler = schedulerQuery.data;
 
   const overviewQueries = [
-    keySourcesQuery, routingQuery, billingQuery, schedulerQuery,
-    summaryTodayQuery, summaryWeekQuery, consTodayQuery, consWeekQuery,
-    profitTodayQuery, profitWeekQuery,
+    routingQuery, billingQuery, schedulerQuery,
+    activeSummaryQuery, activeConsQuery, activeProfitQuery,
   ];
   const failedQueries = overviewQueries.filter((query) => query.isError);
   const firstError = statusError ?? failedQueries[0]?.error ?? null;
@@ -387,7 +403,6 @@ export default function OverviewPage() {
     try {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['status'] }),
-        queryClient.invalidateQueries({ queryKey: ['key-sources'] }),
         queryClient.invalidateQueries({ queryKey: ['model-pool-routing'] }),
         queryClient.invalidateQueries({ queryKey: ['billing-overview'] }),
         queryClient.invalidateQueries({ queryKey: ['scheduler'] }),
@@ -448,7 +463,8 @@ export default function OverviewPage() {
   const maxHourly = Math.max(1, ...hourly.rows.map((row) => row.total));
   const yStep = range === 'today' ? 50 : 100;
   const yMax = Math.ceil(maxHourly / yStep) * yStep;
-  const chartLoading = routingQuery.isLoading && !snapshot;
+  const routingLoading = !secondaryEnabled || (routingQuery.isLoading && !snapshot);
+  const chartLoading = routingLoading;
   const chartEmpty = !chartLoading && hourly.rows.length === 0;
   const hourlyRate = hourly.total > 0 ? formatPercentFloor(hourly.succeeded, hourly.total, locale, 2) : DASH;
 
@@ -485,35 +501,33 @@ export default function OverviewPage() {
   ];
   const hasUnavailableTasks = tasks.some((task) => !task.available);
 
-  // FR-UX-015: six-step first-run checklist; it never disappears automatically.
-  const sources = keySourcesQuery.data;
-  const siteCount = sources ? sources.sites.length : null;
-  const accounts = sources ? sources.sites.flatMap((site) => site.accounts) : null;
-  const accountCount = accounts ? accounts.length : null;
-  const syncedModelCount = accounts ? accounts.flatMap((account) => account.tokens).reduce((sum, token) => sum + token.modelCount, 0) : null;
-  const firstSiteId = sources?.sites[0]?.id;
+  // FR-UX-015: six-step first-run checklist; it never disappears automatically. Counts come
+  // from the already-needed routing snapshot, avoiding an extra /key-sources fan-out.
+  const routingReady = routingQuery.isSuccess && Boolean(overview);
+  const siteCount = routingReady && overview ? overview.sites : null;
+  const accountCount = routingReady && overview ? overview.accounts : null;
+  const firstSiteId = snapshot?.sites[0]?.id;
   const accountPath = firstSiteId ? `/upstream/accounts?site=${firstSiteId}` : '/upstream/accounts';
-  const routingReady = routingQuery.isSuccess;
   const checklistSteps: ChecklistStep[] = [
-    { key: 'site', title: t('checklist.steps.site.title'), description: t('checklist.steps.site.description'), action: t('checklist.steps.site.action'), path: '/upstream/sites', icon: <CloudServerOutlined />, state: countStep(keySourcesQuery.isSuccess, siteCount) },
-    { key: 'account', title: t('checklist.steps.account.title'), description: t('checklist.steps.account.description'), action: t('checklist.steps.account.action'), path: accountPath, icon: <UserOutlined />, state: countStep(keySourcesQuery.isSuccess, accountCount) },
-    { key: 'sync', title: t('checklist.steps.sync.title'), description: t('checklist.steps.sync.description'), action: t('checklist.steps.sync.action'), path: accountPath, icon: <SyncOutlined />, state: !keySourcesQuery.isSuccess && !routingReady ? 'unknown' : (syncedModelCount ?? 0) > 0 || (overview?.tokensWithCatalog ?? 0) > 0 ? 'done' : 'todo' },
+    { key: 'site', title: t('checklist.steps.site.title'), description: t('checklist.steps.site.description'), action: t('checklist.steps.site.action'), path: '/upstream/sites', icon: <CloudServerOutlined />, state: countStep(routingReady, siteCount) },
+    { key: 'account', title: t('checklist.steps.account.title'), description: t('checklist.steps.account.description'), action: t('checklist.steps.account.action'), path: accountPath, icon: <UserOutlined />, state: countStep(routingReady, accountCount) },
+    { key: 'sync', title: t('checklist.steps.sync.title'), description: t('checklist.steps.sync.description'), action: t('checklist.steps.sync.action'), path: accountPath, icon: <SyncOutlined />, state: !routingReady ? 'unknown' : (overview?.tokensWithCatalog ?? 0) > 0 ? 'done' : 'todo' },
     { key: 'route', title: t('checklist.steps.route.title'), description: t('checklist.steps.route.description'), action: t('checklist.steps.route.action'), path: '/runtime/probe', icon: <PartitionOutlined />, state: countStep(routingReady, overview ? overview.routes : null) },
     { key: 'key', title: t('checklist.steps.key.title'), description: t('checklist.steps.key.description'), action: t('checklist.steps.key.action'), path: '/keys', icon: <ApiOutlined />, state: countStep(routingReady, snapshot ? snapshot.keys.length : null) },
-    { key: 'call', title: t('checklist.steps.call.title'), description: t('checklist.steps.call.description'), action: t('checklist.steps.call.action'), path: '/requests', icon: <SendOutlined />, state: countStep(summaryTodayQuery.isSuccess, summaryTodayQuery.data ? summaryTodayQuery.data.total : null) },
+    { key: 'call', title: t('checklist.steps.call.title'), description: t('checklist.steps.call.description'), action: t('checklist.steps.call.action'), path: '/requests', icon: <SendOutlined />, state: countStep(activeSummaryQuery.isSuccess, activeSummaryQuery.data ? activeSummaryQuery.data.total : null) },
   ];
   const completedCount = checklistSteps.filter((step) => step.state === 'done').length;
   const allComplete = checklistSteps.every((step) => step.state === 'done');
   const nextStep = checklistSteps.find((step) => step.state !== 'done') ?? null;
-  const checklistLoading = keySourcesQuery.isLoading || routingQuery.isLoading || summaryTodayQuery.isLoading;
+  const checklistLoading = !secondaryEnabled || routingQuery.isLoading || activeSummaryQuery.isLoading;
   const stepLabels: Record<StepState, string> = {
     done: t('checklist.status.done'), todo: t('checklist.status.todo'), unknown: t('checklist.status.unknown'),
   };
 
   const times = {
     routing: snapshot ? formatShortTime(snapshot.meta.capturedAtUtc, locale, timeZone) : DASH,
-    requests: timeText(Math.max(summaryTodayQuery.dataUpdatedAt, summaryWeekQuery.dataUpdatedAt), locale, timeZone),
-    finance: timeText(Math.max(consTodayQuery.dataUpdatedAt, consWeekQuery.dataUpdatedAt, profitTodayQuery.dataUpdatedAt, profitWeekQuery.dataUpdatedAt), locale, timeZone),
+    requests: timeText(activeSummaryQuery.dataUpdatedAt, locale, timeZone),
+    finance: timeText(Math.max(activeConsQuery.dataUpdatedAt, activeProfitQuery.dataUpdatedAt), locale, timeZone),
     billing: billing?.generatedAt ? formatShortTime(billing.generatedAt, locale, timeZone) : DASH,
   };
 
@@ -726,7 +740,7 @@ export default function OverviewPage() {
             <div><strong>{formatNumber(overview?.tokensWithPassed, locale)}</strong><span>{t('sites.keysPassed')}</span></div>
             <div><strong>{formatNumber(overview?.sitesWithTraffic, locale)}</strong><span>{t('sites.withTraffic')}</span></div>
           </div>
-          {routingQuery.isLoading && !snapshot ? (
+          {routingLoading ? (
             <div className="mh-hb-site-skeleton">{[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="mh-hb-skel-row" />)}</div>
           ) : snapshot && snapshot.sites.length > 0 ? (
             <div className="mh-hb-site-list">
@@ -776,7 +790,7 @@ export default function OverviewPage() {
             <div><span className="mh-hb-kicker">{t('billing.kicker')}</span><h2>{t('billing.title')}</h2></div>
             {billingState !== 'unknown' ? <span className={`mh-hb-health-pill is-${billingState}`}><i />{billingState === 'running' ? t('billing.running') : billingState === 'paused' ? t('billing.paused') : t('billing.disabled')}</span> : null}
           </header>
-          {billingQuery.isLoading && !billing ? <Skeleton className="mh-hb-skel-block" /> : billingQuery.isError && !billing ? <p className="mh-hb-empty">{t('unavailable')}</p> : (
+          {!secondaryEnabled || (billingQuery.isLoading && !billing) ? <Skeleton className="mh-hb-skel-block" /> : billingQuery.isError && !billing ? <p className="mh-hb-empty">{t('unavailable')}</p> : (
             <>
               <div className="mh-hb-billing-main">
                 <div><strong>{formatNumber(freshness?.pendingRows, locale)}</strong><span>{t('billing.pending')}</span></div>
