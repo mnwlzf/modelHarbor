@@ -237,5 +237,17 @@
   "inversion_incident_not_found": "倒挂归档事件不存在，请刷新归档列表后重试",
   "budget_account": "账号探测基础额度已用尽，本次跳过；可在「全局设置 › 探测策略 › 账号预算」调整，或等待窗口回落。",
   "budget_reserved": "账号探测额度已为到期续期和首探保留，本次失败重试跳过。",
-  "retry_paused": "自动失败重试已达最长等待并暂停；需要人工复测成功或同目标真实成功唤醒。"
+  "retry_paused": "自动失败重试已达最长等待并暂停；需要人工复测成功或同目标真实成功唤醒。",
+  "invalid_qqbot_settings": "QQ 机器人设置非法，请检查 AppID、回调地址或启用状态",
+  "qqbot_not_configured": "QQ 机器人尚未配置 AppID 或 AppSecret",
+  "qqbot_credentials_invalid": "QQ 机器人凭证无效，请检查 AppID 与 AppSecret",
+  "qqbot_upstream_unavailable": "QQ 开放平台暂不可用，请稍后重试",
+  "invalid_qqbot_target": "QQ 目标参数非法，请检查类型、OpenID 或名称",
+  "qqbot_target_not_found": "QQ 目标不存在，请刷新列表后重试",
+  "qqbot_target_disabled": "QQ 目标已停用，请先启用后再发送",
+  "invalid_qqbot_message": "消息内容非法：不能为空且不能超过 2000 字",
+  "qqbot_send_failed": "QQ 消息发送失败",
+  "qqbot_send_unknown": "QQ 消息发送结果未知，请勿自动重发，先核实是否送达",
+  "qqbot_callback_verification_failed": "QQ 回调验签失败",
+  "qqbot_event_not_found": "QQ 事件不存在或已超过保留期"
 }

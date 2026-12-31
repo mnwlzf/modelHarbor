@@ -59,6 +59,7 @@
     旧代次未匹配账目 `detached`、已匹配保留；尝试记录 `managementEpoch`；
   - **管理台**：账号"同步与设置"（会话接入/验证、凭证整套更新、同步间隔/备注、快照摘要、会话状态与续期）、
     Key 计费抽屉（上游状态/配额/倍率/现场核验）、按分组创建、同步任务与请求代次展示。
+- QQ 官方机器人基础能力（DEC-055，2026-12-31，默认关闭）：官方 AppID/AppSecret（Vault 加密、只写不回显、不写日志）+ 独立回调监听（`MODELHARBOR_QQBOT_ADDRESS`，`POST /qqbot/callback`，op 13 地址验证 / op 0 Ed25519 验签、ACK 与按 `event_id` 去重）、access_token 内存缓存（约 7200 秒、剩余 60 秒刷新、401 失效重试一次）、`c2c`/`group` 目标（人工添加 + 入站事件自动登记）、纯文本发送与 `sent/failed/unknown` 发送记录、入站事件与 30 天留存、管理 API 与管理台「QQ 机器人」`/qqbot` 四页签（设置/目标/事件/发送记录）。**业务通知（余额告警）、联系人绑定、抽奖/发奖、群管理动作与 AI 对话未实现**，待后续评审；旧 NapCat 规格（`/qqbot`、`/qqbot/discover`、`MODELHARBOR_NAPCAT_URL/TOKEN`）已移除，不保留兼容层。相关环境变量为 `MODELHARBOR_QQBOT_ADDRESS`（空=关闭，`host:port`）、`MODELHARBOR_QQBOT_API_BASE`（默认 `https://api.bot.qq.com`，仅测试/代理/私有部署修改）、`MODELHARBOR_QQBOT_RETENTION_DAYS`（默认 30，1–3650）；AppID/AppSecret 只在管理台录入，不通过环境变量保存。真实 QQ 回调与主动消息需真实凭证与公网 HTTPS 反代（人工验收项，见 `docs/11` §5）。
 
 M2 Wave A 的范围、接口契约、实现与简化项、差距登记见
 [`docs/plan-m2.md`](docs/plan-m2.md) 与 [`docs/11`](docs/11-验收准则与追踪矩阵.md) §3.15、GAP-32~38。
@@ -73,6 +74,7 @@ ent 迁移（GAP-28）、11 维能力矩阵（GAP-04）、账号级并发/RPM �
 真实上游/固定客户端验收（GAP-18/55）、前端视觉回归基线与 ICU 复数等。
 跨协议转换不承载服务端工具/结构化输出、转换链证据仅 `basic` 等边界见 GAP-39~45；
 管理面剩余边界（Key 改分组/IP/滚动窗口、New API 管理同步、自动核验成本、快照 usage 不并入本地账等）见 GAP-46~55。
+QQ 官方机器人的业务规则（余额告警、联系人绑定、抽奖/发奖、群管理动作、AI 对话）尚未实现：本轮只接入能力底座（DEC-055）。
 
 > **数据访问层现状**：M0 持久层是 SQLite + `schema_migrations` + 手写 SQL，暂时偏离
 > [DEC-002](docs/decisions/DEC-002-数据访问层选型.md) 的 ent + 迁移工具方案；

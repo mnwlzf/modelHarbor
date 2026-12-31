@@ -237,5 +237,17 @@
   "inversion_incident_not_found": "The inversion archive incident does not exist; refresh the archive and try again.",
   "budget_account": "This account's probe base budget is exhausted, so this check was skipped; adjust Global settings › Probe strategy › Account budgets or wait for the window to roll over.",
   "budget_reserved": "This account's probe budget is reserved for due renewals and first probes, so this failed retry was skipped.",
-  "retry_paused": "Automatic failure retry paused after the longest wait; a manual retest success or a real success on the same target is needed to wake it."
+  "retry_paused": "Automatic failure retry paused after the longest wait; a manual retest success or a real success on the same target is needed to wake it.",
+  "invalid_qqbot_settings": "Invalid QQ bot settings; check the AppID, callback URL and enabled state.",
+  "qqbot_not_configured": "The QQ bot has no AppID or AppSecret configured yet.",
+  "qqbot_credentials_invalid": "Invalid QQ bot credentials; check the AppID and AppSecret.",
+  "qqbot_upstream_unavailable": "The QQ Open Platform is temporarily unavailable; try again later.",
+  "invalid_qqbot_target": "Invalid QQ target; check the type, OpenID or name.",
+  "qqbot_target_not_found": "The QQ target does not exist; refresh the list and try again.",
+  "qqbot_target_disabled": "The QQ target is disabled; enable it before sending.",
+  "invalid_qqbot_message": "Invalid message: the content must not be empty or exceed 2000 characters.",
+  "qqbot_send_failed": "QQ message delivery failed.",
+  "qqbot_send_unknown": "The QQ message delivery result is unknown; do not resend automatically, verify first.",
+  "qqbot_callback_verification_failed": "QQ callback signature verification failed.",
+  "qqbot_event_not_found": "The QQ event does not exist or has exceeded its retention period."
 }

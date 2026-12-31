@@ -3041,3 +3041,118 @@ export interface AnnouncementLocalReadResponse {
   id: number;
   localReadAt: string;
 }
+
+// FR-QQ-001~008: QQ official bot platform capability. AppSecret is write-only and
+// is never returned by the admin API; access tokens stay on the server.
+export interface QQBotSettings {
+  enabled: boolean;
+  appId: string;
+  hasAppSecret: boolean;
+  callbackUrl: string;
+  updatedAt?: string;
+}
+
+export interface QQBotSettingsInput {
+  enabled?: boolean;
+  appId?: string;
+  appSecret?: string;
+  callbackUrl?: string;
+}
+
+export interface QQBotOverview {
+  configured: boolean;
+  enabled: boolean;
+  appId: string;
+  hasAppSecret: boolean;
+  callbackUrl: string;
+  callbackListenerEnabled: boolean;
+  callbackPath: string;
+  targetCount: number;
+  eventCount: number;
+  deliveryCount: number;
+  failedDeliveryCount: number;
+  unknownDeliveryCount: number;
+  lastEventAt?: string;
+  lastDeliveryAt?: string;
+  lastDeliveryStatus?: string;
+  lastDeliveryErrorCode?: string;
+}
+
+export interface QQBotVerifyResult {
+  ok: boolean;
+  expiresIn: number;
+}
+
+export interface QQBotTarget {
+  id: number;
+  type: 'c2c' | 'group';
+  openid: string;
+  name: string;
+  enabled: boolean;
+  source: 'manual' | 'event';
+  lastEventAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface QQBotTargetInput {
+  type: 'c2c' | 'group';
+  openid: string;
+  name?: string;
+  enabled?: boolean;
+}
+
+export interface QQBotTargetPatch {
+  name?: string;
+  enabled?: boolean;
+}
+
+export interface QQBotTargetListResponse {
+  targets: QQBotTarget[];
+  total: number;
+}
+
+export interface QQBotDelivery {
+  id: number;
+  targetId: number;
+  targetType: 'c2c' | 'group';
+  openid: string;
+  targetName: string;
+  kind: string;
+  content: string;
+  status: 'sent' | 'failed' | 'unknown';
+  errorCode?: string;
+  upstreamCode?: string;
+  errorMessage?: string;
+  messageId?: string;
+  createdAt: string;
+  sentAt?: string;
+  durationMs: number;
+}
+
+export interface QQBotDeliveryListResponse {
+  deliveries: QQBotDelivery[];
+  total: number;
+}
+
+export interface QQBotEvent {
+  id: number;
+  eventId: string;
+  eventType: string;
+  messageId?: string;
+  userOpenid?: string;
+  groupOpenid?: string;
+  content?: string;
+  occurredAt?: string;
+  receivedAt: string;
+  payload?: unknown;
+}
+
+export interface QQBotEventListResponse {
+  events: QQBotEvent[];
+  total: number;
+}
+
+export interface QQBotEventDetailResponse {
+  event: QQBotEvent;
+}

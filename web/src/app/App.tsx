@@ -28,6 +28,7 @@ const ProbeCanvasPage = lazy(routeChunks['/runtime/probe/canvas']);
 const ProbeModelsPage = lazy(routeChunks['/runtime/probe/models']);
 const LogProbePage = lazy(routeChunks['/runtime/log-probe']);
 const BackfillDetailPage = lazy(routeChunks['/runtime/log-probe/backfill']);
+const QqbotPage = lazy(routeChunks['/qqbot']);
 const SettingsPage = lazy(routeChunks['/settings']);
 const NotFoundPage = lazy(routeChunks['/404']);
 
@@ -108,6 +109,7 @@ export default function App() {
                       <Route path="/runtime/probe/models" element={<ProbeModelsPage />} />
                       <Route path="/runtime/log-probe" element={<LogProbePage />} />
                       <Route path="/runtime/log-probe/backfill" element={<BackfillDetailPage />} />
+                      <Route path="/qqbot" element={<QqbotPage />} />
                       <Route path="/settings" element={<SettingsPage />} />
                       <Route path="/404" element={<NotFoundPage />} />
                       <Route path="*" element={<NotFoundPage />} />

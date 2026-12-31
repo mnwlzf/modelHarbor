@@ -18,6 +18,7 @@ import (
 	"modelharbor/internal/app"
 	"modelharbor/internal/config"
 	"modelharbor/internal/observability"
+	"modelharbor/internal/qqbot"
 )
 
 // version 由构建脚本通过 -ldflags "-X main.version=..." 覆盖；默认值标记 M0 开发版。
@@ -57,9 +58,29 @@ func run() error {
 	defer stopWorkers()
 	application.StartWorkers(workerCtx)
 
-	srv := application.Server()
-	errCh := make(chan error, 1)
-	go func() { errCh <- srv.ListenAndServe() }()
+	type runningServer struct {
+		name string
+		srv  *http.Server
+	}
+	servers := []runningServer{{name: "http", srv: application.Server()}}
+	if qqServer := application.QQBotServer(); qqServer != nil {
+		servers = append(servers, runningServer{name: "qqbot", srv: qqServer})
+	}
+	type serverResult struct {
+		name string
+		err  error
+	}
+	errCh := make(chan serverResult, len(servers))
+	for _, item := range servers {
+		item := item
+		go func() {
+			err := item.srv.ListenAndServe()
+			if errors.Is(err, http.ErrServerClosed) {
+				err = nil
+			}
+			errCh <- serverResult{name: item.name, err: err}
+		}()
+	}
 
 	application.Logger.Info("http.server_started",
 		"address", cfg.Address,
@@ -70,13 +91,19 @@ func run() error {
 		"adminTokenSource", adminTokenSource(cfg),
 		"version", version,
 	)
+	if cfg.QQBotAddress != "" {
+		application.Logger.Info("qqbot.callback_started",
+			"address", cfg.QQBotAddress,
+			"callbackPath", qqbot.CallbackPath,
+		)
+	}
 
 	select {
-	case listenErr := <-errCh:
-		if errors.Is(listenErr, http.ErrServerClosed) {
+	case result := <-errCh:
+		if result.err == nil {
 			return nil
 		}
-		return fmt.Errorf("HTTP 服务异常退出: %w", listenErr)
+		return fmt.Errorf("%s 服务异常退出: %w", result.name, result.err)
 	case <-ctx.Done():
 		application.Logger.Info("http.shutdown_started")
 	}
@@ -84,9 +111,12 @@ func run() error {
 	stopWorkers()
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
-	if err := srv.Shutdown(shutdownCtx); err != nil {
-		application.Logger.Error("http.shutdown_failed", "error_class", observability.ErrorClass(err))
-		return fmt.Errorf("优雅退出失败: %w", err)
+	for _, item := range servers {
+		if err := item.srv.Shutdown(shutdownCtx); err != nil {
+			application.Logger.Error("http.shutdown_failed",
+				"server", item.name, "error_class", observability.ErrorClass(err))
+			return fmt.Errorf("优雅退出失败（%s）: %w", item.name, err)
+		}
 	}
 	application.Logger.Info("http.shutdown_finished")
 	return nil

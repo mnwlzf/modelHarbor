@@ -37,6 +37,7 @@ import {
   MoonOutlined,
   NodeIndexOutlined,
   RiseOutlined,
+  RobotOutlined,
   SafetyCertificateOutlined,
   SettingOutlined,
   TagsOutlined,
@@ -79,6 +80,7 @@ const pageLabelKeys: Record<string, string> = {
   '/runtime/probe': 'nav.modelProbe',
   '/runtime/log-probe': 'nav.logProbe',
   '/runtime/log-probe/backfill': 'nav.logProbeBackfill',
+  '/qqbot': 'nav.qqbot',
   '/settings': 'nav.settings',
   '/404': 'notFound.title',
 };
@@ -198,6 +200,13 @@ export default function AppShell() {
         children: [
           { key: '/runtime/probe', icon: <AimOutlined />, label: menuLabel('/runtime/probe', t('nav.modelProbe')) },
           { key: '/runtime/log-probe', icon: <FileSearchOutlined />, label: menuLabel('/runtime/log-probe', t('nav.logProbe')) },
+        ],
+      },
+      {
+        type: 'group',
+        label: t('nav.group.qqbot'),
+        children: [
+          { key: '/qqbot', icon: <RobotOutlined />, label: menuLabel('/qqbot', t('nav.qqbot')) },
         ],
       },
       {

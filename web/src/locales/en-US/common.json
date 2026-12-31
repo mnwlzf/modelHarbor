@@ -10,6 +10,7 @@
       "distribution": "Distribution",
       "usage": "Usage and cost",
       "operations": "Operations",
+      "qqbot": "QQ bot",
       "settings": "Settings"
     },
     "overview": "Runtime overview",
@@ -28,6 +29,7 @@
     "modelProbe": "Model probing",
     "logProbe": "Log probing",
     "logProbeBackfill": "Backfill detail",
+    "qqbot": "QQ bot",
     "settings": "Global settings"
   },
   "action": {

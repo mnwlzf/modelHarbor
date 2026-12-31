@@ -705,4 +705,72 @@ CREATE TABLE IF NOT EXISTS inversion_incident_events (
 
 CREATE INDEX IF NOT EXISTS idx_inversion_incident_events_incident
 	ON inversion_incident_events(incident_id, id);
+
+-- FR-QQ-001~008 / DEC-055：QQ 官方机器人能力接入。
+-- 凭证只存密文；发送记录不设外键，目标删除后仍保留历史；事件按 event_id 去重。
+CREATE TABLE IF NOT EXISTS qqbot_settings (
+	id           INTEGER PRIMARY KEY CHECK (id = 1),
+	enabled      INTEGER NOT NULL DEFAULT 0,
+	app_id       TEXT NOT NULL DEFAULT '',
+	app_secret   TEXT NOT NULL DEFAULT '',
+	callback_url TEXT NOT NULL DEFAULT '',
+	updated_at   TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS qqbot_targets (
+	id            INTEGER PRIMARY KEY AUTOINCREMENT,
+	type          TEXT NOT NULL CHECK (type IN ('c2c','group')),
+	openid        TEXT NOT NULL,
+	name          TEXT NOT NULL DEFAULT '',
+	enabled       INTEGER NOT NULL DEFAULT 1,
+	source        TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('manual','event')),
+	last_event_at TEXT NOT NULL DEFAULT '',
+	created_at    TEXT NOT NULL,
+	updated_at    TEXT NOT NULL,
+	UNIQUE (type, openid)
+);
+
+CREATE INDEX IF NOT EXISTS idx_qqbot_targets_updated
+	ON qqbot_targets(updated_at DESC, id DESC);
+
+CREATE TABLE IF NOT EXISTS qqbot_events (
+	id           INTEGER PRIMARY KEY AUTOINCREMENT,
+	event_id     TEXT NOT NULL UNIQUE,
+	event_type   TEXT NOT NULL,
+	message_id   TEXT NOT NULL DEFAULT '',
+	user_openid  TEXT NOT NULL DEFAULT '',
+	group_openid TEXT NOT NULL DEFAULT '',
+	content      TEXT NOT NULL DEFAULT '',
+	occurred_at  TEXT NOT NULL DEFAULT '',
+	received_at  TEXT NOT NULL,
+	payload      TEXT NOT NULL DEFAULT ''
+);
+
+CREATE INDEX IF NOT EXISTS idx_qqbot_events_received
+	ON qqbot_events(received_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_qqbot_events_type_received
+	ON qqbot_events(event_type, received_at DESC, id DESC);
+
+CREATE TABLE IF NOT EXISTS qqbot_deliveries (
+	id           INTEGER PRIMARY KEY AUTOINCREMENT,
+	target_id    INTEGER NOT NULL,
+	target_type  TEXT NOT NULL CHECK (target_type IN ('c2c','group')),
+	openid       TEXT NOT NULL,
+	target_name  TEXT NOT NULL DEFAULT '',
+	kind         TEXT NOT NULL DEFAULT 'manual',
+	content      TEXT NOT NULL,
+	status       TEXT NOT NULL CHECK (status IN ('sent','failed','unknown')),
+	error_code   TEXT NOT NULL DEFAULT '',
+	upstream_code TEXT NOT NULL DEFAULT '',
+	error_message TEXT NOT NULL DEFAULT '',
+	message_id   TEXT NOT NULL DEFAULT '',
+	created_at   TEXT NOT NULL,
+	sent_at      TEXT NOT NULL DEFAULT '',
+	duration_ms  INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_qqbot_deliveries_created
+	ON qqbot_deliveries(created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_qqbot_deliveries_status
+	ON qqbot_deliveries(status, created_at DESC);
 `

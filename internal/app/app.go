@@ -22,6 +22,7 @@ import (
 	"modelharbor/internal/httpapi/billingapi"
 	"modelharbor/internal/httpapi/keyapi"
 	"modelharbor/internal/httpapi/keymappingapi"
+	"modelharbor/internal/httpapi/qqbotapi"
 	"modelharbor/internal/httpapi/requestapi"
 	"modelharbor/internal/httpapi/routeapi"
 	"modelharbor/internal/httpapi/standardapi"
@@ -33,6 +34,7 @@ import (
 	"modelharbor/internal/observability"
 	"modelharbor/internal/persistence"
 	"modelharbor/internal/platform"
+	"modelharbor/internal/qqbot"
 	"modelharbor/internal/routing"
 	"modelharbor/internal/secure"
 	"modelharbor/internal/upstreamsync"
@@ -61,6 +63,9 @@ type App struct {
 	Management *upstreamsync.ManagementService
 	Gateway    *gateway.Gateway
 	Handler    http.Handler
+	// FR-QQ-001~008 / DEC-055：QQ 官方机器人能力；回调使用独立监听与 handler。
+	QQBot        *qqbot.Service
+	QQBotHandler http.Handler
 	// InversionGuard 是倒挂自动禁用巡检（FR-BILL-049）；无状态、复用本地倒挂判定。
 	InversionGuard *inversionguard.Service
 }
@@ -123,6 +128,7 @@ func Build(cfg config.Config, version string, logger *slog.Logger) (*App, error)
 		},
 		syncService.DiscoverToken,
 	)
+	qqbotService := qqbot.NewService(store, clock, logger, qqbot.Options{APIBase: cfg.QQBotAPIBase})
 
 	root, adminMux := buildRootMux(core, adminToken, gw)
 	upstreamapi.Mount(adminMux, upstreamapi.Deps{
@@ -149,13 +155,17 @@ func Build(cfg config.Config, version string, logger *slog.Logger) (*App, error)
 		ScheduleFallback: &billingSchedule,
 	})
 	standardapi.Mount(adminMux, standardapi.Deps{Store: store, Clock: clock, Logger: logger, Worker: standardsWorker, Catalog: cat})
+	qqbotapi.Mount(adminMux, qqbotapi.Deps{
+		Store: store, Service: qqbotService, Logger: logger, ListenerEnabled: cfg.QQBotAddress != "",
+	})
 	inversionGuard := &inversionguard.Service{Store: store, Catalog: cat, Clock: clock, Logger: logger}
 
 	return &App{
 		Config: cfg, Version: version, Vault: vault, Store: store, Clock: clock,
 		Logger: logger, AdminToken: adminToken, Catalog: cat, Worker: worker, First: firstWorker,
 		Billing: billingWorker, Sync: syncService, Standards: standardsWorker, Auth: authManager, Management: managementService,
-		Gateway: gw, Handler: httpapi.WithMiddleware(root, logger), InversionGuard: inversionGuard,
+		Gateway: gw, Handler: httpapi.WithMiddleware(root, logger), QQBot: qqbotService,
+		QQBotHandler: qqbot.NewCallbackHandler(qqbotService, logger), InversionGuard: inversionGuard,
 	}, nil
 }
 
@@ -172,6 +182,8 @@ func (a *App) StartWorkers(ctx context.Context) {
 	go a.runProfitArchive(ctx)
 	// FR-BILL-049：倒挂自动禁用巡检（每 30 分钟 TTL 的续禁/恢复由该循环推进）。
 	go a.runInversionGuard(ctx)
+	// FR-QQ-006 / DEC-055：QQ 事件与发送记录按保留期清理；不随请求路径执行。
+	go a.runQQBotRetention(ctx)
 	if a.Billing != nil {
 		a.Billing.Start(ctx)
 	}
@@ -199,6 +211,21 @@ func (a *App) Server() *http.Server {
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 		// 不设 WriteTimeout：SSE 中继是长连接，超时由每次请求的 deadline 控制。
+	}
+}
+
+// QQBotServer 构造 QQ 回调独立监听；MODELHARBOR_QQBOT_ADDRESS 为空时返回 nil。
+func (a *App) QQBotServer() *http.Server {
+	if a.Config.QQBotAddress == "" || a.QQBotHandler == nil {
+		return nil
+	}
+	return &http.Server{
+		Addr:              a.Config.QQBotAddress,
+		Handler:           a.QQBotHandler,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      15 * time.Second,
+		IdleTimeout:       60 * time.Second,
 	}
 }
 

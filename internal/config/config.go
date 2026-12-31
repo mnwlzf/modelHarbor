@@ -49,6 +49,12 @@ type Config struct {
 	ModelsDevURL          string
 	ModelsDevSyncInterval time.Duration
 	ModelsDevTimeout      time.Duration
+
+	// FR-QQ-002/006（DEC-055）：QQ 官方机器人回调独立监听与事件/发送记录留存。
+	// 回调监听为空即关闭；API 地址默认官方，测试/代理可覆盖；凭证存管理台 Vault，不走环境变量。
+	QQBotAddress       string
+	QQBotAPIBase       string
+	QQBotRetentionDays int
 }
 
 // BillingSchedule returns the environment-backed startup settings; a persisted
@@ -95,6 +101,8 @@ func Load() (Config, error) {
 		ModelsDevURL:                "https://models.dev/api.json",
 		ModelsDevSyncInterval:       6 * time.Hour,
 		ModelsDevTimeout:            30 * time.Second,
+		QQBotAPIBase:                "https://api.bot.qq.com",
+		QQBotRetentionDays:          domain.QQBotRetentionDaysDefault,
 	}
 	if _, _, err := net.SplitHostPort(cfg.Address); err != nil {
 		return cfg, fmt.Errorf("MODELHARBOR_ADDRESS must be host:port: %w", err)
@@ -238,6 +246,27 @@ func Load() (Config, error) {
 			return cfg, fmt.Errorf("MODELHARBOR_MODELS_DEV_TIMEOUT_SECONDS must be an integer between 1 and 300")
 		}
 		cfg.ModelsDevTimeout = time.Duration(v) * time.Second
+	}
+	if raw := strings.TrimSpace(os.Getenv("MODELHARBOR_QQBOT_ADDRESS")); raw != "" {
+		if _, _, err := net.SplitHostPort(raw); err != nil {
+			return cfg, fmt.Errorf("MODELHARBOR_QQBOT_ADDRESS must be host:port: %w", err)
+		}
+		cfg.QQBotAddress = raw
+	}
+	if raw := strings.TrimSpace(os.Getenv("MODELHARBOR_QQBOT_API_BASE")); raw != "" {
+		cfg.QQBotAPIBase = raw
+	}
+	if parsed, err := url.ParseRequestURI(cfg.QQBotAPIBase); err != nil || parsed.Host == "" ||
+		(parsed.Scheme != "https" && parsed.Scheme != "http") {
+		return cfg, fmt.Errorf("MODELHARBOR_QQBOT_API_BASE must be an absolute http(s) URL")
+	}
+	if raw := strings.TrimSpace(os.Getenv("MODELHARBOR_QQBOT_RETENTION_DAYS")); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < domain.QQBotRetentionDaysMin || v > domain.QQBotRetentionDaysMax {
+			return cfg, fmt.Errorf("MODELHARBOR_QQBOT_RETENTION_DAYS must be an integer between %d and %d",
+				domain.QQBotRetentionDaysMin, domain.QQBotRetentionDaysMax)
+		}
+		cfg.QQBotRetentionDays = v
 	}
 	return cfg, nil
 }

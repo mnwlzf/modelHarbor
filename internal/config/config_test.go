@@ -31,6 +31,9 @@ var configEnvNames = []string{
 	"MODELHARBOR_BILLING_ROUND_INTERVAL_SECONDS",
 	"MODELHARBOR_BILLING_ACCOUNT_BUDGET_PER_HOUR",
 	"MODELHARBOR_BILLING_ORIGIN_BUDGET_PER_HOUR",
+	"MODELHARBOR_QQBOT_ADDRESS",
+	"MODELHARBOR_QQBOT_API_BASE",
+	"MODELHARBOR_QQBOT_RETENTION_DAYS",
 }
 
 func resetEnv(t *testing.T) {
@@ -86,6 +89,9 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.RequestLogRetentionDays != 30 {
 		t.Errorf("RequestLogRetentionDays = %d，期望 30", cfg.RequestLogRetentionDays)
 	}
+	if cfg.QQBotAddress != "" || cfg.QQBotAPIBase != "https://api.bot.qq.com" || cfg.QQBotRetentionDays != 30 {
+		t.Errorf("QQ bot defaults = %q / %q / %d", cfg.QQBotAddress, cfg.QQBotAPIBase, cfg.QQBotRetentionDays)
+	}
 }
 
 // TestLoadOverrides 确认合法覆盖值被接受。
@@ -105,6 +111,9 @@ func TestLoadOverrides(t *testing.T) {
 	t.Setenv("MODELHARBOR_PROBE_DECISION_RETENTION_HOURS", "48")
 	t.Setenv("MODELHARBOR_PROBE_PRUNE_INTERVAL_MINUTES", "5")
 	t.Setenv("MODELHARBOR_REQUEST_LOG_RETENTION_DAYS", "14")
+	t.Setenv("MODELHARBOR_QQBOT_ADDRESS", "127.0.0.1:18081")
+	t.Setenv("MODELHARBOR_QQBOT_API_BASE", "http://127.0.0.1:19091")
+	t.Setenv("MODELHARBOR_QQBOT_RETENTION_DAYS", "7")
 
 	cfg, err := Load()
 	if err != nil {
@@ -131,6 +140,9 @@ func TestLoadOverrides(t *testing.T) {
 	if cfg.RequestLogRetentionDays != 14 {
 		t.Errorf("RequestLogRetentionDays override = %d，期望 14", cfg.RequestLogRetentionDays)
 	}
+	if cfg.QQBotAddress != "127.0.0.1:18081" || cfg.QQBotAPIBase != "http://127.0.0.1:19091" || cfg.QQBotRetentionDays != 7 {
+		t.Errorf("QQ bot overrides = %q / %q / %d", cfg.QQBotAddress, cfg.QQBotAPIBase, cfg.QQBotRetentionDays)
+	}
 }
 
 // TestLoadRejectsInvalid 覆盖 NFR-REL-008：非法配置直接拒绝启动。
@@ -154,6 +166,10 @@ func TestLoadRejectsInvalid(t *testing.T) {
 		{"请求日志保留期为 0", map[string]string{"MODELHARBOR_REQUEST_LOG_RETENTION_DAYS": "0"}, "MODELHARBOR_REQUEST_LOG_RETENTION_DAYS"},
 		{"请求日志保留期未知", map[string]string{"MODELHARBOR_REQUEST_LOG_RETENTION_DAYS": "forever"}, "MODELHARBOR_REQUEST_LOG_RETENTION_DAYS"},
 		{"请求日志保留期超过上限", map[string]string{"MODELHARBOR_REQUEST_LOG_RETENTION_DAYS": "3651"}, "MODELHARBOR_REQUEST_LOG_RETENTION_DAYS"},
+		{"QQ 回调地址缺少端口", map[string]string{"MODELHARBOR_QQBOT_ADDRESS": "127.0.0.1"}, "MODELHARBOR_QQBOT_ADDRESS"},
+		{"QQ API 地址非法", map[string]string{"MODELHARBOR_QQBOT_API_BASE": "ftp://example.com"}, "MODELHARBOR_QQBOT_API_BASE"},
+		{"QQ 留存期为零", map[string]string{"MODELHARBOR_QQBOT_RETENTION_DAYS": "0"}, "MODELHARBOR_QQBOT_RETENTION_DAYS"},
+		{"QQ 留存期超过上限", map[string]string{"MODELHARBOR_QQBOT_RETENTION_DAYS": "3651"}, "MODELHARBOR_QQBOT_RETENTION_DAYS"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

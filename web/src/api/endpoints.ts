@@ -65,6 +65,18 @@ import type {
   ProfitRules,
   ProfitDirectory,
   ProfitDirectoryAccount,
+  QQBotDelivery,
+  QQBotDeliveryListResponse,
+  QQBotEventDetailResponse,
+  QQBotEventListResponse,
+  QQBotOverview,
+  QQBotSettings,
+  QQBotSettingsInput,
+  QQBotTarget,
+  QQBotTargetInput,
+  QQBotTargetListResponse,
+  QQBotTargetPatch,
+  QQBotVerifyResult,
   ReportPageQuery,
   ReportQuery,
   RequestFilters,
@@ -344,4 +356,27 @@ export const api = {
   // FR-UP-045: mark an announcement read inside ModelHarbor only; never calls upstream.
   markAnnouncementRead: (input: AnnouncementLocalReadInput) =>
     post<AnnouncementLocalReadResponse>(`${ADMIN}/announcements/read`, input),
+
+  // QQ official bot platform (FR-QQ-001~008). Secrets are write-only: the settings
+  // response only reports hasAppSecret, and access tokens never reach the browser.
+  qqbotOverview: () => get<QQBotOverview>(`${ADMIN}/qqbot/overview`),
+  qqbotSettings: () => get<QQBotSettings>(`${ADMIN}/qqbot/settings`),
+  updateQqbotSettings: (input: QQBotSettingsInput) =>
+    put<QQBotSettings>(`${ADMIN}/qqbot/settings`, input),
+  verifyQqbot: () => post<QQBotVerifyResult>(`${ADMIN}/qqbot/verify`),
+  qqbotTargets: () => get<QQBotTargetListResponse>(`${ADMIN}/qqbot/targets`),
+  createQqbotTarget: (input: QQBotTargetInput) =>
+    post<{ target: QQBotTarget }>(`${ADMIN}/qqbot/targets`, input),
+  updateQqbotTarget: (id: number, input: QQBotTargetPatch) =>
+    patch<{ target: QQBotTarget }>(`${ADMIN}/qqbot/targets/${id}`, input),
+  deleteQqbotTarget: (id: number) =>
+    del<{ deleted: boolean }>(`${ADMIN}/qqbot/targets/${id}`),
+  sendQqbotMessage: (input: { targetId: number; content: string }) =>
+    post<{ delivery: QQBotDelivery }>(`${ADMIN}/qqbot/send`, input),
+  qqbotEvents: (limit = 100) =>
+    get<QQBotEventListResponse>(withQuery(`${ADMIN}/qqbot/events`, { limit })),
+  qqbotEvent: (id: number) =>
+    get<QQBotEventDetailResponse>(`${ADMIN}/qqbot/events/${encodeURIComponent(String(id))}`),
+  qqbotDeliveries: (limit = 100) =>
+    get<QQBotDeliveryListResponse>(withQuery(`${ADMIN}/qqbot/deliveries`, { limit })),
 };

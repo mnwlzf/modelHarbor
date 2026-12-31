@@ -23,6 +23,7 @@ const routeLoaders = {
   '/runtime/probe/models': () => import('@/features/probe-workspace/ProbeModelsPage'),
   '/runtime/log-probe/backfill': () => import('@/features/log-probe/BackfillDetailPage'),
   '/runtime/log-probe': () => import('@/features/log-probe/LogProbePage'),
+  '/qqbot': () => import('@/features/qqbot/QqbotPage'),
   '/settings': () => import('@/features/settings/SettingsPage'),
   '/404': () => import('@/features/not-found/NotFoundPage'),
   '/login': () => import('@/features/auth/LoginPage'),
