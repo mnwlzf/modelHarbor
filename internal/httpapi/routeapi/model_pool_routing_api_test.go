@@ -562,9 +562,28 @@ func TestModelPoolRoutingSnapshotHTTPWithData(t *testing.T) {
 
 	// ----- hourly：合计必须等于 overview 的请求终态计数 -----
 	sumHourly, sumHourlySucceeded, sumHourlyUnknown, sumHourlyFailed, sumHourlyRunning := 0, 0, 0, 0, 0
+	parseHour := func(label string) (time.Time, error) {
+		t, err := time.Parse("01-02 15:04", label)
+		if err != nil {
+			return time.Time{}, err
+		}
+		// 标签只带月日；用闰年基准解析，跨年时再补一年，避免 12-31 → 01-01 被字典序误判。
+		return time.Date(2000, t.Month(), t.Day(), t.Hour(), t.Minute(), 0, 0, time.UTC), nil
+	}
 	for i, h := range snap.Hourly {
-		if i > 0 && snap.Hourly[i-1].Hour >= h.Hour {
-			t.Errorf("hourly not ascending at %d: %q then %q", i, snap.Hourly[i-1].Hour, h.Hour)
+		if i > 0 {
+			prev, prevErr := parseHour(snap.Hourly[i-1].Hour)
+			curr, currErr := parseHour(h.Hour)
+			if prevErr != nil || currErr != nil {
+				t.Errorf("hourly label invalid at %d: %q then %q", i, snap.Hourly[i-1].Hour, h.Hour)
+			} else {
+				if curr.Before(prev) {
+					curr = curr.AddDate(1, 0, 0)
+				}
+				if curr.Sub(prev) != time.Hour {
+					t.Errorf("hourly not consecutive at %d: %q then %q", i, snap.Hourly[i-1].Hour, h.Hour)
+				}
+			}
 		}
 		if len(h.Hour) != len("01-02 15:00") {
 			t.Errorf("hourly[%d].hour = %q, want MM-DD HH:00", i, h.Hour)
