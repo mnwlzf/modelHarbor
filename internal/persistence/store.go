@@ -200,6 +200,19 @@ func (s *Store) migrate(ctx context.Context) error {
 	}); err != nil {
 		return fmt.Errorf("migrate downstream key log-cleanup retention columns: %w", err)
 	}
+	// FR-QQ-009：旧库的 QQ 机器人设置补大模型被动回复列；新表 qqbot_ai_replies /
+	// qqbot_ai_messages 由 schemaV1 的 CREATE TABLE IF NOT EXISTS 建出。
+	if err := ensureColumns(ctx, tx, "qqbot_settings", []columnDef{
+		{"llm_enabled", "INTEGER NOT NULL DEFAULT 0"},
+		{"llm_base_url", "TEXT NOT NULL DEFAULT ''"},
+		{"llm_key_source", "TEXT NOT NULL DEFAULT 'downstream'"},
+		{"llm_downstream_key_id", "INTEGER NOT NULL DEFAULT 0"},
+		{"llm_api_key", "TEXT NOT NULL DEFAULT ''"},
+		{"llm_default_model", "TEXT NOT NULL DEFAULT ''"},
+		{"llm_history_turns", "INTEGER NOT NULL DEFAULT 6"},
+	}); err != nil {
+		return fmt.Errorf("migrate qqbot llm settings columns: %w", err)
+	}
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE billing_pending
 		SET key_id = COALESCE((SELECT r.key_id FROM proxy_requests r WHERE r.id = billing_pending.request_id), 0)

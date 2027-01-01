@@ -6,17 +6,30 @@ import { fileURLToPath } from 'node:url';
 import { ROUTE_KITS } from '../src/app/ui-kit.ts';
 import { FLUSH_ROUTES, isFlushRoute } from '../src/app/page-layout.ts';
 import {
+  buildQqbotLLMModelsInput,
   buildQqbotSettingsInput,
+  isExternalLLMBaseUrl,
+  isHttpBaseUrl,
   isHttpsCallbackUrl,
+  isUsableDownstreamKey,
+  llmBaseUrlHost,
+  mergeQqbotModelOptions,
+  normalizeQqbotLLMKeySource,
   parseQqbotTab,
-  qqbotSettingsHref,
+  platformLLMBaseUrl,
+  QQBOT_LLM_HISTORY_DEFAULT,
+  QQBOT_LLM_HISTORY_MAX,
+  QQBOT_LLM_HISTORY_MIN,
   QQBOT_MESSAGE_MAX,
   QQBOT_TABS,
+  qqbotSettingsDraft,
+  qqbotSettingsHref,
 } from '../src/features/qqbot/qqbot-model.ts';
 
-// FR-QQ-001~008: the QQ bot platform page is a padded antd page with four
-// URL-owned tabs. These static contracts pin the route/nav/API/i18n surface and the
-// pure helpers that keep a blank AppSecret out of the request body.
+// FR-QQ-001~011: the QQ bot platform page is a padded antd page with three
+// operation tabs plus a link to the shared global robot settings. These static
+// contracts pin the route/nav/API/i18n surface and the pure helpers that keep a
+// blank AppSecret / LLM custom key out of the request body.
 const here = dirname(fileURLToPath(import.meta.url));
 const srcRoot = join(resolve(here, '..'), 'src');
 const CJK = /[\u3400-\u4dbf\u4e00-\u9fff]/;
@@ -24,6 +37,7 @@ const CJK = /[\u3400-\u4dbf\u4e00-\u9fff]/;
 const FEATURE_FILES = [
   'features/qqbot/QqbotPage.tsx',
   'features/qqbot/QqbotSettingsTab.tsx',
+  'features/qqbot/QqbotLLMSettings.tsx',
   'features/qqbot/QqbotTargetsTab.tsx',
   'features/qqbot/QqbotEventsTab.tsx',
   'features/qqbot/QqbotDeliveriesTab.tsx',
@@ -44,6 +58,10 @@ const QQ_BOT_ERROR_CODES = [
   'qqbot_send_unknown',
   'qqbot_callback_verification_failed',
   'qqbot_event_not_found',
+  'invalid_qqbot_llm_settings',
+  'qqbot_llm_not_configured',
+  'qqbot_llm_credentials_invalid',
+  'qqbot_llm_upstream_unavailable',
 ];
 
 function source(relative: string): string {
@@ -226,6 +244,188 @@ test('tab parsing accepts the three operation tabs and falls back to targets', (
   assert.equal(qqbotSettingsHref(), '/settings?tab=robot');
 });
 
+test('LLM settings drafts keep both secrets write-only and default the history window', () => {
+  const saved = {
+    enabled: true,
+    appId: '1024',
+    hasAppSecret: true,
+    callbackUrl: '',
+    updatedAt: '2027-01-01T00:00:00Z',
+    llmEnabled: true,
+    llmBaseUrl: 'https://llm.example.com/v1',
+    llmKeySource: 'custom',
+    llmDownstreamKeyId: 7,
+    hasLLMApiKey: true,
+    llmDefaultModel: 'm1',
+    llmHistoryTurns: 4,
+  };
+  assert.deepEqual(qqbotSettingsDraft(saved), {
+    enabled: true,
+    appId: '1024',
+    appSecret: '',
+    callbackUrl: '',
+    llmEnabled: true,
+    llmBaseUrl: 'https://llm.example.com/v1',
+    llmKeySource: 'custom',
+    llmDownstreamKeyId: 7,
+    llmApiKey: '',
+    llmClearApiKey: false,
+    llmDefaultModel: 'm1',
+    llmHistoryTurns: 4,
+  });
+  assert.equal(QQBOT_LLM_HISTORY_DEFAULT, 6);
+  assert.equal(QQBOT_LLM_HISTORY_MIN, 1);
+  assert.equal(QQBOT_LLM_HISTORY_MAX, 20);
+  assert.equal(qqbotSettingsDraft({ ...saved, llmHistoryTurns: 0 }).llmHistoryTurns, 6);
+  assert.equal(qqbotSettingsDraft({ ...saved, llmHistoryTurns: 21 }).llmHistoryTurns, 6);
+  assert.equal(qqbotSettingsDraft({ ...saved, llmHistoryTurns: 1 }).llmHistoryTurns, 1);
+  assert.equal(qqbotSettingsDraft({ ...saved, llmHistoryTurns: 20 }).llmHistoryTurns, 20);
+  assert.equal(qqbotSettingsDraft({ ...saved, llmKeySource: 'mystery' }).llmKeySource, 'downstream');
+  assert.equal(qqbotSettingsDraft({ ...saved, llmDownstreamKeyId: 0 }).llmDownstreamKeyId, undefined);
+  assert.equal(normalizeQqbotLLMKeySource('custom'), 'custom');
+  assert.equal(normalizeQqbotLLMKeySource('downstream'), 'downstream');
+  assert.equal(normalizeQqbotLLMKeySource('mystery'), 'downstream');
+  assert.equal(normalizeQqbotLLMKeySource(null), 'downstream');
+
+  const draft = qqbotSettingsDraft(saved);
+  const input = buildQqbotSettingsInput({
+    ...draft,
+    llmBaseUrl: '  https://llm.example.com/v1  ',
+    llmDefaultModel: '  m1  ',
+    llmApiKey: '  sk-custom  ',
+    llmKeySource: 'custom',
+    llmDownstreamKeyId: 7,
+    llmHistoryTurns: 4,
+  });
+  assert.deepEqual(input, {
+    enabled: true,
+    appId: '1024',
+    callbackUrl: '',
+    llmEnabled: true,
+    llmBaseUrl: 'https://llm.example.com/v1',
+    llmKeySource: 'custom',
+    llmDownstreamKeyId: 7,
+    llmDefaultModel: 'm1',
+    llmHistoryTurns: 4,
+    llmApiKey: 'sk-custom',
+  });
+
+  const kept = buildQqbotSettingsInput({ ...draft, llmApiKey: '   ' });
+  assert.equal('llmApiKey' in kept, false, 'a blank LLM key must not overwrite the saved key');
+  const clearedKey = buildQqbotSettingsInput({
+    ...draft,
+    llmApiKey: 'sk-ignored',
+    llmClearApiKey: true,
+  });
+  assert.equal(
+    clearedKey.llmApiKey,
+    '',
+    'an explicit clear sends the empty string so the server removes the saved key',
+  );
+  const cleared = buildQqbotSettingsInput({
+    ...draft,
+    llmKeySource: 'downstream',
+    llmDownstreamKeyId: undefined,
+  });
+  assert.equal(cleared.llmDownstreamKeyId, 0, 'clearing the selector resets the saved key id');
+  assert.equal(cleared.llmKeySource, 'downstream');
+
+  const botOnly = buildQqbotSettingsInput({
+    enabled: false,
+    appId: ' 42 ',
+    appSecret: '',
+    callbackUrl: '',
+  });
+  assert.deepEqual(botOnly, { enabled: false, appId: '42', callbackUrl: '' });
+});
+
+test('model discovery sends the LLM draft and omits blank secrets and empty URLs', () => {
+  assert.deepEqual(buildQqbotLLMModelsInput({}), { keySource: 'downstream' });
+  assert.deepEqual(
+    buildQqbotLLMModelsInput({
+      baseUrl: '  https://llm.example.com/v1  ',
+      keySource: 'custom',
+      apiKey: '  sk-draft  ',
+    }),
+    {
+      keySource: 'custom',
+      baseUrl: 'https://llm.example.com/v1',
+      apiKey: 'sk-draft',
+    },
+  );
+  const downstream = buildQqbotLLMModelsInput({
+    baseUrl: '   ',
+    keySource: 'downstream',
+    downstreamKeyId: 12,
+    apiKey: '   ',
+  });
+  assert.deepEqual(downstream, { keySource: 'downstream', downstreamKeyId: 12 });
+  assert.equal('apiKey' in downstream, false);
+  assert.equal('baseUrl' in downstream, false, 'a blank base URL falls back to the saved one');
+  assert.equal('downstreamKeyId' in buildQqbotLLMModelsInput({ downstreamKeyId: 0 }), false);
+  assert.equal('apiKey' in buildQqbotLLMModelsInput({ keySource: 'custom', apiKey: '  ' }), false);
+});
+
+test('the platform base URL, HTTP validation, model options and key usability stay deterministic', () => {
+  assert.equal(platformLLMBaseUrl('http://127.0.0.1:53741'), 'http://127.0.0.1:53741/v1');
+  assert.equal(platformLLMBaseUrl('https://console.example.com/'), 'https://console.example.com/v1');
+  assert.equal(platformLLMBaseUrl('  https://console.example.com//  '), 'https://console.example.com/v1');
+
+  assert.equal(isHttpBaseUrl(''), true, 'a blank base URL is allowed while LLM replies are off');
+  assert.equal(isHttpBaseUrl('   '), true);
+  assert.equal(isHttpBaseUrl('https://api.example.com/v1'), true);
+  assert.equal(isHttpBaseUrl('  http://127.0.0.1:8080/v1  '), true);
+  assert.equal(isHttpBaseUrl('http://localhost:8080'), true);
+  assert.equal(isHttpBaseUrl('ftp://api.example.com/v1'), false);
+  assert.equal(isHttpBaseUrl('javascript:alert(1)'), false);
+  assert.equal(isHttpBaseUrl('https://'), false);
+  assert.equal(isHttpBaseUrl('/v1'), false);
+  assert.equal(isHttpBaseUrl('api.example.com/v1'), false);
+  // Same guards as the server normalize: no userinfo, query, fragment, whitespace,
+  // control characters, malformed escapes or over-long URLs.
+  assert.equal(isHttpBaseUrl('https://user:pass@api.example.com/v1'), false);
+  assert.equal(isHttpBaseUrl('https://user@api.example.com/v1'), false);
+  assert.equal(isHttpBaseUrl('https://@api.example.com/v1'), false);
+  assert.equal(isHttpBaseUrl('https://api.example.com/v1?key=1'), false);
+  assert.equal(isHttpBaseUrl('https://api.example.com/v1?'), false);
+  assert.equal(isHttpBaseUrl('https://api.example.com/v1#frag'), false);
+  assert.equal(isHttpBaseUrl('https://api.example.com/v1#'), false);
+  assert.equal(isHttpBaseUrl('https://api.example.com/a b'), false);
+  assert.equal(isHttpBaseUrl('https://api.example.com/v1\n'), false);
+  assert.equal(isHttpBaseUrl('\thttps://api.example.com/v1'), false);
+  assert.equal(isHttpBaseUrl('https://api.example.com/%zz'), false);
+  assert.equal(isHttpBaseUrl('https://api.example.com/%FF'), true);
+  assert.equal(isHttpBaseUrl(`https://api.example.com/${'a'.repeat(600)}`), false);
+  assert.equal(isHttpBaseUrl(`https://api.example.com/${'a'.repeat(400)}`), true);
+
+  assert.equal(llmBaseUrlHost('  https://api.example.com:8443/v1  '), 'api.example.com:8443');
+  assert.equal(llmBaseUrlHost('http://127.0.0.1:53741/v1'), '127.0.0.1:53741');
+  assert.equal(llmBaseUrlHost(''), null);
+  assert.equal(llmBaseUrlHost('not a url'), null);
+  assert.equal(isExternalLLMBaseUrl('http://127.0.0.1:53741/v1', '127.0.0.1:53741'), false);
+  assert.equal(isExternalLLMBaseUrl('https://api.example.com/v1', '127.0.0.1:53741'), true);
+  assert.equal(isExternalLLMBaseUrl('', '127.0.0.1:53741'), false);
+  assert.equal(isExternalLLMBaseUrl('not a url', '127.0.0.1:53741'), false);
+
+  assert.deepEqual(mergeQqbotModelOptions(['m2', ' m1 ', 'm2', ''], 'm1'), ['m1', 'm2']);
+  assert.deepEqual(mergeQqbotModelOptions([], 'saved-model'), ['saved-model']);
+  assert.deepEqual(mergeQqbotModelOptions([], ''), []);
+  assert.deepEqual(mergeQqbotModelOptions(['m1'], null), ['m1']);
+
+  const now = Date.parse('2027-01-01T00:00:00Z');
+  assert.equal(isUsableDownstreamKey({ enabled: true, revoked: false }, now), true);
+  assert.equal(isUsableDownstreamKey({ enabled: false, revoked: false }, now), false);
+  assert.equal(isUsableDownstreamKey({ enabled: true, revoked: true }, now), false);
+  assert.equal(
+    isUsableDownstreamKey({ enabled: true, revoked: false, expiresAt: '2026-12-31T23:59:59Z' }, now),
+    false,
+  );
+  assert.equal(
+    isUsableDownstreamKey({ enabled: true, revoked: false, expiresAt: '2027-01-02T00:00:00Z' }, now),
+    true,
+  );
+});
+
 test('the page owns three URL-backed tabs and links credentials to global settings', () => {
   const page = source('features/qqbot/QqbotPage.tsx');
   for (const token of [
@@ -291,6 +491,115 @@ test('the settings tab handles write-only credentials, callback status and verif
   ]) {
     assert.ok(settings.includes(token), `QqbotSettingsTab missing ${token}`);
   }
+});
+
+test('the settings tab embeds the LLM section and saves it with the bot settings', () => {
+  const settings = source('features/qqbot/QqbotSettingsTab.tsx');
+  for (const token of [
+    "import { QqbotLLMSettings } from './QqbotLLMSettings';",
+    '<QqbotLLMSettings form={form} settings={settings} />',
+    'form.setFieldsValue(qqbotSettingsDraft(settings))',
+    'form.setFieldsValue(qqbotSettingsDraft(data))',
+    'queryClient.setQueryData([\'qqbot\', \'settings\'], data)',
+    'QQBOT_LLM_HISTORY_DEFAULT',
+    "llmKeySource: 'downstream'",
+    'llmHistoryTurns: QQBOT_LLM_HISTORY_DEFAULT',
+    "llmEnabled: false",
+    "llmApiKey: ''",
+    'llmClearApiKey: false',
+    'llm.hasApiKey',
+    'llm.hasApiKeyYes',
+    'llm.hasApiKeyNo',
+    'hasLLMApiKey',
+  ]) {
+    assert.ok(settings.includes(token), `QqbotSettingsTab missing ${token}`);
+  }
+  // The LLM section lives inside the same Form and before the shared save button.
+  assert.ok(
+    settings.indexOf('<QqbotLLMSettings') < settings.indexOf("t('common:action.save')"),
+    'the LLM section must be inside the settings form before the save button',
+  );
+});
+
+test('the LLM section exposes every field, key source, model discovery and write-only handling', () => {
+  const llm = source('features/qqbot/QqbotLLMSettings.tsx');
+  for (const token of [
+    'Form.useWatch',
+    'api.listKeys',
+    "queryKey: ['keys', 'list']",
+    'api.qqbotLLMModels(input)',
+    'buildQqbotLLMModelsInput',
+    'apiKey: values.llmApiKey',
+    'Input.Password',
+    '<Checkbox',
+    'InputNumber',
+    'Radio.Group',
+    '<Switch',
+    '<Select',
+    '<Alert',
+    'errorText(error)',
+    'errorText(keysQuery.error)',
+    'name="llmEnabled"',
+    'name="llmBaseUrl"',
+    'name="llmKeySource"',
+    'name="llmDownstreamKeyId"',
+    'name="llmApiKey"',
+    'name="llmClearApiKey"',
+    'name="llmDefaultModel"',
+    'name="llmHistoryTurns"',
+    'settings.hasLLMApiKey',
+    'llm.apiKeySavedPlaceholder',
+    'llm.apiKeyPlaceholder',
+    'llm.apiKeyRequired',
+    'llm.clearApiKey',
+    'llm.clearApiKeyHelp',
+    'llm.clearApiKeyDisabledHelp',
+    'disabled={clearApiKey}',
+    'llm.downstreamKeyRequired',
+    'llm.defaultModelRequired',
+    'llm.baseUrlRequired',
+    'llm.baseUrlInvalid',
+    'llm.historyTurnsRequired',
+    'llm.fetchModels',
+    'llm.modelsLoaded',
+    'llm.modelsEmpty',
+    'llm.modelsFailed',
+    'llm.fillPlatform',
+    'llm.downstreamKeyFallback',
+    'llm.downstreamKeyUnavailable',
+    'llm.downstreamKeyMissing',
+    'llm.downstreamKeysFailed',
+    'normalizeQqbotLLMKeySource',
+    'isExternalLLMBaseUrl',
+    'isUsableDownstreamKey',
+    'mergeQqbotModelOptions',
+    'platformLLMBaseUrl(window.location.origin)',
+    'window.location.origin',
+    'window.location.host',
+    "keySource === 'downstream' && isExternalLLMBaseUrl(baseUrl, window.location.host)",
+    "llmBaseUrlHost(baseUrl) ?? ''",
+    'llm.externalBaseUrlTitle',
+    'llm.externalBaseUrlDescription',
+    'min={QQBOT_LLM_HISTORY_MIN}',
+    'max={QQBOT_LLM_HISTORY_MAX}',
+    'precision={0}',
+    'QQBOT_LLM_HISTORY_DEFAULT',
+    'setModelsResult(null)',
+    'onClick={runFetchModels}',
+    'onClick={fillPlatformBaseUrl}',
+  ]) {
+    assert.ok(llm.includes(token), `QqbotLLMSettings missing ${token}`);
+  }
+
+  const form = source('features/qqbot/QqbotSettingsTab.tsx');
+  assert.ok(
+    form.indexOf('<QqbotLLMSettings') < form.indexOf("t('common:action.save')"),
+    'the LLM section sits inside the shared settings form',
+  );
+  assert.ok(
+    form.includes("llmDownstreamKeyId: undefined"),
+    'the form starts without a selected downstream key',
+  );
 });
 
 test('the targets tab supports create, edit, delete confirmation, copy and manual send outcomes', () => {
@@ -384,6 +693,8 @@ test('the API client exposes every locked QQ bot admin endpoint with the right v
     'qqbotSettings: () => get<QQBotSettings>(`${ADMIN}/qqbot/settings`)',
     'put<QQBotSettings>(`${ADMIN}/qqbot/settings`, input)',
     'verifyQqbot: () => post<QQBotVerifyResult>(`${ADMIN}/qqbot/verify`)',
+    'qqbotLLMModels: (input: QQBotLLMModelsInput) =>',
+    'post<QQBotLLMModelsResponse>(`${ADMIN}/qqbot/llm/models`, input)',
     'qqbotTargets: () => get<QQBotTargetListResponse>(`${ADMIN}/qqbot/targets`)',
     'post<{ target: QQBotTarget }>(`${ADMIN}/qqbot/targets`, input)',
     'patch<{ target: QQBotTarget }>(`${ADMIN}/qqbot/targets/${id}`, input)',
@@ -402,6 +713,9 @@ test('the API client exposes every locked QQ bot admin endpoint with the right v
   const types = source('api/types.ts');
   for (const token of [
     'export interface QQBotOverview',
+    'export type QQBotLLMKeySource',
+    'export interface QQBotLLMModelsInput',
+    'export interface QQBotLLMModelsResponse',
     'export interface QQBotSettings {',
     'export interface QQBotSettingsInput',
     'export interface QQBotTarget {',
@@ -415,6 +729,17 @@ test('the API client exposes every locked QQ bot admin endpoint with the right v
     'upstreamCode?: string',
     'payload?: unknown',
     'status: \'sent\' | \'failed\' | \'unknown\'',
+    'llmEnabled: boolean',
+    'llmBaseUrl: string',
+    'llmKeySource: QQBotLLMKeySource',
+    'llmDownstreamKeyId: number',
+    'hasLLMApiKey: boolean',
+    'llmDefaultModel: string',
+    'llmHistoryTurns: number',
+    'llmApiKey?: string',
+    'llmHistoryTurns?: number',
+    'models: string[]',
+    'total: number',
   ]) {
     assert.ok(types.includes(token), `api/types.ts missing ${token}`);
   }
@@ -424,4 +749,13 @@ test('the API client exposes every locked QQ bot admin endpoint with the right v
     types.indexOf('export interface QQBotSettingsInput'),
   );
   assert.equal(settingsBlock.includes('appSecret'), false, 'QQBotSettings must not return appSecret');
+  assert.equal(
+    settingsBlock.includes('llmApiKey'),
+    false,
+    'QQBotSettings must not return the custom LLM key; only hasLLMApiKey',
+  );
+  assert.ok(
+    settingsBlock.includes('hasLLMApiKey: boolean'),
+    'QQBotSettings reports only whether a custom LLM key is saved',
+  );
 });

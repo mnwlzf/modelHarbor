@@ -1,6 +1,7 @@
 // FR-QQ-001~008: QQ official bot platform capability page.
-// This page only exposes credentials, callback information, targets, inbound events and
-// delivery records. Balance-alert rules, lotteries and group administration are out of scope.
+// This page exposes credentials, callback information, targets, inbound events, delivery
+// records and passive LLM reply settings. Balance-alert rules, lotteries and group
+// administration are out of scope.
 
 import type { ReactNode } from 'react';
 import { Alert, Button, Flex, Tabs, Tooltip } from 'antd';

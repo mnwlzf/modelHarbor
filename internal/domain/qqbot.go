@@ -16,6 +16,30 @@ const (
 	QQBotDeliveryUnknown = "unknown"
 
 	QQBotDeliveryKindManual = "manual"
+	// FR-QQ-011：被动 AI 回复与失败固定提示各自留一条发送记录。
+	QQBotDeliveryKindAIReply    = "ai_reply"
+	QQBotDeliveryKindAIFallback = "ai_fallback"
+
+	// FR-QQ-009：大模型设置。Base URL 指向 OpenAI 兼容的 API 根地址；
+	// 路径为空时运行期按 /v1 处理。
+	QQBotLLMKeySourceDownstream = "downstream"
+	QQBotLLMKeySourceCustom     = "custom"
+	QQBotLLMHistoryDefault      = 6
+	QQBotLLMHistoryMin          = 1
+	QQBotLLMHistoryMax          = 20
+	QQBotLLMMaxBaseURLRunes     = 512
+	QQBotLLMMaxModelRunes       = 256
+	QQBotLLMMaxAPIKeyRunes      = 512
+	QQBotLLMMaxHistoryChars     = 24000
+	QQBotLLMFallbackMessage     = "AI 暂时不可用，请稍后再试。"
+	QQBotLLMSystemPrompt        = "You are a helpful assistant chatting with users on QQ. Reply in the same language as the user's latest message. Keep replies concise and suitable for a chat message."
+
+	// FR-QQ-011：回复任务状态；unknown 不自动重放。
+	QQBotAIReplyPending = "pending"
+	QQBotAIReplySending = "sending"
+	QQBotAIReplySent    = "sent"
+	QQBotAIReplyFailed  = "failed"
+	QQBotAIReplyUnknown = "unknown"
 
 	QQBotMaxAppIDRunes       = 128
 	QQBotMaxAppSecretRunes   = 256
@@ -45,6 +69,13 @@ const (
 	CodeQQBotSendUnknown              = "qqbot_send_unknown"
 	CodeQQBotCallbackVerificationFail = "qqbot_callback_verification_failed"
 	CodeQQBotEventNotFound            = "qqbot_event_not_found"
+	// FR-QQ-009/010/011：大模型配置、模型发现与被动回复。
+	CodeInvalidQQBotLLMSettings     = "invalid_qqbot_llm_settings"
+	CodeQQBotLLMNotConfigured       = "qqbot_llm_not_configured"
+	CodeQQBotLLMCredentialsInvalid  = "qqbot_llm_credentials_invalid"
+	CodeQQBotLLMUpstreamUnavailable = "qqbot_llm_upstream_unavailable"
+	CodeQQBotLLMReplyFailed         = "qqbot_llm_reply_failed"
+	CodeQQBotLLMDisabled            = "qqbot_llm_disabled"
 )
 
 // QQBotSettings 是管理 API 返回的机器人设置；AppSecret 只写不回显。
@@ -54,6 +85,15 @@ type QQBotSettings struct {
 	HasAppSecret bool   `json:"hasAppSecret"`
 	CallbackURL  string `json:"callbackUrl"`
 	UpdatedAt    string `json:"updatedAt,omitempty"`
+
+	// FR-QQ-009：LLM 被动回复设置；自定义 Key 只以 hasLLMApiKey 表示是否已保存。
+	LLMEnabled         bool   `json:"llmEnabled"`
+	LLMBaseURL         string `json:"llmBaseUrl"`
+	LLMKeySource       string `json:"llmKeySource"`
+	LLMDownstreamKeyID int64  `json:"llmDownstreamKeyId"`
+	HasLLMApiKey       bool   `json:"hasLLMApiKey"`
+	LLMDefaultModel    string `json:"llmDefaultModel"`
+	LLMHistoryTurns    int    `json:"llmHistoryTurns"`
 }
 
 // QQBotCredentials 是服务端内部使用的完整凭证；不得进入 API 响应或日志。
@@ -62,6 +102,49 @@ type QQBotCredentials struct {
 	AppID       string
 	AppSecret   string
 	CallbackURL string
+
+	// FR-QQ-009：内部使用的 LLM 配置；自定义 Key 明文由持久层按需单独解密，不放在这里。
+	LLMEnabled         bool
+	LLMBaseURL         string
+	LLMKeySource       string
+	LLMDownstreamKeyID int64
+	LLMDefaultModel    string
+	LLMHistoryTurns    int
+}
+
+// QQBotLLMModelsInput 是模型发现的可选草稿；省略字段时使用已保存设置。
+type QQBotLLMModelsInput struct {
+	BaseURL         *string `json:"baseUrl"`
+	KeySource       *string `json:"keySource"`
+	DownstreamKeyID *int64  `json:"downstreamKeyId"`
+	APIKey          *string `json:"apiKey"`
+}
+
+// QQBotAIReply 是一次被动 AI 回复任务；状态与 QQ 发送记录分开，用于崩溃恢复与去重。
+type QQBotAIReply struct {
+	ID               int64  `json:"id"`
+	EventID          string `json:"eventId"`
+	TargetType       string `json:"targetType"`
+	OpenID           string `json:"openid"`
+	InboundMessageID string `json:"inboundMessageId"`
+	Content          string `json:"content"`
+	Status           string `json:"status"`
+	ErrorCode        string `json:"errorCode,omitempty"`
+	ErrorMessage     string `json:"errorMessage,omitempty"`
+	FallbackUsed     bool   `json:"fallbackUsed"`
+	CreatedAt        string `json:"createdAt"`
+	SentAt           string `json:"sentAt,omitempty"`
+	DurationMS       int64  `json:"durationMs"`
+}
+
+// QQBotAIMessage 是某个 QQ 目标的一段对话历史；只保存正常回复成功送达的轮次。
+type QQBotAIMessage struct {
+	ID         int64  `json:"id"`
+	TargetType string `json:"targetType"`
+	OpenID     string `json:"openid"`
+	Role       string `json:"role"`
+	Content    string `json:"content"`
+	CreatedAt  string `json:"createdAt"`
 }
 
 // QQBotTarget 是单聊用户或群聊目标；openid 为官方应用维度标识。

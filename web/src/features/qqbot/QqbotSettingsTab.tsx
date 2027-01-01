@@ -1,4 +1,5 @@
 // FR-QQ-001/002: QQ bot credentials, write-only AppSecret, callback display and verify.
+// FR-QQ-009: the same form carries the LLM passive-reply section and saves both together.
 
 import { useEffect, useState, type ReactNode } from 'react';
 import {
@@ -26,8 +27,11 @@ import { DASH, formatDateTime } from '@/lib/format';
 import {
   buildQqbotSettingsInput,
   isHttpsCallbackUrl,
+  QQBOT_LLM_HISTORY_DEFAULT,
+  qqbotSettingsDraft,
   type QqbotSettingsDraft,
 } from './qqbot-model';
+import { QqbotLLMSettings } from './QqbotLLMSettings';
 
 type VerifyState =
   | { kind: 'success'; expiresIn: number }
@@ -61,12 +65,7 @@ export function QqbotSettingsTab({
 
   useEffect(() => {
     if (!settings) return;
-    form.setFieldsValue({
-      enabled: settings.enabled,
-      appId: settings.appId,
-      appSecret: '',
-      callbackUrl: settings.callbackUrl,
-    });
+    form.setFieldsValue(qqbotSettingsDraft(settings));
   }, [form, settings]);
 
   const save = useMutation({
@@ -74,12 +73,7 @@ export function QqbotSettingsTab({
     onSuccess: (data) => {
       setSaveError(null);
       queryClient.setQueryData(['qqbot', 'settings'], data);
-      form.setFieldsValue({
-        enabled: data.enabled,
-        appId: data.appId,
-        appSecret: '',
-        callbackUrl: data.callbackUrl,
-      });
+      form.setFieldsValue(qqbotSettingsDraft(data));
       void message.success(t('settings.saveSuccess'));
       void queryClient.invalidateQueries({ queryKey: ['qqbot', 'settings'] });
       void queryClient.invalidateQueries({ queryKey: ['qqbot', 'overview'] });
@@ -176,7 +170,20 @@ export function QqbotSettingsTab({
         layout="vertical"
         onFinish={submit}
         disabled={pending}
-        initialValues={{ enabled: false, appId: '', appSecret: '', callbackUrl: '' }}
+        initialValues={{
+          enabled: false,
+          appId: '',
+          appSecret: '',
+          callbackUrl: '',
+          llmEnabled: false,
+          llmBaseUrl: '',
+          llmKeySource: 'downstream',
+          llmDownstreamKeyId: undefined,
+          llmApiKey: '',
+          llmClearApiKey: false,
+          llmDefaultModel: '',
+          llmHistoryTurns: QQBOT_LLM_HISTORY_DEFAULT,
+        }}
       >
         <Form.Item name="enabled" label={t('settings.enabled')} valuePropName="checked" extra={t('settings.enabledHelp')}>
           <Switch />
@@ -209,6 +216,7 @@ export function QqbotSettingsTab({
         >
           <Input placeholder={t('settings.callbackUrlPlaceholder')} autoComplete="off" />
         </Form.Item>
+        <QqbotLLMSettings form={form} settings={settings} />
         {saveError ? (
           <Alert
             className="mb-4"
@@ -273,6 +281,15 @@ export function QqbotSettingsTab({
             key: 'updatedAt',
             label: t('settings.updatedAt'),
             children: formatDateTime(settings.updatedAt, locale, timeZone),
+          },
+          {
+            key: 'hasLLMApiKey',
+            label: t('llm.hasApiKey'),
+            children: (
+              <Tag color={settings.hasLLMApiKey ? 'success' : 'default'}>
+                {t(settings.hasLLMApiKey ? 'llm.hasApiKeyYes' : 'llm.hasApiKeyNo')}
+              </Tag>
+            ),
           },
         ]}
       />

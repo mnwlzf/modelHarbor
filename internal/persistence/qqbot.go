@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"modelharbor/internal/domain"
@@ -17,12 +18,19 @@ import (
 // GetQQBotSettings 读取设置（不回显 AppSecret）；未保存过时返回关闭状态。
 func (s *Store) GetQQBotSettings(ctx context.Context) (domain.QQBotSettings, error) {
 	var out domain.QQBotSettings
-	var enabled int
-	var secret string
+	var enabled, llmEnabled, llmHistory int
+	var secret, llmKey string
 	err := s.db.QueryRowContext(ctx, `
-		SELECT enabled, app_id, app_secret, callback_url, updated_at
-		FROM qqbot_settings WHERE id=1`).Scan(&enabled, &out.AppID, &secret, &out.CallbackURL, &out.UpdatedAt)
+		SELECT enabled, app_id, app_secret, callback_url, updated_at,
+		       llm_enabled, llm_base_url, llm_key_source, llm_downstream_key_id,
+		       llm_api_key, llm_default_model, llm_history_turns
+		FROM qqbot_settings WHERE id=1`).Scan(
+		&enabled, &out.AppID, &secret, &out.CallbackURL, &out.UpdatedAt,
+		&llmEnabled, &out.LLMBaseURL, &out.LLMKeySource, &out.LLMDownstreamKeyID,
+		&llmKey, &out.LLMDefaultModel, &llmHistory)
 	if errors.Is(err, sql.ErrNoRows) {
+		out.LLMKeySource = domain.QQBotLLMKeySourceDownstream
+		out.LLMHistoryTurns = domain.QQBotLLMHistoryDefault
 		return out, nil
 	}
 	if err != nil {
@@ -30,24 +38,48 @@ func (s *Store) GetQQBotSettings(ctx context.Context) (domain.QQBotSettings, err
 	}
 	out.Enabled = intBool(enabled)
 	out.HasAppSecret = secret != ""
+	out.LLMEnabled = intBool(llmEnabled)
+	out.HasLLMApiKey = llmKey != ""
+	if out.LLMKeySource == "" {
+		out.LLMKeySource = domain.QQBotLLMKeySourceDownstream
+	}
+	out.LLMHistoryTurns = llmHistory
+	if out.LLMHistoryTurns == 0 {
+		out.LLMHistoryTurns = domain.QQBotLLMHistoryDefault
+	}
 	return out, nil
 }
 
 // GetQQBotCredentials 读取内部凭证（含解密后的 AppSecret）；调用方不得写日志或返回前端。
 func (s *Store) GetQQBotCredentials(ctx context.Context) (domain.QQBotCredentials, error) {
 	var out domain.QQBotCredentials
-	var enabled int
+	var enabled, llmEnabled, llmHistory int
 	var secretCipher string
 	err := s.db.QueryRowContext(ctx, `
-		SELECT enabled, app_id, app_secret, callback_url
-		FROM qqbot_settings WHERE id=1`).Scan(&enabled, &out.AppID, &secretCipher, &out.CallbackURL)
+		SELECT enabled, app_id, app_secret, callback_url,
+		       llm_enabled, llm_base_url, llm_key_source, llm_downstream_key_id,
+		       llm_default_model, llm_history_turns
+		FROM qqbot_settings WHERE id=1`).Scan(
+		&enabled, &out.AppID, &secretCipher, &out.CallbackURL,
+		&llmEnabled, &out.LLMBaseURL, &out.LLMKeySource, &out.LLMDownstreamKeyID,
+		&out.LLMDefaultModel, &llmHistory)
 	if errors.Is(err, sql.ErrNoRows) {
+		out.LLMKeySource = domain.QQBotLLMKeySourceDownstream
+		out.LLMHistoryTurns = domain.QQBotLLMHistoryDefault
 		return out, nil
 	}
 	if err != nil {
 		return out, wrap("get qqbot credentials", err)
 	}
 	out.Enabled = intBool(enabled)
+	out.LLMEnabled = intBool(llmEnabled)
+	out.LLMHistoryTurns = llmHistory
+	if out.LLMKeySource == "" {
+		out.LLMKeySource = domain.QQBotLLMKeySourceDownstream
+	}
+	if out.LLMHistoryTurns == 0 {
+		out.LLMHistoryTurns = domain.QQBotLLMHistoryDefault
+	}
 	if secretCipher != "" {
 		secret, err := s.decrypt(secretCipher)
 		if err != nil {
@@ -58,31 +90,87 @@ func (s *Store) GetQQBotCredentials(ctx context.Context) (domain.QQBotCredential
 	return out, nil
 }
 
+// GetQQBotLLMApiKey 按需读取并解密自定义 LLM Key；缺失/未保存返回 ErrSecretUnavailable。
+// 与 GetQQBotCredentials 分开，避免自定义 Key 损坏影响 QQ 回调或主动消息。
+func (s *Store) GetQQBotLLMApiKey(ctx context.Context) (string, error) {
+	var cipher sql.NullString
+	err := s.db.QueryRowContext(ctx, `SELECT llm_api_key FROM qqbot_settings WHERE id=1`).Scan(&cipher)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrSecretUnavailable
+	}
+	if err != nil {
+		return "", wrap("get qqbot llm api key", err)
+	}
+	if !cipher.Valid || cipher.String == "" {
+		return "", ErrSecretUnavailable
+	}
+	plain, err := s.decrypt(cipher.String)
+	if err != nil {
+		return "", fmt.Errorf("decrypt qqbot llm api key: %w", err)
+	}
+	return plain, nil
+}
+
 // PutQQBotSettings 保存设置；appSecret 为 nil 时保留已有密文，非 nil 时更新（空串表示清除）。
 func (s *Store) PutQQBotSettings(ctx context.Context, in domain.QQBotSettings, appSecret *string) (domain.QQBotSettings, error) {
-	var secretCipher string
+	return s.PutQQBotSettingsWithLLM(ctx, in, appSecret, nil)
+}
+
+// PutQQBotSettingsWithLLM 保存 QQ 机器人设置与可选的 LLM 自定义 Key。
+// appSecret/llmAPIKey 为 nil 时保留已有密文；非 nil 时空串表示清除。
+func (s *Store) PutQQBotSettingsWithLLM(ctx context.Context, in domain.QQBotSettings, appSecret, llmAPIKey *string) (domain.QQBotSettings, error) {
+	var secretCipher, llmKeyCipher string
 	if appSecret != nil {
 		sealed, err := s.encrypt(*appSecret)
 		if err != nil {
 			return domain.QQBotSettings{}, fmt.Errorf("encrypt qqbot app secret: %w", err)
 		}
 		secretCipher = sealed
-	} else {
-		var current string
-		err := s.db.QueryRowContext(ctx, `SELECT app_secret FROM qqbot_settings WHERE id=1`).Scan(&current)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return domain.QQBotSettings{}, wrap("read qqbot app secret", err)
+	}
+	if llmAPIKey != nil {
+		sealed, err := s.encrypt(*llmAPIKey)
+		if err != nil {
+			return domain.QQBotSettings{}, fmt.Errorf("encrypt qqbot llm api key: %w", err)
 		}
-		secretCipher = current
+		llmKeyCipher = sealed
+	}
+	if appSecret == nil || llmAPIKey == nil {
+		var currentSecret, currentLLMKey string
+		err := s.db.QueryRowContext(ctx, `SELECT app_secret, llm_api_key FROM qqbot_settings WHERE id=1`).Scan(&currentSecret, &currentLLMKey)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return domain.QQBotSettings{}, wrap("read qqbot secrets", err)
+		}
+		if appSecret == nil {
+			secretCipher = currentSecret
+		}
+		if llmAPIKey == nil {
+			llmKeyCipher = currentLLMKey
+		}
 	}
 	now := nowString()
+	keySource := in.LLMKeySource
+	if keySource == "" {
+		keySource = domain.QQBotLLMKeySourceDownstream
+	}
+	historyTurns := in.LLMHistoryTurns
+	if historyTurns == 0 {
+		historyTurns = domain.QQBotLLMHistoryDefault
+	}
 	if _, err := s.db.ExecContext(ctx, `
-		INSERT INTO qqbot_settings(id, enabled, app_id, app_secret, callback_url, updated_at)
-		VALUES(1, ?, ?, ?, ?, ?)
+		INSERT INTO qqbot_settings(id, enabled, app_id, app_secret, callback_url, updated_at,
+			llm_enabled, llm_base_url, llm_key_source, llm_downstream_key_id, llm_api_key,
+			llm_default_model, llm_history_turns)
+		VALUES(1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			enabled=excluded.enabled, app_id=excluded.app_id, app_secret=excluded.app_secret,
-			callback_url=excluded.callback_url, updated_at=excluded.updated_at`,
-		boolInt(in.Enabled), in.AppID, secretCipher, in.CallbackURL, now); err != nil {
+			callback_url=excluded.callback_url, updated_at=excluded.updated_at,
+			llm_enabled=excluded.llm_enabled, llm_base_url=excluded.llm_base_url,
+			llm_key_source=excluded.llm_key_source, llm_downstream_key_id=excluded.llm_downstream_key_id,
+			llm_api_key=excluded.llm_api_key, llm_default_model=excluded.llm_default_model,
+			llm_history_turns=excluded.llm_history_turns`,
+		boolInt(in.Enabled), in.AppID, secretCipher, in.CallbackURL, now,
+		boolInt(in.LLMEnabled), in.LLMBaseURL, keySource, in.LLMDownstreamKeyID, llmKeyCipher,
+		in.LLMDefaultModel, historyTurns); err != nil {
 		return domain.QQBotSettings{}, wrap("put qqbot settings", err)
 	}
 	return s.GetQQBotSettings(ctx)
@@ -134,6 +222,18 @@ func (s *Store) GetQQBotTarget(ctx context.Context, id int64) (domain.QQBotTarge
 	return out, nil
 }
 
+// GetQQBotTargetByTypeOpenID 按 (type, openid) 读取目标；用于被动回复前确认目标仍存在。
+func (s *Store) GetQQBotTargetByTypeOpenID(ctx context.Context, targetType, openID string) (domain.QQBotTarget, error) {
+	row := s.db.QueryRowContext(ctx, `
+		SELECT id, type, openid, name, enabled, source, last_event_at, created_at, updated_at
+		FROM qqbot_targets WHERE type=? AND openid=?`, targetType, openID)
+	out, err := scanQQBotTarget(row)
+	if err != nil {
+		return out, wrap("get qqbot target by openid", err)
+	}
+	return out, nil
+}
+
 // CreateQQBotTarget 创建手动目标；同 (type, openid) 重复返回 ErrDuplicate。
 func (s *Store) CreateQQBotTarget(ctx context.Context, in domain.QQBotTarget) (domain.QQBotTarget, error) {
 	if in.Source == "" {
@@ -171,14 +271,38 @@ func (s *Store) UpdateQQBotTarget(ctx context.Context, id int64, name string, en
 	return s.GetQQBotTarget(ctx, id)
 }
 
-// DeleteQQBotTarget 删除目标；发送记录不设外键，历史保留。
+// DeleteQQBotTarget 删除目标及其 AI 对话历史；发送记录与回复任务不设外键，历史保留。
 func (s *Store) DeleteQQBotTarget(ctx context.Context, id int64) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM qqbot_targets WHERE id=?`, id)
-	return execAffected(res, err)
+	target, err := s.GetQQBotTarget(ctx, id)
+	if err != nil {
+		return err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return wrap("begin delete qqbot target", err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM qqbot_ai_messages WHERE target_type=? AND openid=?`, target.Type, target.OpenID); err != nil {
+		return wrap("delete qqbot ai messages", err)
+	}
+	res, err := tx.ExecContext(ctx, `DELETE FROM qqbot_targets WHERE id=?`, id)
+	if err := execAffected(res, err); err != nil {
+		return wrap("delete qqbot target", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return wrap("commit delete qqbot target", err)
+	}
+	return nil
 }
 
 // RecordQQBotEvent 原子写入事件并按需自动登记目标；重复 event_id 返回 inserted=false。
 func (s *Store) RecordQQBotEvent(ctx context.Context, event domain.QQBotEvent, target *domain.QQBotTargetCandidate) (bool, error) {
+	return s.RecordQQBotEventWithAIReply(ctx, event, target, false)
+}
+
+// RecordQQBotEventWithAIReply 在事件首次落库的同一事务内，按需创建被动 AI 回复任务。
+// 重复事件仍返回 inserted=false，不重复入队；任务 event_id 唯一作为第二道去重。
+func (s *Store) RecordQQBotEventWithAIReply(ctx context.Context, event domain.QQBotEvent, target *domain.QQBotTargetCandidate, aiReply bool) (bool, error) {
 	payload := string(event.Payload)
 	if payload == "" {
 		payload = "{}"
@@ -221,10 +345,37 @@ func (s *Store) RecordQQBotEvent(ctx context.Context, event domain.QQBotEvent, t
 			return false, wrap("upsert qqbot target", err)
 		}
 	}
+	if aiReply && aiReplyEligible(event, target) {
+		createdAt := event.ReceivedAt
+		if createdAt == "" {
+			createdAt = nowString()
+		}
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO qqbot_ai_replies(event_id, target_type, openid, inbound_message_id, content, status, created_at)
+			VALUES(?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT(event_id) DO NOTHING`,
+			event.EventID, target.Type, target.OpenID, event.MessageID, event.Content,
+			domain.QQBotAIReplyPending, createdAt); err != nil {
+			return false, wrap("enqueue qqbot ai reply", err)
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return false, wrap("commit qqbot event", err)
 	}
 	return true, nil
+}
+
+func aiReplyEligible(event domain.QQBotEvent, target *domain.QQBotTargetCandidate) bool {
+	if target == nil || target.OpenID == "" {
+		return false
+	}
+	if target.Type != domain.QQBotTargetC2C && target.Type != domain.QQBotTargetGroup {
+		return false
+	}
+	if strings.TrimSpace(event.MessageID) == "" || strings.TrimSpace(event.Content) == "" {
+		return false
+	}
+	return event.EventType == "C2C_MESSAGE_CREATE" || event.EventType == "GROUP_AT_MESSAGE_CREATE"
 }
 
 // ListQQBotEvents 返回最近事件元数据（不含 payload），按 id 倒序。
@@ -346,6 +497,162 @@ func (s *Store) QQBotStats(ctx context.Context) (domain.QQBotStats, error) {
 	return out, nil
 }
 
+func scanQQBotAIReply(row rowScanner) (domain.QQBotAIReply, error) {
+	var out domain.QQBotAIReply
+	var fallback int
+	if err := row.Scan(&out.ID, &out.EventID, &out.TargetType, &out.OpenID, &out.InboundMessageID,
+		&out.Content, &out.Status, &out.ErrorCode, &out.ErrorMessage, &fallback,
+		&out.CreatedAt, &out.SentAt, &out.DurationMS); err != nil {
+		return out, err
+	}
+	out.FallbackUsed = intBool(fallback)
+	return out, nil
+}
+
+// ClaimQQBotAIReply 领取最早的一条 pending 任务并先写 sending；没有任务返回 ok=false。
+func (s *Store) ClaimQQBotAIReply(ctx context.Context) (domain.QQBotAIReply, bool, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return domain.QQBotAIReply{}, false, wrap("begin claim qqbot ai reply", err)
+	}
+	defer tx.Rollback()
+	row := tx.QueryRowContext(ctx, `
+		SELECT id, event_id, target_type, openid, inbound_message_id, content, status,
+		       error_code, error_message, fallback_used, created_at, sent_at, duration_ms
+		FROM qqbot_ai_replies WHERE status='pending' ORDER BY id ASC LIMIT 1`)
+	job, err := scanQQBotAIReply(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.QQBotAIReply{}, false, nil
+	}
+	if err != nil {
+		return domain.QQBotAIReply{}, false, wrap("select qqbot ai reply", err)
+	}
+	res, err := tx.ExecContext(ctx, `UPDATE qqbot_ai_replies SET status=? WHERE id=? AND status=?`,
+		domain.QQBotAIReplySending, job.ID, domain.QQBotAIReplyPending)
+	if err != nil {
+		return domain.QQBotAIReply{}, false, wrap("claim qqbot ai reply", err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return domain.QQBotAIReply{}, false, wrap("claim qqbot ai reply affected", err)
+	}
+	if affected == 0 {
+		return domain.QQBotAIReply{}, false, nil
+	}
+	if err := tx.Commit(); err != nil {
+		return domain.QQBotAIReply{}, false, wrap("commit claim qqbot ai reply", err)
+	}
+	job.Status = domain.QQBotAIReplySending
+	return job, true, nil
+}
+
+// RecoverQQBotAIReplySending 把启动前遗留的 sending 任务标记为 unknown；不可知结果不重放。
+func (s *Store) RecoverQQBotAIReplySending(ctx context.Context) error {
+	_, err := s.db.ExecContext(ctx, `
+		UPDATE qqbot_ai_replies
+		SET status=?, error_code=?, error_message=?
+		WHERE status=?`,
+		domain.QQBotAIReplyUnknown, domain.CodeQQBotLLMReplyFailed, "进程中断，回复结果未知", domain.QQBotAIReplySending)
+	if err != nil {
+		return wrap("recover qqbot ai reply sending", err)
+	}
+	return nil
+}
+
+// FinishQQBotAIReply 更新任务终态；仅终态写入，不提供把 unknown 改回 pending 的路径。
+func (s *Store) FinishQQBotAIReply(ctx context.Context, id int64, status, errorCode, errorMessage string, fallbackUsed bool, sentAt string, durationMS int64) error {
+	res, err := s.db.ExecContext(ctx, `
+		UPDATE qqbot_ai_replies
+		SET status=?, error_code=?, error_message=?, fallback_used=?, sent_at=?, duration_ms=?
+		WHERE id=?`,
+		status, errorCode, errorMessage, boolInt(fallbackUsed), sentAt, durationMS, id)
+	if err != nil {
+		return wrap("finish qqbot ai reply", err)
+	}
+	if _, err := res.RowsAffected(); err != nil {
+		return wrap("finish qqbot ai reply affected", err)
+	}
+	return nil
+}
+
+// GetQQBotAIReplyByEventID 读取一条回复任务（测试/排查用；不返回给管理 API）。
+func (s *Store) GetQQBotAIReplyByEventID(ctx context.Context, eventID string) (domain.QQBotAIReply, error) {
+	row := s.db.QueryRowContext(ctx, `
+		SELECT id, event_id, target_type, openid, inbound_message_id, content, status,
+		       error_code, error_message, fallback_used, created_at, sent_at, duration_ms
+		FROM qqbot_ai_replies WHERE event_id=?`, eventID)
+	out, err := scanQQBotAIReply(row)
+	if err != nil {
+		return out, wrap("get qqbot ai reply", err)
+	}
+	return out, nil
+}
+
+// ListQQBotAIMessages 返回某目标最近 limit 条历史，按时间从旧到新排列。
+func (s *Store) ListQQBotAIMessages(ctx context.Context, targetType, openID string, limit int) ([]domain.QQBotAIMessage, error) {
+	if limit <= 0 {
+		return []domain.QQBotAIMessage{}, nil
+	}
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT id, target_type, openid, role, content, created_at
+		FROM qqbot_ai_messages
+		WHERE target_type=? AND openid=?
+		ORDER BY id DESC LIMIT ?`, targetType, openID, limit)
+	if err != nil {
+		return nil, wrap("list qqbot ai messages", err)
+	}
+	defer rows.Close()
+	out := make([]domain.QQBotAIMessage, 0, limit)
+	for rows.Next() {
+		var m domain.QQBotAIMessage
+		if err := rows.Scan(&m.ID, &m.TargetType, &m.OpenID, &m.Role, &m.Content, &m.CreatedAt); err != nil {
+			return nil, wrap("scan qqbot ai message", err)
+		}
+		out = append(out, m)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, wrap("list qqbot ai messages", err)
+	}
+	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
+		out[i], out[j] = out[j], out[i]
+	}
+	return out, nil
+}
+
+// SaveQQBotAITurn 原子写入一轮成功送达的 user/assistant 历史，并按目标裁剪到最近 maxMessages 条。
+func (s *Store) SaveQQBotAITurn(ctx context.Context, targetType, openID, userContent, assistantContent string, maxMessages int) error {
+	if maxMessages < 2 {
+		maxMessages = 2
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return wrap("begin save qqbot ai turn", err)
+	}
+	defer tx.Rollback()
+	now := nowString()
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO qqbot_ai_messages(target_type, openid, role, content, created_at)
+		VALUES(?, ?, 'user', ?, ?)`, targetType, openID, userContent, now); err != nil {
+		return wrap("insert qqbot ai user message", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO qqbot_ai_messages(target_type, openid, role, content, created_at)
+		VALUES(?, ?, 'assistant', ?, ?)`, targetType, openID, assistantContent, now); err != nil {
+		return wrap("insert qqbot ai assistant message", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM qqbot_ai_messages
+		WHERE target_type=? AND openid=? AND id NOT IN (
+			SELECT id FROM qqbot_ai_messages WHERE target_type=? AND openid=? ORDER BY id DESC LIMIT ?
+		)`, targetType, openID, targetType, openID, maxMessages); err != nil {
+		return wrap("prune qqbot ai messages", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return wrap("commit save qqbot ai turn", err)
+	}
+	return nil
+}
+
 // DeleteQQBotDataBefore 清理超过保留期的事件与发送记录；返回删除行数。目标/设置不清理。
 func (s *Store) DeleteQQBotDataBefore(ctx context.Context, cutoff time.Time) (int64, int64, error) {
 	at := FormatTime(cutoff)
@@ -359,5 +666,10 @@ func (s *Store) DeleteQQBotDataBefore(ctx context.Context, cutoff time.Time) (in
 		return events, 0, wrap("prune qqbot deliveries", err)
 	}
 	deliveries, _ := res.RowsAffected()
+	if _, err := s.db.ExecContext(ctx, `
+		DELETE FROM qqbot_ai_replies
+		WHERE status IN ('sent','failed','unknown') AND julianday(created_at) < julianday(?)`, at); err != nil {
+		return events, deliveries, wrap("prune qqbot ai replies", err)
+	}
 	return events, deliveries, nil
 }

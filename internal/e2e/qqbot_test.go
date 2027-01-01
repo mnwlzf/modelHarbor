@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"bytes"
+	"context"
 	"crypto/ed25519"
 	"encoding/hex"
 	"encoding/json"
@@ -182,6 +183,9 @@ func TestQQBotCapabilityEndToEnd(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusOK || !strings.Contains(string(raw), `"op":12`) {
 		t.Fatalf("callback status=%d body=%s", resp.StatusCode, raw)
+	}
+	if _, err := application.Store.GetQQBotAIReplyByEventID(context.Background(), "evt-e2e"); err == nil {
+		t.Fatal("LLM disabled must not enqueue an AI reply task")
 	}
 	status, raw = admin(http.MethodGet, "/api/v1/admin/qqbot/events?limit=10", nil)
 	if status != http.StatusOK || !strings.Contains(string(raw), "hello from QQ") || strings.Contains(string(raw), `"payload"`) {

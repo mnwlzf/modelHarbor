@@ -132,7 +132,7 @@ func Build(cfg config.Config, version string, logger *slog.Logger) (*App, error)
 		},
 		syncService.DiscoverToken,
 	)
-	qqbotService := qqbot.NewService(store, clock, logger, qqbot.Options{APIBase: cfg.QQBotAPIBase})
+	qqbotService := qqbot.NewService(store, clock, logger, qqbot.Options{APIBase: cfg.QQBotAPIBase, Vault: vault})
 	notificationService := notifications.NewService(store, qqbotService, clock, logger)
 
 	root, adminMux := buildRootMux(core, adminToken, gw)
@@ -194,6 +194,10 @@ func (a *App) StartWorkers(ctx context.Context) {
 	// PROP-003 / DEC-056：本地余额规则评估与 QQ 通知投递，独立于模型请求路径。
 	if a.Notifications != nil {
 		go a.Notifications.Run(ctx)
+	}
+	// FR-QQ-011：被动 AI 回复 worker；只在后台处理，不进入网关请求路径。
+	if a.QQBot != nil {
+		go a.QQBot.RunAIReply(ctx)
 	}
 	if a.Billing != nil {
 		a.Billing.Start(ctx)

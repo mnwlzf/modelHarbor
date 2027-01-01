@@ -714,6 +714,13 @@ CREATE TABLE IF NOT EXISTS qqbot_settings (
 	app_id       TEXT NOT NULL DEFAULT '',
 	app_secret   TEXT NOT NULL DEFAULT '',
 	callback_url TEXT NOT NULL DEFAULT '',
+	llm_enabled  INTEGER NOT NULL DEFAULT 0,
+	llm_base_url TEXT NOT NULL DEFAULT '',
+	llm_key_source TEXT NOT NULL DEFAULT 'downstream',
+	llm_downstream_key_id INTEGER NOT NULL DEFAULT 0,
+	llm_api_key  TEXT NOT NULL DEFAULT '',
+	llm_default_model TEXT NOT NULL DEFAULT '',
+	llm_history_turns INTEGER NOT NULL DEFAULT 6,
 	updated_at   TEXT NOT NULL
 );
 
@@ -768,6 +775,39 @@ CREATE TABLE IF NOT EXISTS qqbot_deliveries (
 	sent_at      TEXT NOT NULL DEFAULT '',
 	duration_ms  INTEGER NOT NULL DEFAULT 0
 );
+
+-- FR-QQ-011：被动 AI 回复任务与多轮对话历史。
+-- 任务以 event_id 唯一，unknown 不自动重放；历史仅保存正常回复成功送达的轮次。
+CREATE TABLE IF NOT EXISTS qqbot_ai_replies (
+	id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+	event_id           TEXT NOT NULL UNIQUE,
+	target_type        TEXT NOT NULL CHECK (target_type IN ('c2c','group')),
+	openid             TEXT NOT NULL,
+	inbound_message_id TEXT NOT NULL,
+	content            TEXT NOT NULL,
+	status             TEXT NOT NULL CHECK (status IN ('pending','sending','sent','failed','unknown')),
+	error_code         TEXT NOT NULL DEFAULT '',
+	error_message      TEXT NOT NULL DEFAULT '',
+	fallback_used      INTEGER NOT NULL DEFAULT 0,
+	created_at         TEXT NOT NULL,
+	sent_at            TEXT NOT NULL DEFAULT '',
+	duration_ms        INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_qqbot_ai_replies_status
+	ON qqbot_ai_replies(status, id);
+
+CREATE TABLE IF NOT EXISTS qqbot_ai_messages (
+	id          INTEGER PRIMARY KEY AUTOINCREMENT,
+	target_type TEXT NOT NULL CHECK (target_type IN ('c2c','group')),
+	openid      TEXT NOT NULL,
+	role        TEXT NOT NULL CHECK (role IN ('user','assistant')),
+	content     TEXT NOT NULL,
+	created_at  TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_qqbot_ai_messages_target
+	ON qqbot_ai_messages(target_type, openid, id DESC);
 
 CREATE INDEX IF NOT EXISTS idx_qqbot_deliveries_created
 	ON qqbot_deliveries(created_at DESC, id DESC);

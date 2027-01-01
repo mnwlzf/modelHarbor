@@ -68,6 +68,13 @@ type SendResult struct {
 	Timestamp string
 }
 
+// SendOptions 是可选的被动回复字段；MsgID 为空时保持主动消息行为。
+// FR-QQ-011：被动回复必须带 msg_id；一次回复使用 msg_seq=1。
+type SendOptions struct {
+	MsgID  string
+	MsgSeq int
+}
+
 // Client 只负责 QQ OpenAPI 的 HTTP 传输；token 缓存由 Service 负责。
 type Client struct {
 	baseURL string
@@ -148,6 +155,11 @@ func (c *Client) FetchToken(ctx context.Context, appID, appSecret string) (Token
 
 // SendText 调用单聊/群聊文本发送接口；2xx 但缺少消息 id 时返回空 MessageID（调用方按未知处理）。
 func (c *Client) SendText(ctx context.Context, token, targetType, openID, content string) (SendResult, error) {
+	return c.SendTextWithOptions(ctx, token, targetType, openID, content, SendOptions{})
+}
+
+// SendTextWithOptions 在主动消息基础上支持 QQ 被动回复（msg_id + msg_seq）。
+func (c *Client) SendTextWithOptions(ctx context.Context, token, targetType, openID, content string, opts SendOptions) (SendResult, error) {
 	var path string
 	switch targetType {
 	case "c2c":
@@ -157,7 +169,14 @@ func (c *Client) SendText(ctx context.Context, token, targetType, openID, conten
 	default:
 		return SendResult{}, &APIError{Kind: KindSendFailed, Message: "不支持的 QQ 目标类型"}
 	}
-	payload, err := json.Marshal(map[string]any{"msg_type": 0, "content": content})
+	message := map[string]any{"msg_type": 0, "content": content}
+	if strings.TrimSpace(opts.MsgID) != "" {
+		message["msg_id"] = strings.TrimSpace(opts.MsgID)
+		if opts.MsgSeq > 0 {
+			message["msg_seq"] = opts.MsgSeq
+		}
+	}
+	payload, err := json.Marshal(message)
 	if err != nil {
 		return SendResult{}, &APIError{Kind: KindSendFailed, Message: "无法编码消息"}
 	}

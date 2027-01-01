@@ -82,6 +82,8 @@ import type {
   QQBotDeliveryListResponse,
   QQBotEventDetailResponse,
   QQBotEventListResponse,
+  QQBotLLMModelsInput,
+  QQBotLLMModelsResponse,
   QQBotOverview,
   QQBotSettings,
   QQBotSettingsInput,
@@ -377,6 +379,8 @@ export const api = {
   updateQqbotSettings: (input: QQBotSettingsInput) =>
     put<QQBotSettings>(`${ADMIN}/qqbot/settings`, input),
   verifyQqbot: () => post<QQBotVerifyResult>(`${ADMIN}/qqbot/verify`),
+  qqbotLLMModels: (input: QQBotLLMModelsInput) =>
+    post<QQBotLLMModelsResponse>(`${ADMIN}/qqbot/llm/models`, input),
   qqbotTargets: () => get<QQBotTargetListResponse>(`${ADMIN}/qqbot/targets`),
   createQqbotTarget: (input: QQBotTargetInput) =>
     post<{ target: QQBotTarget }>(`${ADMIN}/qqbot/targets`, input),

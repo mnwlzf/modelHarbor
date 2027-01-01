@@ -3044,12 +3044,38 @@ export interface AnnouncementLocalReadResponse {
 
 // FR-QQ-001~008: QQ official bot platform capability. AppSecret is write-only and
 // is never returned by the admin API; access tokens stay on the server.
+// FR-QQ-009/010: passive LLM replies use an OpenAI-compatible endpoint; a custom
+// API key is write-only and the settings response only reports hasLLMApiKey.
+export type QQBotLLMKeySource = 'downstream' | 'custom';
+
+// FR-QQ-010: optional draft for model discovery; omitted fields fall back to the
+// saved settings on the server, so a blank saved key never crosses the wire.
+export interface QQBotLLMModelsInput {
+  baseUrl?: string;
+  keySource?: QQBotLLMKeySource;
+  downstreamKeyId?: number;
+  apiKey?: string;
+}
+
+export interface QQBotLLMModelsResponse {
+  models: string[];
+  total: number;
+}
+
 export interface QQBotSettings {
   enabled: boolean;
   appId: string;
   hasAppSecret: boolean;
   callbackUrl: string;
   updatedAt?: string;
+  // FR-QQ-009: LLM passive-reply settings; the custom key itself is never returned.
+  llmEnabled: boolean;
+  llmBaseUrl: string;
+  llmKeySource: QQBotLLMKeySource;
+  llmDownstreamKeyId: number;
+  hasLLMApiKey: boolean;
+  llmDefaultModel: string;
+  llmHistoryTurns: number;
 }
 
 export interface QQBotSettingsInput {
@@ -3057,6 +3083,14 @@ export interface QQBotSettingsInput {
   appId?: string;
   appSecret?: string;
   callbackUrl?: string;
+  // FR-QQ-009: llmApiKey is write-only; omit it to keep the saved custom key.
+  llmEnabled?: boolean;
+  llmBaseUrl?: string;
+  llmKeySource?: QQBotLLMKeySource;
+  llmDownstreamKeyId?: number;
+  llmApiKey?: string;
+  llmDefaultModel?: string;
+  llmHistoryTurns?: number;
 }
 
 export interface QQBotOverview {

@@ -42,6 +42,7 @@ func Mount(mux *http.ServeMux, deps Deps) {
 	mux.HandleFunc("GET "+prefix+"/qqbot/settings", h.getSettings)
 	mux.HandleFunc("PUT "+prefix+"/qqbot/settings", h.putSettings)
 	mux.HandleFunc("POST "+prefix+"/qqbot/verify", h.verify)
+	mux.HandleFunc("POST "+prefix+"/qqbot/llm/models", h.listLLMModels)
 	mux.HandleFunc("GET "+prefix+"/qqbot/targets", h.listTargets)
 	mux.HandleFunc("POST "+prefix+"/qqbot/targets", h.createTarget)
 	mux.HandleFunc("PATCH "+prefix+"/qqbot/targets/{id}", h.updateTarget)
@@ -144,6 +145,14 @@ type settingsInput struct {
 	AppID       *string `json:"appId"`
 	AppSecret   *string `json:"appSecret"`
 	CallbackURL *string `json:"callbackUrl"`
+	// FR-QQ-009：大模型被动回复设置；llmApiKey 为只写字段。
+	LLMEnabled         *bool   `json:"llmEnabled"`
+	LLMBaseURL         *string `json:"llmBaseUrl"`
+	LLMKeySource       *string `json:"llmKeySource"`
+	LLMDownstreamKeyID *int64  `json:"llmDownstreamKeyId"`
+	LLMApiKey          *string `json:"llmApiKey"`
+	LLMDefaultModel    *string `json:"llmDefaultModel"`
+	LLMHistoryTurns    *int    `json:"llmHistoryTurns"`
 }
 
 func (h *handler) putSettings(w http.ResponseWriter, r *http.Request) {
@@ -156,7 +165,10 @@ func (h *handler) putSettings(w http.ResponseWriter, r *http.Request) {
 	if !h.readJSON(w, r, &in) {
 		return
 	}
-	if in.Enabled == nil && in.AppID == nil && in.AppSecret == nil && in.CallbackURL == nil {
+	if in.Enabled == nil && in.AppID == nil && in.AppSecret == nil && in.CallbackURL == nil &&
+		in.LLMEnabled == nil && in.LLMBaseURL == nil && in.LLMKeySource == nil &&
+		in.LLMDownstreamKeyID == nil && in.LLMApiKey == nil && in.LLMDefaultModel == nil &&
+		in.LLMHistoryTurns == nil {
 		httpx.WriteError(w, http.StatusBadRequest, domain.CodeInvalidJSON, "没有可更新的字段")
 		return
 	}
@@ -211,9 +223,73 @@ func (h *handler) putSettings(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusBadRequest, domain.CodeInvalidQQBotSettings, "启用前必须配置 AppID 和 AppSecret")
 		return
 	}
-	saved, err := h.deps.Store.PutQQBotSettings(r.Context(), domain.QQBotSettings{
+
+	llmEnabled := current.LLMEnabled
+	if in.LLMEnabled != nil {
+		llmEnabled = *in.LLMEnabled
+	}
+	llmBaseURL := current.LLMBaseURL
+	if in.LLMBaseURL != nil {
+		llmBaseURL = strings.TrimSpace(*in.LLMBaseURL)
+		if llmBaseURL != "" && !validText(llmBaseURL, domain.QQBotLLMMaxBaseURLRunes) {
+			httpx.WriteError(w, http.StatusBadRequest, domain.CodeInvalidQQBotLLMSettings, "Base URL 过长或包含控制字符")
+			return
+		}
+	}
+	llmKeySource := current.LLMKeySource
+	if llmKeySource == "" {
+		llmKeySource = domain.QQBotLLMKeySourceDownstream
+	}
+	if in.LLMKeySource != nil {
+		llmKeySource = strings.TrimSpace(*in.LLMKeySource)
+	}
+	llmDownstreamID := current.LLMDownstreamKeyID
+	if in.LLMDownstreamKeyID != nil {
+		llmDownstreamID = *in.LLMDownstreamKeyID
+	}
+	llmDefaultModel := current.LLMDefaultModel
+	if in.LLMDefaultModel != nil {
+		llmDefaultModel = strings.TrimSpace(*in.LLMDefaultModel)
+		if llmDefaultModel != "" && !validText(llmDefaultModel, domain.QQBotLLMMaxModelRunes) {
+			httpx.WriteError(w, http.StatusBadRequest, domain.CodeInvalidQQBotLLMSettings, "默认模型过长或包含控制字符")
+			return
+		}
+	}
+	llmHistoryTurns := current.LLMHistoryTurns
+	if llmHistoryTurns == 0 {
+		llmHistoryTurns = domain.QQBotLLMHistoryDefault
+	}
+	if in.LLMHistoryTurns != nil {
+		llmHistoryTurns = *in.LLMHistoryTurns
+	}
+	var llmKeyPtr *string
+	hasCustomKey := current.HasLLMApiKey
+	effectiveCustomKey := ""
+	if in.LLMApiKey != nil {
+		key := strings.TrimSpace(*in.LLMApiKey)
+		if key != "" && !validText(key, domain.QQBotLLMMaxAPIKeyRunes) {
+			httpx.WriteError(w, http.StatusBadRequest, domain.CodeInvalidQQBotLLMSettings, "自定义 Key 过长或包含控制字符")
+			return
+		}
+		llmKeyPtr = &key
+		hasCustomKey = key != ""
+		effectiveCustomKey = key
+	}
+	proposed := domain.QQBotSettings{
 		Enabled: enabled, AppID: appID, CallbackURL: callbackURL,
-	}, secretPtr)
+		LLMEnabled: llmEnabled, LLMBaseURL: llmBaseURL, LLMKeySource: llmKeySource,
+		LLMDownstreamKeyID: llmDownstreamID, LLMDefaultModel: llmDefaultModel,
+		LLMHistoryTurns: llmHistoryTurns,
+	}
+	if h.deps.Service == nil {
+		httpx.WriteError(w, http.StatusInternalServerError, domain.CodeInternalError, "QQ 机器人服务未初始化")
+		return
+	}
+	if svcErr := h.deps.Service.ValidateLLMSettings(r.Context(), proposed, effectiveCustomKey, hasCustomKey); svcErr != nil {
+		h.serviceError(w, svcErr)
+		return
+	}
+	saved, err := h.deps.Store.PutQQBotSettingsWithLLM(r.Context(), proposed, secretPtr, llmKeyPtr)
 	if err != nil {
 		h.storeError(w, err, domain.CodeNotFound)
 		return
@@ -233,6 +309,24 @@ func (h *handler) verify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, result)
+}
+
+func (h *handler) listLLMModels(w http.ResponseWriter, r *http.Request) {
+	h.noStore(w)
+	if h.deps.Service == nil {
+		httpx.WriteError(w, http.StatusInternalServerError, domain.CodeInternalError, "QQ 机器人服务未初始化")
+		return
+	}
+	var in domain.QQBotLLMModelsInput
+	if !h.readJSON(w, r, &in) {
+		return
+	}
+	models, err := h.deps.Service.ListLLMModels(r.Context(), in)
+	if err != nil {
+		h.serviceError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"models": models, "total": len(models)})
 }
 
 // ----------------------------- targets -----------------------------
