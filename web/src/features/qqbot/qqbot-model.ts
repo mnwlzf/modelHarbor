@@ -2,16 +2,21 @@
 
 import type { QQBotSettingsInput } from '../../api/types';
 
-export const QQBOT_TABS = ['settings', 'targets', 'events', 'deliveries'] as const;
+export const QQBOT_TABS = ['targets', 'events', 'deliveries'] as const;
 export type QqbotTab = (typeof QQBOT_TABS)[number];
 
 export const QQBOT_EVENTS_LIMIT = 100;
 export const QQBOT_DELIVERIES_LIMIT = 100;
 export const QQBOT_MESSAGE_MAX = 2000;
 
-/** Unknown or missing `tab` values never hide the page; they fall back to settings. */
+/** Legacy ?tab=settings deep links land on the tool-oriented default; robot credentials live in Global Settings. */
 export function parseQqbotTab(value: string | null | undefined): QqbotTab {
-  return value === 'targets' || value === 'events' || value === 'deliveries' ? value : 'settings';
+  return value === 'events' || value === 'deliveries' ? value : 'targets';
+}
+
+/** Keep old bookmarks usable while sharing the canonical robot configuration route. */
+export function qqbotSettingsHref(): string {
+  return '/settings?tab=robot';
 }
 
 export interface QqbotSettingsDraft {

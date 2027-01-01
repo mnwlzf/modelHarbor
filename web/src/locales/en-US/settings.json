@@ -1,7 +1,8 @@
 {
   "page": {
     "title": "Global settings",
-    "description": "Gateway policy, background tasks, appearance, and about information. Theme and language are stored only in this browser.",
+    "eyebrow": "Runtime control",
+    "description": "Manage gateway policy, log retention, background tasks, robot credentials and interface preferences in one place. Theme and language are stored only in this browser.",
     "stats": {
       "issues": "Open issues"
     }
@@ -9,7 +10,48 @@
   "tabs": {
     "general": "General",
     "probe": "Probe strategy",
-    "profit": "Project profit"
+    "profit": "Project profit",
+    "robot": "Robot"
+  },
+  "robot": {
+    "previewLabel": "Robot",
+    "cardTitle": "QQ bot credentials and callback",
+    "cardDescription": "Maintain AppID, AppSecret and the callback display URL here. Targets, inbound events and individual delivery records stay on the QQ bot page."
+  },
+  "runtime": {
+    "label": "Storage status",
+    "timezone": "Business time zone {{timeZone}}"
+  },
+  "index": {
+    "label": "Settings contents",
+    "gateway": "Gateway",
+    "gatewayHint": "Gate policy and capability cache",
+    "retention": "Log retention",
+    "retentionHint": "Only request details are pruned",
+    "scheduler": "Background tasks",
+    "schedulerHint": "Runtime state and next run",
+    "appearance": "Appearance",
+    "appearanceHint": "Light/dark mode and language",
+    "about": "About",
+    "aboutHint": "Runtime, version and capabilities",
+    "danger": "Danger zone",
+    "dangerHint": "Destructive actions, collapsed by default",
+    "browserOnly": "Appearance preferences live only in this browser",
+    "workerScope": "Background task enablement is controlled by server configuration"
+  },
+  "sections": {
+    "gateway": "Ingress policy",
+    "gatewayHint": "Controls how strict the capability cache is; a save applies to later planning.",
+    "retention": "Data retention",
+    "retentionHint": "Only request and attempt details are pruned; billing facts and distribution quotas stay intact.",
+    "scheduler": "Background tasks",
+    "schedulerHint": "Inspect whether background loops run, plus their latest run, error and next estimated run.",
+    "appearance": "Display and language",
+    "appearanceHint": "Only changes what this browser shows, not server data or the business time zone.",
+    "about": "Runtime information",
+    "aboutHint": "Version, database and capability state of this process; no build time or data directory is exposed.",
+    "danger": "Dangerous operations",
+    "dangerHint": "No fake destructive buttons are shown without an endpoint; the area starts collapsed and requires confirmation."
   },
   "probe": {
     "active": {

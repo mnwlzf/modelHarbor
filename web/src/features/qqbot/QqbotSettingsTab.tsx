@@ -34,7 +34,14 @@ type VerifyState =
   | { kind: 'rejected' }
   | { kind: 'failed'; error: unknown };
 
-export function QqbotSettingsTab({ overview }: { overview?: QQBotOverview }) {
+/** Shared credentials form: standalone for legacy /qqbot links and embedded in Global Settings. */
+export function QqbotSettingsTab({
+  overview,
+  embedded = false,
+}: {
+  overview?: QQBotOverview;
+  embedded?: boolean;
+}) {
   const { t, i18n } = useTranslation(['qqbot', 'common']);
   const { message } = App.useApp();
   const { timeZone } = useRuntime();
@@ -156,11 +163,13 @@ export function QqbotSettingsTab({ overview }: { overview?: QQBotOverview }) {
     : DASH;
 
   return (
-    <Flex vertical gap="middle">
-      <Flex vertical gap="small">
-        <h2 className="text-xs font-semibold text-foreground">{t('settings.title')}</h2>
-        <p className="mh-dp-secondary">{t('settings.description')}</p>
-      </Flex>
+    <Flex vertical gap={embedded ? 'small' : 'middle'}>
+      {embedded ? null : (
+        <Flex vertical gap="small">
+          <h2 className="text-xs font-semibold text-foreground">{t('settings.title')}</h2>
+          <p className="mh-dp-secondary">{t('settings.description')}</p>
+        </Flex>
+      )}
 
       <Form<QqbotSettingsDraft>
         form={form}
@@ -209,29 +218,29 @@ export function QqbotSettingsTab({ overview }: { overview?: QQBotOverview }) {
             description={saveError}
           />
         ) : null}
-        <Form.Item>
+        <Flex wrap gap="small" align="center">
           <Button type="primary" htmlType="submit" loading={pending} disabled={pending}>
             {t('common:action.save')}
           </Button>
-        </Form.Item>
+          <Button
+            onClick={runVerify}
+            loading={verify.isPending}
+            disabled={pending}
+            icon={<SafetyCertificateOutlined />}
+          >
+            {t('settings.verify')}
+          </Button>
+          {embedded ? null : <span className="mh-dp-secondary">{t('settings.verifyHint')}</span>}
+        </Flex>
       </Form>
 
-      <Flex wrap gap="small" align="center">
-        <Button
-          onClick={runVerify}
-          loading={verify.isPending}
-          icon={<SafetyCertificateOutlined />}
-        >
-          {t('settings.verify')}
-        </Button>
-        <span className="mh-dp-secondary">{t('settings.verifyHint')}</span>
-      </Flex>
+      {embedded ? <span className="mh-dp-secondary">{t('settings.verifyHint')}</span> : null}
       {verifyAlert}
 
-      <Descriptions
-        size="small"
-        column={{ xs: 1, sm: 2 }}
-        title={t('settings.statusTitle')}
+        <Descriptions
+          size="small"
+          column={{ xs: 1, sm: 2 }}
+          title={embedded ? undefined : t('settings.statusTitle')}
         items={[
           {
             key: 'hasAppSecret',

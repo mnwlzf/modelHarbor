@@ -180,13 +180,13 @@ test('both languages ship the tabs and probe keys with identical key sets', () =
   for (const language of ['zh-CN', 'en-US']) {
     const settings = locale(language, 'settings');
     assert.ok(settings.tabs && typeof settings.tabs === 'object', `${language}: missing settings.tabs`);
-    for (const key of ['general', 'probe', 'profit']) {
+    for (const key of ['general', 'probe', 'profit', 'robot']) {
       assert.equal(typeof settings.tabs[key], 'string', `${language}: settings.tabs.${key}`);
       assert.ok(settings.tabs[key].trim().length > 0, `${language}: empty settings.tabs.${key}`);
     }
     assert.ok(settings.probe && typeof settings.probe === 'object', `${language}: missing settings.probe`);
 
-    const expected: string[] = ['tabs.general', 'tabs.probe', 'tabs.profit'];
+    const expected: string[] = ['tabs.general', 'tabs.probe', 'tabs.profit', 'tabs.robot'];
     for (const key of [...FIELD_KEYS, ...POLICY_FIELD_KEYS]) {
       expected.push(`probe.fields.${key}.label`, `probe.fields.${key}.help`);
     }

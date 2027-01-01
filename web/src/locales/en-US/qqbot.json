@@ -1,11 +1,11 @@
 {
   "page": {
     "title": "QQ bot",
-    "description": "Connect the official QQ Open Platform bot: maintain credentials and the callback, manage C2C and group targets, and review inbound events and delivery records. This page provides platform capability only; balance-alert rules, lotteries and rewards are out of scope.",
-    "refreshOverview": "Refresh bot overview"
+    "description": "Manage what the official QQ bot can do: targets, inbound events and delivery records. Credentials and callback settings now live under Robot in Global Settings.",
+    "refreshOverview": "Refresh bot overview",
+    "settingsAction": "Credentials"
   },
   "tabs": {
-    "settings": "Settings",
     "targets": "Targets",
     "events": "Events",
     "deliveries": "Delivery records"

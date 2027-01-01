@@ -1,11 +1,11 @@
 {
   "page": {
     "title": "QQ 机器人",
-    "description": "接入 QQ 开放平台官方机器人：维护凭证与回调、管理私聊/群聊目标、查看入站事件与发送记录。本页只提供平台能力，不含余额告警规则、抽奖或发奖。",
-    "refreshOverview": "刷新机器人概览"
+    "description": "管理 QQ 官方机器人能做什么：目标、入站事件与发送记录；凭证与回调地址已统一放在全局设置的「机器人」页。",
+    "refreshOverview": "刷新机器人概览",
+    "settingsAction": "凭证设置"
   },
   "tabs": {
-    "settings": "设置",
     "targets": "目标",
     "events": "事件",
     "deliveries": "发送记录"

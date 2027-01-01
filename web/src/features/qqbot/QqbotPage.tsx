@@ -4,18 +4,17 @@
 
 import type { ReactNode } from 'react';
 import { Alert, Button, Flex, Tabs, Tooltip } from 'antd';
-import { ReloadOutlined, RobotOutlined } from '@ant-design/icons';
+import { ReloadOutlined, RobotOutlined, SettingOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/endpoints';
 import { useRuntime } from '@/app/runtime';
 import { errorText } from '@/lib/errors';
 import { DASH, formatDateTime, formatNumber, formatShortTime } from '@/lib/format';
-import { parseQqbotTab } from './qqbot-model';
+import { parseQqbotTab, qqbotSettingsHref } from './qqbot-model';
 import { QqbotDeliveriesTab } from './QqbotDeliveriesTab';
 import { QqbotEventsTab } from './QqbotEventsTab';
-import { QqbotSettingsTab } from './QqbotSettingsTab';
 import { QqbotTargetsTab } from './QqbotTargetsTab';
 
 const TAB_PARAM = 'tab';
@@ -30,6 +29,7 @@ export default function QqbotPage() {
   const { t, i18n } = useTranslation(['qqbot', 'common']);
   const { timeZone } = useRuntime();
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
   const locale = i18n.language === 'en-US' ? 'en-US' : 'zh-CN';
   const activeTab = parseQqbotTab(searchParams.get(TAB_PARAM));
   const overviewQuery = useQuery({
@@ -82,6 +82,13 @@ export default function QqbotPage() {
         <div className="flex flex-wrap items-center gap-2">
           <RobotOutlined aria-hidden="true" />
           <h1 className="text-sm font-semibold text-foreground">{t('page.title')}</h1>
+          <Button
+            size="small"
+            icon={<SettingOutlined aria-hidden="true" />}
+            onClick={() => navigate(qqbotSettingsHref())}
+          >
+            {t('page.settingsAction')}
+          </Button>
           <Tooltip title={t('page.refreshOverview')}>
             <Button
               size="small"
@@ -129,11 +136,6 @@ export default function QqbotPage() {
         activeKey={activeTab}
         onChange={changeTab}
         items={[
-          {
-            key: 'settings',
-            label: t('tabs.settings'),
-            children: activeTab === 'settings' ? <QqbotSettingsTab overview={overview} /> : null,
-          },
           {
             key: 'targets',
             label: t('tabs.targets'),

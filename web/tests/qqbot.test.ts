@@ -9,6 +9,7 @@ import {
   buildQqbotSettingsInput,
   isHttpsCallbackUrl,
   parseQqbotTab,
+  qqbotSettingsHref,
   QQBOT_MESSAGE_MAX,
   QQBOT_TABS,
 } from '../src/features/qqbot/qqbot-model.ts';
@@ -215,16 +216,17 @@ test('blank AppSecret is omitted, non-blank secrets are trimmed and callback URL
   assert.equal(isHttpsCallbackUrl('javascript:alert(1)'), false);
 });
 
-test('tab parsing accepts only the four known tabs and falls back to settings', () => {
-  assert.deepEqual([...QQBOT_TABS], ['settings', 'targets', 'events', 'deliveries']);
+test('tab parsing accepts the three operation tabs and falls back to targets', () => {
+  assert.deepEqual([...QQBOT_TABS], ['targets', 'events', 'deliveries']);
   for (const tab of QQBOT_TABS) assert.equal(parseQqbotTab(tab), tab);
-  for (const value of [null, undefined, '', 'mystery', 'SETTINGS', 'target', 'events/1']) {
-    assert.equal(parseQqbotTab(value), 'settings', `unexpected tab value ${String(value)}`);
+  for (const value of [null, undefined, '', 'mystery', 'SETTINGS', 'settings', 'target', 'events/1']) {
+    assert.equal(parseQqbotTab(value), 'targets', `unexpected tab value ${String(value)}`);
   }
   assert.equal(QQBOT_MESSAGE_MAX, 2000);
+  assert.equal(qqbotSettingsHref(), '/settings?tab=robot');
 });
 
-test('the page owns four URL-backed tabs that load the settings, targets, events and deliveries capabilities', () => {
+test('the page owns three URL-backed tabs and links credentials to global settings', () => {
   const page = source('features/qqbot/QqbotPage.tsx');
   for (const token of [
     "const TAB_PARAM = 'tab';",
@@ -233,11 +235,12 @@ test('the page owns four URL-backed tabs that load the settings, targets, events
     '<Tabs',
     'activeKey={activeTab}',
     'onChange={changeTab}',
-    "key: 'settings'",
     "key: 'targets'",
     "key: 'events'",
     "key: 'deliveries'",
-    '<QqbotSettingsTab overview={overview} />',
+    'qqbotSettingsHref()',
+    'navigate(qqbotSettingsHref())',
+    'page.settingsAction',
     '<QqbotTargetsTab />',
     '<QqbotEventsTab />',
     '<QqbotDeliveriesTab />',

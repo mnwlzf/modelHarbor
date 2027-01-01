@@ -1,7 +1,8 @@
 {
   "page": {
     "title": "全局设置",
-    "description": "网关策略、后台任务、外观与关于信息。主题与语言只保存在本浏览器。",
+    "eyebrow": "运行时控制",
+    "description": "集中管理网关策略、日志留存、后台任务、机器人凭证与界面偏好。主题与语言只保存在本浏览器。",
     "stats": {
       "issues": "待处理异常"
     }
@@ -9,7 +10,48 @@
   "tabs": {
     "general": "通用",
     "probe": "探测策略",
-    "profit": "盈亏分析"
+    "profit": "盈亏分析",
+    "robot": "机器人"
+  },
+  "robot": {
+    "previewLabel": "机器人",
+    "cardTitle": "QQ 机器人凭证与回调",
+    "cardDescription": "在这里统一维护 AppID、AppSecret 与回调展示地址；目标、入站事件和逐次发送记录在「QQ 机器人」页管理。"
+  },
+  "runtime": {
+    "label": "存储状态",
+    "timezone": "业务时区 {{timeZone}}"
+  },
+  "index": {
+    "label": "设置目录",
+    "gateway": "网关",
+    "gatewayHint": "拦截策略与能力缓存",
+    "retention": "日志留存",
+    "retentionHint": "只清理请求明细",
+    "scheduler": "后台任务",
+    "schedulerHint": "运行状态与下一次执行",
+    "appearance": "外观",
+    "appearanceHint": "明暗模式与语言",
+    "about": "关于",
+    "aboutHint": "运行环境与版本",
+    "danger": "危险区",
+    "dangerHint": "默认折叠的破坏性操作",
+    "browserOnly": "外观偏好仅存于本浏览器",
+    "workerScope": "后台任务的启停由服务端配置控制"
+  },
+  "sections": {
+    "gateway": "入口策略",
+    "gatewayHint": "决定能力缓存的宽严程度；保存后对后续规划生效。",
+    "retention": "数据留存",
+    "retentionHint": "清理范围只包括请求与尝试明细，不触碰账单事实与分发额度。",
+    "scheduler": "后台任务",
+    "schedulerHint": "查看后台循环是否运行以及最近一次执行、错误与下次预计时间。",
+    "appearance": "显示与语言",
+    "appearanceHint": "仅改变当前浏览器的呈现，不改变服务端数据与业务时区。",
+    "about": "运行信息",
+    "aboutHint": "当前进程的版本、数据库与能力开关；不提供构建时间或数据目录。",
+    "danger": "危险操作",
+    "dangerHint": "没有可用端点时不显示虚假的破坏性按钮，默认折叠等待再次确认。"
   },
   "probe": {
     "active": {
