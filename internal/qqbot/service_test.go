@@ -311,8 +311,10 @@ func TestServiceSendTimeoutRecordsUnknown(t *testing.T) {
 	ctx := context.Background()
 	target, _ := store.CreateQQBotTarget(ctx, domain.QQBotTarget{Type: domain.QQBotTargetC2C, OpenID: "user-1", Enabled: true})
 	fake.sendDelay = 200 * time.Millisecond
-	// 替换为短超时客户端；token 与发送共用同一客户端。
+	// 替换为短超时客户端；token 与发送共用同一客户端。先预热 token 缓存，避免把本机高负载下
+	// 第一次换 token 的延迟误判成发送超时（发送才是该用例要覆盖的路径）。
 	svc.client = NewClient(ClientOptions{BaseURL: srv.URL, HTTPClient: &http.Client{Timeout: 30 * time.Millisecond}})
+	svc.cache = tokenCache{appID: "app-1", secretHash: secure.Hash("app-1\x00secret-1"), token: "tok", expiresAt: svc.now().Add(time.Hour)}
 	delivery, err := svc.Send(ctx, target.ID, "hello")
 	if err != nil {
 		t.Fatalf("send: %v", err)

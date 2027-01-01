@@ -11,6 +11,7 @@
       "usage": "用量与费用",
       "operations": "运行",
       "qqbot": "QQ 机器人",
+      "notifications": "通知",
       "settings": "设置"
     },
     "overview": "运行概览",
@@ -30,6 +31,7 @@
     "logProbe": "日志探测",
     "logProbeBackfill": "回填明细",
     "qqbot": "QQ 机器人",
+    "notifications": "通知",
     "settings": "全局设置"
   },
   "action": {

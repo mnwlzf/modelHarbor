@@ -3156,3 +3156,175 @@ export interface QQBotEventListResponse {
 export interface QQBotEventDetailResponse {
   event: QQBotEvent;
 }
+
+// PROP-003 / DEC-056: generic notification rules, recipients and deliveries.
+// Balance thresholds and preview balances are decimal strings; `null` means unknown.
+export type NotificationRuleKind = 'model.balance_low';
+export type NotificationRepeatMode = 'never' | 'fixed';
+export type NotificationDeliveryStatus = 'pending' | 'sent' | 'failed' | 'unknown' | 'cancelled';
+
+export interface NotificationRuleInput {
+  name: string;
+  kind: NotificationRuleKind;
+  typeVersion: 1;
+  enabled: boolean;
+  modelNames: string[];
+  includeDisabledAccounts: boolean;
+  thresholdUsd: string;
+  recoveryThresholdUsd: string;
+  maxSnapshotAgeSeconds: number;
+  initialEnabled: boolean;
+  repeatMode: NotificationRepeatMode;
+  repeatIntervalSeconds: number;
+  recoveryInitialEnabled: boolean;
+  recoveryRepeatMode: NotificationRepeatMode;
+  recoveryRepeatIntervalSeconds: number;
+  recipientIds: number[];
+}
+
+export interface NotificationRule extends NotificationRuleInput {
+  id: number;
+  currentVersion: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface NotificationBinding {
+  id: number;
+  channel: 'qq';
+  targetId: number;
+  targetName: string;
+  targetEnabled: boolean;
+  enabled: boolean;
+  createdAt: string;
+}
+
+export interface NotificationRecipient {
+  id: number;
+  name: string;
+  notes: string;
+  enabled: boolean;
+  createdAt: string;
+  updatedAt: string;
+  bindings: NotificationBinding[];
+}
+
+// qqTargetId > 0 binds or replaces the single QQ channel; 0 unbinds; omitted leaves it unchanged.
+export interface NotificationRecipientInput {
+  name: string;
+  notes?: string;
+  qqTargetId?: number;
+}
+
+export interface NotificationRecipientPatch {
+  name?: string;
+  notes?: string;
+  enabled?: boolean;
+  qqTargetId?: number;
+}
+
+export interface NotificationTestResult {
+  ok: boolean;
+  status: string;
+  errorCode?: string;
+}
+
+export interface NotificationPreviewItem {
+  accountId: number;
+  siteId: number;
+  siteName: string;
+  accountName: string;
+  models: string[];
+  balanceUsd: string | null;
+  snapshotAt?: string;
+  snapshotExpiresAt?: string;
+  reasonCode: string;
+  matched: boolean;
+  issueState: 'normal' | 'low';
+  eligibleRecipientCount: number;
+}
+
+export interface NotificationPreview {
+  items: NotificationPreviewItem[];
+  evaluatedAt: string;
+}
+
+export interface NotificationIssue {
+  id: number;
+  ruleId: number;
+  ruleName: string;
+  ruleVersion: number;
+  accountId: number;
+  siteId: number;
+  siteName: string;
+  accountName: string;
+  modelNames: string[];
+  state: 'low' | 'resolved';
+  openedAt: string;
+  resolvedAt?: string;
+  openedSnapshotAt: string;
+  resolvedSnapshotAt?: string;
+  lastBalanceUsd?: string;
+  lastSnapshotAt?: string;
+  lastEvalAt?: string;
+  lastReasonCode: string;
+  notifyReasonCode?: string;
+}
+
+export interface NotificationDelivery {
+  id: number;
+  ruleId: number;
+  ruleName: string;
+  ruleVersion: number;
+  recipientId: number;
+  recipientName: string;
+  channel: 'qq';
+  targetId: number;
+  targetName: string;
+  issueId: number;
+  accountId: number;
+  accountName: string;
+  kind: 'low' | 'recovery';
+  cycle: number;
+  status: NotificationDeliveryStatus;
+  reasonCode?: string;
+  errorCode?: string;
+  upstreamCode?: string;
+  messageId?: string;
+  content: string;
+  createdAt: string;
+  sentAt?: string;
+  lastAttemptAt?: string;
+  attemptCount: number;
+}
+
+export interface NotificationOverview {
+  ruleCount: number;
+  enabledRuleCount: number;
+  recipientCount: number;
+  activeIssueCount: number;
+  pendingCount: number;
+  failedCount: number;
+  unknownCount: number;
+  qqReady: boolean;
+}
+
+export interface NotificationRecipientListResponse {
+  recipients: NotificationRecipient[];
+  total: number;
+}
+
+export interface NotificationRuleListResponse {
+  rules: NotificationRule[];
+  total: number;
+}
+
+export interface NotificationIssueListResponse {
+  issues: NotificationIssue[];
+  total: number;
+}
+
+export interface NotificationDeliveryListResponse {
+  notifications: NotificationDelivery[];
+  total: number;
+}

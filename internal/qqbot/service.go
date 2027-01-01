@@ -170,6 +170,12 @@ func (s *Service) invalidateToken() {
 // Send 向已登记目标发送纯文本消息并记录一次尝试；QQ 明确失败或结果未知时仍返回 delivery，
 // 由调用方/管理台展示，不自动重放未知结果。
 func (s *Service) Send(ctx context.Context, targetID int64, content string) (domain.QQBotDelivery, error) {
+	return s.SendAs(ctx, targetID, content, domain.QQBotDeliveryKindManual)
+}
+
+// SendAs sends the same bounded plain-text QQ message while tagging the delivery kind
+// (manual, notification or notification_test). It preserves the existing result semantics.
+func (s *Service) SendAs(ctx context.Context, targetID int64, content, kind string) (domain.QQBotDelivery, error) {
 	content = strings.TrimSpace(content)
 	if targetID <= 0 {
 		return domain.QQBotDelivery{}, errorf(http.StatusBadRequest, domain.CodeInvalidQQBotMessage, "目标 ID 非法")
@@ -204,7 +210,7 @@ func (s *Service) Send(ctx context.Context, targetID int64, content string) (dom
 	start := s.now()
 	delivery := domain.QQBotDelivery{
 		TargetID: target.ID, TargetType: target.Type, OpenID: target.OpenID, TargetName: target.Name,
-		Kind: domain.QQBotDeliveryKindManual, Content: content, CreatedAt: start.Format(time.RFC3339Nano),
+		Kind: kind, Content: content, CreatedAt: start.Format(time.RFC3339Nano),
 	}
 	finish := func(status, code, upstreamCode, message, messageID string, sentAt time.Time) (domain.QQBotDelivery, error) {
 		delivery.Status = status

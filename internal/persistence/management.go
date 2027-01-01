@@ -489,6 +489,10 @@ func (s *Store) SaveManagementSnapshot(ctx context.Context, accountID int64, sna
 		accountID, string(raw), FormatTime(now)); err != nil {
 		return result, wrap("save management snapshot", err)
 	}
+	// DEC-056：余额观察与提醒入队在同一个同步事务内完成；未配置通知规则时为空操作。
+	if err := s.reconcileNotificationsTx(ctx, tx, now, &accountID); err != nil {
+		return result, wrap("reconcile notifications on snapshot", err)
+	}
 	if err := tx.Commit(); err != nil {
 		return result, wrap("commit management snapshot", err)
 	}

@@ -773,4 +773,172 @@ CREATE INDEX IF NOT EXISTS idx_qqbot_deliveries_created
 	ON qqbot_deliveries(created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_qqbot_deliveries_status
 	ON qqbot_deliveries(status, created_at DESC);
+
+-- 通用通知底座（PROP-003 / DEC-056）。业务事实与 QQ 入站事件分表；
+-- 通知、渠道投递与单次网络尝试分别保存，未知尝试永不出现在可自动领取的状态里。
+CREATE TABLE IF NOT EXISTS notification_topics (
+	id         INTEGER PRIMARY KEY AUTOINCREMENT,
+	name       TEXT NOT NULL UNIQUE,
+	notes      TEXT NOT NULL DEFAULT '',
+	enabled    INTEGER NOT NULL DEFAULT 1,
+	created_at TEXT NOT NULL,
+	updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS notification_bindings (
+	id           INTEGER PRIMARY KEY AUTOINCREMENT,
+	recipient_id INTEGER NOT NULL REFERENCES notification_topics(id),
+	channel      TEXT NOT NULL CHECK (channel IN ('qq')),
+	target_id    INTEGER NOT NULL,
+	enabled      INTEGER NOT NULL DEFAULT 1,
+	created_at   TEXT NOT NULL,
+	updated_at   TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_notification_bindings_active_channel
+	ON notification_bindings(recipient_id, channel) WHERE enabled=1;
+CREATE INDEX IF NOT EXISTS idx_notification_bindings_recipient
+	ON notification_bindings(recipient_id, id DESC);
+
+CREATE TABLE IF NOT EXISTS notification_rules (
+	id              INTEGER PRIMARY KEY AUTOINCREMENT,
+	name            TEXT NOT NULL,
+	kind            TEXT NOT NULL CHECK (kind IN ('model.balance_low')),
+	type_version    INTEGER NOT NULL DEFAULT 1 CHECK (type_version = 1),
+	enabled         INTEGER NOT NULL DEFAULT 0,
+	current_version INTEGER NOT NULL,
+	created_at      TEXT NOT NULL,
+	updated_at      TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS notification_rule_versions (
+	rule_id    INTEGER NOT NULL REFERENCES notification_rules(id),
+	version    INTEGER NOT NULL,
+	config     TEXT NOT NULL,
+	created_at TEXT NOT NULL,
+	PRIMARY KEY (rule_id, version)
+);
+
+CREATE TABLE IF NOT EXISTS notification_subjects (
+	id           INTEGER PRIMARY KEY AUTOINCREMENT,
+	rule_id      INTEGER NOT NULL REFERENCES notification_rules(id),
+	subject_id   TEXT NOT NULL,
+	account_id   INTEGER NOT NULL,
+	active       INTEGER NOT NULL DEFAULT 1,
+	created_at   TEXT NOT NULL,
+	ended_at     TEXT NOT NULL DEFAULT ''
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_notification_subjects_active
+	ON notification_subjects(rule_id, subject_id) WHERE active=1;
+CREATE INDEX IF NOT EXISTS idx_notification_subjects_account
+	ON notification_subjects(account_id, active);
+
+CREATE TABLE IF NOT EXISTS notification_issues (
+	id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+	onboarding_id       INTEGER NOT NULL REFERENCES notification_subjects(id),
+	rule_id             INTEGER NOT NULL REFERENCES notification_rules(id),
+	subject_id          TEXT NOT NULL,
+	account_id          INTEGER NOT NULL,
+	status              TEXT NOT NULL CHECK (status IN ('low','resolved')),
+	model_names         TEXT NOT NULL DEFAULT '[]',
+	opened_at           TEXT NOT NULL,
+	opened_snapshot_at  TEXT NOT NULL,
+	resolved_at         TEXT NOT NULL DEFAULT '',
+	resolved_snapshot_at TEXT NOT NULL DEFAULT '',
+	last_balance_usd    TEXT,
+	last_snapshot_at    TEXT NOT NULL DEFAULT '',
+	last_evaluated_at   TEXT NOT NULL,
+	last_reason_code    TEXT NOT NULL DEFAULT '',
+	notify_reason_code  TEXT NOT NULL DEFAULT ''
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_notification_issues_open
+	ON notification_issues(onboarding_id) WHERE status='low';
+CREATE INDEX IF NOT EXISTS idx_notification_issues_recent
+	ON notification_issues(id DESC);
+
+CREATE TABLE IF NOT EXISTS notification_facts (
+	id            INTEGER PRIMARY KEY AUTOINCREMENT,
+	type          TEXT NOT NULL,
+	type_version  INTEGER NOT NULL DEFAULT 1,
+	rule_id       INTEGER NOT NULL,
+	onboarding_id INTEGER NOT NULL,
+	issue_id      INTEGER NOT NULL,
+	account_id    INTEGER NOT NULL,
+	snapshot_at   TEXT NOT NULL,
+	recorded_at   TEXT NOT NULL,
+	payload       TEXT NOT NULL,
+	dedupe_key    TEXT NOT NULL UNIQUE
+);
+CREATE INDEX IF NOT EXISTS idx_notification_facts_issue
+	ON notification_facts(issue_id, id);
+
+CREATE TABLE IF NOT EXISTS notification_evaluations (
+	rule_id           INTEGER NOT NULL,
+	rule_version      INTEGER NOT NULL,
+	account_id        INTEGER NOT NULL,
+	models            TEXT NOT NULL DEFAULT '[]',
+	balance_usd       TEXT,
+	snapshot_at       TEXT NOT NULL DEFAULT '',
+	evaluated_at      TEXT NOT NULL,
+	in_scope          INTEGER NOT NULL DEFAULT 0,
+	account_disabled  INTEGER NOT NULL DEFAULT 0,
+	matched           INTEGER NOT NULL DEFAULT 0,
+	reason_code       TEXT NOT NULL DEFAULT '',
+	issue_id          INTEGER NOT NULL DEFAULT 0,
+	issue_state       TEXT NOT NULL DEFAULT 'normal',
+	PRIMARY KEY (rule_id, rule_version, account_id)
+);
+
+CREATE TABLE IF NOT EXISTS notifications (
+	id              INTEGER PRIMARY KEY AUTOINCREMENT,
+	rule_id         INTEGER NOT NULL,
+	rule_version    INTEGER NOT NULL,
+	recipient_id    INTEGER NOT NULL,
+	binding_id      INTEGER NOT NULL,
+	onboarding_id   INTEGER NOT NULL,
+	issue_id        INTEGER NOT NULL,
+	kind            TEXT NOT NULL CHECK (kind IN ('low','recovery')),
+	cycle           INTEGER NOT NULL DEFAULT 0 CHECK (cycle >= 0),
+	account_id      INTEGER NOT NULL,
+	recipient_name  TEXT NOT NULL,
+	channel         TEXT NOT NULL DEFAULT 'qq',
+	target_id       INTEGER NOT NULL,
+	target_name     TEXT NOT NULL DEFAULT '',
+	content         TEXT NOT NULL,
+	status          TEXT NOT NULL DEFAULT 'pending'
+		CHECK (status IN ('pending','sending','sent','failed','unknown','cancelled')),
+	reason_code     TEXT NOT NULL DEFAULT '',
+	error_code      TEXT NOT NULL DEFAULT '',
+	upstream_code   TEXT NOT NULL DEFAULT '',
+	message_id      TEXT NOT NULL DEFAULT '',
+	created_at      TEXT NOT NULL,
+	updated_at      TEXT NOT NULL,
+	sent_at         TEXT NOT NULL DEFAULT '',
+	last_attempt_at TEXT NOT NULL DEFAULT '',
+	attempt_count   INTEGER NOT NULL DEFAULT 0,
+	UNIQUE (rule_id, binding_id, issue_id, kind, cycle)
+);
+CREATE INDEX IF NOT EXISTS idx_notifications_pending
+	ON notifications(status, id);
+CREATE INDEX IF NOT EXISTS idx_notifications_recent
+	ON notifications(created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_notifications_issue
+	ON notifications(issue_id, binding_id, kind, cycle DESC);
+
+CREATE TABLE IF NOT EXISTS notification_attempts (
+	id             INTEGER PRIMARY KEY AUTOINCREMENT,
+	notification_id INTEGER NOT NULL REFERENCES notifications(id),
+	attempt_no     INTEGER NOT NULL,
+	status         TEXT NOT NULL DEFAULT 'pending'
+		CHECK (status IN ('pending','sent','failed','unknown')),
+	started_at     TEXT NOT NULL,
+	finished_at    TEXT NOT NULL DEFAULT '',
+	error_code     TEXT NOT NULL DEFAULT '',
+	upstream_code  TEXT NOT NULL DEFAULT '',
+	message_id     TEXT NOT NULL DEFAULT '',
+	duration_ms    INTEGER NOT NULL DEFAULT 0,
+	qq_delivery_id INTEGER NOT NULL DEFAULT 0,
+	UNIQUE (notification_id, attempt_no)
+);
+CREATE INDEX IF NOT EXISTS idx_notification_attempts_notification
+	ON notification_attempts(notification_id, attempt_no DESC);
 `
