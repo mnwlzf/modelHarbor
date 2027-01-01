@@ -42,9 +42,10 @@ func TestClientFetchTokenAndSend(t *testing.T) {
 	if info.AccessToken != "tok-1" || info.ExpiresIn != 7200 {
 		t.Fatalf("token info = %+v", info)
 	}
-	result, err := c.SendText(context.Background(), "tok-1", "c2c", "user-1", "hello")
+	content := "# 标题\n**hello**"
+	result, err := c.SendMarkdown(context.Background(), "tok-1", "c2c", "user-1", content)
 	if err != nil {
-		t.Fatalf("SendText: %v", err)
+		t.Fatalf("SendMarkdown: %v", err)
 	}
 	if result.MessageID != "msg-1" || tokenCalls != 1 || sendCalls != 1 {
 		t.Fatalf("result=%+v tokenCalls=%d sendCalls=%d", result, tokenCalls, sendCalls)
@@ -53,8 +54,15 @@ func TestClientFetchTokenAndSend(t *testing.T) {
 		t.Fatalf("path/auth = %s / %s", gotPath, gotAuth)
 	}
 	var payload map[string]any
-	if err := json.Unmarshal([]byte(gotBody), &payload); err != nil || payload["msg_type"].(float64) != 0 || payload["content"] != "hello" {
+	if err := json.Unmarshal([]byte(gotBody), &payload); err != nil {
 		t.Fatalf("send body = %s err=%v", gotBody, err)
+	}
+	markdown, _ := payload["markdown"].(map[string]any)
+	if payload["msg_type"].(float64) != 2 || markdown["content"] != content {
+		t.Fatalf("send body must be QQ Markdown (msg_type=2): %s", gotBody)
+	}
+	if _, legacy := payload["content"]; legacy {
+		t.Fatalf("Markdown request must not carry the plain-text content field: %s", gotBody)
 	}
 }
 
@@ -84,7 +92,7 @@ func TestClientSendGroupAndErrorClassification(t *testing.T) {
 			}))
 			defer srv.Close()
 			c := NewClient(ClientOptions{BaseURL: srv.URL, HTTPClient: srv.Client()})
-			result, err := c.SendText(context.Background(), "tok", tc.targetType, "target-1", "hi")
+			result, err := c.SendMarkdown(context.Background(), "tok", tc.targetType, "target-1", "**hi**")
 			if tc.wantID != "" {
 				if err != nil || result.MessageID != tc.wantID {
 					t.Fatalf("result=%+v err=%v", result, err)

@@ -121,7 +121,9 @@ func TestAIReplyPassiveMultiTurnAndHistory(t *testing.T) {
 	if err := json.Unmarshal([]byte(fakeQQ.lastBody), &sentBody); err != nil {
 		t.Fatalf("sent body: %v", err)
 	}
-	if sentBody["msg_id"] != "in-evt-1" || sentBody["msg_seq"] != float64(1) || sentBody["content"] != "hello from model" {
+	markdown, _ := sentBody["markdown"].(map[string]any)
+	if sentBody["msg_type"] != float64(2) || markdown["content"] != "hello from model" ||
+		sentBody["msg_id"] != "in-evt-1" || sentBody["msg_seq"] != float64(1) {
 		t.Fatalf("passive body = %#v", sentBody)
 	}
 	if fakeLLM.lastAuth != "Bearer sk-custom" {
@@ -173,8 +175,9 @@ func TestAIReplyFallbackOnLLMFailure(t *testing.T) {
 	if err := json.Unmarshal([]byte(fakeQQ.lastBody), &sentBody); err != nil {
 		t.Fatal(err)
 	}
-	if sentBody["content"] != domain.QQBotLLMFallbackMessage {
-		t.Fatalf("fallback content = %#v", sentBody["content"])
+	markdown, _ := sentBody["markdown"].(map[string]any)
+	if sentBody["msg_type"] != float64(2) || markdown["content"] != domain.QQBotLLMFallbackMessage {
+		t.Fatalf("fallback Markdown body = %#v", sentBody)
 	}
 	job, err := store.GetQQBotAIReplyByEventID(ctx, "evt-fallback")
 	if err != nil || job.Status != domain.QQBotAIReplySent || !job.FallbackUsed || job.ErrorCode != domain.CodeQQBotLLMUpstreamUnavailable {

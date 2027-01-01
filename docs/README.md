@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档集编号 | MH-SPEC |
-| 版本 | 2.01 |
+| 版本 | 2.03 |
 | 状态 | 基线（Baseline） |
 | 适用系统 | ModelHarbor（Go 网关 + React 管理台），代码基线 `E:\zf\ModelHarbor` |
 | 编写依据 | 现有实现（代码）、`docs/` 下既有设计与实测记录、原始手写说明 `详细说明.md` |
@@ -272,3 +272,5 @@ NFR-<域>-<三位序号>     非功能需求（Non-Functional Requirement）
 | 2.00 | 2027-01-01 | 新增 [DEC-056](decisions/DEC-056-通用通知与余额不足提醒.md) 与 FR-NTF-001~006：通用通知（不可变规则版本、接收人 QQ 渠道、问题事实/评估、按人独立投递与尝试），首条余额不足规则读取本地管理快照，在同事务入队，按人成功锚点重复/恢复，未知不重放；新增 `/notifications` 管理 API 与页面。同步 MH-SPEC-08 2.27、09 1.19、10 1.66、11 2.25。 | 实现同步 |
 | 2.01 | 2027-01-01 | FR-UI-020 全局设置页信息架构优化：增加运行时摘要、通航目录与紧凑表单层级；QQ 机器人凭证设置并入 `/settings?tab=robot`，`/qqbot` 保留目标/事件/发送记录并跳转凭证设置。同步 MH-SPEC-08 2.29、11 2.27。 | 实现同步 |
 | 2.02 | 2027-01-01 | 新增 [DEC-058](decisions/DEC-058-QQ机器人被动AI回复与大模型接入.md) 与 FR-QQ-009~011：QQ 机器人设置新增 LLM 字段（`llmEnabled`/`llmBaseUrl`/`llmKeySource`/`llmDownstreamKeyId`/`hasLLMApiKey`/`llmDefaultModel`/`llmHistoryTurns`；`llmApiKey` 只写、Vault 加密、永不回显；下游 Key 仅内部解密）；`POST /qqbot/llm/models` 拉取 OpenAI 兼容 `/models`；`C2C_MESSAGE_CREATE`/`GROUP_AT_MESSAGE_CREATE` 入站同事务写 `qqbot_ai_replies(pending)` 并立即 ACK，后台 worker 调 `/chat/completions` 以 `msg_id`+`msg_seq=1` 被动回复，保留最近 N 轮（1–20 默认 6）、2000 截断，失败发固定提示且不自动重试/`unknown` 不重放，`sending` 启动恢复 `unknown`，`MODELHARBOR_DISABLE_WORKERS` 不启动 worker；新增 `qqbot_ai_replies`/`qqbot_ai_messages` 与 4 个管理面错误码（另 2 个任务内码不返回 HTTP）。同步 MH-SPEC-01 1.5、08 2.30、09 1.20、10 1.67、11 2.28。验证：全仓 `go test ./... -count=1` 全部包通过、定向 Go 测试 29/29（含入队条件正反向 `TestQQBotAIReplyEligibility`）、`go vet` 6 包 exit 0、前端 check 564/564、`qqbot.test.ts` 17/17、构建 exit 0、`check-spec --strict` 497/497（`--code internal`/`--code web/src` 通过）；真实 QQ 被动回复、真实大模型端点与 `/qqbot` 真实浏览器走查为人工验收项。 | 实现同步 |
+
+| 2.03 | 2027-01-02 | 新增 [DEC-059](decisions/DEC-059-QQ机器人发送统一接入Markdown.md)：QQ 机器人所有发送统一改为官方自定义 Markdown（`msg_type=2`、`markdown.content`）；手动发送、渠道测试、余额不足/恢复通知及重复提醒、被动 AI 回复与固定提示共用，被动回复保留 `msg_id`/`msg_seq`，通知动态标签转义，未知不重放语义不变。同步 MH-SPEC-08 2.31、09 1.21、10 1.68、11 2.29。 | 实现同步 |

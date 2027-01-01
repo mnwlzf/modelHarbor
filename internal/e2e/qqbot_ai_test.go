@@ -90,7 +90,9 @@ func TestQQBotPassiveAIReplyEndToEnd(t *testing.T) {
 	if err := json.Unmarshal([]byte(fakeQQ.sendBody), &sent); err != nil {
 		t.Fatalf("sent body: %v", err)
 	}
-	if sent["msg_id"] != "msg-ai-in" || sent["msg_seq"] != float64(1) || sent["content"] != "你好，我是 AI" {
+	markdown, _ := sent["markdown"].(map[string]any)
+	if sent["msg_type"] != float64(2) || markdown["content"] != "你好，我是 AI" ||
+		sent["msg_id"] != "msg-ai-in" || sent["msg_seq"] != float64(1) {
 		t.Fatalf("passive body = %#v", sent)
 	}
 	job, err := application.Store.GetQQBotAIReplyByEventID(context.Background(), "evt-ai")

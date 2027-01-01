@@ -155,6 +155,15 @@ func TestQQBotCapabilityEndToEnd(t *testing.T) {
 	if fake.sendBody == "" {
 		t.Fatal("fake QQ API did not receive send request")
 	}
+	var sentPayload struct {
+		MsgType  int `json:"msg_type"`
+		Markdown struct {
+			Content string `json:"content"`
+		} `json:"markdown"`
+	}
+	if err := json.Unmarshal([]byte(fake.sendBody), &sentPayload); err != nil || sentPayload.MsgType != 2 || sentPayload.Markdown.Content != "hello" {
+		t.Fatalf("manual QQ send must use Markdown msg_type=2: %s err=%v", fake.sendBody, err)
+	}
 
 	// 回调地址验证：op 13 不要求签名。
 	validation := []byte(`{"d":{"plain_token":"token-1","event_ts":"1725442341"},"op":13}`)

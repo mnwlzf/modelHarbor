@@ -153,13 +153,14 @@ func (c *Client) FetchToken(ctx context.Context, appID, appSecret string) (Token
 	return TokenInfo{AccessToken: raw.AccessToken, ExpiresIn: expires}, nil
 }
 
-// SendText 调用单聊/群聊文本发送接口；2xx 但缺少消息 id 时返回空 MessageID（调用方按未知处理）。
-func (c *Client) SendText(ctx context.Context, token, targetType, openID, content string) (SendResult, error) {
-	return c.SendTextWithOptions(ctx, token, targetType, openID, content, SendOptions{})
+// SendMarkdown 调用单聊/群聊消息接口，使用 QQ 官方自定义 Markdown（msg_type=2）。
+// 单聊和群聊均支持；2xx 但缺少消息 id 时返回空 MessageID（调用方按未知处理）。
+func (c *Client) SendMarkdown(ctx context.Context, token, targetType, openID, content string) (SendResult, error) {
+	return c.SendMarkdownWithOptions(ctx, token, targetType, openID, content, SendOptions{})
 }
 
-// SendTextWithOptions 在主动消息基础上支持 QQ 被动回复（msg_id + msg_seq）。
-func (c *Client) SendTextWithOptions(ctx context.Context, token, targetType, openID, content string, opts SendOptions) (SendResult, error) {
+// SendMarkdownWithOptions 在自定义 Markdown 基础上支持 QQ 被动回复（msg_id + msg_seq）。
+func (c *Client) SendMarkdownWithOptions(ctx context.Context, token, targetType, openID, content string, opts SendOptions) (SendResult, error) {
 	var path string
 	switch targetType {
 	case "c2c":
@@ -169,7 +170,10 @@ func (c *Client) SendTextWithOptions(ctx context.Context, token, targetType, ope
 	default:
 		return SendResult{}, &APIError{Kind: KindSendFailed, Message: "不支持的 QQ 目标类型"}
 	}
-	message := map[string]any{"msg_type": 0, "content": content}
+	message := map[string]any{
+		"msg_type": 2,
+		"markdown": map[string]string{"content": content},
+	}
 	if strings.TrimSpace(opts.MsgID) != "" {
 		message["msg_id"] = strings.TrimSpace(opts.MsgID)
 		if opts.MsgSeq > 0 {

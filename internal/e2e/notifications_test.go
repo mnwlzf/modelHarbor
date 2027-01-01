@@ -106,6 +106,21 @@ func TestBalanceNotificationEndToEnd(t *testing.T) {
 	if err := json.Unmarshal(raw, &recipientOut); err != nil || recipientOut.Recipient.ID == 0 {
 		t.Fatalf("recipient response=%s err=%v", raw, err)
 	}
+	// Test delivery is also a QQ Markdown message and does not consume the alert cycle.
+	status, raw = admin(http.MethodPost, "/api/v1/admin/notifications/recipients/"+strconvInt(recipientOut.Recipient.ID)+"/test", nil)
+	if status != http.StatusOK || !strings.Contains(string(raw), `"ok":true`) || !strings.Contains(string(raw), `"status":"sent"`) {
+		t.Fatalf("test recipient status=%d body=%s", status, raw)
+	}
+	var testPayload struct {
+		MsgType  int `json:"msg_type"`
+		Markdown struct {
+			Content string `json:"content"`
+		} `json:"markdown"`
+	}
+	if err := json.Unmarshal([]byte(fake.sendBody), &testPayload); err != nil || testPayload.MsgType != 2 ||
+		!strings.Contains(testPayload.Markdown.Content, "测试通知") {
+		t.Fatalf("test send must use QQ Markdown msg_type=2: %s err=%v", fake.sendBody, err)
+	}
 	ruleBody := map[string]any{
 		"name": "模型余额不足", "kind": "model.balance_low", "typeVersion": 1, "enabled": true,
 		"modelNames": []string{"gpt-notify"}, "includeDisabledAccounts": false,
@@ -125,8 +140,18 @@ func TestBalanceNotificationEndToEnd(t *testing.T) {
 	// Worker calls QQ only outside the model request path and records the accepted message.
 	application.Notifications.Tick(ctx)
 	tokens, sends := fake.counts()
-	if tokens == 0 || sends != 1 {
+	if tokens == 0 || sends != 2 {
 		t.Fatalf("qq fake counts tokens=%d sends=%d", tokens, sends)
+	}
+	var alertPayload struct {
+		MsgType  int `json:"msg_type"`
+		Markdown struct {
+			Content string `json:"content"`
+		} `json:"markdown"`
+	}
+	if err := json.Unmarshal([]byte(fake.sendBody), &alertPayload); err != nil || alertPayload.MsgType != 2 ||
+		!strings.Contains(alertPayload.Markdown.Content, "**") || !strings.Contains(alertPayload.Markdown.Content, "$9.500000") {
+		t.Fatalf("notification must use QQ Markdown msg_type=2: %s err=%v", fake.sendBody, err)
 	}
 	status, raw = admin(http.MethodGet, "/api/v1/admin/notifications/notifications?limit=10", nil)
 	if status != http.StatusOK {

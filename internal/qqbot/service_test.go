@@ -192,18 +192,27 @@ func TestServiceTokenRefreshesWithin60Seconds(t *testing.T) {
 }
 
 func TestServiceSendSuccessAndRecords(t *testing.T) {
-	svc, store, _, _ := newServiceTestEnv(t)
+	svc, store, fake, _ := newServiceTestEnv(t)
 	ctx := context.Background()
 	target, err := store.CreateQQBotTarget(ctx, domain.QQBotTarget{Type: domain.QQBotTargetC2C, OpenID: "user-1", Name: "Alice", Enabled: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	delivery, err := svc.Send(ctx, target.ID, "  hello  ")
+	delivery, err := svc.Send(ctx, target.ID, "  # 标题\n**hello**  ")
 	if err != nil {
 		t.Fatalf("send: %v", err)
 	}
-	if delivery.Status != domain.QQBotDeliverySent || delivery.MessageID != "msg-1" || delivery.Content != "hello" || delivery.SentAt == "" {
+	if delivery.Status != domain.QQBotDeliverySent || delivery.MessageID != "msg-1" || delivery.Content != "# 标题\n**hello**" || delivery.SentAt == "" {
 		t.Fatalf("delivery = %+v", delivery)
+	}
+	var payload struct {
+		MsgType  int `json:"msg_type"`
+		Markdown struct {
+			Content string `json:"content"`
+		} `json:"markdown"`
+	}
+	if err := json.Unmarshal([]byte(fake.lastBody), &payload); err != nil || payload.MsgType != 2 || payload.Markdown.Content != "# 标题\n**hello**" {
+		t.Fatalf("QQ payload must use msg_type=2 and markdown.content, got %s err=%v", fake.lastBody, err)
 	}
 	list, err := store.ListQQBotDeliveries(ctx, 10)
 	if err != nil || len(list) != 1 || list[0].Status != domain.QQBotDeliverySent {

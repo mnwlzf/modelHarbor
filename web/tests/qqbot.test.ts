@@ -759,3 +759,15 @@ test('the API client exposes every locked QQ bot admin endpoint with the right v
     'QQBotSettings reports only whether a custom LLM key is saved',
   );
 });
+
+test('manual QQ send explains Markdown input in both languages', () => {
+  const targets = source('features/qqbot/QqbotTargetsTab.tsx');
+  assert.ok(targets.includes("targets.sendFormatHint"));
+  assert.ok(targets.includes('Input.TextArea'));
+  for (const language of ['zh-CN', 'en-US']) {
+    const dict = dictionary(language, 'qqbot');
+    assert.match(dict.targets.sendContent, /Markdown/i);
+    assert.match(dict.targets.sendPlaceholder, /Markdown/i);
+    assert.ok(dict.targets.sendFormatHint.trim().length > 0);
+  }
+});

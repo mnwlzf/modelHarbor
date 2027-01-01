@@ -625,22 +625,51 @@ func issueByOnboardingTx(ctx context.Context, tx *sql.Tx, onboardingID int64) (n
 	return latestNotificationIssueTx(ctx, tx, onboardingID)
 }
 
-// buildNotificationContent snapshots the message body when the notification is created.
+// buildNotificationContent snapshots a QQ Markdown message when the notification is created.
+// Dynamic labels are escaped so a site/account/model name cannot change the Markdown structure;
+// if the rich layout would exceed the transport bound, fall back to one plain (still Markdown) line.
 func buildNotificationContent(rule domain.NotificationRule, issue notificationIssueRow, account notificationAccount, kind string) string {
-	models := strings.Join(issue.ModelNames, "、")
+	escapedModels := make([]string, 0, len(issue.ModelNames))
+	for _, name := range issue.ModelNames {
+		escapedModels = append(escapedModels, domain.EscapeMarkdownText(name))
+	}
+	models := strings.Join(escapedModels, "、")
 	if models == "" {
 		models = "全部模型"
 	}
+	site := domain.EscapeMarkdownText(account.siteName)
+	accountName := domain.EscapeMarkdownText(account.name)
+	accountRef := "（#" + strconv.FormatInt(account.id, 10) + "）"
 	balance := "—"
 	if issue.LastBalanceUSD != nil && *issue.LastBalanceUSD != "" {
 		balance = *issue.LastBalanceUSD
 	}
-	base := ""
+	title := "**[ModelHarbor] 上游账号余额不足**"
+	statusWord := "不足"
+	thresholdLabel := "告警阈值"
+	threshold := rule.ThresholdUSD
+	tail := "请及时处理。"
 	if kind == domain.NotificationNoticeRecovery {
-		base = "[ModelHarbor] 上游账号余额已恢复：" + account.siteName + " / " + account.name + "（#" + strconv.FormatInt(account.id, 10) + "）；模型：" + models + "；当前余额 $" + balance + "；恢复阈值 $" + rule.RecoveryThresholdUSD + "；快照时间 " + issue.LastSnapshotAt + "。"
-	} else {
-		base = "[ModelHarbor] 上游账号余额不足：" + account.siteName + " / " + account.name + "（#" + strconv.FormatInt(account.id, 10) + "）；模型：" + models + "；当前余额 $" + balance + "；阈值 $" + rule.ThresholdUSD + "；快照时间 " + issue.LastSnapshotAt + "。请及时处理。"
+		title = "**[ModelHarbor] 上游账号余额已恢复**"
+		statusWord = "已恢复"
+		thresholdLabel = "恢复阈值"
+		threshold = rule.RecoveryThresholdUSD
+		tail = ""
 	}
+	rich := title + "\n\n" +
+		"- 站点：" + site + "\n" +
+		"- 账号：" + accountName + accountRef + "\n" +
+		"- 模型：" + models + "\n" +
+		"- 当前余额：$" + balance + "\n" +
+		"- " + thresholdLabel + "：$" + threshold + "\n" +
+		"- 快照时间：" + issue.LastSnapshotAt + "\n\n" + tail
+	if utf8.RuneCountInString(rich) <= domain.NotificationMaxTextRunes {
+		return rich
+	}
+	// Compact fallback still contains the same facts and remains valid Markdown text.
+	base := "[ModelHarbor] 上游账号余额" + statusWord +
+		"：" + site + " / " + accountName + accountRef + "；模型：" + models + "；当前余额 $" + balance +
+		"；" + thresholdLabel + " $" + threshold + "；快照时间 " + issue.LastSnapshotAt + "。" + tail
 	if utf8.RuneCountInString(base) <= domain.NotificationMaxTextRunes {
 		return base
 	}

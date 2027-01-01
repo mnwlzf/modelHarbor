@@ -114,6 +114,10 @@ func TestNotificationLowOnceAndIndependentRepeatAnchors(t *testing.T) {
 		if !strings.Contains(d.Content, "$10.000000") || !strings.Contains(d.Content, "gpt-x") || strings.Contains(d.Content, "other-model") {
 			t.Fatalf("content should carry fact and scoped models only: %s", d.Content)
 		}
+		if !strings.Contains(d.Content, "**[ModelHarbor] 上游账号余额不足**") ||
+			!strings.Contains(d.Content, "- 告警阈值：$20.000000") {
+			t.Fatalf("notification should be a structured QQ Markdown message: %s", d.Content)
+		}
 	}
 	// A succeeds at 01:00; B explicitly fails at 01:00.
 	first := mustDeliver(t, n, n.f.now, domain.NotificationDeliverySent)
@@ -173,6 +177,27 @@ func TestNotificationLowOnceAndIndependentRepeatAnchors(t *testing.T) {
 	}
 	if !bRepeat {
 		t.Fatalf("B reminder did not start from its own success time: %+v", list)
+	}
+}
+
+func TestNotificationMarkdownEscapesDynamicLabels(t *testing.T) {
+	balance := "10.000000"
+	rule := domain.NotificationRule{NotificationRuleInput: domain.NotificationRuleInput{
+		NotificationRuleConfig: domain.NotificationRuleConfig{ThresholdUSD: "20.000000", RecoveryThresholdUSD: "25.000000"},
+	}}
+	issue := notificationIssueRow{
+		ModelNames: []string{"gpt_x", "model*star"}, LastBalanceUSD: &balance,
+		LastSnapshotAt: "2027-01-01T01:00:00Z",
+	}
+	account := notificationAccount{id: 7, siteName: "prod_site", name: "ops_[a]"}
+	content := buildNotificationContent(rule, issue, account, domain.NotificationNoticeLow)
+	for _, want := range []string{`prod\_site`, `ops\_\[a\]`, `gpt\_x`, `model\*star`, `$20.000000`} {
+		if !strings.Contains(content, want) {
+			t.Fatalf("escaped Markdown missing %q in %s", want, content)
+		}
+	}
+	if strings.Contains(content, "prod_site") || strings.Contains(content, "model*star") {
+		t.Fatalf("dynamic labels must not remain raw Markdown: %s", content)
 	}
 }
 

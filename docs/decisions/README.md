@@ -102,6 +102,7 @@ docs/decisions/DEC-001-<短标题>.md
 | DEC-056 | [通用通知与余额不足提醒](DEC-056-通用通知与余额不足提醒.md) | 已采纳 |
 | DEC-057 | [缓存页改为缓存总览与层级折线标签](DEC-057-缓存页改为缓存总览与层级折线标签.md) | 已采纳 |
 | DEC-058 | [QQ 机器人被动 AI 回复与大模型接入](DEC-058-QQ机器人被动AI回复与大模型接入.md) | 已采纳 |
+| DEC-059 | [QQ 机器人发送统一接入 Markdown](DEC-059-QQ机器人发送统一接入Markdown.md) | 已采纳 |
 
 DEC-050（2026-12-26，已采纳）记录按模型类别的探测策略解耦：图像类默认 168h 有效期（主动/首探/流量续期）、独立开关、流量延迟、恢复上限 3、传输退避 1h→6h→24h、每站点×模型覆盖 K=1（24h 真实成功流量命中豁免）；文本类保持旧调度。可选文本热门默认关闭，按 24h/7d 去重成功流量与新鲜期做滞回判定，仅跳过热门 passed 目标到期复验（FR-POOL-048/049）。
 
@@ -130,3 +131,7 @@ DEC-055（2026-12-31，已采纳）记录 QQ 官方机器人能力接入与回�
 
 DEC-058（2027-01-01，已采纳）记录 QQ 机器人被动 AI 回复与大模型接入（FR-QQ-009/010/011 新增；FR-QQ-001/002/004/005/006/007/008 修订；NFR-OPS-001/005）：把 DEC-055/PROP-002 后置的「QQ 内 AI 对话」收窄为**被动文本回复**，不做 NapCat 兼容、命令、工具调用、流式输出或群管理动作，也不新增环境变量/依赖。设置增加 `llmEnabled`、`llmBaseUrl`、`llmKeySource`（`downstream`/`custom`）、`llmDownstreamKeyId`、`hasLLMApiKey`、`llmDefaultModel`、`llmHistoryTurns`（1–20 默认 6）；`llmApiKey` 只写、Vault 加密、永不回显（空串清除、省略保留），下游 Key 只存 ID、模型调用时内部解密。`POST /qqbot/llm/models` 按草稿或已保存设置现拉 OpenAI 兼容 `/models`（去重排序、不落库、不返回 Key）；上游 401/403 → 400 `qqbot_llm_credentials_invalid`，其它失败 → 502 `qqbot_llm_upstream_unavailable`。`C2C_MESSAGE_CREATE` 与 `GROUP_AT_MESSAGE_CREATE` 事件首次落库时，在同一事务内写 `qqbot_ai_replies(pending)`（事件/目标/任务同事务、重复不入队），回调不调用模型、立即 ACK；worker 随 `StartWorkers` 启动、`MODELHARBOR_DISABLE_WORKERS` 时不启动，启动先把遗留 `sending` 记为 `unknown`，按 ID 顺序领取 `pending`，调 `/chat/completions`（固定系统提示 + 最近 N 轮历史 + 当前消息；历史约 24000 字符上限），正常回复按 rune 截断到 2000 并用 `msg_id`+`msg_seq=1`、`kind=ai_reply` 发送，**仅成功送达才写 `qqbot_ai_messages` 并按目标裁剪到 N 轮**；模型侧失败发固定提示「AI 暂时不可用，请稍后再试。」（`ai_fallback`，不写历史）；`llmEnabled` 已关闭或目标删除/停用时不发消息直接 `failed`；QQ 发送失败/未知不补发固定提示；不自动重试、`unknown` 不重放、无管理端点读取/重试任务。新增 `qqbot_ai_replies`、`qqbot_ai_messages`，`qqbot_settings` 7 个 LLM 列由 `ensureColumns` 幂等补齐；删除目标同事务清 AI 历史，终态任务随 `MODELHARBOR_QQBOT_RETENTION_DAYS` 清理。安全边界：下游 Key 仅作 Bearer 凭据——Base URL 指向本平台网关才走网关计费/限流，指向外部则不经过本平台账本且等同把 Key 交给外部；模型/Key/历史不写运行日志。真实 QQ 被动回复窗口/频控与真实大模型端点为人工验收项。离线验证已回填：全仓 `go test ./... -count=1` 全部包通过、定向 Go 测试 29/29、`go vet` 6 包 exit 0、前端 check 564/564（`qqbot.test.ts` 17/17）、构建 exit 0、`check-spec --strict` 497/497 通过；同步 MH-SPEC-01 1.5、08 2.30、09 1.20、10 1.67、11 2.28、docs/README 2.02。
 下一条从 ent 迁移、11 维能力矩阵、倍率漂移门等待决事项中产生。
+
+
+
+DEC-059（2027-01-02，已采纳）记录 QQ 机器人所有发送统一接入 Markdown（FR-QQ-005/008/011、FR-NTF-003/004；DEC-058 使用被动回复参数作为补充而非替代）：客户端 SendMarkdown / SendMarkdownWithOptions 统一使用官方自定义 Markdown msg_type=2、markdown.content（不使用模板 id），手动发送、通知渠道测试、余额不足/恢复与重复提醒、被动 AI 正常回复及固定提示共用。被动回复额外携带 msg_id、msg_seq=1；手动输入与 AI 文本为原始 Markdown，通知使用结构化标题/列表并转义动态名称。发送结果分类与未知不重放不变，失败不回退纯文本重发。

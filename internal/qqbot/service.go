@@ -184,13 +184,13 @@ func (s *Service) wakeAIReply() {
 	}
 }
 
-// Send 向已登记目标发送纯文本消息并记录一次尝试；QQ 明确失败或结果未知时仍返回 delivery，
+// Send 向已登记目标发送 QQ Markdown 消息并记录一次尝试；QQ 明确失败或结果未知时仍返回 delivery，
 // 由调用方/管理台展示，不自动重放未知结果。
 func (s *Service) Send(ctx context.Context, targetID int64, content string) (domain.QQBotDelivery, error) {
 	return s.SendAs(ctx, targetID, content, domain.QQBotDeliveryKindManual)
 }
 
-// SendAs sends the same bounded plain-text QQ message while tagging the delivery kind
+// SendAs sends the same bounded QQ Markdown message while tagging the delivery kind
 // (manual, notification, notification_test, ai_reply or ai_fallback). It preserves the existing result semantics.
 func (s *Service) SendAs(ctx context.Context, targetID int64, content, kind string) (domain.QQBotDelivery, error) {
 	return s.send(ctx, targetID, content, kind, SendOptions{})
@@ -275,7 +275,7 @@ func (s *Service) send(ctx context.Context, targetID int64, content, kind string
 		return finish(domain.QQBotDeliveryFailed, code, "", err.Error(), "", time.Time{})
 	}
 
-	result, sendErr := s.client.SendTextWithOptions(ctx, token, target.Type, target.OpenID, content, opts)
+	result, sendErr := s.client.SendMarkdownWithOptions(ctx, token, target.Type, target.OpenID, content, opts)
 	if sendErr != nil {
 		var apiErr *APIError
 		if errors.As(sendErr, &apiErr) && apiErr.Kind == KindUnauthorized {
@@ -290,7 +290,7 @@ func (s *Service) send(ctx context.Context, targetID int64, content, kind string
 				}
 				return finish(domain.QQBotDeliveryFailed, code, apiErr.Code, tokenErr.Error(), "", time.Time{})
 			}
-			result, sendErr = s.client.SendTextWithOptions(ctx, token, target.Type, target.OpenID, content, opts)
+			result, sendErr = s.client.SendMarkdownWithOptions(ctx, token, target.Type, target.OpenID, content, opts)
 		}
 		if sendErr != nil {
 			var finalErr *APIError

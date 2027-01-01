@@ -288,7 +288,8 @@ func (s *Service) TestRecipient(ctx context.Context, id int64) (domain.Notificat
 		if binding.Channel != domain.NotificationChannelQQ || !binding.Enabled {
 			continue
 		}
-		delivery, err := s.qq.SendAs(ctx, binding.TargetID, "[ModelHarbor] 测试通知：接收人 "+recipient.Name+" 的 QQ 通知渠道。", "notification_test")
+		content := "**[ModelHarbor] 测试通知**\n\n接收人：" + domain.EscapeMarkdownText(recipient.Name) + " 的 QQ 通知渠道可用。"
+		delivery, err := s.qq.SendAs(ctx, binding.TargetID, content, "notification_test")
 		if err != nil {
 			var svcErr *qqbot.Error
 			if errors.As(err, &svcErr) {

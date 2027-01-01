@@ -500,7 +500,7 @@ function SendMessageModal({ target, onClose }: { target: QQBotTarget; onClose: (
           <Form.Item
             name="content"
             label={t('targets.sendContent')}
-            extra={t('targets.sendRemaining', { remaining, max: QQBOT_MESSAGE_MAX })}
+            extra={`${t('targets.sendFormatHint')} · ${t('targets.sendRemaining', { remaining, max: QQBOT_MESSAGE_MAX })}`}
             rules={[
               {
                 required: true,
