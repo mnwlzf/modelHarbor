@@ -31,8 +31,7 @@ type Props = {
 type Cursor = { id: string; index: number } | null;
 
 const top = 14;
-const bottom = 154;
-const height = 184;
+const defaultHeight = 184;
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 
 function valueAt(point: CacheChartPoint, key: string) {
@@ -40,8 +39,9 @@ function valueAt(point: CacheChartPoint, key: string) {
   return Number.isFinite(value) ? value : null;
 }
 
-function geometry(chart: CacheChartSpec, lines: CacheChartLine[], width: number, locale: string) {
+function geometry(chart: CacheChartSpec, lines: CacheChartLine[], width: number, locale: string, height: number) {
   const { points, unit } = chart;
+  const bottom = height - 30;
   const percent = unit === '%';
   let low = 0;
   let high = 0;
@@ -122,10 +122,11 @@ function geometry(chart: CacheChartSpec, lines: CacheChartLine[], width: number,
   return { hasData, peak, left, right, x, y, nearest, ticks, labels, curves };
 }
 
-function Chart({ chart, cursor, move, onInspect, format }: Omit<Props, 'charts'> & {
+function Chart({ chart, cursor, move, onInspect, format, height }: Omit<Props, 'charts'> & {
   chart: CacheChartSpec;
   cursor: Cursor;
   move: (next: Cursor) => void;
+  height: number;
 }) {
   const { t, i18n } = useTranslation('cache');
   const locale = i18n.resolvedLanguage ?? i18n.language;
@@ -135,9 +136,10 @@ function Chart({ chart, cursor, move, onInspect, format }: Omit<Props, 'charts'>
   const [width, setWidth] = useState(520);
   const [solo, setSolo] = useState<string>();
   const { points, lines, id } = chart;
+  const bottom = height - 30;
   const selected = lines.length > 1 ? lines.find(line => line.key === solo) : undefined;
   const visible = useMemo(() => selected ? [selected] : lines, [selected, lines]);
-  const graph = useMemo(() => geometry(chart, visible, width, locale), [chart, visible, width, locale]);
+  const graph = useMemo(() => geometry(chart, visible, width, locale, height), [chart, visible, width, locale, height]);
   const { x, y, peak, curves } = graph;
   const index = cursor?.index ?? -1;
   const point = points[index];
@@ -193,7 +195,7 @@ function Chart({ chart, cursor, move, onInspect, format }: Omit<Props, 'charts'>
         );
       })}
     </div>
-    <div ref={plot} className="mh-cache-plot" data-inspect={!!onInspect}>
+    <div ref={plot} className="mh-cache-plot" data-inspect={!!onInspect} style={{ minHeight: height }}>
       {!graph.hasData ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('charts.empty')} /> : <>
         <svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} tabIndex={0} role="group"
           aria-label={chart.title} aria-description={onInspect ? t('charts.keys') : undefined}
@@ -256,10 +258,10 @@ function Chart({ chart, cursor, move, onInspect, format }: Omit<Props, 'charts'>
 }
 
 // FR-UI-018: all trend tiles use the same ordered time buckets. Comparison has its own cursor.
-export function CacheCharts({ charts, onInspect, format }: Props) {
+export function CacheCharts({ charts, onInspect, format, height = defaultHeight }: Props & { height?: number }) {
   const [cursor, setCursor] = useState<Cursor>(null);
   return <div className="mh-cache-charts">
-    {charts.map(chart => <Chart key={chart.id} chart={chart} cursor={cursor} move={setCursor}
+    {charts.map(chart => <Chart key={chart.id} chart={chart} cursor={cursor} move={setCursor} height={height}
       onInspect={onInspect} format={format} />)}
   </div>;
 }

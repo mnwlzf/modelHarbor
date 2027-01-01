@@ -265,5 +265,86 @@
     "next": "下一页",
     "noRowsNote": "可在上方路径返回上级范围。",
     "note": "仅统计已对账账单的提示侧用量；缓存读 ÷（输入 + 缓存读 + 缓存写），缺失点保持断线。"
+  },
+  "studio": {
+    "tabs": {
+      "overview": "缓存总览",
+      "site": "站点对比",
+      "account": "站点下账号",
+      "key": "账号下 Key",
+      "model": "Key 下模型",
+      "label": "缓存层级视图"
+    },
+    "keyMode": {
+      "upstream": "上游 Key",
+      "downstream": "分发 Key",
+      "label": "Key 视角"
+    },
+    "range": {
+      "current": "当前窗口"
+    },
+    "overview": {
+      "title": "缓存总览",
+      "subtitle": "先看整体，再看站点；点击站点进入它的账号。",
+      "chartTitle": "整体缓存命中率",
+      "siteList": "站点汇总",
+      "siteCount": "{{count}} 个站点",
+      "days": "{{count}} 个有账本的业务日",
+      "findings": {
+        "topSiteTitle": "价值集中",
+        "topSite": "{{site}} 占 {{promptShare}} 提示量，贡献 {{netShare}} 净节省。",
+        "restTitle": "平均值之外",
+        "rest": "{{site}} 之外命中率 {{rate}}。",
+        "writeTitle": "写入不是主要成本",
+        "write": "缓存写占提示侧 {{share}}，写入溢价 {{premium}}。"
+      },
+      "line": "整体"
+    },
+    "level": {
+      "site": {
+        "title": "站点对比",
+        "subtitle": "{{count}} 个站点放在同一张图里；点击右侧行进入该站点的账号。"
+      },
+      "account": {
+        "title": "站点下账号",
+        "subtitle": "同一站点（{{site}}）下的账号一起看；点击右侧行进入该账号的 Key。"
+      },
+      "key": {
+        "title": "账号下 Key",
+        "subtitle": "同一账号（{{account}}）下的多个 {{key}} 一起看；点击右侧行进入模型。"
+      },
+      "model": {
+        "title": "Key 下模型",
+        "subtitle": "同一 Key（{{key}}）下的不同模型一起看。"
+      }
+    },
+    "chartTitle": "每日缓存命中率",
+    "path": {
+      "site": "站点",
+      "account": "账号"
+    },
+    "side": {
+      "site": "站点",
+      "account": "账号",
+      "key": "Key",
+      "model": "模型",
+      "count": "{{count}} 个"
+    },
+    "siteList": {
+      "site": "站点",
+      "hit": "命中率",
+      "prompt": "提示",
+      "netSaved": "净节省",
+      "trend": "走势"
+    },
+    "empty": {
+      "title": "当前窗口没有缓存记录",
+      "description": "待补账补齐后才会进入缓存统计。"
+    },
+    "export": "导出当前视图",
+    "noHours": "当前窗口没有小时明细，无法绘制折线。",
+    "hint": {
+      "next": "点击右侧行进入{{next}}"
+    }
   }
 }

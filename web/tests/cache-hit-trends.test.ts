@@ -139,12 +139,15 @@ test('FR-UI-047 history and separate granularities share the selected row and ne
 
 test('FR-UI-047 integration keeps URL-driven filters, billing-only data, and no extra dependency', () => {
   const page = readFileSync(new URL('../src/features/cache/CachePage.tsx', import.meta.url), 'utf8');
+  const legacy = readFileSync(new URL('../src/features/cache/CacheLegacy.tsx', import.meta.url), 'utf8');
   const component = readFileSync(new URL('../src/features/cache/CacheHitTrends.tsx', import.meta.url), 'utf8');
   const css = readFileSync(new URL('../src/features/cache/CacheHitTrends.css', import.meta.url), 'utf8');
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { dependencies: Record<string, string> };
-  assert.ok(page.includes('<CacheHitTrends') && page.includes('includeHours: true'));
-  assert.ok(page.indexOf('<CacheHitTrends') < page.indexOf('<CacheCharts'));
-  assert.ok(page.includes('controller.setMany(Object.fromEntries(cacheHitLevels'));
+  assert.ok(page.includes('includeHours: true') && page.includes('<CacheCharts'));
+  assert.ok(page.includes('CacheLegacy') && page.includes('resolveStudioLevels'));
+  assert.ok(legacy.includes('<CacheHitTrends') && legacy.includes('includeHours: true'));
+  assert.ok(legacy.indexOf('<CacheHitTrends') < legacy.indexOf('<CacheCharts'));
+  assert.ok(legacy.includes('controller.setMany(Object.fromEntries(cacheHitLevels'));
   assert.ok(component.includes("type=\"button\" className=\"mh-hit-item\"") && component.includes('onInspect'));
   assert.ok(component.includes('aria-pressed={isVisible && keys.includes(key)}') && component.includes('t(\'hit.noRows\')'));
   assert.ok(css.includes('.mh-hit-plot svg') && css.includes('@container (max-width: 620px)'));
