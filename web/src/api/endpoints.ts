@@ -42,6 +42,19 @@ import type {
   ModelCatalog,
   ModelPoolConfig,
   ModelPoolsResponse,
+  NotificationDelivery,
+  NotificationDeliveryListResponse,
+  NotificationIssueListResponse,
+  NotificationOverview,
+  NotificationPreview,
+  NotificationRecipient,
+  NotificationRecipientInput,
+  NotificationRecipientListResponse,
+  NotificationRecipientPatch,
+  NotificationRule,
+  NotificationRuleInput,
+  NotificationRuleListResponse,
+  NotificationTestResult,
   PlatformDetect,
   PricingBenchmarkReport,
   PricingDownstreamReport,
@@ -379,4 +392,41 @@ export const api = {
     get<QQBotEventDetailResponse>(`${ADMIN}/qqbot/events/${encodeURIComponent(String(id))}`),
   qqbotDeliveries: (limit = 100) =>
     get<QQBotDeliveryListResponse>(withQuery(`${ADMIN}/qqbot/deliveries`, { limit })),
+
+  // PROP-003 / DEC-056: generic notifications. Rules are full replacements on PUT;
+  // preview is read-only and never creates a notification or a delivery.
+  notificationOverview: () => get<NotificationOverview>(`${ADMIN}/notifications/overview`),
+  notificationRecipients: () =>
+    get<NotificationRecipientListResponse>(`${ADMIN}/notifications/recipients`),
+  createNotificationRecipient: (input: NotificationRecipientInput) =>
+    post<{ recipient: NotificationRecipient }>(`${ADMIN}/notifications/recipients`, input),
+  updateNotificationRecipient: (id: number, input: NotificationRecipientPatch) =>
+    patch<{ recipient: NotificationRecipient }>(
+      `${ADMIN}/notifications/recipients/${encodeURIComponent(String(id))}`,
+      input,
+    ),
+  testNotificationRecipient: (id: number) =>
+    post<NotificationTestResult>(
+      `${ADMIN}/notifications/recipients/${encodeURIComponent(String(id))}/test`,
+    ),
+  notificationRules: () => get<NotificationRuleListResponse>(`${ADMIN}/notifications/rules`),
+  createNotificationRule: (input: NotificationRuleInput) =>
+    post<{ rule: NotificationRule }>(`${ADMIN}/notifications/rules`, input),
+  updateNotificationRule: (id: number, input: NotificationRuleInput) =>
+    put<{ rule: NotificationRule }>(
+      `${ADMIN}/notifications/rules/${encodeURIComponent(String(id))}`,
+      input,
+    ),
+  previewNotificationRule: (input: NotificationRuleInput) =>
+    post<NotificationPreview>(`${ADMIN}/notifications/rules/preview`, input),
+  notificationIssues: (limit = 100) =>
+    get<NotificationIssueListResponse>(withQuery(`${ADMIN}/notifications/issues`, { limit })),
+  notificationDeliveries: (limit = 100) =>
+    get<NotificationDeliveryListResponse>(
+      withQuery(`${ADMIN}/notifications/notifications`, { limit }),
+    ),
+  retryNotification: (id: number) =>
+    post<{ notification: NotificationDelivery }>(
+      `${ADMIN}/notifications/notifications/${encodeURIComponent(String(id))}/retry`,
+    ),
 };

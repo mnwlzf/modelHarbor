@@ -22,6 +22,7 @@ import (
 	"modelharbor/internal/httpapi/billingapi"
 	"modelharbor/internal/httpapi/keyapi"
 	"modelharbor/internal/httpapi/keymappingapi"
+	"modelharbor/internal/httpapi/notificationapi"
 	"modelharbor/internal/httpapi/qqbotapi"
 	"modelharbor/internal/httpapi/requestapi"
 	"modelharbor/internal/httpapi/routeapi"
@@ -31,6 +32,7 @@ import (
 	"modelharbor/internal/managementauth"
 	"modelharbor/internal/modelpool"
 	"modelharbor/internal/modelsdev"
+	"modelharbor/internal/notifications"
 	"modelharbor/internal/observability"
 	"modelharbor/internal/persistence"
 	"modelharbor/internal/platform"
@@ -66,6 +68,8 @@ type App struct {
 	// FR-QQ-001~008 / DEC-055：QQ 官方机器人能力；回调使用独立监听与 handler。
 	QQBot        *qqbot.Service
 	QQBotHandler http.Handler
+	// Notifications 是通用通知规则与余额不足投递（PROP-003 / DEC-056）。
+	Notifications *notifications.Service
 	// InversionGuard 是倒挂自动禁用巡检（FR-BILL-049）；无状态、复用本地倒挂判定。
 	InversionGuard *inversionguard.Service
 }
@@ -129,6 +133,7 @@ func Build(cfg config.Config, version string, logger *slog.Logger) (*App, error)
 		syncService.DiscoverToken,
 	)
 	qqbotService := qqbot.NewService(store, clock, logger, qqbot.Options{APIBase: cfg.QQBotAPIBase})
+	notificationService := notifications.NewService(store, qqbotService, clock, logger)
 
 	root, adminMux := buildRootMux(core, adminToken, gw)
 	upstreamapi.Mount(adminMux, upstreamapi.Deps{
@@ -158,6 +163,7 @@ func Build(cfg config.Config, version string, logger *slog.Logger) (*App, error)
 	qqbotapi.Mount(adminMux, qqbotapi.Deps{
 		Store: store, Service: qqbotService, Logger: logger, ListenerEnabled: cfg.QQBotAddress != "",
 	})
+	notificationapi.Mount(adminMux, notificationapi.Deps{Service: notificationService, Logger: logger})
 	inversionGuard := &inversionguard.Service{Store: store, Catalog: cat, Clock: clock, Logger: logger}
 
 	return &App{
@@ -166,6 +172,7 @@ func Build(cfg config.Config, version string, logger *slog.Logger) (*App, error)
 		Billing: billingWorker, Sync: syncService, Standards: standardsWorker, Auth: authManager, Management: managementService,
 		Gateway: gw, Handler: httpapi.WithMiddleware(root, logger), QQBot: qqbotService,
 		QQBotHandler: qqbot.NewCallbackHandler(qqbotService, logger), InversionGuard: inversionGuard,
+		Notifications: notificationService,
 	}, nil
 }
 
@@ -184,6 +191,10 @@ func (a *App) StartWorkers(ctx context.Context) {
 	go a.runInversionGuard(ctx)
 	// FR-QQ-006 / DEC-055：QQ 事件与发送记录按保留期清理；不随请求路径执行。
 	go a.runQQBotRetention(ctx)
+	// PROP-003 / DEC-056：本地余额规则评估与 QQ 通知投递，独立于模型请求路径。
+	if a.Notifications != nil {
+		go a.Notifications.Run(ctx)
+	}
 	if a.Billing != nil {
 		a.Billing.Start(ctx)
 	}

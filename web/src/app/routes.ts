@@ -24,6 +24,7 @@ const routeLoaders = {
   '/runtime/log-probe/backfill': () => import('@/features/log-probe/BackfillDetailPage'),
   '/runtime/log-probe': () => import('@/features/log-probe/LogProbePage'),
   '/qqbot': () => import('@/features/qqbot/QqbotPage'),
+  '/notifications': () => import('@/features/notifications/NotificationsPage'),
   '/settings': () => import('@/features/settings/SettingsPage'),
   '/404': () => import('@/features/not-found/NotFoundPage'),
   '/login': () => import('@/features/auth/LoginPage'),

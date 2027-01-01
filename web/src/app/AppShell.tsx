@@ -36,6 +36,7 @@ import {
   MenuUnfoldOutlined,
   MoonOutlined,
   NodeIndexOutlined,
+  NotificationOutlined,
   RiseOutlined,
   RobotOutlined,
   SafetyCertificateOutlined,
@@ -81,6 +82,7 @@ const pageLabelKeys: Record<string, string> = {
   '/runtime/log-probe': 'nav.logProbe',
   '/runtime/log-probe/backfill': 'nav.logProbeBackfill',
   '/qqbot': 'nav.qqbot',
+  '/notifications': 'nav.notifications',
   '/settings': 'nav.settings',
   '/404': 'notFound.title',
 };
@@ -207,6 +209,13 @@ export default function AppShell() {
         label: t('nav.group.qqbot'),
         children: [
           { key: '/qqbot', icon: <RobotOutlined />, label: menuLabel('/qqbot', t('nav.qqbot')) },
+        ],
+      },
+      {
+        type: 'group',
+        label: t('nav.group.notifications'),
+        children: [
+          { key: '/notifications', icon: <NotificationOutlined />, label: menuLabel('/notifications', t('nav.notifications')) },
         ],
       },
       {

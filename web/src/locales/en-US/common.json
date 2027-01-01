@@ -11,6 +11,7 @@
       "usage": "Usage and cost",
       "operations": "Operations",
       "qqbot": "QQ bot",
+      "notifications": "Notifications",
       "settings": "Settings"
     },
     "overview": "Runtime overview",
@@ -30,6 +31,7 @@
     "logProbe": "Log probing",
     "logProbeBackfill": "Backfill detail",
     "qqbot": "QQ bot",
+    "notifications": "Notifications",
     "settings": "Global settings"
   },
   "action": {
