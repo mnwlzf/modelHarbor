@@ -99,3 +99,20 @@ test('lottery routes and bilingual namespaces are registered', () => {
     assert.ok(common.nav.lottery);
   }
 });
+
+test('lottery settings form calls every hook before loading/error early returns', () => {
+  // Regression: Form.useWatch used to sit inside JSX after the loading return. The
+  // first render had fewer hooks than the data-arrival render, so React crashed with
+  // "Rendered more hooks than during the previous render" and blanked the page.
+  const page = readFileSync(join(srcRoot, 'features', 'lottery', 'LotteryPage.tsx'), 'utf8');
+  const loadingReturn = page.indexOf('if (settingsQuery.isLoading)');
+  const firstHook = page.indexOf('Form.useWatch(');
+  assert.ok(loadingReturn > 0, 'loading branch should exist');
+  assert.ok(firstHook > 0 && firstHook < loadingReturn, 'Form.useWatch must be before the loading return');
+  assert.equal((page.match(/Form\.useWatch\(/g) ?? []).length, 2);
+  assert.equal(page.includes('disabled={Form.useWatch'), false, 'do not call hooks inline inside JSX');
+  assert.match(page, /const clearSub2apiAdminKey = Form\.useWatch\('clearSub2apiAdminKey', form\)/);
+  assert.match(page, /const clearSmtpPassword = Form\.useWatch\('clearSmtpPassword', form\)/);
+  assert.match(page, /disabled=\{clearSub2apiAdminKey\}/);
+  assert.match(page, /disabled=\{clearSmtpPassword\}/);
+});
