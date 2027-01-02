@@ -103,6 +103,8 @@ docs/decisions/DEC-001-<短标题>.md
 | DEC-057 | [缓存页改为缓存总览与层级折线标签](DEC-057-缓存页改为缓存总览与层级折线标签.md) | 已采纳 |
 | DEC-058 | [QQ 机器人被动 AI 回复与大模型接入](DEC-058-QQ机器人被动AI回复与大模型接入.md) | 已采纳 |
 | DEC-059 | [QQ 机器人发送统一接入 Markdown](DEC-059-QQ机器人发送统一接入Markdown.md) | 已采纳 |
+| DEC-060 | [每日消费抽奖与 QQ 邮箱验证绑定](DEC-060-每日消费抽奖与QQ邮箱验证绑定.md) | 已采纳 |
+| DEC-061 | [账单账号日任务与待回写驱动](DEC-061-账单账号日任务与待回写驱动.md) | 已采纳 |
 
 DEC-050（2026-12-26，已采纳）记录按模型类别的探测策略解耦：图像类默认 168h 有效期（主动/首探/流量续期）、独立开关、流量延迟、恢复上限 3、传输退避 1h→6h→24h、每站点×模型覆盖 K=1（24h 真实成功流量命中豁免）；文本类保持旧调度。可选文本热门默认关闭，按 24h/7d 去重成功流量与新鲜期做滞回判定，仅跳过热门 passed 目标到期复验（FR-POOL-048/049）。
 
@@ -135,5 +137,7 @@ DEC-058（2027-01-01，已采纳）记录 QQ 机器人被动 AI 回复与大模�
 
 
 DEC-059（2027-01-02，已采纳）记录 QQ 机器人所有发送统一接入 Markdown（FR-QQ-005/008/011、FR-NTF-003/004；DEC-058 使用被动回复参数作为补充而非替代）：客户端 SendMarkdown / SendMarkdownWithOptions 统一使用官方自定义 Markdown msg_type=2、markdown.content（不使用模板 id），手动发送、通知渠道测试、余额不足/恢复与重复提醒、被动 AI 正常回复及固定提示共用。被动回复额外携带 msg_id、msg_seq=1；手动输入与 AI 文本为原始 Markdown，通知使用结构化标题/列表并转义动态名称。发送结果分类与未知不重放不变，失败不回退纯文本重发。
+
+[DEC-061](DEC-061-账单账号日任务与待回写驱动.md)（2027-01-02，已采纳）：按账号 × 业务日聚合全部模型，常规调度仅处理待回写和未回写探测，保留旧模型级路径供重启回滚。头部窗口、按最早待办时间收窄的深扫和低频安全探测共享分钟与小时预算。深扫先严格短重试，数量偏差仍在且行级全通过才接受近似页。补充播种游标自愈、日终宽限、在途回收、保留期保护、跨账号分时和容量告警；读侧使用 `*`，管理台将回收和头部耗尽显示为双语提示。生产验证边界见 [MH-SPEC-11](../11-验收准则与追踪矩阵.md)。
 
 DEC-060（2027-01-02，已采纳）记录每日消费抽奖与 QQ 邮箱验证绑定（FR-LOTTERY-001~008 新增；NFR-OPS-005 修订；PROP-002 的抽奖设计以本决策落地）：新增本地 `lottery_settings`/`lottery_email_bindings`/`lottery_email_verifications`/`lottery_verification_sends`/`lottery_draws`/`qqbot_command_jobs` 与 `/api/v1/admin/lottery/*` 管理 API、`/lottery` 四页签管理台和受控 QQ 命令 worker。Sub2API Base URL 与只写 Admin Key（Vault 密文）可配置；用量改为 `GET /admin/usage/stats`（`billing_type=0`、业务时区前一日、响应仅 `total_actual_cost`），用户按邮箱精确搜索，奖励经 `POST /admin/users/:id/balance` 以 `operation=add`、`balance_type=reward`、`source=bot_lottery`、固定幂等键 `qq-lottery-YYYY-MM-DD-<QQ>`（JSON `balance` 数字）发放；奖励精确十进制计算并向下截到 `$0.01`、每日预算不足不消耗当天机会；仅 401/403 记明确失败且同键重试不额外占预算，其余模糊失败/409 记 `unknown` 不自动重放。绑定使用 6 位随机验证码（随机盐摘要、5 分钟有效、60 秒冷却、每小时 QQ/邮箱各 5 次、最多错 5 次、新码覆盖旧码），先确认 Sub2API 注册用户再经配置的 SMTP（465 隐式 TLS 或 587 STARTTLS）发送；同一 QQ/邮箱一对一、无自助解绑、不采用参考实现的 `<QQ号>@qq.com` 隐性可信绑定。回调同事务入队命令且不为命令创建 AI 回复任务，worker 复用 `MODELHARBOR_DISABLE_WORKERS`，回复走官方 Markdown 被动消息 `msg_id`/`msg_seq=1`、`kind=lottery_reply`，`sending→unknown` 恢复且未知不重放；所有新增表不随 QQ 事件留存清理。不走直连 Sub2API 数据库、不新增环境变量/依赖，真实 SMTP、目标 Sub2API 版本与真实 QQ 联调为人工验收项。验证：新增后端与前端定向测试通过（详见 MH-SPEC-11 §3.40）；同步 MH-SPEC-08 2.32、09 1.22、10 1.69、11 2.30、README 2.04。

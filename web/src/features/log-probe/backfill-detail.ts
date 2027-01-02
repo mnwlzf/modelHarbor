@@ -9,8 +9,9 @@ import type {
   BillingBackfillScope,
   BillingTaskRepairInput,
 } from '../../api/types.ts';
+import { dayTaskNotice, type DayTaskNotice } from './log-probe-model.ts';
 
-export type BackfillStatus = 'replay' | 'overdue' | 'never' | 'waiting' | 'paused' | 'error';
+export type BackfillStatus = 'replay' | 'overdue' | 'never' | 'waiting' | 'paused' | 'error' | 'paging' | DayTaskNotice;
 export type BackfillCategory = 'all' | 'replay' | 'overdue' | 'never';
 export type ReadVerdictKind = 'failed' | 'checkpoint' | 'advanced' | 'stuck' | 'back' | 'unknown';
 export type ReadVerdictTone = 'danger' | 'warning' | 'success' | 'neutral';
@@ -94,6 +95,9 @@ const RANK: Record<BackfillStatus, number> = {
   overdue: 3,
   never: 4,
   waiting: 5,
+  deepScan: 5,
+  paging: 5,
+  roundReset: 6,
 };
 
 function isFiniteTime(value: string | null | undefined): boolean {
@@ -168,10 +172,17 @@ export function isScopeEmptyPage(scope: Pick<BillingBackfillScope, 'page' | 'pag
   return (Math.max(1, scope.page) - 1) * Math.max(1, scope.pageSize) >= scope.total;
 }
 
-// Priority: paused > explicit error > replay (cursor past page 1) > never > overdue > waiting.
+// FR-UI-031: a day task can legitimately scan many pages. Only backend no-progress
+// evidence can promote that work to replay. Legacy model scopes retain their rules.
 export function classifyScope(scope: BillingBackfillScope, nowMs: number): BackfillStatus {
   if (scope.paused) return 'paused';
+  const notice = dayTaskNotice(scope.lastError);
+  if (notice) return scope.stalled ? 'replay' : notice;
   if (scope.lastError) return 'error';
+  if (taskIdentity(scope) === '*') {
+    if (scope.stalled) return 'replay';
+    if (scope.page > 1) return 'paging';
+  }
   if (scope.page > 1) return 'replay';
   if (!scope.lastAt) return 'never';
   if (scopeOverdue(scope, nowMs)) return 'overdue';
@@ -204,7 +215,7 @@ export function buildReadsByScope(
  * Turn the raw payload into risk-ordered scope views. The API still returns all scopes;
  * ordering, status, empty-page and per-scope read slices are purely display derivations.
  */
-export function buildBackfillModel(data: BillingBackfillDetail): BackfillModel {
+export function buildBackfillModel(data: Pick<BillingBackfillDetail, 'generatedAt' | 'scopes' | 'reads'>): BackfillModel {
   const parsedNow = Date.parse(data.generatedAt);
   const now = Number.isFinite(parsedNow) ? parsedNow : Date.now();
   const readsByScope = buildReadsByScope(data.reads);

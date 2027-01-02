@@ -35,7 +35,6 @@ import { DASH, formatDateTime, formatNumber, formatShortTime } from '@/lib/forma
 import {
   buildBackfillModel,
   cursorLane,
-  filterScopeViews,
   readVerdict,
   repairInputFor,
   replayPage,
@@ -68,6 +67,9 @@ const STATUS_KEYS: Record<BackfillStatus, string> = {
   waiting: 'status.waiting',
   paused: 'status.paused',
   error: 'status.error',
+  deepScan: 'status:billingTask.deepScan',
+  roundReset: 'status:billingTask.roundReset',
+  paging: 'status:billingTask.paging',
 };
 const STATUS_TONE: Record<BackfillStatus, Tone> = {
   replay: 'danger',
@@ -76,6 +78,9 @@ const STATUS_TONE: Record<BackfillStatus, Tone> = {
   waiting: 'neutral',
   paused: 'warn',
   error: 'danger',
+  deepScan: 'info',
+  roundReset: 'neutral',
+  paging: 'info',
 };
 const CATEGORY_KEYS: Record<BackfillCategory, string> = {
   all: 'queue.category.all',
@@ -216,8 +221,44 @@ function overduePhrase(nextAt: string | null, now: number, tr: TKey, locale: str
   return diff >= 0 ? tr('time.overdue', { gap: gapText(diff, tr, locale) }) : tr('time.remaining', { gap: gapText(-diff, tr, locale) });
 }
 
-function scopeLabel(scope: Pick<BillingBackfillScope, 'accountName' | 'model'>): string {
-  return [scope.accountName, scope.model].filter(Boolean).join(' · ');
+// FR-UI-031: account-day tasks expose model/taskModel "*". Only the display is localized;
+// scope keys, read grouping and repair payloads keep the raw "*" from the API.
+const ALL_MODELS = '*';
+
+function modelText(value: string, tr: TKey): string {
+  return value === ALL_MODELS ? tr('allModels') : value;
+}
+
+function isAllModelsScope(scope: Pick<BillingBackfillScope, 'model' | 'taskModel'>): boolean {
+  return scope.model === ALL_MODELS || scope.taskModel === ALL_MODELS;
+}
+
+function scopeLabel(scope: Pick<BillingBackfillScope, 'accountName' | 'model'>, tr: TKey): string {
+  return [scope.accountName, modelText(scope.model, tr)].filter(Boolean).join(' · ');
+}
+
+/** Raw searchable text plus the localized all-models wording, so either one finds a "*" scope. */
+function scopeFilterText(
+  scope: Pick<BillingBackfillScope, 'accountName' | 'siteName' | 'model' | 'taskModel' | 'day'>,
+  tr: TKey,
+): string {
+  const raw = scopeSearchText(scope);
+  if (!isAllModelsScope(scope)) return raw;
+  return `${raw} ${raw.split(ALL_MODELS).join(tr('allModels').toLowerCase())}`;
+}
+
+function filterScopes(
+  views: readonly BackfillScopeView[],
+  category: BackfillCategory,
+  query: string,
+  tr: TKey,
+): BackfillScopeView[] {
+  const normalized = query.trim().toLowerCase();
+  return views.filter(
+    (view) =>
+      (category === 'all' || view.status === category) &&
+      (normalized === '' || scopeFilterText(view.scope, tr).includes(normalized)),
+  );
 }
 
 function totalText(scope: Pick<BillingBackfillScope, 'total'>, locale: string): string {
@@ -277,6 +318,23 @@ function causeFor(view: BackfillScopeView, ctx: CauseContext): CauseText {
       conclusion: t('cause.paused.conclusion'),
       history: '',
       laneStatus: t('lane.status.paused'),
+    };
+  }
+
+  if (view.status === 'roundReset' || view.status === 'deepScan' || view.status === 'paging') {
+    const title = t(STATUS_KEYS[view.status]);
+    const reset = view.status === 'roundReset';
+    return {
+      tone: STATUS_TONE[view.status],
+      kicker: t('cause.dayTask.kicker'),
+      title,
+      body: reset ? t('errors:stale_in_progress_reset')
+        : view.status === 'deepScan' ? t('errors:head_window_exhausted')
+          : t('cause.dayTask.paging', { page: pageText }),
+      steps,
+      conclusion: reset ? t('cause.dayTask.reset') : t('cause.dayTask.scan'),
+      history: s.lastError,
+      laneStatus: title,
     };
   }
 
@@ -546,7 +604,7 @@ export default function BackfillDetailPage() {
   const model = useMemo(() => (query.data ? buildBackfillModel(query.data) : null), [query.data]);
   const views = model?.views ?? [];
   const now = model?.now ?? Date.now();
-  const visible = useMemo(() => filterScopeViews(views, category, queryText), [views, category, queryText]);
+  const visible = useMemo(() => filterScopes(views, category, queryText, tr), [views, category, queryText, tr, locale]);
 
   // Keep a concrete selection: once a scope disappears, fall back to the first visible one.
   useEffect(() => {
@@ -650,7 +708,7 @@ export default function BackfillDetailPage() {
 
   const handleCategory = (next: BackfillCategory) => {
     setCategory(next);
-    const nextVisible = filterScopeViews(views, next, queryText);
+    const nextVisible = filterScopes(views, next, queryText, tr);
     if (nextVisible.length > 0 && !nextVisible.some((view) => view.key === selectedKey)) {
       setSelectedKey(nextVisible[0].key);
     }
@@ -658,7 +716,7 @@ export default function BackfillDetailPage() {
 
   const handleSearch = (value: string) => {
     setQueryText(value);
-    const nextVisible = filterScopeViews(views, category, value);
+    const nextVisible = filterScopes(views, category, value, tr);
     if (nextVisible.length > 0 && !nextVisible.some((view) => view.key === selectedKey)) {
       setSelectedKey(nextVisible[0].key);
     }
@@ -672,12 +730,12 @@ export default function BackfillDetailPage() {
     }
     const view = views.find((item) => item.key === value);
     setSelectedKey(value);
-    if (view) setQueryText(scopeLabel(view.scope));
+    if (view) setQueryText(scopeLabel(view.scope, tr));
   };
 
   const clearTypedQuery = () => {
     setQueryText('');
-    const nextVisible = filterScopeViews(views, category, '');
+    const nextVisible = filterScopes(views, category, '', tr);
     if (nextVisible.length > 0 && !nextVisible.some((view) => view.key === selectedKey)) {
       setSelectedKey(nextVisible[0].key);
     }
@@ -709,7 +767,7 @@ export default function BackfillDetailPage() {
     const text = tr('copy.summary', {
       time: formatDateTime(query.data?.generatedAt, locale, timeZone),
       timeZone,
-      model: s.model,
+      model: modelText(s.model, tr),
       account,
       site,
       day: s.day,
@@ -870,8 +928,8 @@ export default function BackfillDetailPage() {
 
   const selectOptions = visible.map((view) => ({
     value: view.key,
-    label: scopeLabel(view.scope),
-    searchText: `${scopeSearchText(view.scope)} ${scopeLabel(view.scope)}`,
+    label: scopeLabel(view.scope, tr),
+    searchText: `${scopeFilterText(view.scope, tr)} ${scopeLabel(view.scope, tr)}`,
   }));
   const optionsByKey = new Map(visible.map((view) => [view.key, view]));
   // Never pass a value that is not in the current options: rc-select would render the raw
@@ -1036,7 +1094,7 @@ export default function BackfillDetailPage() {
                       return (
                         <div className="mh-bf-option">
                           <span className="mh-bf-option-main">
-                            <b>{view.scope.model}</b>
+                            <b>{modelText(view.scope.model, tr)}</b>
                             <small>
                               {view.scope.accountName || tr('fallback.account', { id: view.scope.accountId })}
                               {' · '}
@@ -1116,7 +1174,7 @@ export default function BackfillDetailPage() {
                           onClick={() => selectScope(view.key)}
                         >
                           <span className="mh-bf-scope-row-top">
-                            <b>{view.scope.model}</b>
+                            <b>{modelText(view.scope.model, tr)}</b>
                             <span className={`mh-bf-pill is-${STATUS_TONE[view.status]}`}>
                               <i className="mh-bf-dot" />
                               {tr(STATUS_KEYS[view.status], { page: view.scope.page })}
@@ -1129,7 +1187,7 @@ export default function BackfillDetailPage() {
                             {view.scope.taskModel && view.scope.taskModel !== view.scope.model ? (
                               <>
                                 {' · '}
-                                <code className="mh-bf-raw-spelling">{view.scope.taskModel}</code>
+                                <code className="mh-bf-raw-spelling">{modelText(view.scope.taskModel, tr)}</code>
                               </>
                             ) : null}
                           </span>
@@ -1174,10 +1232,10 @@ export default function BackfillDetailPage() {
                           {' · '}
                           {selected.scope.day}
                         </div>
-                        <h2>{selected.scope.model}</h2>
+                        <h2>{modelText(selected.scope.model, tr)}</h2>
                         {selected.scope.taskModel && selected.scope.taskModel !== selected.scope.model ? (
                           <div className="mh-bf-task-spelling" title={tr('detail.taskModelHint')}>
-                            <code>{selected.scope.taskModel}</code>
+                            <code>{modelText(selected.scope.taskModel, tr)}</code>
                           </div>
                         ) : null}
                       </div>
@@ -1496,12 +1554,12 @@ export default function BackfillDetailPage() {
               </div>
               <div className="is-wide">
                 <span>{tr('repair.targetModel')}</span>
-                <code>{repairTarget.taskModel}</code>
+                <code>{modelText(repairTarget.taskModel, tr)}</code>
               </div>
               {repairTarget.model !== repairTarget.taskModel ? (
                 <div className="is-wide">
                   <span>{tr('repair.targetDisplayModel')}</span>
-                  <code>{repairTarget.model}</code>
+                  <code>{modelText(repairTarget.model, tr)}</code>
                 </div>
               ) : null}
             </div>

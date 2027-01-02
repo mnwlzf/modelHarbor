@@ -2,7 +2,20 @@
 // page==2 既可能是正常的检查点回看，也可能是旧版本的卡死形态，不能作为独立判据。
 import type { BillingScope } from '../../api/types.ts';
 
-export type ScopeStatus = 'stalled' | 'checkpoint' | 'never' | 'lookback' | 'scanning' | 'queued';
+// FR-UI-029 / FR-UI-031: these lastError values describe scheduling, not failed reads.
+export type DayTaskNotice = 'roundReset' | 'deepScan';
+
+export function dayTaskNotice(code: string): DayTaskNotice | null {
+  if (code === 'stale_in_progress_reset') return 'roundReset';
+  if (code === 'head_window_exhausted') return 'deepScan';
+  return null;
+}
+
+export function hasScopeError(scope: Pick<BillingScope, 'lastError'>): boolean {
+  return Boolean(scope.lastError) && !dayTaskNotice(scope.lastError);
+}
+
+export type ScopeStatus = 'stalled' | 'checkpoint' | 'never' | 'lookback' | 'scanning' | 'queued' | DayTaskNotice;
 
 export interface ScopeStatusInput {
   page: number;
@@ -23,6 +36,9 @@ export interface ScopeStatusClassification {
 export function classifyScope(scope: ScopeStatusInput): ScopeStatusClassification {
   if (scope.stalled) return { status: 'stalled', tone: 'red', rank: 0 };
   if (scope.lastError === 'checkpoint_missing' || scope.lastError === 'checkpoint_abandoned') return { status: 'checkpoint', tone: 'orange', rank: 1 };
+  const notice = dayTaskNotice(scope.lastError);
+  if (notice === 'deepScan') return { status: notice, tone: 'blue', rank: 4 };
+  if (notice === 'roundReset') return { status: notice, tone: 'default', rank: 6 };
   if (!scope.lastAt) return { status: 'never', tone: 'blue', rank: 2 };
   if (scope.lookback) return { status: 'lookback', tone: 'geekblue', rank: 3 };
   if (scope.page > 1) return { status: 'scanning', tone: 'cyan', rank: 4 };

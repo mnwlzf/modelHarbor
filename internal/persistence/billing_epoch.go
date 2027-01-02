@@ -66,7 +66,7 @@ func detachAccountBillingTx(ctx context.Context, tx *sql.Tx, accountID int64, re
 		WHERE account_id=? AND status IN ('pending','paused')`, reason, accountID); err != nil {
 		return wrap("detach billing pending", err)
 	}
-	for _, table := range []string{"billing_ledger", "billing_tasks"} {
+	for _, table := range []string{"billing_ledger", "billing_tasks", "billing_day_tasks"} {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE account_id=?`, accountID); err != nil {
 			return wrap("clear detached billing "+table, err)
 		}

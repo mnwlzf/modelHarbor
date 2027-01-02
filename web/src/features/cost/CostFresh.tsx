@@ -15,6 +15,8 @@ import { useColumnSettings } from '@/components/useColumnSettings';
 
 const BILLING_PAGE_SIZES = [20, 50, 100] as const;
 const SCOPES_PAGE_SIZE = 10;
+// FR-BILL-012: account-day scopes expose model "*"; the raw value still drives row keys.
+const ALL_MODELS = '*';
 
 interface CostFreshProps {
   freshness: ConsumptionFreshness | undefined;
@@ -175,7 +177,10 @@ export default function CostFresh({ freshness, controller }: CostFreshProps) {
       title: t('fresh.scope.model'),
       dataIndex: 'model',
       width: 160,
-      render: (value: string) => (value ? <span className="mh-dp-wrap">{value}</span> : DASH),
+      render: (value: string) => {
+        const label = value === ALL_MODELS ? t('allModels') : value;
+        return label ? <span className="mh-dp-wrap">{label}</span> : DASH;
+      },
     },
     {
       title: t('fresh.scope.day'),

@@ -44,6 +44,12 @@ type Config struct {
 	BillingRoundInterval        time.Duration
 	BillingAccountBudgetPerHour int
 	BillingOriginBudgetPerHour  int
+	// FR-BILL-003 / DEC-061：账号日任务（billing_day_tasks）开关与生命周期默认值。
+	// 关闭时回退旧的模型级任务路径，便于升级回滚。
+	BillingDayTasks               bool
+	BillingTaskRetentionDays      int
+	BillingStaleInProgressMinutes int
+	BillingDayClosingGraceMinutes int
 
 	// models.dev 标准价目录定时同步（与请求路径无关；只在后台 worker 中访问公开目录）。
 	ModelsDevURL          string
@@ -79,30 +85,34 @@ const (
 func Load() (Config, error) {
 	schedule := domain.DefaultBillingSchedule()
 	cfg := Config{
-		Address:                     envOr("MODELHARBOR_ADDRESS", "127.0.0.1:18080"),
-		DataDir:                     envOr("MODELHARBOR_DATA_DIR", "./data"),
-		AdminToken:                  os.Getenv("MODELHARBOR_ADMIN_TOKEN"),
-		BusinessZone:                envOr("MODELHARBOR_BUSINESS_ZONE", "Asia/Shanghai"),
-		LogLevel:                    slog.LevelInfo,
-		SSEMaxLineBytes:             256 << 20,
-		SSEMaxEventBytes:            256 << 20,
-		SSEMaxEventLines:            4096,
-		ProbeEventRetentionHours:    168,
-		ProbeDecisionRetentionHours: 168,
-		ProbePruneIntervalMinutes:   60,
-		RequestLogRetentionDays:     domain.RequestLogRetentionDaysDefault,
-		BillingTickInterval:         10 * time.Second,
-		BillingFirstReadDelay:       time.Duration(schedule.FirstReadDelaySeconds) * time.Second,
-		BillingPageInterval:         time.Duration(schedule.PageIntervalSeconds) * time.Second,
-		BillingPageJitter:           time.Duration(schedule.JitterSeconds) * time.Second,
-		BillingRoundInterval:        time.Duration(schedule.RoundIntervalSeconds) * time.Second,
-		BillingAccountBudgetPerHour: schedule.AccountBudgetPerHour,
-		BillingOriginBudgetPerHour:  schedule.OriginBudgetPerHour,
-		ModelsDevURL:                "https://models.dev/api.json",
-		ModelsDevSyncInterval:       6 * time.Hour,
-		ModelsDevTimeout:            30 * time.Second,
-		QQBotAPIBase:                "https://api.bot.qq.com",
-		QQBotRetentionDays:          domain.QQBotRetentionDaysDefault,
+		Address:                       envOr("MODELHARBOR_ADDRESS", "127.0.0.1:18080"),
+		DataDir:                       envOr("MODELHARBOR_DATA_DIR", "./data"),
+		AdminToken:                    os.Getenv("MODELHARBOR_ADMIN_TOKEN"),
+		BusinessZone:                  envOr("MODELHARBOR_BUSINESS_ZONE", "Asia/Shanghai"),
+		LogLevel:                      slog.LevelInfo,
+		SSEMaxLineBytes:               256 << 20,
+		SSEMaxEventBytes:              256 << 20,
+		SSEMaxEventLines:              4096,
+		ProbeEventRetentionHours:      168,
+		ProbeDecisionRetentionHours:   168,
+		ProbePruneIntervalMinutes:     60,
+		RequestLogRetentionDays:       domain.RequestLogRetentionDaysDefault,
+		BillingTickInterval:           10 * time.Second,
+		BillingFirstReadDelay:         time.Duration(schedule.FirstReadDelaySeconds) * time.Second,
+		BillingPageInterval:           time.Duration(schedule.PageIntervalSeconds) * time.Second,
+		BillingPageJitter:             time.Duration(schedule.JitterSeconds) * time.Second,
+		BillingRoundInterval:          time.Duration(schedule.RoundIntervalSeconds) * time.Second,
+		BillingAccountBudgetPerHour:   schedule.AccountBudgetPerHour,
+		BillingOriginBudgetPerHour:    schedule.OriginBudgetPerHour,
+		BillingDayTasks:               true,
+		BillingTaskRetentionDays:      7,
+		BillingStaleInProgressMinutes: 60,
+		BillingDayClosingGraceMinutes: 30,
+		ModelsDevURL:                  "https://models.dev/api.json",
+		ModelsDevSyncInterval:         6 * time.Hour,
+		ModelsDevTimeout:              30 * time.Second,
+		QQBotAPIBase:                  "https://api.bot.qq.com",
+		QQBotRetentionDays:            domain.QQBotRetentionDaysDefault,
 	}
 	if _, _, err := net.SplitHostPort(cfg.Address); err != nil {
 		return cfg, fmt.Errorf("MODELHARBOR_ADDRESS must be host:port: %w", err)
@@ -129,6 +139,34 @@ func Load() (Config, error) {
 			return cfg, fmt.Errorf("MODELHARBOR_DISABLE_WORKERS: %w", err)
 		}
 		cfg.DisableWorkers = v
+	}
+	if raw := os.Getenv("MODELHARBOR_BILLING_DAY_TASKS"); raw != "" {
+		v, err := parseBool(raw)
+		if err != nil {
+			return cfg, fmt.Errorf("MODELHARBOR_BILLING_DAY_TASKS: %w", err)
+		}
+		cfg.BillingDayTasks = v
+	}
+	if raw := os.Getenv("MODELHARBOR_BILLING_TASK_RETENTION_DAYS"); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 1 || v > 365 {
+			return cfg, fmt.Errorf("MODELHARBOR_BILLING_TASK_RETENTION_DAYS must be an integer between 1 and 365")
+		}
+		cfg.BillingTaskRetentionDays = v
+	}
+	if raw := os.Getenv("MODELHARBOR_BILLING_STALE_IN_PROGRESS_MINUTES"); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 1 || v > 1440 {
+			return cfg, fmt.Errorf("MODELHARBOR_BILLING_STALE_IN_PROGRESS_MINUTES must be an integer between 1 and 1440")
+		}
+		cfg.BillingStaleInProgressMinutes = v
+	}
+	if raw := os.Getenv("MODELHARBOR_BILLING_DAY_CLOSING_GRACE_MINUTES"); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 1 || v > 120 {
+			return cfg, fmt.Errorf("MODELHARBOR_BILLING_DAY_CLOSING_GRACE_MINUTES must be an integer between 1 and 120")
+		}
+		cfg.BillingDayClosingGraceMinutes = v
 	}
 	if raw := os.Getenv("MODELHARBOR_ALLOW_PAID_SERVER_TOOLS"); raw != "" {
 		v, err := parseBool(raw)

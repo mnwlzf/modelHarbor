@@ -77,6 +77,10 @@ var BillingPageSizes = []int{20, 50, 100}
 // 控制在更保守的范围；100 仍允许按账号显式选择。
 const DefaultBillingPageSize = 50
 
+// BillingAllModelsLabel 是账号日任务（一次扫描当天全部模型）在只读 API/遥测/日志中的
+// 展示键；不是 billing_day_tasks 的身份列。前端将其本地化为「全部模型」。
+const BillingAllModelsLabel = "*"
+
 // BillingStalledNoProgressReads 是游标“反复回读无进展”的告警阈值（FR-BILL-037 /
 // FR-UI-029）：连续至少该次数已提交的读取仍停在同一页且游标状态完全未推进。
 // 单次整页重叠重试可能是瞬时 OFFSET 漂移，不直接告警；正常 lookback 会翻页或
@@ -93,6 +97,11 @@ const BillingCheckpointAbandonAfterMisses = 3
 const (
 	BillingErrorCheckpointMissing   = "checkpoint_missing"
 	BillingErrorCheckpointAbandoned = "checkpoint_abandoned"
+	// BillingErrorStaleInProgressReset 在途僵尸被 janitor 重置后写入 last_error。
+	BillingErrorStaleInProgressReset = "stale_in_progress_reset"
+	// BillingErrorHeadWindowExhausted 头部探测达到 H_max 仍未覆盖全部目标，后续交给深扫；
+	// 深扫成功提交一页后该标记随 last_error 清空。
+	BillingErrorHeadWindowExhausted = "head_window_exhausted"
 )
 
 // FR-BILL-046：管理员手动修复账单游标的两种动作。
@@ -192,6 +201,9 @@ type Sub2APIUsagePage struct {
 	Total    int
 	Page     int
 	PageSize int
+	// Approximate 表示上游 COUNT 与列表不是同一快照，分页几何不一致但行级校验全部通过。
+	// 仅账号级宽松读取会置位；此时 total 只作参考，不据此截断本轮。
+	Approximate bool
 }
 
 // BillingScope 是对账任务的一个 (账号 × 模型 × 业务日) 作用域，用于

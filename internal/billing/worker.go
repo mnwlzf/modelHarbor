@@ -48,7 +48,17 @@ const (
 	managementEpochChangedReason = "management_epoch_changed"
 	// commitTimeout 是一次分页提交/失败落库的时间上限（与请求上下文解耦）。
 	commitTimeout = 10 * time.Second
+	// 账号级头部探测窗口（FR-BILL-003 / DEC-061）：只追最近 10 分钟入队的 pending，
+	// 最早目标入队时间前留 5 分钟余量（覆盖异步落账早于播种的正常情况）。
+	headProbePendingWindow = 10 * time.Minute
+	headProbeMargin        = 5 * time.Minute
+	// billingAllModelsLabel 是账号日任务在日志/遥测中的展示名（不是任务身份）。
+	billingAllModelsLabel = domain.BillingAllModelsLabel
 )
+
+// errBillingPaginationRetryDeferred 表示短重试/近似页读取被预算/门挡住：
+// 不是上游失败，worker 应保留任务到下一 tick，而不是写入冷却。
+var errBillingPaginationRetryDeferred = errors.New("billing pagination retry deferred")
 
 // 采集节拍与预算默认值取自 domain.DefaultBillingSchedule（FR-BILL-003 / DEC-030），
 // 与持久层回退默认、配置层默认共用同一份数值，避免三处各写一组数字后漂移。
@@ -84,22 +94,42 @@ type WorkerOptions struct {
 	HTTPTimeout     time.Duration // 分页读取 HTTP 超时，默认 20s
 	MaxTasksPerTick int           // 单 tick 任务数上限，默认 30
 	MaxSeedPerRound int           // 每轮播种上限，默认 500（只能调低）
+	// DayTasks 启用 v5 账号日任务（billing_day_tasks）与待回写驱动调度；
+	// 默认关闭以保留旧模型级路径/回滚，config.Load 默认开启。
+	DayTasks          bool
+	HeadMaxPages      int           // 头部探测最大页数 H_max，默认 10
+	TaskRetentionDays int           // 已完成账号日任务保留天数，默认 7
+	StaleInProgress   time.Duration // 在途僵尸回收阈值，默认 1h
+	// PaginationDelay 是账号日深扫收到 invalid_pagination 后、下一次严格重试前的等待
+	// （默认 1.5s；测试可设 0）。仅用于短重试，不影响普通页间最小间隔/预算。
+	PaginationDelay time.Duration
+	// DaySafetyInterval 是当前业务日空闲账号日的低频 page 1 安全探测间隔（默认 10min）。
+	DaySafetyInterval time.Duration
+	// DayClosingGrace 是业务日结束后的宽限期（默认 30min）：宽限期内仍对上一业务日
+	// 空闲账号日做 page 1 安全探测；负值关闭（测试），零值取默认。
+	DayClosingGrace time.Duration
 }
 
 // DefaultWorkerOptions 返回规格默认值（docs/plan-m2.md §3.2）。
 func DefaultWorkerOptions() WorkerOptions {
 	return WorkerOptions{
-		Interval:        DefaultInterval,
-		FirstReadDelay:  DefaultFirstReadDelay,
-		PageInterval:    DefaultPageInterval,
-		PageJitter:      DefaultPageJitter,
-		RoundInterval:   DefaultRoundInterval,
-		RoundGap:        DefaultRoundGap,
-		AccountBudget:   DefaultAccountBudget,
-		OriginBudget:    DefaultOriginBudget,
-		HTTPTimeout:     DefaultHTTPTimeout,
-		MaxTasksPerTick: DefaultMaxTasksPerTick,
-		MaxSeedPerRound: DefaultMaxSeedPerRound,
+		Interval:          DefaultInterval,
+		FirstReadDelay:    DefaultFirstReadDelay,
+		PageInterval:      DefaultPageInterval,
+		PageJitter:        DefaultPageJitter,
+		RoundInterval:     DefaultRoundInterval,
+		RoundGap:          DefaultRoundGap,
+		AccountBudget:     DefaultAccountBudget,
+		OriginBudget:      DefaultOriginBudget,
+		HTTPTimeout:       DefaultHTTPTimeout,
+		MaxTasksPerTick:   DefaultMaxTasksPerTick,
+		MaxSeedPerRound:   DefaultMaxSeedPerRound,
+		HeadMaxPages:      10,
+		TaskRetentionDays: 7,
+		StaleInProgress:   time.Hour,
+		PaginationDelay:   1500 * time.Millisecond,
+		DaySafetyInterval: 10 * time.Minute,
+		DayClosingGrace:   30 * time.Minute,
 	}
 }
 
@@ -116,6 +146,16 @@ func OptionsFromConfig(cfg config.Config) WorkerOptions {
 	o.RoundInterval = cfg.BillingRoundInterval
 	o.AccountBudget = cfg.BillingAccountBudgetPerHour
 	o.OriginBudget = cfg.BillingOriginBudgetPerHour
+	o.DayTasks = cfg.BillingDayTasks
+	if cfg.BillingTaskRetentionDays > 0 {
+		o.TaskRetentionDays = cfg.BillingTaskRetentionDays
+	}
+	if cfg.BillingStaleInProgressMinutes > 0 {
+		o.StaleInProgress = time.Duration(cfg.BillingStaleInProgressMinutes) * time.Minute
+	}
+	if cfg.BillingDayClosingGraceMinutes > 0 {
+		o.DayClosingGrace = time.Duration(cfg.BillingDayClosingGraceMinutes) * time.Minute
+	}
 	return o.normalized()
 }
 
@@ -156,7 +196,35 @@ func (o WorkerOptions) normalized() WorkerOptions {
 	if o.MaxSeedPerRound <= 0 || o.MaxSeedPerRound > DefaultMaxSeedPerRound {
 		o.MaxSeedPerRound = DefaultMaxSeedPerRound
 	}
+	if o.HeadMaxPages <= 0 {
+		o.HeadMaxPages = 10
+	}
+	if o.TaskRetentionDays <= 0 {
+		o.TaskRetentionDays = 7
+	}
+	if o.StaleInProgress <= 0 {
+		o.StaleInProgress = time.Hour
+	}
+	if o.PaginationDelay < 0 {
+		o.PaginationDelay = 0
+	}
+	if o.DaySafetyInterval < 0 {
+		// 显式负值关闭当前日安全探测（测试）；零值取默认 10min。
+		o.DaySafetyInterval = 0
+	} else if o.DaySafetyInterval == 0 {
+		o.DaySafetyInterval = 10 * time.Minute
+	}
+	if o.DayClosingGrace < 0 {
+		o.DayClosingGrace = 0
+	} else if o.DayClosingGrace == 0 {
+		o.DayClosingGrace = 30 * time.Minute
+	}
 	return o
+}
+
+type headWindowKey struct {
+	account, epoch int64
+	day            string
 }
 
 // Worker 是上游账单对账采集器。它只读本地任务表、只通过 platform.FetchSub2APIUsage
@@ -176,6 +244,16 @@ type Worker struct {
 
 	// jitter 可被测试替换；nil 时用 crypto/rand 在 [0, PageJitter] 取抖动。
 	jitter func() time.Duration
+	// oldestPendingSince 记录“正常 pending 最老年龄 >5 分钟”首次被观测到的时间，
+	// 连续超过 3 分钟才输出告警；状态只在 RunOnce（runMu 串行）内读写。
+	oldestPendingSince time.Time
+	oldestPendingAlert bool
+	capacitySince      time.Time
+	capacityAlert      bool
+	// 单独记录头部窗口，不能用深扫每页都刷新的 last_at，否则持续深扫时新行永远拿不到窗口。
+	headWindows map[headWindowKey]time.Time
+	// seedGapReportedID 记录已经告警过的漏播种缺口 attempt id，避免每个 tick 重复告警。
+	seedGapReportedID int64
 }
 
 // NewWorker 构造采集 worker；logger/clock 为空时取安全默认值。
@@ -203,6 +281,8 @@ func NewWorker(store *persistence.Store, vault *secure.Vault, clock *bizclock.Cl
 		store.SetBillingFirstReadJitter(opts.PageJitter)
 	}
 	persistence.SetBillingSeedLimit(opts.MaxSeedPerRound)
+	persistence.SetBillingDayTasksEnabled(opts.DayTasks)
+	persistence.SetBillingLifecycle(opts.TaskRetentionDays, opts.StaleInProgress)
 	platform.SetUsageTimezone(loc.String())
 
 	client := &http.Client{
@@ -285,6 +365,9 @@ func (w *Worker) RunOnce(ctx context.Context) error {
 		w.logger.Warn("billing.seed_failed", "errorCode", "storage_error")
 		return err
 	}
+	if w.opts.DayTasks {
+		w.logSeedGapAlert(ctx)
+	}
 
 	// 2) 本地缓存匹配（FR-BILL-006）：已缓存页对回 pending/探测事件，不联网，暂停期间也可用。
 	if outcome, err := w.store.MatchCachedBilling(ctx, now); err != nil {
@@ -302,7 +385,17 @@ func (w *Worker) RunOnce(ctx context.Context) error {
 		w.logger.Warn("billing.schedule_load_failed", "errorCode", "storage_error")
 		return errors.Join(append(errs, err)...)
 	}
-	tasks, err := w.store.DueBillingTasksFair(ctx, now, w.opts.MaxTasksPerTick)
+	var tasks []persistence.BillingTask
+	if w.opts.DayTasks {
+		for key, until := range w.headWindows {
+			if !until.After(now) {
+				delete(w.headWindows, key)
+			}
+		}
+		tasks, err = w.store.DueBillingDayTasksFair(ctx, now, w.opts.MaxTasksPerTick)
+	} else {
+		tasks, err = w.store.DueBillingTasksFair(ctx, now, w.opts.MaxTasksPerTick)
+	}
 	if err != nil {
 		w.logger.Warn("billing.task_load_failed", "errorCode", "storage_error")
 		return errors.Join(append(errs, err)...)
@@ -317,7 +410,7 @@ func (w *Worker) RunOnce(ctx context.Context) error {
 		if reason, skipped := skippedAccounts[task.AccountID]; skipped {
 			w.logger.Debug("billing.task_skipped",
 				"accountId", task.AccountID, "siteId", task.SiteID,
-				"model", task.Model, "day", task.Day, "page", task.Page,
+				"model", billingTaskLogModel(task), "day", task.Day, "page", task.Page,
 				"reason", reason)
 			continue
 		}
@@ -331,14 +424,198 @@ func (w *Worker) RunOnce(ctx context.Context) error {
 		}
 	}
 
+	// 3.5) 当前业务日空闲账号日的低频 page 1 安全探测（DEC-061）：防止上游落账早于
+	//      播种/唤醒造成空窗；只在常规到期任务之后执行，不与 pending 驱动抢优先级。
+	if room := opts.MaxTasksPerTick - len(tasks); w.opts.DayTasks && room > 0 {
+		if err := w.runDaySafetySweep(ctx, w.clock.Now(), opts, room); err != nil {
+			w.logger.Warn("billing.day_safety_failed", "errorCode", "storage_error")
+			errs = append(errs, err)
+		}
+	}
+
 	// 4) 清理过期账本 / 缓存上限外行 / 48h 前读取审计（FR-BILL-003/007）。
 	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), commitTimeout)
 	defer cancel()
-	if err := w.store.CleanupBilling(cleanupCtx, now); err != nil {
+	if report, err := w.store.CleanupBillingReport(cleanupCtx, now); err != nil {
 		w.logger.Warn("billing.cleanup_failed", "errorCode", "storage_error")
 		errs = append(errs, err)
+	} else {
+		if report.StaleInProgressReset > 0 {
+			w.logger.Warn("billing.stale_in_progress_reset",
+				"count", report.StaleInProgressReset)
+		}
+		if report.TasksDeleted > 0 {
+			w.logger.Info("billing.tasks_deleted", "count", report.TasksDeleted)
+		}
+	}
+	// 5) 账号日采集健康快照与告警（FR-BILL-012/018；DEC-061）。只读、不改变本轮结果。
+	if w.opts.DayTasks {
+		w.logDayBacklogSnapshot(ctx, w.clock.Now())
 	}
 	return errors.Join(errs...)
+}
+
+// runDaySafetySweep 对当前业务日空闲账号日执行低频 page 1 探测（DEC-061）：
+//   - 候选：page=1/head_id=0、active_until 活跃、无当前日 pending、最近读取早于间隔；
+//   - 先复核 BillingDayOutstanding（pending/未回写探测），有活则跳过，交给常规调度；
+//   - 走普通 ReserveBillingRead（受门与预算约束，不与深扫抢优先级），只读一页、
+//     只缓存+匹配、不推进游标；无论成功失败都更新 last_at，避免每 tick 重试；
+//   - 安全探测失败不写账号/同源冷却（它是兜底而非主路径），仅记录遥测与日志。
+func (w *Worker) runDaySafetySweep(ctx context.Context, now time.Time, opts WorkerOptions, room int) error {
+	if opts.DaySafetyInterval <= 0 {
+		return nil
+	}
+	candidates, err := w.store.DueBillingDaySafetyTasks(ctx, now, now.Add(-opts.DaySafetyInterval),
+		opts.DayClosingGrace, room)
+	if err != nil {
+		return err
+	}
+	for _, task := range candidates {
+		now = w.clock.Now()
+		if ctx.Err() != nil {
+			return nil
+		}
+		pending, probes, err := w.store.BillingDayOutstanding(ctx, task.AccountID, task.Day, now.Add(-7*24*time.Hour))
+		if err != nil {
+			return err
+		}
+		if pending > 0 || probes > 0 {
+			continue
+		}
+		credential, err := w.managementCredential(ctx, task.AccountID)
+		if err != nil {
+			// 凭证缺失由常规失败路径处理；安全探测直接跳过，不写冷却。
+			continue
+		}
+		jitter := w.jitterDuration(opts.PageJitter)
+		accepted, err := w.store.ReserveBillingRead(ctx, task, now, opts.PageInterval, jitter,
+			opts.AccountBudget, opts.OriginBudget)
+		if err != nil {
+			if errors.Is(err, persistence.ErrManagementChanged) {
+				continue
+			}
+			return err
+		}
+		if !accepted {
+			continue
+		}
+		readID := newReadID()
+		started := time.Now()
+		page, fetchErr := w.fetchDayPageAt(ctx, task, credential, 1)
+		if fetchErr != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
+			failure := platform.ClassifyUsageError(fetchErr)
+			w.logger.Warn("billing.day_safety_failed",
+				"accountId", task.AccountID, "day", task.Day, "readId", readID,
+				"errorCode", failure.Code, "elapsedMs", time.Since(started).Milliseconds())
+			w.recordReadSample(ctx, persistence.BillingReadSample{
+				ReadID: readID, AccountID: task.AccountID, SiteID: task.SiteID,
+				Model: billingAllModelsLabel, Day: task.Day, Page: 1, PageSize: task.PageSize,
+				Outcome: "failed", ErrorCode: failure.Code,
+				ElapsedMs: time.Since(started).Milliseconds(), At: w.clock.Now(),
+			})
+			// 即使失败也记一次安全探测时间，避免每 tick 反复联网。
+			if err := w.store.MarkBillingDayRead(ctx, task, w.clock.Now(), false); err != nil {
+				return err
+			}
+			continue
+		}
+		if len(page.Records) > 0 {
+			outcome, err := w.store.ApplyBillingHeadPage(ctx, task, page.Records, now)
+			if err != nil {
+				if errors.Is(err, persistence.ErrManagementChanged) {
+					continue
+				}
+				w.logger.Error("billing.day_safety_commit_failed",
+					"accountId", task.AccountID, "day", task.Day, "readId", readID,
+					"records", len(page.Records), "errorCode", "storage_error")
+				return err
+			}
+			w.logMatched(outcome.Matched, outcome.ProbeMatched)
+		}
+		if err := w.store.MarkBillingDayRead(ctx, task, w.clock.Now(), false); err != nil {
+			return err
+		}
+		w.recordReadSample(ctx, persistence.BillingReadSample{
+			ReadID: readID, AccountID: task.AccountID, SiteID: task.SiteID,
+			Model: billingAllModelsLabel, Day: task.Day, Page: 1, PageSize: task.PageSize,
+			Outcome: "committed", Records: len(page.Records), Total: page.Total, Approximate: page.Approximate,
+			ElapsedMs: time.Since(started).Milliseconds(), At: w.clock.Now(),
+		})
+		w.logger.Debug("billing.day_safety_read",
+			"accountId", task.AccountID, "day", task.Day, "readId", readID,
+			"records", len(page.Records), "total", page.Total,
+			"elapsedMs", time.Since(started).Milliseconds())
+	}
+	return nil
+}
+
+// logDayBacklogSnapshot 输出账号日采集健康快照，并在正常 pending 最老年龄持续
+// 超过 5 分钟、到达量持续超过读口吞吐或在途僵尸残留时输出结构化告警日志。
+func (w *Worker) logDayBacklogSnapshot(ctx context.Context, now time.Time) {
+	stats, err := w.store.BillingDayBacklogStats(ctx, now)
+	if err != nil {
+		w.logger.Warn("billing.backlog_stats_failed", "errorCode", "storage_error")
+		return
+	}
+	args := []any{
+		"pendingRows", stats.PendingRows,
+		"pendingAccounts", stats.PendingAccounts,
+		"arrivalRowsLastMinute", stats.ArrivalRowsLastMinute,
+		"committedRowsLastMinute", stats.CommittedRowsLastMinute,
+		"pageReadsLastMinute", stats.PageReadsLastMinute,
+		"invalidPaginationLastMinute", stats.InvalidPaginationLastMinute,
+		"normalPendingRows", stats.NormalPendingRows,
+		"oldestNormalPendingMinutes", stats.OldestNormalPendingMinutes,
+		"activeDayTasks", stats.ActiveDayTasks,
+		"dormantDayTasks", stats.DormantDayTasks,
+		"staleInProgressTasks", stats.StaleInProgressTasks,
+		"headExhaustedTasks", stats.HeadExhaustedTasks,
+		"ledgerRows", stats.LedgerRows,
+		"ledgerConflictedRows", stats.LedgerConflictedRows,
+	}
+	if stats.PendingRows > 0 || stats.ActiveDayTasks > 0 || stats.HeadExhaustedTasks > 0 {
+		w.logger.Info("billing.backlog_snapshot", args...)
+	} else {
+		w.logger.Debug("billing.backlog_snapshot", args...)
+	}
+	alert := func(condition bool, since *time.Time, reported *bool, reason string) {
+		if !condition {
+			*since, *reported = time.Time{}, false
+			return
+		}
+		if since.IsZero() {
+			*since = now
+		}
+		if !*reported && now.Sub(*since) >= 3*time.Minute {
+			*reported = true
+			w.logger.Warn("billing.backlog_alert", append(args, "reason", reason)...)
+		}
+	}
+	alert(!stats.OldestNormalPendingAt.IsZero() && now.Sub(stats.OldestNormalPendingAt) > 5*time.Minute,
+		&w.oldestPendingSince, &w.oldestPendingAlert, "oldest_pending_over_threshold")
+	alert(stats.PendingRows > 0 && stats.ArrivalRowsLastMinute > stats.CommittedRowsLastMinute,
+		&w.capacitySince, &w.capacityAlert, "arrival_exceeds_read_capacity")
+	if stats.StaleInProgressTasks > 0 {
+		alertArgs := append(append([]any{}, args...), "reason", "stale_in_progress_remaining")
+		w.logger.Warn("billing.backlog_alert", alertArgs...)
+	}
+}
+
+// logSeedGapAlert 在播种游标自愈发现并回拨缺口时输出一次告警日志（按缺口 id 去重）。
+func (w *Worker) logSeedGapAlert(ctx context.Context) {
+	id, err := w.store.BillingSeedGapLastRepaired(ctx)
+	if err != nil {
+		w.logger.Warn("billing.seed_gap_status_failed", "errorCode", "storage_error")
+		return
+	}
+	if id > 0 && id != w.seedGapReportedID {
+		w.seedGapReportedID = id
+		w.logger.Warn("billing.seed_gap_repaired",
+			"gapAttemptId", id, "reason", "seed_cursor_rewound")
+	}
 }
 
 // processTask 处理一个到期任务：取凭证 → 扣预算 → 读一页 → 提交/失败落库 → 记日志。
@@ -348,10 +625,11 @@ func (w *Worker) RunOnce(ctx context.Context) error {
 // error 只用于汇总存储类错误；上游失败与预算等待已在内部落库并记日志。
 func (w *Worker) processTask(ctx context.Context, task persistence.BillingTask, now time.Time, opts WorkerOptions) (string, error) {
 
+	logModel := billingTaskLogModel(task)
 	base := []any{
 		"accountId", task.AccountID,
 		"siteId", task.SiteID,
-		"model", task.Model,
+		"model", logModel,
 		"day", task.Day,
 		"page", task.Page,
 		"pageSize", task.PageSize,
@@ -373,6 +651,39 @@ func (w *Worker) processTask(ctx context.Context, task persistence.BillingTask, 
 			return "", ferr
 		}
 		return "", nil
+	}
+
+	// FR-BILL-003 / DEC-061：账号日任务先跑自适应头部窗口（只匹配、不改深扫游标）。
+	// 头部命中后若已无待回写/探测，任务立即休眠，不再为旧轮次继续读；仍有余量时深扫
+	// 会在下一 tick 继续（头部读取已推进分页门，从而自然让位）。
+	if task.AccountDay {
+		key := headWindowKey{task.AccountID, task.AccountEpoch, task.Day}
+		prior := w.headWindows[key]
+		skipReason, err := w.runHeadProbe(ctx, task, credential, now, opts)
+		if err != nil {
+			return "", err
+		}
+		if skipReason != "" {
+			return skipReason, nil
+		}
+		pending, probes, err := w.store.BillingDayOutstanding(ctx, task.AccountID, task.Day, now.Add(-7*24*time.Hour))
+		if err != nil {
+			w.logger.Error("billing.day_backlog_check_failed", append(base, "errorCode", "storage_error")...)
+			return "", err
+		}
+		if pending == 0 && probes == 0 {
+			// 仍停在轮次中间（例如头部命中把 pending 清零）时，暂停并回到第 1 页基线；
+			// 任务不删除，下一笔 pending 会重新唤醒从最新页开始，避免从旧页中间续扫漏新行。
+			if err := w.store.PauseBillingDayTaskRound(ctx, task, now); err != nil {
+				w.logger.Error("billing.day_pause_failed", append(base, "errorCode", "storage_error")...)
+				return "", err
+			}
+			return "", nil
+		}
+		// 本轮刚用过头部窗口（含失败）就让出读口，下一 tick 由深扫推进。
+		if !w.headWindows[key].Equal(prior) {
+			return "", nil
+		}
 	}
 
 	// 先扣预算（写 billing_reads）再联网（FR-BILL-003）；被门/预算挡住不是错误。
@@ -410,16 +721,31 @@ func (w *Worker) processTask(ctx context.Context, task persistence.BillingTask, 
 		"headId", task.HeadID)...)
 
 	started := time.Now()
-	page, fetchErr := w.fetchPage(ctx, task, credential)
+	var page platform.Sub2APIUsagePage
+	var fetchErr error
+	if task.AccountDay {
+		page, fetchErr = w.fetchDayPageWithRetry(ctx, task, credential, opts)
+	} else {
+		page, fetchErr = w.fetchPage(ctx, task, credential)
+	}
 	if fetchErr != nil {
 		if ctx.Err() != nil {
 			// 进程收尾/取消：预算已计次，但不把取消当成上游失败（不冷却账号）。
 			w.logger.Debug("billing.page_aborted", append(base, "readId", readID, "reason", "context_cancelled")...)
 			return "", nil
 		}
+		if errors.Is(fetchErr, errBillingPaginationRetryDeferred) {
+			// 短重试/近似页读取被预算或门挡住：任务保留原状，下一 tick 继续，不写失败冷却。
+			w.logger.Debug("billing.page_waiting", append(base, "readId", readID, "reason", "pagination_retry_budget")...)
+			return "", nil
+		}
+		if errors.Is(fetchErr, persistence.ErrManagementChanged) {
+			w.logAccountSkipped(base)
+			return managementEpochChangedReason, nil
+		}
 		failure := platform.ClassifyUsageError(fetchErr)
 		failCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), commitTimeout)
-		perr := w.store.BillingReadFailed(failCtx, task, now, failure.Code, failure.Retry, failure.Pause)
+		perr := w.store.BillingReadFailed(failCtx, task, w.clock.Now(), failure.Code, failure.Retry, failure.Pause)
 		cancel()
 		if perr != nil {
 			if errors.Is(perr, persistence.ErrManagementChanged) {
@@ -445,13 +771,19 @@ func (w *Worker) processTask(ctx context.Context, task persistence.BillingTask, 
 		failed := task
 		failed.NextAt = time.Time{}
 		reloadCtx, reloadCancel := context.WithTimeout(context.WithoutCancel(ctx), commitTimeout)
-		latest, lerr := w.store.GetBillingTask(reloadCtx, task.AccountID, task.Model, task.Day)
+		var latest persistence.BillingTask
+		var lerr error
+		if task.AccountDay {
+			latest, lerr = w.store.GetBillingDayTask(reloadCtx, task.AccountID, task.Day)
+		} else {
+			latest, lerr = w.store.GetBillingTask(reloadCtx, task.AccountID, task.Model, task.Day)
+		}
 		reloadCancel()
 		if lerr == nil {
 			failed = latest
 		}
 		w.recordReadSample(ctx, persistence.BillingReadSample{
-			ReadID: readID, AccountID: task.AccountID, SiteID: task.SiteID, Model: task.Model,
+			ReadID: readID, AccountID: task.AccountID, SiteID: task.SiteID, Model: logModel,
 			Day: task.Day, Page: task.Page, PageSize: task.PageSize, Outcome: "failed",
 			ErrorCode: failure.Code, ElapsedMs: time.Since(started).Milliseconds(), At: w.clock.Now(),
 			ScanCount: failed.ScanCount, Approximate: failed.Approximate,
@@ -490,7 +822,7 @@ func (w *Worker) processTask(ctx context.Context, task persistence.BillingTask, 
 	}
 	// FR-BILL-037: latency is observational only and never changes the commit outcome.
 	w.recordReadSample(ctx, persistence.BillingReadSample{
-		ReadID: readID, AccountID: task.AccountID, SiteID: task.SiteID, Model: task.Model,
+		ReadID: readID, AccountID: task.AccountID, SiteID: task.SiteID, Model: logModel,
 		Day: task.Day, Page: task.Page, PageSize: task.PageSize, Outcome: "committed",
 		Records: len(page.Records), Total: page.Total, ElapsedMs: time.Since(started).Milliseconds(), At: w.clock.Now(),
 		// FR-BILL-038: persist the post-commit cursor outcome for the detail page.
@@ -517,6 +849,153 @@ func (w *Worker) processTask(ctx context.Context, task persistence.BillingTask, 
 
 	// billing.request_matched / billing.probe_matched 只在事务提交后打印（FR-BILL-012）。
 	w.logMatched(outcome.Matched, outcome.ProbeMatched)
+	return "", nil
+}
+
+// runHeadProbe 对账号日任务执行一次自适应头部窗口（page 1..H_max）只读匹配（DEC-061）：
+//   - 只追最近 10 分钟入队的 pending；按最新页顺序读到所有目标匹配，或当前页最老一行
+//     早于最老目标 queued_at-5min，或达到 H_max / 短页/空页；
+//   - 每次读取都扣账号/同源预算并写 billing_reads，忽略相邻分页门以便同一 tick 连续页；
+//   - 只写账本缓存与匹配，不改深扫 page/checkpoint/tail；命中后立即重新查询目标，全部
+//     匹配则返回，由调用方判断任务休眠。
+func (w *Worker) runHeadProbe(ctx context.Context, task persistence.BillingTask, credential string,
+	now time.Time, opts WorkerOptions) (string, error) {
+
+	key := headWindowKey{task.AccountID, task.AccountEpoch, task.Day}
+	if task.LastError == domain.BillingErrorHeadWindowExhausted || w.headWindows[key].After(now) {
+		// 上一轮头部窗口已耗尽：交给深扫，避免每个 tick 重复读 page 1..H 挤占深扫预算。
+		return "", nil
+	}
+	targets, err := w.store.BillingHeadProbeTargets(ctx, task.AccountID, task.Day,
+		now.Add(-headProbePendingWindow))
+	if err != nil {
+		w.logger.Error("billing.head_targets_failed", "accountId", task.AccountID, "day", task.Day,
+			"errorCode", "storage_error")
+		return "", err
+	}
+	if len(targets) == 0 {
+		return "", nil
+	}
+	oldestTarget := targets[0]
+	exhausted := false
+	readAny := false
+	base := []any{
+		"accountId", task.AccountID,
+		"siteId", task.SiteID,
+		"model", billingAllModelsLabel,
+		"day", task.Day,
+	}
+	for pageNo := 1; pageNo <= opts.HeadMaxPages; pageNo++ {
+		if ctx.Err() != nil {
+			return "", nil
+		}
+		jitter := w.jitterDuration(opts.PageJitter)
+		reserve := w.store.ReserveBillingRead
+		if pageNo > 1 {
+			reserve = w.store.ReserveBillingHeadRead
+		}
+		now = w.clock.Now()
+		accepted, rerr := reserve(ctx, task, now, opts.PageInterval, jitter,
+			opts.AccountBudget, opts.OriginBudget)
+		if rerr != nil {
+			if errors.Is(rerr, persistence.ErrManagementChanged) {
+				w.logAccountSkipped(base)
+				return managementEpochChangedReason, nil
+			}
+			w.logger.Error("billing.head_budget_check_failed", append(base, "errorCode", "storage_error")...)
+			return "", rerr
+		}
+		if !accepted {
+			w.logger.Debug("billing.page_waiting", append(base, "reason", "head_gate_or_budget")...)
+			break
+		}
+		if w.headWindows == nil {
+			w.headWindows = make(map[headWindowKey]time.Time)
+		}
+		w.headWindows[key] = now.Add(time.Minute)
+		readID := newReadID()
+		started := time.Now()
+		page, fetchErr := w.fetchDayPageAt(ctx, task, credential, pageNo)
+		if fetchErr != nil {
+			if ctx.Err() != nil {
+				return "", nil
+			}
+			failure := platform.ClassifyUsageError(fetchErr)
+			failCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), commitTimeout)
+			perr := w.store.BillingReadFailed(failCtx, task, w.clock.Now(), failure.Code, failure.Retry, failure.Pause)
+			cancel()
+			if perr != nil {
+				if errors.Is(perr, persistence.ErrManagementChanged) {
+					w.logAccountSkipped(append(base, "readId", readID))
+					return managementEpochChangedReason, nil
+				}
+				return "", perr
+			}
+			w.logger.Warn("billing.head_failed", append(base,
+				"readId", readID, "headPage", pageNo,
+				"errorCode", failure.Code,
+				"retryAfterSeconds", int64(failure.Retry/time.Second),
+				"paused", failure.Pause,
+				"elapsedMs", time.Since(started).Milliseconds())...)
+			w.recordReadSample(ctx, persistence.BillingReadSample{
+				ReadID: readID, AccountID: task.AccountID, SiteID: task.SiteID, Model: billingAllModelsLabel,
+				Day: task.Day, Page: pageNo, PageSize: task.PageSize, Outcome: "failed",
+				ErrorCode: failure.Code, ElapsedMs: time.Since(started).Milliseconds(), At: w.clock.Now(),
+			})
+			return "", nil
+		}
+		outcome, applyErr := w.store.ApplyBillingHeadPage(ctx, task, page.Records, now)
+		if applyErr != nil {
+			if errors.Is(applyErr, persistence.ErrManagementChanged) {
+				w.logAccountSkipped(append(base, "readId", readID))
+				return managementEpochChangedReason, nil
+			}
+			w.logger.Error("billing.head_commit_failed", append(base,
+				"readId", readID, "headPage", pageNo, "errorCode", "storage_error",
+				"records", len(page.Records), "elapsedMs", time.Since(started).Milliseconds())...)
+			return "", applyErr
+		}
+		w.logMatched(outcome.Matched, outcome.ProbeMatched)
+		readAny = true
+		w.recordReadSample(ctx, persistence.BillingReadSample{
+			ReadID: readID, AccountID: task.AccountID, SiteID: task.SiteID, Model: billingAllModelsLabel,
+			Day: task.Day, Page: pageNo, PageSize: task.PageSize, Outcome: "committed",
+			Records: len(page.Records), Total: page.Total, Approximate: page.Approximate,
+			ElapsedMs: time.Since(started).Milliseconds(), At: w.clock.Now(),
+		})
+		if len(page.Records) == 0 {
+			break
+		}
+		targets, err = w.store.BillingHeadProbeTargets(ctx, task.AccountID, task.Day,
+			now.Add(-headProbePendingWindow))
+		if err != nil {
+			w.logger.Error("billing.head_targets_failed", append(base, "errorCode", "storage_error")...)
+			return "", err
+		}
+		if len(targets) == 0 {
+			break
+		}
+		if len(page.Records) < task.PageSize {
+			break
+		}
+		// 当前页最老一行（严格倒序的最后一条）已早于最老目标 queued_at-5min：目标一定在
+		// 已读页内或更靠前，不再继续扩大头部窗口。
+		oldestRow, perr := time.Parse(time.RFC3339Nano, strings.TrimSpace(page.Records[len(page.Records)-1].CreatedAt))
+		if perr == nil && oldestRow.Before(oldestTarget.Add(-headProbeMargin)) {
+			break
+		}
+		if pageNo == opts.HeadMaxPages {
+			exhausted = true
+			w.logger.Warn("billing.head_window_exhausted", append(base,
+				"headPage", pageNo, "remainingTargets", len(targets))...)
+		}
+	}
+	if readAny {
+		// 头部页读取也算最近一次读取，供心跳与当前日安全探测间隔判断。
+		if err := w.store.MarkBillingDayRead(ctx, task, w.clock.Now(), exhausted); err != nil {
+			return "", err
+		}
+	}
 	return "", nil
 }
 
@@ -563,6 +1042,10 @@ func (w *Worker) managementCredential(ctx context.Context, accountID int64) (str
 
 // fetchPage 执行一次分页读；pageMu 保证全局同一时刻只允许 1 个分页读（FR-BILL-003）。
 func (w *Worker) fetchPage(ctx context.Context, task persistence.BillingTask, credential string) (platform.Sub2APIUsagePage, error) {
+	if task.AccountDay {
+		// 账号日任务一律不带 model；深扫宽松分页在行级校验全部通过时接受近似页。
+		return w.fetchDayPageAt(ctx, task, credential, task.Page)
+	}
 	w.pageMu.Lock()
 	defer w.pageMu.Unlock()
 	fetchCtx, cancel := context.WithTimeout(ctx, w.opts.HTTPTimeout)
@@ -571,10 +1054,113 @@ func (w *Worker) fetchPage(ctx context.Context, task persistence.BillingTask, cr
 		task.Model, task.Day, task.Page, task.PageSize)
 }
 
+// fetchDayPageAt 读取账号级全模型的一页（不带 model），头部窗口与深扫共用同一全局分页锁。
+// lenientPagination 始终开启：行级校验仍严格，COUNT/LIST 不一致时由页面 Approximate 标记，
+// 交由持久层按“满页继续、不以 total 截断”处理，避免瞬时不一致把任务停 15 分钟。
+func (w *Worker) fetchDayPageAt(ctx context.Context, task persistence.BillingTask, credential string, pageNo int) (platform.Sub2APIUsagePage, error) {
+	return w.fetchDayPageAtMode(ctx, task, credential, pageNo, true)
+}
+
+// fetchDayPageAtMode 与 fetchDayPageAt 相同，但允许调用方指定是否宽松分页：
+// 头部探测直接宽松（只做行级校验）；深扫先严格、短重试后再降级为宽松。
+func (w *Worker) fetchDayPageAtMode(ctx context.Context, task persistence.BillingTask, credential string, pageNo int, lenient bool) (platform.Sub2APIUsagePage, error) {
+	w.pageMu.Lock()
+	defer w.pageMu.Unlock()
+	fetchCtx, cancel := context.WithTimeout(ctx, w.opts.HTTPTimeout)
+	defer cancel()
+	return platform.FetchSub2APIUsageDay(fetchCtx, w.client, task.BaseURL, credential,
+		task.Day, pageNo, task.PageSize, lenient)
+}
+
+// fetchDayPageWithRetry 是账号日深扫的并发分页容错（FR-BILL-004 / DEC-061）：
+//   - 先严格读取；遇 invalid_pagination 最多再严格重试 2 次（默认间隔 1.5s，可配测试为 0）；
+//   - 重试仍是几何不一致时，再宽松读取一次；行级校验仍严格，全部通过才以 Approximate
+//     页提交（满页继续、不以 total 截断）；
+//   - 每次额外重试/降级读取都经 ReserveBillingHeadRead 计预算并写 billing_reads，
+//     被预算/门挡住时返回 errBillingPaginationRetryDeferred，由 worker 下一 tick 继续；
+//   - 每次严格 invalid_pagination 记录一条 failed 遥测，便于观察瞬时不一致率。
+func (w *Worker) fetchDayPageWithRetry(ctx context.Context, task persistence.BillingTask, credential string,
+	opts WorkerOptions) (platform.Sub2APIUsagePage, error) {
+
+	const strictAttempts = 3
+	reserveRetry := func() error {
+		accepted, err := w.store.ReserveBillingHeadRead(ctx, task, w.clock.Now(), opts.PageInterval, w.jitterDuration(opts.PageJitter),
+			opts.AccountBudget, opts.OriginBudget)
+		if err != nil {
+			return err
+		}
+		if !accepted {
+			return errBillingPaginationRetryDeferred
+		}
+		return nil
+	}
+	waitRetry := func() error {
+		if opts.PaginationDelay <= 0 {
+			return nil
+		}
+		timer := time.NewTimer(opts.PaginationDelay)
+		defer timer.Stop()
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-timer.C:
+			return nil
+		}
+	}
+	for attempt := 1; attempt <= strictAttempts; attempt++ {
+		if attempt > 1 {
+			if err := waitRetry(); err != nil {
+				return platform.Sub2APIUsagePage{}, err
+			}
+			if err := reserveRetry(); err != nil {
+				return platform.Sub2APIUsagePage{}, err
+			}
+		}
+		started := time.Now()
+		page, err := w.fetchDayPageAtMode(ctx, task, credential, task.Page, false)
+		if err == nil {
+			return page, nil
+		}
+		if ctx.Err() != nil {
+			return page, ctx.Err()
+		}
+		failure := platform.ClassifyUsageError(err)
+		if failure.Code != platform.UsageCodeInvalidPagination {
+			return page, err
+		}
+		w.logger.Warn("billing.page_retry",
+			"accountId", task.AccountID, "day", task.Day, "page", task.Page,
+			"attempt", attempt, "errorCode", failure.Code,
+			"elapsedMs", time.Since(started).Milliseconds())
+		w.recordReadSample(ctx, persistence.BillingReadSample{
+			ReadID: newReadID(), AccountID: task.AccountID, SiteID: task.SiteID,
+			Model: billingAllModelsLabel, Day: task.Day, Page: task.Page, PageSize: task.PageSize,
+			Outcome: "failed", ErrorCode: failure.Code, ElapsedMs: time.Since(started).Milliseconds(),
+			At: w.clock.Now(),
+		})
+	}
+	// 严格重试耗尽：再宽松读一次，行级通过即按近似页接受。
+	if err := waitRetry(); err != nil {
+		return platform.Sub2APIUsagePage{}, err
+	}
+	if err := reserveRetry(); err != nil {
+		return platform.Sub2APIUsagePage{}, err
+	}
+	page, err := w.fetchDayPageAtMode(ctx, task, credential, task.Page, true)
+	if err != nil {
+		return page, err
+	}
+	w.logger.Info("billing.page_approximate",
+		"accountId", task.AccountID, "day", task.Day, "page", task.Page,
+		"records", len(page.Records), "total", page.Total)
+	return page, nil
+}
+
 // applyPage 提交一页；页间进展由持久化 tail 游标判定（FR-BILL-005）。
 func (w *Worker) applyPage(ctx context.Context, task persistence.BillingTask,
 	page platform.Sub2APIUsagePage, now time.Time, opts WorkerOptions, jitter time.Duration) (persistence.BillingPageOutcome, error) {
 	return w.store.ApplyBillingPage(ctx, task, page.Records, page.Total, now, persistence.BillingPageInput{
+		Approximate: page.Approximate,
 		Timing: persistence.BillingTiming{
 			PageInterval:  opts.PageInterval,
 			RoundInterval: opts.RoundInterval,
@@ -658,4 +1244,13 @@ func logTimeText(t time.Time) string {
 		return ""
 	}
 	return t.UTC().Format(time.RFC3339)
+}
+
+// billingTaskLogModel 返回日志/遥测里的任务展示名：账号日任务为 "*"（全部模型），
+// 旧模型级任务保留原始拼写。
+func billingTaskLogModel(task persistence.BillingTask) string {
+	if task.AccountDay {
+		return billingAllModelsLabel
+	}
+	return task.Model
 }

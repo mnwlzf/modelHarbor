@@ -472,6 +472,8 @@ CREATE TABLE IF NOT EXISTS billing_pending (
 	upstream_id TEXT NOT NULL DEFAULT '',
 	model       TEXT NOT NULL DEFAULT '',
 	day         TEXT NOT NULL DEFAULT '',
+	-- FR-BILL-001：请求结束日；跨天/多日请求的待回写同时关联开始日与结束日任务。
+	finished_day TEXT NOT NULL DEFAULT '',
 	queued_at   TEXT NOT NULL,
 	started_at  TEXT NOT NULL DEFAULT '',
 	status      TEXT NOT NULL DEFAULT 'pending',
@@ -535,6 +537,39 @@ CREATE TABLE IF NOT EXISTS billing_tasks (
 );
 
 CREATE INDEX IF NOT EXISTS idx_billing_tasks_next ON billing_tasks(next_at);
+
+-- FR-BILL-003 / DEC-061：账号级账单任务（账号 × 业务日，一次扫描该账号当天全部模型）。
+-- 旧的 billing_tasks 保留为模型级只读历史表/回滚路径；启用账号日调度后不再读取。
+-- 任务生命周期：pending 清零即休眠（不再凭 active_until 入选），保留期后由 CleanupBilling 清理。
+CREATE TABLE IF NOT EXISTS billing_day_tasks (
+	account_id       INTEGER NOT NULL,
+	day              TEXT NOT NULL,
+	page             INTEGER NOT NULL DEFAULT 1,
+	page_size        INTEGER NOT NULL DEFAULT 50,
+	total            INTEGER NOT NULL DEFAULT -1,
+	head_time        TEXT NOT NULL DEFAULT '',
+	head_id          INTEGER NOT NULL DEFAULT 0,
+	scan_count       INTEGER NOT NULL DEFAULT 0,
+	next_at          TEXT NOT NULL DEFAULT '',
+	last_at          TEXT NOT NULL DEFAULT '',
+	last_error       TEXT NOT NULL DEFAULT '',
+	checkpoint_time  TEXT NOT NULL DEFAULT '',
+	checkpoint_id    INTEGER NOT NULL DEFAULT 0,
+	checkpoint_hit   INTEGER NOT NULL DEFAULT 0,
+	approximate      INTEGER NOT NULL DEFAULT 0,
+	tail_time        TEXT NOT NULL DEFAULT '',
+	tail_id          INTEGER NOT NULL DEFAULT 0,
+	lookback         INTEGER NOT NULL DEFAULT 0,
+	no_progress_reads INTEGER NOT NULL DEFAULT 0,
+	checkpoint_missing_reads INTEGER NOT NULL DEFAULT 0,
+	cursor_version   INTEGER NOT NULL DEFAULT 1,
+	active_until     TEXT NOT NULL DEFAULT '',
+	account_epoch    INTEGER NOT NULL DEFAULT 0,
+	PRIMARY KEY (account_id, day)
+);
+
+CREATE INDEX IF NOT EXISTS idx_billing_day_tasks_next ON billing_day_tasks(next_at);
+CREATE INDEX IF NOT EXISTS idx_billing_day_tasks_active ON billing_day_tasks(active_until);
 
 CREATE TABLE IF NOT EXISTS billing_gates (
 	scope      TEXT PRIMARY KEY,
