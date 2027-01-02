@@ -1,75 +1,129 @@
 {
   "page": {
-    "title": "全局设置",
-    "eyebrow": "运行时控制",
-    "description": "集中管理网关策略、日志留存、后台任务、机器人凭证与界面偏好。主题与语言只保存在本浏览器。",
-    "stats": {
-      "issues": "待处理异常"
-    }
+    "title": "全局设置"
   },
   "tabs": {
-    "general": "通用",
-    "probe": "探测策略",
-    "profit": "盈亏分析",
-    "robot": "机器人"
+    "entry": {
+      "label": "入口与缓存",
+      "kicker": "ENTRY & CACHE",
+      "description": "决定能力缓存的宽严程度，保存后对后续规划生效。当前接口只读写 gatePolicy 与 capabilitySoftTtl。"
+    },
+    "first": {
+      "label": "首探队列",
+      "kicker": "FIRST PROBE",
+      "description": "首次探测使用独立队列、独立并发、独立租约与独立重试参数；与主动探测共用账号预算、互借、账号退避与站点门。"
+    },
+    "active": {
+      "label": "主动探测",
+      "kicker": "ACTIVE PROBE",
+      "description": "后续主动探测的节拍、并发、超时、证据有效期与失败重试暂缓；流量延迟只暂缓失败重试，不影响到期续期。"
+    },
+    "budget": {
+      "label": "账号预算",
+      "kicker": "ACCOUNT BUDGET",
+      "description": "按账号计算基础额度、首探自留与同站点短借；关闭后回退旧的站点共享速率。"
+    },
+    "schedule": {
+      "label": "调度策略",
+      "kicker": "SCHEDULING",
+      "description": "错峰开始时间、提前复核、自适应失败重试与运营重点目标。"
+    },
+    "media": {
+      "label": "图像与文本",
+      "kicker": "IMAGE & TEXT",
+      "description": "图像类独立于文本类；文本热门只用于展示与观测，不改变到期复核策略。"
+    },
+    "tasks": {
+      "label": "任务与留存",
+      "kicker": "WORKERS & RETENTION",
+      "description": "六个后台循环的只读状态，以及请求日志的保留设置。"
+    },
+    "profit": {
+      "label": "盈亏分析",
+      "kicker": "PROFIT SOURCE",
+      "description": "配置下游 Sub2API 只读 PostgreSQL 连接，用于读取归因收入与全量分组、用户、承接账号目录。这里只保存数据库连接。"
+    },
+    "robot": {
+      "label": "机器人",
+      "kicker": "QQ ROBOT & LLM",
+      "description": "维护 QQ 机器人凭证、回调展示地址与大模型被动回复；目标、入站事件与发送记录继续在「QQ 机器人」页管理。"
+    },
+    "lottery": {
+      "label": "每日抽奖",
+      "kicker": "DAILY LOTTERY",
+      "description": "配置每日消费抽奖的活动规则、Sub2API 管理接口与 SMTP 邮箱验证。开奖记录、邮箱绑定与命令队列在「每日抽奖」页查看。"
+    },
+    "system": {
+      "label": "外观与系统",
+      "kicker": "APPEARANCE & SYSTEM",
+      "description": "只改变当前浏览器的呈现、查看运行信息与危险操作；不改变服务端策略。"
+    }
   },
-  "robot": {
-    "previewLabel": "机器人",
-    "cardTitle": "QQ 机器人凭证与回调",
-    "cardDescription": "在这里统一维护 AppID、AppSecret 与回调展示地址；目标、入站事件和逐次发送记录在「QQ 机器人」页管理。"
-  },
-  "runtime": {
-    "label": "存储状态",
-    "timezone": "业务时区 {{timeZone}}"
-  },
-  "index": {
-    "label": "设置目录",
-    "gateway": "网关",
-    "gatewayHint": "拦截策略与能力缓存",
-    "retention": "日志留存",
-    "retentionHint": "只清理请求明细",
-    "scheduler": "后台任务",
-    "schedulerHint": "运行状态与下一次执行",
-    "appearance": "外观",
-    "appearanceHint": "明暗模式与语言",
-    "about": "关于",
-    "aboutHint": "运行环境与版本",
-    "danger": "危险区",
-    "dangerHint": "默认折叠的破坏性操作",
-    "browserOnly": "外观偏好仅存于本浏览器",
-    "workerScope": "后台任务的启停由服务端配置控制"
-  },
-  "sections": {
-    "gateway": "入口策略",
-    "gatewayHint": "决定能力缓存的宽严程度；保存后对后续规划生效。",
-    "retention": "数据留存",
-    "retentionHint": "清理范围只包括请求与尝试明细，不触碰账单事实与分发额度。",
-    "scheduler": "后台任务",
-    "schedulerHint": "查看后台循环是否运行以及最近一次执行、错误与下次预计时间。",
-    "appearance": "显示与语言",
-    "appearanceHint": "仅改变当前浏览器的呈现，不改变服务端数据与业务时区。",
-    "about": "运行信息",
-    "aboutHint": "当前进程的版本、数据库与能力开关；不提供构建时间或数据目录。",
-    "danger": "危险操作",
-    "dangerHint": "没有可用端点时不显示虚假的破坏性按钮，默认折叠等待再次确认。"
+  "layout": {
+    "search": "搜索设置",
+    "searchAria": "搜索全部设置项",
+    "searchTitle": "搜索设置",
+    "searchPlaceholder": "搜索设置项，例如：机器人、日志、探测…",
+    "searchEmpty": "没有匹配的设置项",
+    "closeSearch": "关闭搜索",
+    "searchShortcut": "Ctrl K",
+    "tablistAria": "全局设置分区",
+    "scrollPrev": "向左查看更多 Tab",
+    "scrollNext": "向右查看更多 Tab",
+    "fieldCountAria": "{{count}} 项",
+    "tabHint": "顶部 Tab {{index}} · {{count}} 项",
+    "fieldHint": "{{tab}} · 设置项",
+    "sharedProbe": "共享探测详情",
+    "statusAria": "运行状态摘要",
+    "writable": "{{count}} 项可写",
+    "mixed": "{{writable}} 项可写 · {{readable}} 项只读",
+    "localPrefs": "{{count}} 项本地偏好 · 运行信息只读",
+    "saved": "已保存",
+    "dirty": "有未保存更改",
+    "reset": "还原修改",
+    "status": {
+      "database": "数据库",
+      "gateway": "网关",
+      "workers": "后台循环",
+      "robot": "QQ机器人",
+      "lottery": "每日抽奖",
+      "issues": "待处理异常",
+      "timezone": "业务时区",
+      "available": "可用",
+      "unavailable": "不可用",
+      "enabled": "已启用",
+      "disabled": "未启用"
+    },
+    "badge": {
+      "independent": "独立保存",
+      "sharedProbe": "共享探测草稿",
+      "readOnly": "只读状态",
+      "browser": "本浏览器"
+    },
+    "save": {
+      "gateway": "保存网关设置",
+      "probe": "保存探测策略",
+      "retention": "保存保留设置",
+      "profit": "保存连接",
+      "qqbot": "保存机器人设置",
+      "lottery": "保存抽奖设置"
+    },
+    "saveNote": {
+      "gateway": "网关设置按分区独立保存",
+      "probe": "探测策略按草稿整体保存",
+      "retention": "日志留存按分区独立保存",
+      "profit": "数据库连接按分区独立保存",
+      "qqbot": "机器人设置按分区独立保存",
+      "lottery": "抽奖设置按分区独立保存"
+    }
   },
   "probe": {
     "active": {
-      "title": "后续主动探测队列",
       "description": "流量延迟只暂缓失败后的重试；到期续期不延后，真实成功流量对已通过记录的续期照常进行。主动探测的节拍、并发、超时在下方设置；文本与图像类的证据有效期各自独立；账号预算/互借、错峰与失败重试策略也在下方独立设置。保存后下一轮读取即生效。"
     },
-    "first": {
-      "title": "首探队列",
-      "description": "首次探测使用独立队列、独立并发、独立租约与独立重试参数；v2 起与主动探测共用账号预算、同站点互借、账号退避与站点门，账号预算关闭时才使用 firstSiteRate* 旧规则；首探另有 firstKeyDailyLimit 与首探预留。保存后下一轮读取即生效。"
-    },
-    "imagePolicy": {
-      "title": "图像类探测策略",
-      "description": "图像类独立于文本类：默认证据有效期 7 天，可关闭自动探测；关闭后不出网、不删除证据，人工定向复测仍可用。自动巡检按站点×模型最多保留覆盖数量 K。"
-    },
-    "textHot": {
-      "title": "文本热门模型（仅展示统计）",
-      "description": "开启后按真实成功流量统计热门文本目标：24 小时与 7 天成功请求数达标且最近成功在新鲜期内时标记为热门，仅用于展示与观测，不再跳过到期复核；退出使用滞回。已通过记录仍由真实成功流量按有效期续期，到期前照常主动续期。默认关闭。"
-    },
+    "first": {},
+    "imagePolicy": {},
+    "textHot": {},
     "fields": {
       "accountBudgetEnabled": {
         "label": "启用账号预算（v2）",
@@ -264,8 +318,6 @@
       "days": "天"
     },
     "hourlyBelowMinute": "每小时上限不能小于每分钟上限",
-    "save": "保存探测策略",
-    "reset": "还原已保存值",
     "saveSuccess": "探测策略已保存",
     "saveFailed": "探测策略保存失败",
     "activeHourlyBelowMinute": "每小时上限不能小于每分钟上限",
@@ -364,31 +416,48 @@
         }
       }
     },
-    "accountBudget": {
-      "title": "账号预算与同站点互借",
-      "description": "每个启用账号拥有独立的基础额度；先留足到期续期与首探，再在同站点账号之间短借（仅当前这一轮）。关闭账号预算后回到旧站点共享规则（仅 activeSiteRate*/firstSiteRate* 生效），互借与账号预算关闭。"
-    },
-    "scheduling": {
-      "title": "错峰、提前与失败重试",
-      "description": "错峰把开始检查时间在有效期内稳定摊开；未来过载时可以提前复核；失败重试按结果自适应退避，到最长等待后暂停自动重试。"
-    },
+    "accountBudget": {},
+    "scheduling": {},
     "accountBudgetPerHourBelowMinute": "每账号每小时基础额度不能小于每分钟基础额度",
     "siteCapHourBelowMinute": "站点每小时总闸必须不小于站点每分钟总闸（两者都大于 0 时）",
     "priorityTargetsTooManyLines": "priorityTargets 最多 100 行（当前 {{count}} 行）",
     "priorityTargetsLineTooLong": "priorityTargets 第 {{line}} 行超过 512 个字符",
-    "priorityTargetsBadFormat": "priorityTargets 第 {{line}} 行格式无效：应为 tokenId|model|protocol，tokenId 为正整数，model 与 protocol 非空"
+    "priorityTargetsBadFormat": "priorityTargets 第 {{line}} 行格式无效：应为 tokenId|model|protocol，tokenId 为正整数，model 与 protocol 非空",
+    "sections": {
+      "firstRun": "运行与重试",
+      "firstRunDesc": "队列开关、执行节奏、重试次数与文本类首探证据有效期。保存后下一轮读取即生效。",
+      "legacyRate": "旧站点速率 · 兼容回退",
+      "legacyRateDesc": "仅在账号预算关闭（accountBudget.enabled=false）时参与首探调度；账号预算启用时不会使用。",
+      "activeRun": "运行参数",
+      "activeRunDesc": "主动探测 worker 的队列开关与执行节奏。人工定向复测不受旧站点速率限制。",
+      "activeEvidence": "证据与失败重试",
+      "activeEvidenceDesc": "文本类主动探测证据有效期，以及真实成功流量对失败重试的暂缓。",
+      "activeLegacy": "旧站点速率 · 兼容回退",
+      "activeLegacyDesc": "仅在账号预算关闭时用于主动探测；账号预算启用时不使用。",
+      "budgetBase": "账号基础额度",
+      "budgetBaseDesc": "每个启用账号各自的探测预算。小时额度必须不小于分钟额度。",
+      "budgetSiteCap": "站点保护总闸",
+      "budgetSiteCapDesc": "站点维度的 v2 保护总闸。两项均为 0 时按启用账号基础额度之和自动计算。",
+      "budgetLending": "互借与自留",
+      "budgetLendingDesc": "首探与续期可借同站点其它启用账号的额度；每个账号还要为首探目标预留。",
+      "scheduleStagger": "错峰与预看",
+      "scheduleStaggerDesc": "通过后按 (Key, 模型, 调用方式) 稳定分摊开始检查时间；关闭后按旧规则判定。",
+      "scheduleRetry": "自适应重试与运营重点",
+      "scheduleRetryDesc": "失败阶梯、暂停与唤醒条件，以及续期取舍时优先考虑的目标。",
+      "mediaImage": "图像类探测策略",
+      "mediaImageDesc": "图像类默认证据有效期 7 天，可关闭自动探测；关闭后不出网、不删除证据，人工定向复测仍可用。自动巡检按站点×模型最多保留覆盖数量 K。",
+      "mediaText": "文本热门模型 · 仅展示统计",
+      "mediaTextDesc": "24 小时与 7 天成功请求数达标且最近成功在新鲜期内时标记为热门；仅用于展示与观测，不再跳过到期复核。退出使用 24 小时滞回。"
+    }
   },
   "gateway": {
-    "title": "网关设置",
-    "description": "全局闸门策略与能力缓存有效期，来自 GET /settings/gateway。",
-    "scopeNoteTitle": "当前可写字段只有两项",
-    "scopeNote": "M0 后端只返回并写入 gatePolicy 与 capabilitySoftTtl。文档中后续里程碑的探测、决策与可观测保留期，以及 workersDisabled 配置，当前接口都不返回，因此本页不展示伪造的只读值。",
+    "title": "网关策略",
+    "description": "全局入口策略。均衡与严格只影响能力缓存的宽严，不改变上游配置。",
     "gatePolicy": "闸门策略",
     "gatePolicyBalanced": "均衡（balanced）",
     "gatePolicyStrict": "严格（strict）",
     "capabilitySoftTtl": "能力缓存有效期",
     "capabilitySoftTtlHelp": "整数秒，后端允许 60–86400。",
-    "save": "保存网关设置",
     "saveSuccess": "网关设置已保存",
     "saveFailed": "网关设置保存失败"
   },
@@ -400,7 +469,6 @@
     "requestLogRetentionDays": "请求日志保留天数",
     "help": "默认 30 天，允许 1–3650 天。超期日志每小时分批清理；保存后从下一个清理周期生效。",
     "irreversible": "缩短后可清理范围会扩大，且已删除的日志不可恢复；调大天数不会恢复已删除的日志。",
-    "save": "保存保留设置",
     "saveSuccess": "日志保留设置已保存",
     "saveFailed": "日志保留设置保存失败"
   },

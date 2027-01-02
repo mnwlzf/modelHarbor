@@ -333,7 +333,7 @@
     "saveError": "保存统计口径失败，请重试"
   },
   "settings": {
-    "title": "盈亏数据源 · 数据库连接",
+    "connectionTitle": "数据库连接",
     "description": "配置下游 Sub2API 只读 PostgreSQL 连接，用于读取归因收入与全量分组、用户、承接账号目录。",
     "loadError": "无法加载盈亏数据库设置",
     "configured": "已保存数据库连接",

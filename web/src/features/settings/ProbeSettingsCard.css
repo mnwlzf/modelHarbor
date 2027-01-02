@@ -1,111 +1,82 @@
-/* FR-UI-043: two-queue probe strategy form with a live projection column. */
+/* FR-UI-043: the probe strategy is split across five top tabs that share one draft
+   and one save dock; the live projection opens in a drawer from each panel header.
+   Field grids, toggles and the save dock live in SettingsPage.css (.mh-st-*). */
 
 .mh-probe-form {
+  display: block;
+  margin: 0;
   min-width: 0;
 }
 
-.mh-probe-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(350px, 410px);
-  align-items: start;
-  gap: 12px;
+/* Loading / error / empty states keep the same horizontal rhythm as field sections. */
+.mh-probe-state {
   min-width: 0;
+  padding: 19px 24px 20px;
 }
 
-.mh-probe-form-col,
-.mh-probe-sim-col {
+.mh-probe-state .ant-empty {
+  margin: 10px 0;
+}
+
+.mh-probe-save-error {
   min-width: 0;
+  padding: 0 24px 14px;
 }
 
-.mh-probe-field-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 16px;
-  min-width: 0;
-}
-
-.mh-probe-field.ant-form-item {
-  min-width: 0;
-  margin-bottom: 12px;
-}
-
-.mh-probe-field-switch.ant-form-item {
-  grid-column: 1 / -1;
-  margin-bottom: 10px;
-}
-
-.mh-probe-field-wide.ant-form-item {
-  grid-column: 1 / -1;
-}
-
-.mh-probe-field .mh-probe-priority-targets {
-  font-family: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+.mh-probe-save-error .ant-alert {
   font-size: 11px;
+}
+
+.mh-probe-save-error .ant-alert-description {
+  font-size: 10.5px;
   line-height: 1.55;
 }
 
-.mh-probe-field .ant-form-item-label {
-  padding-bottom: 3px;
+/* Drawer container adaptation: the projection is a document, not a sticky column. */
+.mh-probe-sim-drawer .ant-drawer-content-wrapper {
+  max-width: 100vw;
 }
 
-.mh-probe-field .ant-form-item-label > label {
-  height: auto;
-  color: var(--mh-text);
-  font-size: 11px;
-  font-weight: 650;
-  line-height: 1.4;
-}
-
-.mh-probe-field .ant-form-item-extra {
-  min-height: 0;
-  margin-top: 3px;
-  color: var(--mh-text-tertiary);
-  font-size: 10px;
-  line-height: 1.5;
-}
-
-.mh-probe-field .ant-input-number-group-wrapper,
-.mh-probe-field .ant-input-number {
-  width: 100%;
-}
-
-.mh-probe-field-switch .ant-form-item-control-input {
-  min-height: 30px;
-}
-
-.mh-probe-savebar {
-  position: sticky;
-  bottom: 0;
-  z-index: 3;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
-  border: 1px solid var(--mh-border);
-  border-radius: var(--mh-radius-lg);
+.mh-probe-sim-drawer .ant-drawer-header {
+  border-bottom-color: var(--mh-border);
   background: var(--mh-bg-container);
-  box-shadow: 0 -8px 20px color-mix(in srgb, var(--mh-bg-page, var(--mh-bg-sunken)) 70%, transparent);
 }
 
-@media (max-width: 1199px) {
-  .mh-probe-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .mh-probe-savebar {
-    position: static;
-  }
+.mh-probe-sim-drawer .ant-drawer-title {
+  color: var(--mh-text);
+  font-size: 13px;
+  font-weight: 650;
 }
 
-@media (max-width: 680px) {
-  .mh-probe-field-grid {
-    grid-template-columns: minmax(0, 1fr);
+.mh-probe-sim-drawer .ant-drawer-body {
+  padding: 14px;
+  background: var(--mh-bg-sunken);
+}
+
+.mh-probe-sim-drawer .mh-probe-sim {
+  position: static;
+  max-height: none;
+  overflow: visible;
+}
+
+@media (max-width: 720px) {
+  .mh-probe-state {
+    padding: 16px 14px 18px;
+  }
+
+  .mh-probe-save-error {
+    padding: 0 14px 12px;
+  }
+
+  .mh-probe-sim-drawer .ant-drawer-body {
+    padding: 10px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mh-probe-form * {
+  .mh-probe-form *,
+  .mh-probe-sim-drawer * {
     transition: none !important;
+    animation: none !important;
   }
 }

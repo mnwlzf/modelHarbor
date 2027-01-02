@@ -48,8 +48,8 @@ test('browser smoke only flags dotted i18n keys and checks project profit settin
   for (const language of ['zh-CN', 'en-US']) {
     const settings: any = JSON.parse(readFileSync(join(srcRoot, 'locales', language, 'settings.json'), 'utf8'));
     const profit: any = JSON.parse(readFileSync(join(srcRoot, 'locales', language, 'profit.json'), 'utf8'));
-    assert.equal(typeof settings.tabs.profit, 'string');
-    assert.equal(typeof profit.settings.title, 'string');
+    assert.equal(typeof settings.tabs.profit.label, 'string');
+    assert.equal(typeof profit.settings.connectionTitle, 'string');
   }
 });
 

@@ -1,59 +1,82 @@
-import { useEffect, useState } from 'react';
-import {
-  Alert,
-  App,
-  Button,
-  Empty,
-  Flex,
-  Form,
-  InputNumber,
-  Select,
-  Skeleton,
-} from 'antd';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, App, Empty, Flex, Form, InputNumber, Select, Skeleton } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/endpoints';
 import type { GatewaySettings } from '@/api/types';
 import { errorText } from '@/lib/errors';
-import { SettingsCard } from './SettingsCard';
 import { SettingsErrorAlert } from './SettingsErrorAlert';
+import {
+  SettingsField,
+  SettingsSaveDock,
+  SettingsSection,
+  useSettingsDirty,
+  useSettingsDirtyReporter,
+} from './SettingsUi';
 
-interface GatewayFormValues {
+const GATEWAY_QUERY_KEY = ['settings', 'gateway'] as const;
+
+interface GatewayDraft {
   gatePolicy: string;
-  capabilitySoftTtl: number;
+  capabilitySoftTtl: number | null;
 }
 
-// FR-UI-020: M0 exposes exactly two writable gateway fields; retention env values are not returned.
-export function GatewaySettingsCard() {
+/**
+ * Normalize both the saved baseline and the draft to the same fixed key order so the
+ * dirty comparison never depends on form registration order or `undefined` vs `null`.
+ */
+function normalizeGatewayDraft(values: Partial<GatewayDraft>): GatewayDraft {
+  return {
+    gatePolicy: values.gatePolicy ?? '',
+    capabilitySoftTtl: typeof values.capabilitySoftTtl === 'number' ? values.capabilitySoftTtl : null,
+  };
+}
+
+// FR-UI-020/043: M0 exposes exactly two writable gateway fields; retention env values are not returned.
+export function GatewaySettingsPanel() {
   const { t } = useTranslation(['settings', 'common']);
   const { message } = App.useApp();
   const queryClient = useQueryClient();
-  const [form] = Form.useForm<GatewayFormValues>();
+  const [form] = Form.useForm<GatewayDraft>();
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [draft, setDraft] = useState<GatewayDraft | undefined>(undefined);
+  const lastSavedRef = useRef<string | null>(null);
 
   const gatewayQuery = useQuery({
-    queryKey: ['settings', 'gateway'],
+    queryKey: GATEWAY_QUERY_KEY,
     queryFn: api.gatewaySettings,
   });
 
-  useEffect(() => {
-    if (!gatewayQuery.data) return;
-    form.setFieldsValue({
-      gatePolicy: gatewayQuery.data.gatePolicy,
-      capabilitySoftTtl: gatewayQuery.data.capabilitySoftTtl,
-    });
-  }, [form, gatewayQuery.data]);
+  const saved = useMemo(
+    () => (gatewayQuery.data ? normalizeGatewayDraft(gatewayQuery.data) : undefined),
+    [gatewayQuery.data],
+  );
 
-  const save = useMutation<GatewaySettings, unknown, GatewayFormValues>({
+  // Reset the form only when the saved baseline really changes; a background refetch
+  // returning the same settings must not wipe an unsaved draft.
+  useEffect(() => {
+    if (!saved) return;
+    const signature = JSON.stringify(saved);
+    if (lastSavedRef.current === signature) return;
+    lastSavedRef.current = signature;
+    form.setFieldsValue(saved);
+    setDraft(saved);
+  }, [form, saved]);
+
+  const dirty = useSettingsDirty(saved, draft);
+  useSettingsDirtyReporter('gateway', dirty);
+
+  const save = useMutation<GatewaySettings, unknown, GatewaySettings>({
     mutationFn: (input) => api.updateGatewaySettings(input),
     onSuccess: (data) => {
+      const next = normalizeGatewayDraft(data);
       setSaveError(null);
-      form.setFieldsValue({
-        gatePolicy: data.gatePolicy,
-        capabilitySoftTtl: data.capabilitySoftTtl,
-      });
+      lastSavedRef.current = JSON.stringify(next);
+      form.setFieldsValue(next);
+      setDraft(next);
+      queryClient.setQueryData(GATEWAY_QUERY_KEY, data);
       void message.success(t('gateway.saveSuccess'));
-      void queryClient.invalidateQueries({ queryKey: ['settings', 'gateway'] });
+      void queryClient.invalidateQueries({ queryKey: GATEWAY_QUERY_KEY });
     },
     onError: (error) => {
       // FR-I18N-006: 409/4xx responses are mapped through errorText(), never raw server prose.
@@ -61,38 +84,69 @@ export function GatewaySettingsCard() {
     },
   });
 
-  const submit = (values: GatewayFormValues) => {
-    setSaveError(null);
-    save.mutate(values);
-  };
-
   const pending = save.isPending;
 
-  return (
-    <SettingsCard title={t('gateway.title')} description={t('gateway.description')}>
-      <Flex vertical gap="small">
-        <Alert
-          type="info"
-          showIcon
-          message={t('gateway.scopeNoteTitle')}
-          description={t('gateway.scopeNote')}
+  const submit = (values: GatewayDraft) => {
+    const capabilitySoftTtl = values.capabilitySoftTtl;
+    if (capabilitySoftTtl === null) return;
+    setSaveError(null);
+    save.mutate({ gatePolicy: values.gatePolicy, capabilitySoftTtl });
+  };
+
+  const resetDraft = () => {
+    if (!saved) return;
+    setSaveError(null);
+    form.setFieldsValue(saved);
+    setDraft(saved);
+  };
+
+  const title = t('gateway.title');
+  const description = t('gateway.description');
+
+  if (gatewayQuery.isLoading) {
+    return (
+      <SettingsSection title={title} description={description}>
+        <Skeleton active paragraph={{ rows: 4 }} />
+      </SettingsSection>
+    );
+  }
+
+  if (gatewayQuery.isError && !gatewayQuery.data) {
+    return (
+      <SettingsSection title={title} description={description}>
+        <SettingsErrorAlert
+          error={gatewayQuery.error}
+          onRetry={() => void gatewayQuery.refetch()}
+          retrying={gatewayQuery.isFetching}
         />
-        {gatewayQuery.isLoading ? (
-          <Skeleton active paragraph={{ rows: 4 }} />
-        ) : gatewayQuery.isError && !gatewayQuery.data ? (
-          <SettingsErrorAlert
-            error={gatewayQuery.error}
-            onRetry={() => void gatewayQuery.refetch()}
-            retrying={gatewayQuery.isFetching}
-          />
-        ) : gatewayQuery.data ? (
-          <Form<GatewayFormValues>
-            form={form}
-            layout="vertical"
-            disabled={pending}
-            onFinish={submit}
-          >
-            <Form.Item
+      </SettingsSection>
+    );
+  }
+
+  if (!gatewayQuery.data || !saved) {
+    return (
+      <SettingsSection title={title} description={description}>
+        <Empty description={t('common:state.emptyTitle')} />
+      </SettingsSection>
+    );
+  }
+
+  return (
+    <Form<GatewayDraft>
+      form={form}
+      layout="vertical"
+      initialValues={saved}
+      disabled={pending}
+      onFinish={submit}
+      onValuesChange={() => setDraft(normalizeGatewayDraft(form.getFieldsValue(true)))}
+      scrollToFirstError
+      style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}
+    >
+      <SettingsSection title={title} description={description}>
+        <Flex vertical gap="small">
+          <div className="mh-st-field-grid is-cols-2">
+            <SettingsField
+              id="gateway.gatePolicy"
               label={t('gateway.gatePolicy')}
               name="gatePolicy"
               rules={[{ required: true, message: t('common:validation.required') }]}
@@ -103,11 +157,12 @@ export function GatewaySettingsCard() {
                   { value: 'strict', label: t('gateway.gatePolicyStrict') },
                 ]}
               />
-            </Form.Item>
-            <Form.Item
+            </SettingsField>
+            <SettingsField
+              id="gateway.capabilitySoftTtl"
               label={t('gateway.capabilitySoftTtl')}
               name="capabilitySoftTtl"
-              extra={t('gateway.capabilitySoftTtlHelp')}
+              help={t('gateway.capabilitySoftTtlHelp')}
               rules={[
                 { required: true, message: t('common:validation.required') },
                 {
@@ -125,27 +180,19 @@ export function GatewaySettingsCard() {
                 step={1}
                 addonAfter={t('common:unit.seconds')}
               />
-            </Form.Item>
-            {saveError ? (
-              <Form.Item>
-                <Alert
-                  type="error"
-                  showIcon
-                  message={t('gateway.saveFailed')}
-                  description={saveError}
-                />
-              </Form.Item>
-            ) : null}
-            <Form.Item>
-              <Button type="primary" htmlType="submit" loading={pending} disabled={pending}>
-                {t('gateway.save')}
-              </Button>
-            </Form.Item>
-          </Form>
-        ) : (
-          <Empty description={t('common:state.emptyTitle')} />
-        )}
-      </Flex>
-    </SettingsCard>
+            </SettingsField>
+          </div>
+          {saveError ? (
+            <Alert
+              type="error"
+              showIcon
+              message={t('gateway.saveFailed')}
+              description={saveError}
+            />
+          ) : null}
+        </Flex>
+      </SettingsSection>
+      <SettingsSaveDock scope="gateway" dirty={dirty} pending={pending} onReset={resetDraft} />
+    </Form>
   );
 }

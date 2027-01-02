@@ -1,326 +1,657 @@
-import { useEffect, type ReactNode } from 'react';
-import {
-  ApiOutlined,
-  AppstoreOutlined,
-  BellOutlined,
-  ClockCircleOutlined,
-  ClearOutlined,
-  InfoCircleOutlined,
-  PercentageOutlined,
-  RobotOutlined,
-  SettingOutlined,
-} from '@ant-design/icons';
-import { Button, Flex, Tabs } from 'antd';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { CloseOutlined, LeftOutlined, RightOutlined, SearchOutlined } from '@ant-design/icons';
+import { Button, Input, type InputRef } from 'antd';
+import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/endpoints';
 import { useRuntime } from '@/app/runtime';
 import { DASH, formatNumber } from '@/lib/format';
-import { toggleBusinessState, type BusinessState } from '@/lib/status';
 import { AboutCard } from './AboutCard';
 import { AppearanceCard } from './AppearanceCard';
 import { DangerZoneCard } from './DangerZoneCard';
-import { GatewaySettingsCard } from './GatewaySettingsCard';
-import { ProfitSettingsCard } from './ProfitSettingsCard';
-import { ProbeSettingsCard } from './ProbeSettingsCard';
-import { PROBE_SETTINGS_QUERY_KEY } from './ProbeSettingsCard';
-import { RetentionSettingsCard } from './RetentionSettingsCard';
+import { GatewaySettingsPanel } from './GatewaySettingsCard';
+import { ProfitSettingsPanel } from './ProfitSettingsCard';
+import { ProbeSettingsPanels } from './ProbeSettingsCard';
+import { PROFIT_SETTINGS_QUERY_KEY } from '@/features/profit/profit-utils';
+import { RetentionSettingsPanel } from './RetentionSettingsCard';
 import { SchedulerCard } from './SchedulerCard';
-import { SettingsStatBar, SettingsStatus, type SettingsStat } from './SettingsCard';
-import { SettingsQqbotCard } from './SettingsQqbotCard';
+import { SettingsDirtyProvider, SettingsPanel } from './SettingsUi';
 import {
-  SETTING_ANCHORS,
-  isSettingsAnchor,
-  parseSettingsTab,
-  type SettingsAnchor,
+  SETTINGS_TABS,
+  SETTINGS_TAB_COUNTS,
+  SETTINGS_TAB_SCOPE,
+  resolveSettingsTab,
+  type SettingsSaveScope,
+  type SettingsTabKey,
 } from './SettingsPageModel';
+import { TAB_LABEL_KEYS } from './settings-i18n';
+import { QqbotSettingsTab } from '@/features/qqbot/QqbotSettingsTab';
+import { LotterySettingsPanel } from '@/features/lottery/LotterySettingsPanel';
 import './SettingsPage.css';
 
 const TAB_PARAM = 'tab';
-const GENERAL_TAB = 'general';
-const PROBE_TAB = 'probe';
-const PROFIT_TAB = 'profit';
-const ROBOT_TAB = 'robot';
 
-function databaseBusinessState(database: string | undefined): BusinessState | null {
-  if (!database) return null;
-  if (database === 'ready') return 'available';
-  if (database === 'unavailable') return 'blocked';
-  return 'pending';
+interface PaletteCommand {
+  kind: 'tab' | 'field';
+  key: string;
+  label: string;
+  hint: string;
+  tab: SettingsTabKey;
+  fieldId?: string;
 }
 
-// FR-UI-020: global settings page composed of independently loading cards.
-// FR-POOL-038/039: the probe strategy lives on its own tab, kept in the URL so a refresh
-// or a shared link restores the same tab; unknown values fall back to the general tab.
-// FR-UX-019: the page keeps the padded app-shell content area (it is not a table page)
-// but states the situation first: one compact conclusion bar above the tabs.
+function statusChipTone(value: string | undefined): 'success' | 'warning' | 'error' | 'default' {
+  if (value === 'available' || value === 'enabled' || value === 'ready') return 'success';
+  if (value === 'pending' || value === 'warning') return 'warning';
+  if (value === 'unavailable' || value === 'blocked' || value === 'error') return 'error';
+  return 'default';
+}
+
+// FR-UI-020/043: global settings is a single page with eleven URL-backed top tabs.
+// Every tab panel stays mounted so changing tabs never drops an unsaved draft; only
+// the active panel is visible. Probe tracks share one Form and one save domain.
 export default function SettingsPage() {
-  const { t, i18n } = useTranslation(['settings', 'common']);
+  const { t, i18n } = useTranslation(['settings', 'common', 'profit']);
   const [searchParams, setSearchParams] = useSearchParams();
-  const queryClient = useQueryClient();
-  const { status, statusLoading, statusError, timeZone } = useRuntime();
-  const activeTab = parseSettingsTab(searchParams.get(TAB_PARAM));
-  const requestedAnchor = searchParams.get('anchor');
-  const activeAnchor =
-    activeTab === GENERAL_TAB && isSettingsAnchor(requestedAnchor) ? requestedAnchor : null;
+  const { status, timeZone } = useRuntime();
   const locale = i18n.language === 'en-US' ? 'en-US' : 'zh-CN';
 
-  const changeTab = (key: string) => {
-    const next = new URLSearchParams(searchParams);
-    const target = parseSettingsTab(key);
-    if (target === GENERAL_TAB) next.delete(TAB_PARAM);
-    else next.set(TAB_PARAM, target);
-    next.delete('anchor');
-    setSearchParams(next, { replace: true });
-    if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
-      window.requestAnimationFrame(() => {
-        const tab = document.querySelector('.mh-settings-panel');
-        if (tab instanceof HTMLElement) {
-          tab.scrollIntoView({ block: 'start', behavior: 'auto' });
-        }
-      });
-    }
-  };
+  const [hashHint, setHashHint] = useState(() => (typeof window !== 'undefined' ? window.location.hash : ''));
+  const activeTab = resolveSettingsTab(
+    searchParams.get(TAB_PARAM),
+    searchParams.get('anchor'),
+    hashHint,
+  );
 
-  const jumpToAnchor = (anchor: SettingsAnchor) => {
-    const next = new URLSearchParams(searchParams);
-    next.delete(TAB_PARAM);
-    next.set('anchor', anchor);
-    setSearchParams(next, { replace: true });
-  };
+  const [dirtyScopes, setDirtyScopes] = useState<Partial<Record<SettingsSaveScope, boolean>>>({});
+  const reportDirty = useCallback((scope: SettingsSaveScope, dirty: boolean) => {
+    setDirtyScopes((current) => (Boolean(current[scope]) === dirty ? current : { ...current, [scope]: dirty }));
+  }, []);
 
-  useEffect(() => {
-    if (!activeAnchor || typeof window.requestAnimationFrame !== 'function') return;
-    const frame = window.requestAnimationFrame(() => {
-      document.getElementById(activeAnchor)?.scrollIntoView({ block: 'start', behavior: 'auto' });
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [activeAnchor]);
+  const tabScrollRef = useRef<HTMLDivElement | null>(null);
+  const tabRefs = useRef<Partial<Record<SettingsTabKey, HTMLButtonElement | null>>>({});
+  const [tabTools, setTabTools] = useState({ overflow: false, atStart: true, atEnd: false });
 
-  // The bar reuses the cache entries the cards below already own; no extra endpoint.
   const schedulerQuery = useQuery({ queryKey: ['scheduler'], queryFn: api.scheduler });
-  const probeQuery = useQuery({
-    queryKey: PROBE_SETTINGS_QUERY_KEY,
-    queryFn: api.probeSettings,
-  });
   const qqbotOverviewQuery = useQuery({
     queryKey: ['qqbot', 'overview'],
     queryFn: api.qqbotOverview,
     refetchOnWindowFocus: false,
   });
+  const profitQuery = useQuery({
+    queryKey: PROFIT_SETTINGS_QUERY_KEY,
+    queryFn: api.profitSettings,
+  });
+  const lotteryQuery = useQuery({
+    queryKey: ['lottery', 'settings'],
+    queryFn: api.lotterySettings,
+    refetchOnWindowFocus: false,
+  });
+  const notificationsQuery = useQuery({
+    queryKey: ['notifications', 'overview'],
+    queryFn: api.notificationOverview,
+    refetchOnWindowFocus: false,
+  });
 
-  const queries = [schedulerQuery, probeQuery, qqbotOverviewQuery];
-  const settled = queries.every((query) => query.isSuccess || query.isError) && !statusLoading;
-  const errorCount = queries.filter((query) => query.isError).length + (statusError ? 1 : 0);
-  // Unknown is never 0: the issue count is only a number once every source has answered.
-  const issuesValue = settled ? formatNumber(errorCount, locale) : DASH;
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [paletteQuery, setPaletteQuery] = useState('');
+  const [fieldCommands, setFieldCommands] = useState<PaletteCommand[]>([]);
+  const [pendingFocus, setPendingFocus] = useState<string | null>(null);
+  const paletteInputRef = useRef<InputRef>(null);
 
-  const databaseState = databaseBusinessState(status?.database);
-  const gatewayState = status ? toggleBusinessState(status.capabilities.gateway) : null;
-  const workersState = schedulerQuery.data
-    ? toggleBusinessState(schedulerQuery.data.workersEnabled)
-    : null;
-  const probeState = probeQuery.data ? toggleBusinessState(probeQuery.data.firstEnabled) : null;
-  const robotState = qqbotOverviewQuery.data
-    ? toggleBusinessState(qqbotOverviewQuery.data.enabled)
-    : null;
+  const syncTabTools = useCallback(() => {
+    const element = tabScrollRef.current;
+    if (!element) return;
+    const overflow = element.scrollWidth > element.clientWidth + 1;
+    const atStart = element.scrollLeft <= 1;
+    const atEnd = element.scrollLeft + element.clientWidth >= element.scrollWidth - 2;
+    setTabTools((current) =>
+      current.overflow === overflow && current.atStart === atStart && current.atEnd === atEnd
+        ? current
+        : { overflow, atStart, atEnd },
+    );
+  }, []);
 
-  const stats: SettingsStat[] = [
-    {
-      key: 'database',
-      label: t('about.database'),
-      value: databaseState ? <SettingsStatus state={databaseState} /> : DASH,
-    },
-    {
-      key: 'gateway',
-      label: t('about.gatewayCapability'),
-      value: gatewayState ? <SettingsStatus state={gatewayState} /> : DASH,
-    },
-    {
-      key: 'workers',
-      label: t('scheduler.workers'),
-      value: workersState ? <SettingsStatus state={workersState} /> : DASH,
-    },
-    {
-      key: 'probeQueue',
-      label: t('probe.fields.firstEnabled.label'),
-      value: probeState ? <SettingsStatus state={probeState} /> : DASH,
-    },
-    {
-      key: 'robot',
-      label: t('robot.previewLabel'),
-      value: robotState ? <SettingsStatus state={robotState} /> : DASH,
-    },
-    {
-      key: 'issues',
-      label: t('page.stats.issues'),
-      value: issuesValue,
-      tone: errorCount > 0 ? 'error' : 'default',
-    },
-  ];
+  useEffect(() => {
+    syncTabTools();
+    const element = tabScrollRef.current;
+    if (!element) return undefined;
+    element.addEventListener('scroll', syncTabTools, { passive: true });
+    window.addEventListener('resize', syncTabTools);
+    let observer: ResizeObserver | undefined;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(syncTabTools);
+      observer.observe(element);
+    }
+    return () => {
+      element.removeEventListener('scroll', syncTabTools);
+      window.removeEventListener('resize', syncTabTools);
+      observer?.disconnect();
+    };
+  }, [syncTabTools]);
 
-  const retryAll = () => {
-    for (const queryKey of [
-      ['status'],
-      ['scheduler'],
-      PROBE_SETTINGS_QUERY_KEY,
-      ['settings', 'gateway'],
-      ['settings', 'retention'],
-      ['qqbot', 'overview'],
-      ['qqbot', 'settings'],
-    ]) {
-      void queryClient.invalidateQueries({ queryKey });
+  useEffect(() => {
+    syncTabTools();
+  }, [activeTab, i18n.resolvedLanguage, syncTabTools]);
+
+  // `#first` links from the design prototype land on the same tab. Canonicalize
+  // them into `?tab=` on first load and drop the hash so later tab clicks stay put.
+  useEffect(() => {
+    if (!hashHint) return;
+    const key = hashHint.replace(/^#/, '');
+    setHashHint('');
+    if (!(SETTINGS_TABS as readonly string[]).includes(key)) return;
+    const next = new URLSearchParams(searchParams);
+    if (key !== 'entry') next.set(TAB_PARAM, key);
+    setSearchParams(next, { replace: true });
+    if (typeof window !== 'undefined' && window.location.hash) {
+      window.history.replaceState(
+        window.history.state,
+        '',
+        `${window.location.pathname}${next.toString() ? `?${next.toString()}` : ''}`,
+      );
+    }
+    // Only the initial hash needs migration; later tab changes write `?tab=`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const tab = tabRefs.current[activeTab];
+    if (tab) tab.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }, [activeTab]);
+
+  const changeTab = useCallback(
+    (key: string, options: { focusField?: string | null; fromSearch?: boolean } = {}) => {
+      const next = new URLSearchParams(searchParams);
+      const target = resolveSettingsTab(key);
+      if (target === 'entry') next.delete(TAB_PARAM);
+      else next.set(TAB_PARAM, target);
+      next.delete('anchor');
+      setHashHint('');
+      setSearchParams(next, { replace: true });
+      setPendingFocus(options.focusField ?? null);
+      if (!options.focusField && typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+        window.requestAnimationFrame(() => {
+          const workspace = document.querySelector('.mh-st-workspace');
+          if (workspace instanceof HTMLElement) workspace.scrollIntoView({ block: 'start', behavior: 'auto' });
+        });
+      }
+    },
+    [searchParams, setSearchParams],
+  );
+
+  useEffect(() => {
+    if (!pendingFocus) return undefined;
+    let removeTimer: number | undefined;
+    let focusTimer: number | undefined;
+    const frame = window.requestAnimationFrame(() => {
+      focusTimer = window.setTimeout(() => {
+        const target = document.querySelector<HTMLElement>(
+          `[data-settings-field="${typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(pendingFocus) : pendingFocus}"]`,
+        );
+        if (!target) {
+          setPendingFocus(null);
+          return;
+        }
+        target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        target.classList.add('mh-st-found');
+        removeTimer = window.setTimeout(() => {
+          target.classList.remove('mh-st-found');
+          setPendingFocus(null);
+        }, 1800);
+      }, 60);
+    });
+    return () => {
+      window.cancelAnimationFrame(frame);
+      if (focusTimer) window.clearTimeout(focusTimer);
+      if (removeTimer) window.clearTimeout(removeTimer);
+    };
+  }, [activeTab, pendingFocus]);
+
+  const collectFieldCommands = useCallback((): PaletteCommand[] => {
+    if (typeof document === 'undefined') return [];
+    return Array.from(document.querySelectorAll<HTMLElement>('[data-settings-field]')).flatMap((node) => {
+      const fieldId = node.dataset.settingsField;
+      const panel = node.closest<HTMLElement>('[data-settings-panel]');
+      const tab = panel?.dataset.settingsPanel as SettingsTabKey | undefined;
+      if (!fieldId || !tab || !(SETTINGS_TABS as readonly string[]).includes(tab)) return [];
+      const label = node.dataset.settingsLabel?.trim() || node.textContent?.trim() || fieldId;
+      return [
+        {
+          kind: 'field' as const,
+          key: `field:${fieldId}`,
+          label,
+          hint: t('layout.fieldHint', { tab: t(TAB_LABEL_KEYS[tab]) }),
+          tab,
+          fieldId,
+        },
+      ];
+    });
+  }, [t]);
+
+  useEffect(() => {
+    if (!paletteOpen) return;
+    setFieldCommands(collectFieldCommands());
+  }, [collectFieldCommands, paletteOpen, paletteQuery, i18n.resolvedLanguage, activeTab]);
+
+  useEffect(() => {
+    if (!paletteOpen) return undefined;
+    const frame = window.requestAnimationFrame(() => paletteInputRef.current?.focus());
+    return () => window.cancelAnimationFrame(frame);
+  }, [paletteOpen]);
+
+  useEffect(() => {
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setPaletteOpen((open) => {
+          if (!open) setPaletteQuery('');
+          return !open;
+        });
+      } else if (event.key === 'Escape') {
+        setPaletteOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const tabCommands: PaletteCommand[] = useMemo(
+    () =>
+      SETTINGS_TABS.map((tab, index) => ({
+        kind: 'tab' as const,
+        key: `tab:${tab}`,
+        label: t(TAB_LABEL_KEYS[tab]),
+        hint: t('layout.tabHint', {
+          index: String(index + 1).padStart(2, '0'),
+          count: SETTINGS_TAB_COUNTS[tab],
+        }),
+        tab,
+      })),
+    [t],
+  );
+
+  const filteredCommands = useMemo(() => {
+    const query = paletteQuery.trim().toLowerCase();
+    if (!query) return tabCommands;
+    return [...tabCommands, ...fieldCommands].filter((command) =>
+      `${command.label} ${command.hint}`.toLowerCase().includes(query),
+    );
+  }, [fieldCommands, paletteQuery, tabCommands]);
+
+  const runCommand = (command: PaletteCommand) => {
+    setPaletteOpen(false);
+    setPaletteQuery('');
+    if (command.kind === 'field' && command.fieldId) {
+      changeTab(command.tab, { focusField: command.fieldId, fromSearch: true });
+    } else {
+      changeTab(command.tab, { fromSearch: true });
     }
   };
 
-  const indexItems: Array<{
-    anchor: SettingsAnchor;
-    icon: ReactNode;
-    label: string;
-    hint: string;
-  }> = [
-    { anchor: 'settings-gateway', icon: <ApiOutlined />, label: t('index.gateway'), hint: t('index.gatewayHint') },
-    { anchor: 'settings-retention', icon: <ClearOutlined />, label: t('index.retention'), hint: t('index.retentionHint') },
-    { anchor: 'settings-scheduler', icon: <ClockCircleOutlined />, label: t('index.scheduler'), hint: t('index.schedulerHint') },
-    { anchor: 'settings-appearance', icon: <AppstoreOutlined />, label: t('index.appearance'), hint: t('index.appearanceHint') },
-    { anchor: 'settings-about', icon: <InfoCircleOutlined />, label: t('index.about'), hint: t('index.aboutHint') },
-    { anchor: 'settings-danger', icon: <BellOutlined />, label: t('index.danger'), hint: t('index.dangerHint') },
+  const onPaletteKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      if (filteredCommands[0]) runCommand(filteredCommands[0]);
+    }
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      const first = document.querySelector<HTMLElement>('.mh-st-palette-item');
+      first?.focus();
+    }
+  };
+
+  const onTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    let next = index;
+    if (event.key === 'ArrowLeft') next = Math.max(0, index - 1);
+    if (event.key === 'ArrowRight') next = Math.min(SETTINGS_TABS.length - 1, index + 1);
+    if (event.key === 'Home') next = 0;
+    if (event.key === 'End') next = SETTINGS_TABS.length - 1;
+    const target = SETTINGS_TABS[next];
+    changeTab(target);
+    window.requestAnimationFrame(() => tabRefs.current[target]?.focus());
+  };
+
+  const scrollTabs = (direction: -1 | 1) => {
+    const element = tabScrollRef.current;
+    if (!element) return;
+    const step = Math.max(180, element.clientWidth * 0.55);
+    element.scrollBy({ left: direction * step, behavior: 'smooth' });
+  };
+
+  const databaseValue = status
+    ? status.database === 'ready'
+      ? t('layout.status.available')
+      : status.database === 'unavailable'
+        ? t('layout.status.unavailable')
+        : undefined
+    : undefined;
+  const gatewayValue = status
+    ? status.capabilities.gateway
+      ? t('layout.status.available')
+      : t('layout.status.unavailable')
+    : undefined;
+  const workersValue = schedulerQuery.data
+    ? schedulerQuery.data.workersEnabled
+      ? t('layout.status.available')
+      : t('layout.status.unavailable')
+    : undefined;
+  const robotValue = qqbotOverviewQuery.data
+    ? qqbotOverviewQuery.data.enabled
+      ? t('layout.status.enabled')
+      : t('layout.status.disabled')
+    : undefined;
+  const lotteryValue = lotteryQuery.data
+    ? lotteryQuery.data.enabled
+      ? t('layout.status.enabled')
+      : t('layout.status.disabled')
+    : undefined;
+  const issuesValue = notificationsQuery.data
+    ? formatNumber(notificationsQuery.data.activeIssueCount, locale)
+    : DASH;
+
+  const statusChips = [
+    {
+      key: 'database',
+      label: t('layout.status.database'),
+      value: databaseValue ?? DASH,
+      tone: statusChipTone(status?.database === 'ready' ? 'available' : status?.database === 'unavailable' ? 'unavailable' : undefined),
+    },
+    {
+      key: 'gateway',
+      label: t('layout.status.gateway'),
+      value: gatewayValue ?? DASH,
+      tone: statusChipTone(status?.capabilities.gateway ? 'available' : status ? 'unavailable' : undefined),
+    },
+    {
+      key: 'workers',
+      label: t('layout.status.workers'),
+      value: workersValue ?? DASH,
+      tone: statusChipTone(schedulerQuery.data ? (schedulerQuery.data.workersEnabled ? 'available' : 'unavailable') : undefined),
+    },
+    {
+      key: 'robot',
+      label: t('layout.status.robot'),
+      value: robotValue ?? DASH,
+      tone: statusChipTone(qqbotOverviewQuery.data ? (qqbotOverviewQuery.data.enabled ? 'enabled' : 'disabled') : undefined),
+    },
+    {
+      key: 'lottery',
+      label: t('layout.status.lottery'),
+      value: lotteryValue ?? DASH,
+      tone: statusChipTone(lotteryQuery.data ? (lotteryQuery.data.enabled ? 'enabled' : 'disabled') : undefined),
+    },
+    {
+      key: 'issues',
+      label: t('layout.status.issues'),
+      value: issuesValue,
+      tone: hostTone(notificationsQuery.data?.activeIssueCount),
+    },
+    {
+      key: 'timezone',
+      label: t('layout.status.timezone'),
+      value: timeZone || status?.timeZone || DASH,
+      tone: 'default' as const,
+    },
   ];
 
-  const generalContent = (
-    <div className="mh-settings-layout">
-      <aside className="mh-settings-index" aria-label={t('index.label')}>
-        <span className="mh-settings-index-title">{t('index.label')}</span>
-        <nav className="mh-settings-index-list">
-          {indexItems.map((item) => (
-            <button
-              key={item.anchor}
-              type="button"
-              className={`mh-settings-index-item${activeAnchor === item.anchor ? ' is-active' : ''}`}
-              aria-current={activeAnchor === item.anchor ? 'true' : undefined}
-              onClick={() => jumpToAnchor(item.anchor)}
-            >
-              <span className="mh-settings-index-icon" aria-hidden="true">{item.icon}</span>
-              <span>
-                <span className="mh-settings-index-label">{item.label}</span>
-                <span className="mh-settings-index-hint">{item.hint}</span>
-              </span>
-            </button>
-          ))}
-        </nav>
-        <div className="mh-settings-scopes">
-          <span>{t('index.browserOnly')}</span>
-          <span>{t('index.workerScope')}</span>
-        </div>
-      </aside>
-      <div className="mh-settings-content">
-        <div id={SETTING_ANCHORS[0]} className="mh-settings-section">
-          <div className="mh-settings-section-heading">
-            <h2>{t('sections.gateway')}</h2>
-            <p>{t('sections.gatewayHint')}</p>
-          </div>
-          <GatewaySettingsCard />
-        </div>
-        <div id={SETTING_ANCHORS[2]} className="mh-settings-section">
-          <div className="mh-settings-section-heading">
-            <h2>{t('sections.scheduler')}</h2>
-            <p>{t('sections.schedulerHint')}</p>
-          </div>
-          <SchedulerCard />
-        </div>
-        <div className="mh-settings-two-col">
-          <div id={SETTING_ANCHORS[1]} className="mh-settings-section">
-            <div className="mh-settings-section-heading">
-              <h2>{t('sections.retention')}</h2>
-              <p>{t('sections.retentionHint')}</p>
-            </div>
-            <RetentionSettingsCard />
-          </div>
-          <div id={SETTING_ANCHORS[3]} className="mh-settings-section">
-            <div className="mh-settings-section-heading">
-              <h2>{t('sections.appearance')}</h2>
-              <p>{t('sections.appearanceHint')}</p>
-            </div>
-            <AppearanceCard />
-          </div>
-        </div>
-        <div className="mh-settings-two-col">
-          <div id={SETTING_ANCHORS[4]} className="mh-settings-section">
-            <div className="mh-settings-section-heading">
-              <h2>{t('sections.about')}</h2>
-              <p>{t('sections.aboutHint')}</p>
-            </div>
-            <AboutCard />
-          </div>
-          <div id={SETTING_ANCHORS[5]} className="mh-settings-section">
-            <div className="mh-settings-section-heading">
-              <h2>{t('sections.danger')}</h2>
-              <p>{t('sections.dangerHint')}</p>
-            </div>
-            <DangerZoneCard />
-          </div>
-        </div>
-      </div>
-    </div>
-  );
+  const entryBadges = [{ text: t('layout.badge.independent'), tone: 'brand' as const }];
+  const profitBadges = [
+    ...(profitQuery.data
+      ? [
+          {
+            text: profitQuery.data.configured
+              ? t('profit:settings.configured')
+              : t('profit:settings.unconfigured'),
+            tone: profitQuery.data.configured ? ('ok' as const) : ('warn' as const),
+          },
+        ]
+      : []),
+    { text: t('layout.badge.independent'), tone: 'brand' as const },
+  ];
+  const robotBadges = [
+    ...(qqbotOverviewQuery.data
+      ? [
+          {
+            text: qqbotOverviewQuery.data.enabled
+              ? t('layout.status.enabled')
+              : t('layout.status.disabled'),
+            tone: qqbotOverviewQuery.data.enabled ? ('ok' as const) : ('warn' as const),
+          },
+        ]
+      : []),
+    { text: t('layout.badge.independent'), tone: 'brand' as const },
+  ];
+  const lotteryBadges = [
+    ...(lotteryQuery.data
+      ? [
+          {
+            text: lotteryQuery.data.enabled ? t('layout.status.enabled') : t('layout.status.disabled'),
+            tone: lotteryQuery.data.enabled ? ('ok' as const) : ('warn' as const),
+          },
+        ]
+      : []),
+    { text: t('layout.badge.independent'), tone: 'brand' as const },
+  ];
 
   return (
-    <Flex vertical className="mh-settings-page">
-      <section className="mh-settings-hero">
-        <div>
-          <span className="mh-settings-eyebrow"><SettingOutlined aria-hidden="true" /> {t('page.eyebrow')}</span>
-          <h1>{t('page.title')}</h1>
-          <p>{t('page.description')}</p>
+    <SettingsDirtyProvider onDirtyChange={reportDirty}>
+      <div className="mh-st-page">
+        <header className="mh-st-page-head">
+          <div className="mh-st-page-head-main">
+            <div className="mh-st-title-row">
+              <h1>{t('page.title')}</h1>
+            </div>
+            <div className="mh-st-status-row" aria-label={t('layout.statusAria')}>
+              {statusChips.map((chip) => (
+                <span key={chip.key} className="mh-st-status-chip">
+                  <span className={`mh-dp-dot is-${chip.tone}`} aria-hidden="true" />
+                  {chip.label} <b>{chip.value}</b>
+                </span>
+              ))}
+            </div>
+          </div>
+          <div className="mh-st-head-side">
+            <button
+              type="button"
+              className="mh-st-search-trigger"
+              onClick={() => {
+                setPaletteQuery('');
+                setPaletteOpen(true);
+              }}
+              aria-label={t('layout.searchAria')}
+            >
+              <SearchOutlined aria-hidden="true" />
+              <span>{t('layout.search')}</span>
+              <kbd className="mh-st-kbd">{t('layout.searchShortcut')}</kbd>
+            </button>
+          </div>
+        </header>
+
+        <div className="mh-st-workspace">
+          <div className="mh-st-tab-rail">
+            <div
+              className="mh-st-tab-scroll"
+              role="tablist"
+              aria-label={t('layout.tablistAria')}
+              ref={tabScrollRef}
+            >
+              {SETTINGS_TABS.map((tab, index) => {
+                const scope = SETTINGS_TAB_SCOPE[tab];
+                const dirty = Boolean(scope && dirtyScopes[scope]);
+                return (
+                  <button
+                    key={tab}
+                    ref={(node) => {
+                      tabRefs.current[tab] = node;
+                    }}
+                    id={`settings-tab-${tab}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === tab}
+                    aria-controls={`settings-panel-${tab}`}
+                    tabIndex={activeTab === tab ? 0 : -1}
+                    className={`mh-st-top-tab${activeTab === tab ? ' is-active' : ''}${dirty ? ' is-dirty' : ''}`}
+                    data-tab={tab}
+                    data-label={t(TAB_LABEL_KEYS[tab])}
+                    onClick={() => changeTab(tab)}
+                    onKeyDown={(event) => onTabKeyDown(event, index)}
+                  >
+                    <span>{t(TAB_LABEL_KEYS[tab])}</span>
+                    <span className="mh-st-tab-dirty" aria-hidden="true" />
+                    <span
+                      className="mh-st-tab-count"
+                      aria-label={t('layout.fieldCountAria', { count: SETTINGS_TAB_COUNTS[tab] })}
+                    >
+                      {SETTINGS_TAB_COUNTS[tab]}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            {tabTools.overflow ? (
+              <div className="mh-st-tab-tools">
+                <button
+                  type="button"
+                  className="mh-st-tab-tool"
+                  onClick={() => scrollTabs(-1)}
+                  disabled={tabTools.atStart}
+                  aria-label={t('layout.scrollPrev')}
+                >
+                  <LeftOutlined aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="mh-st-tab-tool"
+                  onClick={() => scrollTabs(1)}
+                  disabled={tabTools.atEnd}
+                  aria-label={t('layout.scrollNext')}
+                >
+                  <RightOutlined aria-hidden="true" />
+                </button>
+              </div>
+            ) : null}
+          </div>
+
+          <div className="mh-st-tab-sheet">
+            <SettingsPanel
+              tab="entry"
+              active={activeTab === 'entry'}
+              badges={entryBadges}
+              meta={t('layout.writable', { count: SETTINGS_TAB_COUNTS.entry })}
+            >
+              <GatewaySettingsPanel />
+            </SettingsPanel>
+
+            <ProbeSettingsPanels activeTab={activeTab} />
+
+            <SettingsPanel
+              tab="tasks"
+              active={activeTab === 'tasks'}
+              badges={[{ text: t('layout.badge.readOnly') }]}
+              meta={t('layout.mixed', { writable: 1, readable: 6 })}
+            >
+              <SchedulerCard />
+              <RetentionSettingsPanel />
+            </SettingsPanel>
+
+            <SettingsPanel
+              tab="profit"
+              active={activeTab === 'profit'}
+              badges={profitBadges}
+              meta={t('layout.writable', { count: SETTINGS_TAB_COUNTS.profit })}
+            >
+              <ProfitSettingsPanel />
+            </SettingsPanel>
+
+            <SettingsPanel
+              tab="robot"
+              active={activeTab === 'robot'}
+              badges={robotBadges}
+              meta={t('layout.writable', { count: SETTINGS_TAB_COUNTS.robot })}
+            >
+              <QqbotSettingsTab overview={qqbotOverviewQuery.data} />
+            </SettingsPanel>
+
+            <SettingsPanel
+              tab="lottery"
+              active={activeTab === 'lottery'}
+              badges={lotteryBadges}
+              meta={t('layout.writable', { count: SETTINGS_TAB_COUNTS.lottery })}
+            >
+              <LotterySettingsPanel />
+            </SettingsPanel>
+
+            <SettingsPanel
+              tab="system"
+              active={activeTab === 'system'}
+              badges={[{ text: t('layout.badge.browser') }]}
+              meta={t('layout.localPrefs', { count: SETTINGS_TAB_COUNTS.system })}
+            >
+              <AppearanceCard />
+              <AboutCard />
+              <DangerZoneCard />
+            </SettingsPanel>
+          </div>
         </div>
-        <div className="mh-settings-runtime">
-          <span className="mh-settings-runtime-label"><ClockCircleOutlined aria-hidden="true" /> {t('runtime.label')}</span>
-          <div className="mh-settings-runtime-value">{databaseState ? <SettingsStatus state={databaseState} /> : DASH}</div>
-          <span className="mh-settings-runtime-label">{t('runtime.timezone', { timeZone })}</span>
-        </div>
-      </section>
-      <SettingsStatBar items={stats} meta={`${t('common:timezone.label')} ${timeZone}`} />
-      <section className="mh-settings-panel">
-        <Tabs
-          className="mh-settings-tabs"
-          size="large"
-          activeKey={activeTab}
-          onChange={changeTab}
-          items={[
-            {
-              key: GENERAL_TAB,
-              label: <span><SettingOutlined aria-hidden="true" /> {t('tabs.general')}</span>,
-              children: generalContent,
-            },
-            {
-              key: PROBE_TAB,
-              label: <span><PercentageOutlined aria-hidden="true" /> {t('tabs.probe')}</span>,
-              children: activeTab === PROBE_TAB ? <ProbeSettingsCard /> : null,
-            },
-            {
-              key: PROFIT_TAB,
-              label: <span><PercentageOutlined aria-hidden="true" /> {t('common:nav.profit')}</span>,
-              children: activeTab === PROFIT_TAB ? <ProfitSettingsCard /> : null,
-            },
-            {
-              key: ROBOT_TAB,
-              label: <span><RobotOutlined aria-hidden="true" /> {t('tabs.robot')}</span>,
-              children: activeTab === ROBOT_TAB ? (
-                <div className="mh-settings-content">
-                  <SettingsQqbotCard overview={qqbotOverviewQuery.data} />
-                </div>
-              ) : null,
-            },
-          ]}
-        />
-      </section>
-      {errorCount > 0 ? (
-        <Flex wrap gap="small" align="center">
-          <Button size="small" onClick={retryAll}>
-            {t('common:action.retry')}
-          </Button>
-        </Flex>
-      ) : null}
-    </Flex>
+
+        {paletteOpen ? (
+          <div
+            className="mh-st-palette-overlay"
+            role="presentation"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) setPaletteOpen(false);
+            }}
+          >
+            <div className="mh-st-palette" role="dialog" aria-modal="true" aria-label={t('layout.searchTitle')}>
+              <div className="mh-st-palette-head">
+                <Input
+                  ref={paletteInputRef}
+                  value={paletteQuery}
+                  onChange={(event) => setPaletteQuery(event.target.value)}
+                  onKeyDown={onPaletteKeyDown}
+                  prefix={<SearchOutlined aria-hidden="true" />}
+                  placeholder={t('layout.searchPlaceholder')}
+                  aria-label={t('layout.searchPlaceholder')}
+                  autoFocus
+                />
+                <Button
+                  className="mh-st-palette-close"
+                  type="text"
+                  icon={<CloseOutlined aria-hidden="true" />}
+                  onClick={() => setPaletteOpen(false)}
+                  aria-label={t('layout.closeSearch')}
+                />
+              </div>
+              <div className="mh-st-palette-list">
+                {filteredCommands.length === 0 ? (
+                  <div className="mh-st-palette-empty">{t('layout.searchEmpty')}</div>
+                ) : (
+                  filteredCommands.map((command) => (
+                    <button
+                      key={command.key}
+                      type="button"
+                      className="mh-st-palette-item"
+                      onClick={() => runCommand(command)}
+                    >
+                      <span>{command.label}</span>
+                      <small>{command.hint}</small>
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </SettingsDirtyProvider>
   );
+}
+
+function hostTone(count: number | undefined): 'warning' | 'default' {
+  if (typeof count === 'number' && count > 0) return 'warning';
+  return 'default';
 }

@@ -912,9 +912,9 @@ test('the old global model-mapping settings card and API surface are fully retir
   for (const language of ['zh-CN', 'en-US']) {
     const raw = locale(language, 'settings');
     assert.equal(raw.mappings, undefined, `${language}: obsolete settings.mappings block still present`);
-    assert.equal(raw.page.stats.mappings, undefined, `${language}: obsolete settings stat still present`);
-    assert.equal(typeof raw.page.stats.issues, 'string');
-    assert.equal(/名称映射|model name mappings/i.test(raw.page.description), false, `${language}: description still mentions global mappings`);
+    assert.equal(raw.layout.status.mappings, undefined, `${language}: obsolete settings stat still present`);
+    assert.equal(typeof raw.layout.status.issues, 'string');
+    assert.equal(/名称映射|model name mappings/i.test(JSON.stringify(raw.tabs)), false, `${language}: tabs still mention global mappings`);
   }
 
   const endpoints = stripComments(read('api/endpoints.ts'));

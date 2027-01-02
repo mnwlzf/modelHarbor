@@ -16,8 +16,13 @@ import { useRuntime } from '@/app/runtime';
 import { DASH, formatNumber } from '@/lib/format';
 import { enumLabel, toggleBusinessState } from '@/lib/status';
 import { codeText } from '@/lib/errors';
-import { SettingsCard, SettingsEllipsis, SettingsStatus, SettingsTime } from './SettingsCard';
+import {
+  SettingsEllipsis,
+  SettingsStatus,
+  SettingsTime,
+} from './SettingsCard';
 import { SettingsErrorAlert } from './SettingsErrorAlert';
+import { SettingsSection } from './SettingsUi';
 
 function dataLocale(language: string | undefined): string {
   // Intl requires a BCP 47 locale; pseudo-localization still formats numbers and dates in zh-CN.
@@ -167,10 +172,10 @@ export function SchedulerCard() {
   const hasUnavailable = data ? data.tasks.some((task) => !task.available) : false;
 
   return (
-    <SettingsCard
+    <SettingsSection
       title={t('scheduler.title')}
       description={t('scheduler.description')}
-      extra={
+      actions={
         <Button
           size="small"
           onClick={refresh}
@@ -233,6 +238,6 @@ export function SchedulerCard() {
           <Empty description={t('common:state.emptyTitle')} />
         )}
       </Flex>
-    </SettingsCard>
+    </SettingsSection>
   );
 }

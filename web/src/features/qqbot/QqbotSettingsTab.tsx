@@ -1,7 +1,9 @@
 // FR-QQ-001/002: QQ bot credentials, write-only AppSecret, callback display and verify.
-// FR-QQ-009: the same form carries the LLM passive-reply section and saves both together.
+// FR-QQ-009~011: the same save domain carries the LLM passive-reply section; the robot
+// tab in Global Settings is the only editable credential surface (FR-UI-020).
+// The tab renders plain panel content: SettingsPage wraps it in SettingsPanel.
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Alert,
   App,
@@ -12,7 +14,6 @@ import {
   Form,
   Input,
   Skeleton,
-  Switch,
   Tag,
   Typography,
 } from 'antd';
@@ -25,8 +26,17 @@ import { useRuntime } from '@/app/runtime';
 import { errorText } from '@/lib/errors';
 import { DASH, formatDateTime } from '@/lib/format';
 import {
+  SettingsField,
+  SettingsSaveDock,
+  SettingsSection,
+  SettingsSwitchField,
+  useSettingsDirty,
+  useSettingsDirtyReporter,
+} from '@/features/settings/SettingsUi';
+import {
   buildQqbotSettingsInput,
   isHttpsCallbackUrl,
+  normalizeQqbotLLMKeySource,
   QQBOT_LLM_HISTORY_DEFAULT,
   qqbotSettingsDraft,
   type QqbotSettingsDraft,
@@ -38,14 +48,32 @@ type VerifyState =
   | { kind: 'rejected' }
   | { kind: 'failed'; error: unknown };
 
-/** Shared credentials form: standalone for legacy /qqbot links and embedded in Global Settings. */
-export function QqbotSettingsTab({
-  overview,
-  embedded = false,
-}: {
-  overview?: QQBotOverview;
-  embedded?: boolean;
-}) {
+/**
+ * The downstream-key selector and the custom key are conditional fields: only one of
+ * them is mounted at a time. The old submit handler received mounted-only form values,
+ * so the inactive branch must stay absent here too: switching to a custom key sends
+ * `llmDownstreamKeyId: 0`, and switching to a downstream key omits the custom key.
+ * The same normalization drives the saved/draft dirty comparison.
+ */
+function normalizeQqbotDraft(draft: QqbotSettingsDraft): QqbotSettingsDraft {
+  const keySource = normalizeQqbotLLMKeySource(draft.llmKeySource);
+  return {
+    enabled: draft.enabled === true,
+    appId: draft.appId ?? '',
+    appSecret: draft.appSecret ?? '',
+    callbackUrl: draft.callbackUrl ?? '',
+    llmEnabled: draft.llmEnabled ?? false,
+    llmBaseUrl: draft.llmBaseUrl ?? '',
+    llmKeySource: keySource,
+    llmDownstreamKeyId: keySource === 'downstream' ? draft.llmDownstreamKeyId : undefined,
+    llmApiKey: keySource === 'custom' ? draft.llmApiKey ?? '' : undefined,
+    llmClearApiKey: keySource === 'custom' ? draft.llmClearApiKey === true : undefined,
+    llmDefaultModel: draft.llmDefaultModel ?? '',
+    llmHistoryTurns: draft.llmHistoryTurns ?? QQBOT_LLM_HISTORY_DEFAULT,
+  };
+}
+
+export function QqbotSettingsTab({ overview }: { overview?: QQBotOverview }) {
   const { t, i18n } = useTranslation(['qqbot', 'common']);
   const { message } = App.useApp();
   const { timeZone } = useRuntime();
@@ -54,6 +82,8 @@ export function QqbotSettingsTab({
   const [form] = Form.useForm<QqbotSettingsDraft>();
   const [saveError, setSaveError] = useState<string | null>(null);
   const [verifyState, setVerifyState] = useState<VerifyState | null>(null);
+  const [draft, setDraft] = useState<QqbotSettingsDraft | undefined>(undefined);
+  const lastSavedRef = useRef<string | null>(null);
 
   const settingsQuery = useQuery({
     queryKey: ['qqbot', 'settings'],
@@ -62,23 +92,50 @@ export function QqbotSettingsTab({
     staleTime: 30_000,
   });
   const settings = settingsQuery.data;
+  const saved = useMemo(
+    () => (settings ? qqbotSettingsDraft(settings) : undefined),
+    [settings],
+  );
+  const savedDraft = useMemo(() => (saved ? normalizeQqbotDraft(saved) : undefined), [saved]);
+  const draftRef = useRef<QqbotSettingsDraft | undefined>(undefined);
+  draftRef.current = draft;
 
+  // Reset the form only when the saved baseline really changes; a background refetch
+  // that returns the same settings (or an external change while the user is editing)
+  // must not wipe an unsaved draft.
   useEffect(() => {
-    if (!settings) return;
-    form.setFieldsValue(qqbotSettingsDraft(settings));
-  }, [form, settings]);
+    if (!saved || !savedDraft) return;
+    const signature = JSON.stringify(savedDraft);
+    if (lastSavedRef.current === signature) return;
+    const previous = lastSavedRef.current;
+    lastSavedRef.current = signature;
+    if (previous !== null && draftRef.current) {
+      const current = JSON.stringify(normalizeQqbotDraft(draftRef.current));
+      if (current !== previous) return;
+    }
+    form.setFieldsValue(saved);
+    setDraft(saved);
+  }, [form, saved, savedDraft]);
+
+  const currentDraft = useMemo(() => (draft ? normalizeQqbotDraft(draft) : undefined), [draft]);
+  const dirty = useSettingsDirty(savedDraft, currentDraft);
+  useSettingsDirtyReporter('qqbot', dirty);
 
   const save = useMutation({
     mutationFn: (input: QQBotSettingsInput) => api.updateQqbotSettings(input),
     onSuccess: (data) => {
+      const next = qqbotSettingsDraft(data);
       setSaveError(null);
       queryClient.setQueryData(['qqbot', 'settings'], data);
-      form.setFieldsValue(qqbotSettingsDraft(data));
+      lastSavedRef.current = JSON.stringify(normalizeQqbotDraft(next));
+      form.setFieldsValue(next);
+      setDraft(next);
       void message.success(t('settings.saveSuccess'));
       void queryClient.invalidateQueries({ queryKey: ['qqbot', 'settings'] });
       void queryClient.invalidateQueries({ queryKey: ['qqbot', 'overview'] });
     },
     onError: (error) => {
+      // FR-I18N-006: failures are mapped through errorText(); the draft stays editable.
       setSaveError(errorText(error));
     },
   });
@@ -93,14 +150,24 @@ export function QqbotSettingsTab({
     },
   });
 
-  const submit = (draft: QqbotSettingsDraft) => {
+  const submit = (values: QqbotSettingsDraft) => {
     setSaveError(null);
-    save.mutate(buildQqbotSettingsInput(draft));
+    save.mutate(buildQqbotSettingsInput(normalizeQqbotDraft(values)));
   };
 
   const runVerify = () => {
     setVerifyState(null);
     verify.mutate();
+  };
+
+  const resetDraft = () => {
+    if (!saved) return;
+    setSaveError(null);
+    // Saved drafts carry blank secrets and cleared clear-flags, so resetting also
+    // discards any secret typed into the write-only inputs.
+    form.resetFields();
+    form.setFieldsValue(saved);
+    setDraft(saved);
   };
 
   if (settingsQuery.isLoading) {
@@ -157,155 +224,165 @@ export function QqbotSettingsTab({
     : DASH;
 
   return (
-    <Flex vertical gap={embedded ? 'small' : 'middle'}>
-      {embedded ? null : (
-        <Flex vertical gap="small">
-          <h2 className="text-xs font-semibold text-foreground">{t('settings.title')}</h2>
-          <p className="mh-dp-secondary">{t('settings.description')}</p>
-        </Flex>
-      )}
-
-      <Form<QqbotSettingsDraft>
-        form={form}
-        layout="vertical"
-        onFinish={submit}
-        disabled={pending}
-        initialValues={{
-          enabled: false,
-          appId: '',
-          appSecret: '',
-          callbackUrl: '',
-          llmEnabled: false,
-          llmBaseUrl: '',
-          llmKeySource: 'downstream',
-          llmDownstreamKeyId: undefined,
-          llmApiKey: '',
-          llmClearApiKey: false,
-          llmDefaultModel: '',
-          llmHistoryTurns: QQBOT_LLM_HISTORY_DEFAULT,
-        }}
+    <Form<QqbotSettingsDraft>
+      form={form}
+      layout="vertical"
+      style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}
+      onFinish={submit}
+      onValuesChange={() => setDraft(form.getFieldsValue(true))}
+      disabled={pending}
+      initialValues={saved}
+      scrollToFirstError
+    >
+      <SettingsSection
+        title={t('settings.title')}
+        description={t('settings.description')}
+        actions={
+          <Button
+            htmlType="button"
+            icon={<SafetyCertificateOutlined aria-hidden="true" />}
+            loading={verify.isPending}
+            disabled={pending}
+            onClick={runVerify}
+          >
+            {t('settings.verify')}
+          </Button>
+        }
       >
-        <Form.Item name="enabled" label={t('settings.enabled')} valuePropName="checked" extra={t('settings.enabledHelp')}>
-          <Switch />
-        </Form.Item>
-        <Form.Item name="appId" label={t('settings.appId')} extra={t('settings.appIdHelp')}>
-          <Input placeholder={t('settings.appIdPlaceholder')} autoComplete="off" />
-        </Form.Item>
-        <Form.Item name="appSecret" label={t('settings.appSecret')} extra={t('settings.appSecretHelp')}>
-          <Input.Password
-            placeholder={t(
-              settings.hasAppSecret
-                ? 'settings.appSecretSavedPlaceholder'
-                : 'settings.appSecretPlaceholder',
-            )}
-            autoComplete="new-password"
+        <Flex vertical gap="small">
+          <div className="mh-st-field-grid">
+            <SettingsSwitchField
+              id="robot.enabled"
+              label={t('settings.enabled')}
+              help={t('settings.enabledHelp')}
+              name="enabled"
+            />
+            <SettingsField
+              id="robot.appId"
+              label={t('settings.appId')}
+              name="appId"
+              help={t('settings.appIdHelp')}
+            >
+              <Input placeholder={t('settings.appIdPlaceholder')} autoComplete="off" />
+            </SettingsField>
+            <SettingsField
+              id="robot.appSecret"
+              label={t('settings.appSecret')}
+              name="appSecret"
+              help={t('settings.appSecretHelp')}
+            >
+              <Input.Password
+                placeholder={t(
+                  settings.hasAppSecret
+                    ? 'settings.appSecretSavedPlaceholder'
+                    : 'settings.appSecretPlaceholder',
+                )}
+                autoComplete="new-password"
+              />
+            </SettingsField>
+            <SettingsField
+              id="robot.callbackUrl"
+              label={t('settings.callbackUrl')}
+              name="callbackUrl"
+              help={t('settings.callbackUrlHelp')}
+              rules={[
+                {
+                  validator: (_rule, value: string | undefined) =>
+                    isHttpsCallbackUrl(value ?? '')
+                      ? Promise.resolve()
+                      : Promise.reject(new Error(t('settings.callbackUrlInvalid'))),
+                },
+              ]}
+            >
+              <Input placeholder={t('settings.callbackUrlPlaceholder')} autoComplete="off" />
+            </SettingsField>
+          </div>
+
+          <p className="mh-dp-secondary">{t('settings.verifyHint')}</p>
+          {verifyAlert}
+
+          <Descriptions
+            size="small"
+            column={{ xs: 1, sm: 2, lg: 3 }}
+            title={t('settings.statusTitle')}
+            items={[
+              {
+                key: 'hasAppSecret',
+                label: t('settings.hasAppSecret'),
+                children: (
+                  <Tag color={settings.hasAppSecret ? 'success' : 'default'}>
+                    {t(settings.hasAppSecret ? 'settings.hasAppSecretYes' : 'settings.hasAppSecretNo')}
+                  </Tag>
+                ),
+              },
+              {
+                key: 'callbackListener',
+                label: t('settings.callbackListener'),
+                children: overview?.callbackListenerEnabled ? (
+                  <Tag color="success">{callbackListener}</Tag>
+                ) : (
+                  <Tag color="default">{callbackListener}</Tag>
+                ),
+              },
+              {
+                key: 'callbackPath',
+                label: t('settings.callbackPath'),
+                children: overview?.callbackPath ? (
+                  <Typography.Text code>{overview.callbackPath}</Typography.Text>
+                ) : (
+                  DASH
+                ),
+              },
+              {
+                key: 'updatedAt',
+                label: t('settings.updatedAt'),
+                children: formatDateTime(settings.updatedAt, locale, timeZone),
+              },
+              {
+                key: 'hasLLMApiKey',
+                label: t('llm.hasApiKey'),
+                children: (
+                  <Tag color={settings.hasLLMApiKey ? 'success' : 'default'}>
+                    {t(settings.hasLLMApiKey ? 'llm.hasApiKeyYes' : 'llm.hasApiKeyNo')}
+                  </Tag>
+                ),
+              },
+            ]}
           />
-        </Form.Item>
-        <Form.Item
-          name="callbackUrl"
-          label={t('settings.callbackUrl')}
-          extra={t('settings.callbackUrlHelp')}
-          rules={[
-            {
-              validator: (_rule, value: string | undefined) =>
-                isHttpsCallbackUrl(value ?? '')
-                  ? Promise.resolve()
-                  : Promise.reject(new Error(t('settings.callbackUrlInvalid'))),
-            },
-          ]}
-        >
-          <Input placeholder={t('settings.callbackUrlPlaceholder')} autoComplete="off" />
-        </Form.Item>
-        <QqbotLLMSettings form={form} settings={settings} />
-        {saveError ? (
+
           <Alert
-            className="mb-4"
+            type="info"
+            showIcon
+            message={t('settings.usageTitle')}
+            description={
+              <Flex vertical gap={4}>
+                <span>{t('settings.usagePlatform')}</span>
+                <span>{t('settings.usageProxy')}</span>
+                <span>{t('settings.usageProactive')}</span>
+              </Flex>
+            }
+          />
+        </Flex>
+      </SettingsSection>
+
+      <QqbotLLMSettings
+        form={form}
+        settings={settings}
+        onDraftChange={() => setDraft(form.getFieldsValue(true))}
+      />
+
+      {saveError ? (
+        <div style={{ padding: '0 24px 12px' }}>
+          <Alert
             type="error"
             showIcon
             message={t('settings.saveFailed')}
             description={saveError}
           />
-        ) : null}
-        <Flex wrap gap="small" align="center">
-          <Button type="primary" htmlType="submit" loading={pending} disabled={pending}>
-            {t('common:action.save')}
-          </Button>
-          <Button
-            onClick={runVerify}
-            loading={verify.isPending}
-            disabled={pending}
-            icon={<SafetyCertificateOutlined />}
-          >
-            {t('settings.verify')}
-          </Button>
-          {embedded ? null : <span className="mh-dp-secondary">{t('settings.verifyHint')}</span>}
-        </Flex>
-      </Form>
+        </div>
+      ) : null}
 
-      {embedded ? <span className="mh-dp-secondary">{t('settings.verifyHint')}</span> : null}
-      {verifyAlert}
-
-        <Descriptions
-          size="small"
-          column={{ xs: 1, sm: 2 }}
-          title={embedded ? undefined : t('settings.statusTitle')}
-        items={[
-          {
-            key: 'hasAppSecret',
-            label: t('settings.hasAppSecret'),
-            children: (
-              <Tag color={settings.hasAppSecret ? 'success' : 'default'}>
-                {t(settings.hasAppSecret ? 'settings.hasAppSecretYes' : 'settings.hasAppSecretNo')}
-              </Tag>
-            ),
-          },
-          {
-            key: 'callbackListener',
-            label: t('settings.callbackListener'),
-            children: overview?.callbackListenerEnabled ? (
-              <Tag color="success">{callbackListener}</Tag>
-            ) : (
-              <Tag color="default">{callbackListener}</Tag>
-            ),
-          },
-          {
-            key: 'callbackPath',
-            label: t('settings.callbackPath'),
-            children: overview?.callbackPath ? (
-              <Typography.Text code>{overview.callbackPath}</Typography.Text>
-            ) : (
-              DASH
-            ),
-          },
-          {
-            key: 'updatedAt',
-            label: t('settings.updatedAt'),
-            children: formatDateTime(settings.updatedAt, locale, timeZone),
-          },
-          {
-            key: 'hasLLMApiKey',
-            label: t('llm.hasApiKey'),
-            children: (
-              <Tag color={settings.hasLLMApiKey ? 'success' : 'default'}>
-                {t(settings.hasLLMApiKey ? 'llm.hasApiKeyYes' : 'llm.hasApiKeyNo')}
-              </Tag>
-            ),
-          },
-        ]}
-      />
-
-      <Alert
-        type="info"
-        showIcon
-        message={t('settings.usageTitle')}
-        description={
-          <Flex vertical gap={4}>
-            <span>{t('settings.usagePlatform')}</span>
-            <span>{t('settings.usageProxy')}</span>
-            <span>{t('settings.usageProactive')}</span>
-          </Flex>
-        }
-      />
-    </Flex>
+      <SettingsSaveDock scope="qqbot" dirty={dirty} pending={pending} onReset={resetDraft} />
+    </Form>
   );
 }

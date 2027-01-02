@@ -19,8 +19,9 @@
   与 **v2 账号预算调度**：每个启用账号默认 `4 次/分钟、60 次/小时` 基础额度；到期续期优先、先留自用再同站点短借；
   通过后按 `(Key, 模型, 协议)` 稳定错峰并在低峰提前复核；失败重试按阶梯自适应、达到最长等待后暂停自动重试；
   单账号传输错误只暂停该账号，多账号同类错误才关站点短闸门；30 分钟流量延时只暂缓同目标同协议的失败重试，
-  `textHot` 仅展示不再跳过到期复核。参数在「全局设置 → 探测策略」页签（`/settings?tab=probe`）可调，
-  保存后下一轮读取即生效；`accountBudget.enabled=false` 可回退旧站点共享 `activeSiteRate*`/`firstSiteRate*` 规则。
+  `textHot` 仅展示不再跳过到期复核。参数在全局设置的五个探测 Tab（`/settings?tab=first|active|budget|schedule|media`）可调，
+  五个 Tab 共享一份草稿，实时推演在面板头部「共享探测详情」Drawer 中；保存后下一轮读取即生效；
+  `accountBudget.enabled=false` 可回退旧站点共享 `activeSiteRate*`/`firstSiteRate*` 规则。
   第一版总名额只人工调整，不自动加额/生成建议值（GAP-67）；详细规则见 [docs/04](docs/04-功能需求-模型池与主动探测.md)
   与 [DEC-052](docs/decisions/DEC-052-探测预算归账号与自适应调度.md)；
 - 路由：探测通过后自动生成路由/渠道；人工只调优先级、启停、策略与价格；
@@ -63,7 +64,7 @@
     旧代次未匹配账目 `detached`、已匹配保留；尝试记录 `managementEpoch`；
   - **管理台**：账号"同步与设置"（会话接入/验证、凭证整套更新、同步间隔/备注、快照摘要、会话状态与续期）、
     Key 计费抽屉（上游状态/配额/倍率/现场核验）、按分组创建、同步任务与请求代次展示。
-- QQ 官方机器人基础能力（DEC-055，2026-12-31，默认关闭）：官方 AppID/AppSecret（Vault 加密、只写不回显、不写日志）+ 独立回调监听（`MODELHARBOR_QQBOT_ADDRESS`，`POST /qqbot/callback`，op 13 地址验证 / op 0 Ed25519 验签、ACK 与按 `event_id` 去重）、access_token 内存缓存（约 7200 秒、剩余 60 秒刷新、401 失效重试一次）、`c2c`/`group` 目标（人工添加 + 入站事件自动登记）、纯文本发送与 `sent/failed/unknown` 发送记录、入站事件与 30 天留存、管理 API 与管理台「QQ 机器人」`/qqbot` 四页签（设置/目标/事件/发送记录）。**联系人绑定、抽奖/发奖、群管理动作与聊天会话式 AI 对话未实现**，待后续评审（余额不足通知已由 DEC-056 落地，被动 AI 回复见下条）；旧 NapCat 规格（`/qqbot`、`/qqbot/discover`、`MODELHARBOR_NAPCAT_URL/TOKEN`）已移除，不保留兼容层。相关环境变量为 `MODELHARBOR_QQBOT_ADDRESS`（空=关闭，`host:port`）、`MODELHARBOR_QQBOT_API_BASE`（默认 `https://api.bot.qq.com`，仅测试/代理/私有部署修改）、`MODELHARBOR_QQBOT_RETENTION_DAYS`（默认 30，1–3650）；AppID/AppSecret 只在管理台录入，不通过环境变量保存。真实 QQ 回调与主动消息需真实凭证与公网 HTTPS 反代（人工验收项，见 `docs/11` §5）。
+- QQ 官方机器人基础能力（DEC-055，2026-12-31，默认关闭）：官方 AppID/AppSecret（Vault 加密、只写不回显、不写日志）+ 独立回调监听（`MODELHARBOR_QQBOT_ADDRESS`，`POST /qqbot/callback`，op 13 地址验证 / op 0 Ed25519 验签、ACK 与按 `event_id` 去重）、access_token 内存缓存（约 7200 秒、剩余 60 秒刷新、401 失效重试一次）、`c2c`/`group` 目标（人工添加 + 入站事件自动登记）、纯文本发送与 `sent/failed/unknown` 发送记录、入站事件与 30 天留存、管理 API 与管理台「QQ 机器人」`/qqbot` 三个运营页签（目标/事件/发送记录）；凭证、回调与 LLM 设置统一在 `/settings?tab=robot`（DEC-062），`/qqbot` 页头可跳转。**联系人绑定、抽奖/发奖、群管理动作与聊天会话式 AI 对话未实现**，待后续评审（余额不足通知已由 DEC-056 落地，被动 AI 回复见下条；抽奖与邮箱绑定已由 DEC-060 落地，活动设置见 `/settings?tab=lottery`）；旧 NapCat 规格（`/qqbot`、`/qqbot/discover`、`MODELHARBOR_NAPCAT_URL/TOKEN`）已移除，不保留兼容层。相关环境变量为 `MODELHARBOR_QQBOT_ADDRESS`（空=关闭，`host:port`）、`MODELHARBOR_QQBOT_API_BASE`（默认 `https://api.bot.qq.com`，仅测试/代理/私有部署修改）、`MODELHARBOR_QQBOT_RETENTION_DAYS`（默认 30，1–3650）；AppID/AppSecret 只在管理台录入，不通过环境变量保存。真实 QQ 回调与主动消息需真实凭证与公网 HTTPS 反代（人工验收项，见 `docs/11` §5）。
 - QQ 机器人被动 AI 回复（DEC-058，2027-01-01，默认关闭）：QQ 机器人设置新增 `llmEnabled`/`llmBaseUrl`/`llmKeySource`/`llmDownstreamKeyId`/`hasLLMApiKey`/`llmDefaultModel`/`llmHistoryTurns`；自定义 `llmApiKey` 只写、Vault 加密、永不回显，或复用下游 Key 并在服务端内部解密；`POST /api/v1/admin/qqbot/llm/models` 按草稿或已保存设置拉取 OpenAI 兼容 `/models`。`C2C_MESSAGE_CREATE` 与 `GROUP_AT_MESSAGE_CREATE` 入站后在同一事务写 `qqbot_ai_replies(pending)` 并立即 ACK；后台 worker 调 `/chat/completions`（固定系统提示 + 最近 N 轮历史 + 当前消息），用 `msg_id`+`msg_seq=1` 被动回复，回复超过 2000 字符截断，保留最近 N 轮（1–20，默认 6），只有正常回复成功送达才写 `qqbot_ai_messages`。模型侧失败发固定提示「AI 暂时不可用，请稍后再试。」；不自动重试、`unknown` 不重放、`sending` 启动恢复 `unknown`、`MODELHARBOR_DISABLE_WORKERS` 不启动 worker。下游 Key 仅作 Bearer 凭据：Base URL 指向本平台网关时走网关计费/限流，指向外部则不经过本平台账本且等同把该 Key 交给外部。真实 QQ 被动回复窗口/频控与真实大模型端点需人工验收（`docs/11` §5）。
 
 M2 Wave A 的范围、接口契约、实现与简化项、差距登记见

@@ -468,7 +468,7 @@ test('the settings tab handles write-only credentials, callback status and verif
     'api.qqbotSettings',
     'api.updateQqbotSettings',
     'api.verifyQqbot',
-    'buildQqbotSettingsInput(draft)',
+    'buildQqbotSettingsInput(normalizeQqbotDraft(values))',
     'appSecretSavedPlaceholder',
     'hasAppSecret',
     'callbackListenerEnabled',
@@ -487,7 +487,9 @@ test('the settings tab handles write-only credentials, callback status and verif
     '<Alert',
     '<Empty',
     '<Descriptions',
-    '<Switch',
+    'SettingsSwitchField',
+    'SettingsSaveDock',
+    "useSettingsDirtyReporter('qqbot', dirty)",
   ]) {
     assert.ok(settings.includes(token), `QqbotSettingsTab missing ${token}`);
   }
@@ -497,16 +499,14 @@ test('the settings tab embeds the LLM section and saves it with the bot settings
   const settings = source('features/qqbot/QqbotSettingsTab.tsx');
   for (const token of [
     "import { QqbotLLMSettings } from './QqbotLLMSettings';",
-    '<QqbotLLMSettings form={form} settings={settings} />',
-    'form.setFieldsValue(qqbotSettingsDraft(settings))',
-    'form.setFieldsValue(qqbotSettingsDraft(data))',
+    '<QqbotLLMSettings',
+    'onDraftChange',
+    'qqbotSettingsDraft(settings)',
+    'qqbotSettingsDraft(data)',
+    'form.setFieldsValue(saved)',
+    'form.setFieldsValue(next)',
     'queryClient.setQueryData([\'qqbot\', \'settings\'], data)',
     'QQBOT_LLM_HISTORY_DEFAULT',
-    "llmKeySource: 'downstream'",
-    'llmHistoryTurns: QQBOT_LLM_HISTORY_DEFAULT',
-    "llmEnabled: false",
-    "llmApiKey: ''",
-    'llmClearApiKey: false',
     'llm.hasApiKey',
     'llm.hasApiKeyYes',
     'llm.hasApiKeyNo',
@@ -515,10 +515,7 @@ test('the settings tab embeds the LLM section and saves it with the bot settings
     assert.ok(settings.includes(token), `QqbotSettingsTab missing ${token}`);
   }
   // The LLM section lives inside the same Form and before the shared save button.
-  assert.ok(
-    settings.indexOf('<QqbotLLMSettings') < settings.indexOf("t('common:action.save')"),
-    'the LLM section must be inside the settings form before the save button',
-  );
+  assert.ok(settings.indexOf('<QqbotLLMSettings') < settings.indexOf('<SettingsSaveDock'), 'the LLM section must sit inside the settings form before the shared save bar');
 });
 
 test('the LLM section exposes every field, key source, model discovery and write-only handling', () => {
@@ -534,7 +531,7 @@ test('the LLM section exposes every field, key source, model discovery and write
     '<Checkbox',
     'InputNumber',
     'Radio.Group',
-    '<Switch',
+    'SettingsSwitchField',
     '<Select',
     '<Alert',
     'errorText(error)',
@@ -576,7 +573,7 @@ test('the LLM section exposes every field, key source, model discovery and write
     'platformLLMBaseUrl(window.location.origin)',
     'window.location.origin',
     'window.location.host',
-    "keySource === 'downstream' && isExternalLLMBaseUrl(baseUrl, window.location.host)",
+    'isDownstream && isExternalLLMBaseUrl(baseUrl, window.location.host)',
     "llmBaseUrlHost(baseUrl) ?? ''",
     'llm.externalBaseUrlTitle',
     'llm.externalBaseUrlDescription',
@@ -593,13 +590,10 @@ test('the LLM section exposes every field, key source, model discovery and write
 
   const form = source('features/qqbot/QqbotSettingsTab.tsx');
   assert.ok(
-    form.indexOf('<QqbotLLMSettings') < form.indexOf("t('common:action.save')"),
-    'the LLM section sits inside the shared settings form',
+    form.indexOf('<QqbotLLMSettings') < form.indexOf('<SettingsSaveDock'),
+    'the LLM section sits inside the shared settings form before the save dock',
   );
-  assert.ok(
-    form.includes("llmDownstreamKeyId: undefined"),
-    'the form starts without a selected downstream key',
-  );
+  assert.ok(form.includes('SettingsSection'), 'the robot tab uses the shared section layout');
 });
 
 test('the targets tab supports create, edit, delete confirmation, copy and manual send outcomes', () => {

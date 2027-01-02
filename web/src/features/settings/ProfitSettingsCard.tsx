@@ -1,5 +1,16 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  Alert, App, Button, Checkbox, Col, Flex, Form, Input, InputNumber, Row, Select, Skeleton, Tag,
+  Alert,
+  App,
+  Checkbox,
+  Empty,
+  Flex,
+  Form,
+  Input,
+  InputNumber,
+  Select,
+  Skeleton,
+  Tag,
 } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -14,7 +25,13 @@ import {
   PROFIT_SETTINGS_QUERY_KEY,
   PROFIT_SSL_MODES,
 } from '@/features/profit/profit-utils';
-import { SettingsCard } from './SettingsCard';
+import {
+  SettingsField,
+  SettingsSaveDock,
+  SettingsSection,
+  useSettingsDirty,
+  useSettingsDirtyReporter,
+} from './SettingsUi';
 
 const SSL_MODE_KEYS = {
   'verify-full': 'settings.sslModeVerifyFull',
@@ -48,23 +65,91 @@ function settingsFields(settings: ProfitSettings): Fields {
   };
 }
 
+/**
+ * Same key order and value normalization as settingsFields(), so the saved/draft dirty
+ * comparison is stable no matter what order antd registers the fields in.
+ */
+function normalizeProfitDraft(values: Partial<Fields>): Fields {
+  return {
+    host: values.host ?? '',
+    port: typeof values.port === 'number' ? values.port : null,
+    database: values.database ?? '',
+    username: values.username ?? '',
+    password: values.password ?? '',
+    sslMode: values.sslMode ?? PROFIT_CONNECTION_DEFAULTS.sslMode,
+    connectTimeoutSeconds:
+      typeof values.connectTimeoutSeconds === 'number' ? values.connectTimeoutSeconds : null,
+    clearConnection: values.clearConnection === true,
+  };
+}
+
 // FR-BILL-036/045: 设置页这块只保留数据库连接；分组、用户排除与 Key 承接关系
 // 全部在盈亏分析页的「统计口径」弹窗维护，保存连接不会改写这些规则。
-export function ProfitSettingsCard() {
+export function ProfitSettingsPanel() {
   const { t } = useTranslation(['profit', 'common']);
   const query = useQuery({ queryKey: PROFIT_SETTINGS_QUERY_KEY, queryFn: api.profitSettings });
+  const title = t('settings.connectionTitle');
+  const description = t('settings.description');
+
+  if (query.isPending) {
+    return (
+      <SettingsSection title={title} description={description}>
+        <Skeleton active paragraph={{ rows: 6 }} />
+      </SettingsSection>
+    );
+  }
+
+  if (query.isError && !query.data) {
+    return (
+      <SettingsSection title={title} description={description}>
+        <ReportError
+          title={t('settings.loadError')}
+          error={query.error}
+          retrying={query.isFetching}
+          onRetry={() => void query.refetch()}
+        />
+      </SettingsSection>
+    );
+  }
+
+  if (!query.data) {
+    return (
+      <SettingsSection title={title} description={description}>
+        <Empty description={t('common:state.emptyTitle')} />
+      </SettingsSection>
+    );
+  }
+
+  const loadError = query.isError ? (
+    <ReportError
+      title={t('settings.loadError')}
+      error={query.error}
+      retrying={query.isFetching}
+      onRetry={() => void query.refetch()}
+    />
+  ) : null;
+
   return (
-    <SettingsCard title={t('settings.title')} description={t('settings.description')}>
-      {query.isPending ? <Skeleton active paragraph={{ rows: 6 }} /> : null}
-      {query.isError ? (
-        <ReportError title={t('settings.loadError')} error={query.error} retrying={query.isFetching} onRetry={() => void query.refetch()} />
-      ) : null}
-      {query.data ? <ProfitSettingsForm settings={query.data} /> : null}
-    </SettingsCard>
+    <ProfitSettingsForm
+      settings={query.data}
+      title={title}
+      description={description}
+      loadError={loadError}
+    />
   );
 }
 
-function ProfitSettingsForm({ settings }: { settings: ProfitSettings }) {
+function ProfitSettingsForm({
+  settings,
+  title,
+  description,
+  loadError,
+}: {
+  settings: ProfitSettings;
+  title: string;
+  description: string;
+  loadError?: ReactNode;
+}) {
   const { t } = useTranslation(['profit', 'common']);
   const { message, modal } = App.useApp();
   const queryClient = useQueryClient();
@@ -74,21 +159,45 @@ function ProfitSettingsForm({ settings }: { settings: ProfitSettings }) {
   const database = Form.useWatch('database', form);
   const username = Form.useWatch('username', form);
   const password = Form.useWatch('password', form);
+  const saved = useMemo(() => settingsFields(settings), [settings]);
+  const [draft, setDraft] = useState<Fields>(() => settingsFields(settings));
+  const lastSavedRef = useRef<string | null>(null);
+
+  // Reset the form only when the saved baseline really changes; background refetches
+  // with identical data must not wipe an unsaved draft.
+  useEffect(() => {
+    const signature = JSON.stringify(saved);
+    if (lastSavedRef.current === signature) return;
+    lastSavedRef.current = signature;
+    form.setFieldsValue(saved);
+    setDraft(saved);
+  }, [form, saved]);
+
+  const dirty = useSettingsDirty(saved, draft);
+  useSettingsDirtyReporter('profit', dirty);
+
   const connectionActive = !clearConnection
     && (settings.configured || Boolean(host?.trim() || database?.trim() || username?.trim() || password));
+
   const save = useMutation({
     mutationFn: api.updateProfitSettings,
     gcTime: 0,
-    onSuccess: (saved) => {
-      queryClient.setQueryData(PROFIT_SETTINGS_QUERY_KEY, saved);
+    onSuccess: (savedSettings) => {
+      const next = settingsFields(savedSettings);
+      lastSavedRef.current = JSON.stringify(next);
+      queryClient.setQueryData(PROFIT_SETTINGS_QUERY_KEY, savedSettings);
       void queryClient.invalidateQueries({ queryKey: PROFIT_MARGIN_QUERY_KEY });
       void queryClient.invalidateQueries({ queryKey: PROFIT_REPORT_QUERY_KEY });
-      form.setFieldsValue(settingsFields(saved));
+      form.setFieldsValue(next);
+      setDraft(next);
       save.reset();
       void message.success(t('settings.saved'));
     },
     onError: () => {
+      // FR-UI-027: a failed save never keeps the typed password in the form; the help
+      // text asks the operator to re-enter it.
       form.setFieldValue('password', '');
+      setDraft(normalizeProfitDraft({ ...form.getFieldsValue(true), password: '' }));
     },
   });
 
@@ -102,7 +211,6 @@ function ProfitSettingsForm({ settings }: { settings: ProfitSettings }) {
         cancelText: t('common:action.cancel'),
         onOk: () => save.mutate({ clearConnection: true }),
       });
-
       return;
     }
     const connection = buildProfitConnection(values);
@@ -110,76 +218,151 @@ function ProfitSettingsForm({ settings }: { settings: ProfitSettings }) {
     save.mutate(input);
   };
 
+  const resetDraft = () => {
+    form.setFieldsValue(saved);
+    setDraft(saved);
+    if (save.isError) save.reset();
+  };
+
+  const pending = save.isPending;
+
   return (
-    <Flex vertical gap="small">
-      <Flex><Tag>{settings.configured ? t('settings.configured') : t('settings.unconfigured')}</Tag></Flex>
-      {save.isError ? <Alert type="error" showIcon message={t('settings.saveError')} description={t('settings.saveHelp')} /> : null}
-      <Form form={form} layout="vertical" size="small" autoComplete="off" initialValues={settingsFields(settings)}
-        disabled={save.isPending} scrollToFirstError validateTrigger="onBlur" onFinish={submit}>
-        <p className="mh-dp-secondary">{t('settings.connectionHelp')}</p>
-        <Row gutter={12}>
-          <Col xs={24} sm={16}>
-            <Form.Item name="host" label={t('settings.host')}
-              rules={[{ required: connectionActive, whitespace: true, message: t('common:validation.required') }]}>
+    <Form<Fields>
+      form={form}
+      layout="vertical"
+      initialValues={saved}
+      disabled={pending}
+      autoComplete="off"
+      scrollToFirstError
+      validateTrigger="onBlur"
+      onFinish={submit}
+      onValuesChange={() => setDraft(normalizeProfitDraft(form.getFieldsValue(true)))}
+      style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}
+    >
+      <SettingsSection
+        title={title}
+        description={description}
+        actions={
+          <Tag>{settings.configured ? t('settings.configured') : t('settings.unconfigured')}</Tag>
+        }
+      >
+        <Flex vertical gap="small">
+          {loadError}
+          <p className="mh-dp-secondary">{t('settings.connectionHelp')}</p>
+          <div className="mh-st-field-grid is-cols-2">
+            <SettingsField
+              id="profit.host"
+              label={t('settings.host')}
+              name="host"
+              rules={[{ required: connectionActive, whitespace: true, message: t('common:validation.required') }]}
+            >
               <Input disabled={clearConnection} autoComplete="off" spellCheck={false} />
-            </Form.Item>
-          </Col>
-          <Col xs={24} sm={8}>
-            <Form.Item name="port" label={t('settings.port')}
+            </SettingsField>
+            <SettingsField
+              id="profit.port"
+              label={t('settings.port')}
+              name="port"
               rules={[
                 { required: !clearConnection, message: t('common:validation.required') },
-                { type: 'number', min: 1, max: 65535, message: t('common:validation.range', { min: 1, max: 65535 }) },
-              ]}>
-              <InputNumber disabled={clearConnection} min={1} max={65535} precision={0} step={1} style={{ width: '100%' }} />
-            </Form.Item>
-          </Col>
-        </Row>
-        <Row gutter={12}>
-          <Col xs={24} sm={12}>
-            <Form.Item name="database" label={t('settings.database')}
-              rules={[{ required: connectionActive, whitespace: true, message: t('common:validation.required') }]}>
+                {
+                  type: 'number',
+                  min: 1,
+                  max: 65535,
+                  message: t('common:validation.range', { min: 1, max: 65535 }),
+                },
+              ]}
+            >
+              <InputNumber disabled={clearConnection} min={1} max={65535} precision={0} step={1} />
+            </SettingsField>
+            <SettingsField
+              id="profit.database"
+              label={t('settings.database')}
+              name="database"
+              rules={[{ required: connectionActive, whitespace: true, message: t('common:validation.required') }]}
+            >
               <Input disabled={clearConnection} autoComplete="off" spellCheck={false} />
-            </Form.Item>
-          </Col>
-          <Col xs={24} sm={12}>
-            <Form.Item name="username" label={t('settings.username')}
-              rules={[{ required: connectionActive, whitespace: true, message: t('common:validation.required') }]}>
+            </SettingsField>
+            <SettingsField
+              id="profit.username"
+              label={t('settings.username')}
+              name="username"
+              rules={[{ required: connectionActive, whitespace: true, message: t('common:validation.required') }]}
+            >
               <Input disabled={clearConnection} autoComplete="off" spellCheck={false} />
+            </SettingsField>
+            <SettingsField
+              id="profit.password"
+              label={t('settings.password')}
+              name="password"
+            >
+              <Input.Password
+                disabled={clearConnection}
+                autoComplete="new-password"
+                spellCheck={false}
+                placeholder={
+                  settings.connection?.passwordSet
+                    ? t('settings.passwordSavedPlaceholder')
+                    : t('settings.passwordPlaceholder')
+                }
+              />
+            </SettingsField>
+            <SettingsField
+              id="profit.sslMode"
+              label={t('settings.sslMode')}
+              name="sslMode"
+              help={t('settings.sslModeHelp')}
+              rules={[{ required: !clearConnection, message: t('common:validation.required') }]}
+            >
+              <Select
+                disabled={clearConnection}
+                options={PROFIT_SSL_MODES.map((mode) => ({
+                  value: mode,
+                  label: t(SSL_MODE_KEYS[mode]),
+                }))}
+              />
+            </SettingsField>
+            <SettingsField
+              id="profit.connectTimeoutSeconds"
+              label={t('settings.connectTimeout')}
+              name="connectTimeoutSeconds"
+              help={t('settings.connectTimeoutHelp')}
+              rules={[
+                { required: !clearConnection, message: t('common:validation.required') },
+                {
+                  type: 'number',
+                  min: 1,
+                  max: 10,
+                  message: t('common:validation.range', { min: 1, max: 10 }),
+                },
+              ]}
+            >
+              <InputNumber
+                disabled={clearConnection}
+                min={1}
+                max={10}
+                precision={0}
+                step={1}
+                addonAfter={t('common:unit.seconds')}
+              />
+            </SettingsField>
+          </div>
+          {settings.configured ? (
+            <Form.Item name="clearConnection" valuePropName="checked">
+              <Checkbox>{t('settings.clearConnection')}</Checkbox>
             </Form.Item>
-          </Col>
-        </Row>
-        <Row gutter={12}>
-          <Col xs={24} sm={12}>
-            <Form.Item name="password" label={t('settings.password')}>
-              <Input.Password disabled={clearConnection} autoComplete="new-password" spellCheck={false}
-                placeholder={settings.connection?.passwordSet ? t('settings.passwordSavedPlaceholder') : t('settings.passwordPlaceholder')} />
-            </Form.Item>
-          </Col>
-          <Col xs={24} sm={12}>
-            <Form.Item name="sslMode" label={t('settings.sslMode')} extra={t('settings.sslModeHelp')}
-              rules={[{ required: !clearConnection, message: t('common:validation.required') }]}>
-              <Select disabled={clearConnection}
-                options={PROFIT_SSL_MODES.map((mode) => ({ value: mode, label: t(SSL_MODE_KEYS[mode]) }))} />
-            </Form.Item>
-          </Col>
-        </Row>
-        <Form.Item name="connectTimeoutSeconds" label={t('settings.connectTimeout')} extra={t('settings.connectTimeoutHelp')}
-          rules={[
-            { required: !clearConnection, message: t('common:validation.required') },
-            { type: 'number', min: 1, max: 10, message: t('common:validation.range', { min: 1, max: 10 }) },
-          ]}>
-          <InputNumber disabled={clearConnection} min={1} max={10} precision={0} step={1} addonAfter={t('common:unit.seconds')} />
-        </Form.Item>
-        {settings.configured ? (
-          <Form.Item name="clearConnection" valuePropName="checked">
-            <Checkbox>{t('settings.clearConnection')}</Checkbox>
-          </Form.Item>
-        ) : null}
-        <Flex vertical gap="small" align="flex-start">
-          <Button type="primary" htmlType="submit" loading={save.isPending}>{t('common:action.save')}</Button>
-          <span className="mh-dp-secondary">{t('settings.scopeMoved')}</span>
+          ) : null}
+          {save.isError ? (
+            <Alert
+              type="error"
+              showIcon
+              message={t('settings.saveError')}
+              description={t('settings.saveHelp')}
+            />
+          ) : null}
+          <p className="mh-dp-secondary">{t('settings.scopeMoved')}</p>
         </Flex>
-      </Form>
-    </Flex>
+      </SettingsSection>
+      <SettingsSaveDock scope="profit" dirty={dirty} pending={pending} onReset={resetDraft} />
+    </Form>
   );
 }
