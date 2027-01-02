@@ -1,45 +1,31 @@
-// FR-LOTTERY-001~008: admin configuration, draw ledger, verified email bindings and
-// asynchronous QQ command audit. Secrets are write-only and never shown after save.
-import { useEffect, useState, type ReactNode } from 'react';
+// FR-LOTTERY-001~008: draw ledger, verified email bindings and asynchronous QQ command
+// audit. Admin configuration lives in Global Settings (tab=lottery) since FR-UI-020.
+import { useEffect, type ReactNode } from 'react';
 import {
   Alert,
-  App,
   Button,
   Empty,
   Flex,
-  Form,
-  Input,
-  InputNumber,
-  Skeleton,
-  Switch,
   Table,
   Tabs,
   Tag,
   Tooltip,
   type TableColumnsType,
 } from 'antd';
-import {
-  GiftOutlined,
-  ReloadOutlined,
-  SendOutlined,
-  SettingOutlined,
-} from '@ant-design/icons';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useSearchParams } from 'react-router-dom';
+import { GiftOutlined, ReloadOutlined, SettingOutlined } from '@ant-design/icons';
+import { useQuery } from '@tanstack/react-query';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/endpoints';
-import type { LotteryBinding, LotteryCommandJob, LotteryDraw, LotterySettingsInput } from '@/api/types';
+import type { LotteryBinding, LotteryCommandJob, LotteryDraw } from '@/api/types';
 import { useRuntime } from '@/app/runtime';
 import { errorText, codeText } from '@/lib/errors';
 import { DASH, formatDateTime } from '@/lib/format';
 import {
-  buildLotterySettingsInput,
   formatLotteryMoney,
   formatLotteryPercent,
-  lotterySettingsDraft,
   maskLotteryEmail,
   parseLotteryTab,
-  type LotteryDraft,
   type LotteryTab,
 } from './lottery-model';
 
@@ -58,189 +44,6 @@ const COMMAND_STATUS: Record<string, { color: string; key: string }> = {
   failed: { color: 'error', key: 'commands.status.failed' },
   unknown: { color: 'warning', key: 'commands.status.unknown' },
 };
-
-function LotterySettingsForm() {
-  const { t } = useTranslation(['lottery', 'common']);
-  const { message } = App.useApp();
-  const queryClient = useQueryClient();
-  const [form] = Form.useForm<LotteryDraft>();
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const [testState, setTestState] = useState<string | null>(null);
-  const settingsQuery = useQuery({
-    queryKey: ['lottery', 'settings'],
-    queryFn: api.lotterySettings,
-    refetchOnWindowFocus: false,
-  });
-  const settings = settingsQuery.data;
-  // Hooks must run on every render before the loading/error early returns below;
-  // otherwise the data-arrival render has two more hooks than the first one.
-  const clearSub2apiAdminKey = Form.useWatch('clearSub2apiAdminKey', form);
-  const clearSmtpPassword = Form.useWatch('clearSmtpPassword', form);
-
-  useEffect(() => {
-    if (settings) form.setFieldsValue(lotterySettingsDraft(settings));
-  }, [form, settings]);
-
-  const save = useMutation({
-    mutationFn: (input: LotterySettingsInput) => api.updateLotterySettings(input),
-    onSuccess: (data) => {
-      setSaveError(null);
-      queryClient.setQueryData(['lottery', 'settings'], data);
-      form.setFieldsValue(lotterySettingsDraft(data));
-      void message.success(t('settings.saveSuccess'));
-    },
-    onError: (error) => setSaveError(errorText(error)),
-  });
-  const test = useMutation({
-    mutationFn: () => api.testLotterySmtp(),
-    onSuccess: () => {
-      setTestState(t('settings.testSuccess'));
-      void message.success(t('settings.testSuccess'));
-    },
-    onError: (error) => {
-      setTestState(errorText(error));
-      void message.error(t('settings.testFailed'));
-    },
-  });
-
-  if (settingsQuery.isLoading) return <Skeleton active paragraph={{ rows: 8 }} />;
-  if (settingsQuery.isError && !settings) {
-    return (
-      <Alert
-        type="error"
-        showIcon
-        message={t('settings.loadFailed')}
-        description={errorText(settingsQuery.error)}
-        action={<Button size="small" onClick={() => void settingsQuery.refetch()}>{t('common:action.retry')}</Button>}
-      />
-    );
-  }
-  if (!settings) return <Empty description={t('common:state.emptyTitle')} />;
-
-  const submit = (draft: LotteryDraft) => {
-    setSaveError(null);
-    save.mutate(buildLotterySettingsInput(draft));
-  };
-
-  return (
-    <Form<LotteryDraft>
-      form={form}
-      layout="vertical"
-      onFinish={submit}
-      className="mh-lottery-form"
-      initialValues={lotterySettingsDraft(settings)}
-    >
-      {saveError ? <Alert type="error" showIcon message={t('settings.saveFailed')} description={saveError} /> : null}
-      {testState ? (
-        <Alert
-          type={testState === t('settings.testSuccess') ? 'success' : 'error'}
-          showIcon
-          message={testState}
-          closable
-          onClose={() => setTestState(null)}
-        />
-      ) : null}
-      <section className="mh-dp-card">
-        <h2 className="text-sm font-semibold">{t('settings.activityTitle')}</h2>
-        <p className="mh-dp-secondary">{t('settings.activityDescription')}</p>
-        <div className="grid gap-x-4 md:grid-cols-2 xl:grid-cols-3">
-          <Form.Item name="enabled" valuePropName="checked" label={t('settings.enabled')} extra={t('settings.enabledHelp')}>
-            <Switch />
-          </Form.Item>
-          <Form.Item
-            name="sub2apiBaseUrl"
-            label={t('settings.sub2apiBaseUrl')}
-            extra={t('settings.sub2apiBaseUrlHelp')}
-            rules={[{ required: true, whitespace: true, message: t('settings.baseUrlRequired') }]}
-          >
-            <Input placeholder="http://127.0.0.1:3000" autoComplete="off" />
-          </Form.Item>
-          <Form.Item name="sub2apiAdminKey" label={t('settings.sub2apiAdminKey')} extra={t('settings.secretHelp')}>
-            <Input.Password
-              autoComplete="new-password"
-              disabled={clearSub2apiAdminKey}
-              placeholder={settings.hasSub2apiAdminKey ? t('settings.savedSecret') : t('settings.newSecret')}
-            />
-          </Form.Item>
-          <Form.Item name="clearSub2apiAdminKey" valuePropName="checked">
-            <Switch checkedChildren={t('settings.clear')} unCheckedChildren={t('settings.keep')} />
-          </Form.Item>
-          <Form.Item name="minUsageDaily" label={t('settings.minUsageDaily')} rules={[{ required: true, message: t('settings.required') }]}>
-            <Input inputMode="decimal" />
-          </Form.Item>
-          <Form.Item name="payoutRatioPercent" label={t('settings.payoutRatioPercent')} rules={[{ required: true, message: t('settings.required') }]}>
-            <Input inputMode="decimal" />
-          </Form.Item>
-          <Form.Item name="multiplierMin" label={t('settings.multiplierMin')} rules={[{ required: true, message: t('settings.required') }]}>
-            <Input inputMode="decimal" />
-          </Form.Item>
-          <Form.Item name="multiplierMax" label={t('settings.multiplierMax')} rules={[{ required: true, message: t('settings.required') }]}>
-            <Input inputMode="decimal" />
-          </Form.Item>
-          <Form.Item name="maxReward" label={t('settings.maxReward')} rules={[{ required: true, message: t('settings.required') }]}>
-            <Input inputMode="decimal" />
-          </Form.Item>
-          <Form.Item name="dailyBudget" label={t('settings.dailyBudget')} rules={[{ required: true, message: t('settings.required') }]}>
-            <Input inputMode="decimal" />
-          </Form.Item>
-        </div>
-        <p className="mh-dp-secondary">{t('settings.moneyHint')}</p>
-      </section>
-      <section className="mh-dp-card mt-3">
-        <h2 className="text-sm font-semibold">{t('settings.smtpTitle')}</h2>
-        <p className="mh-dp-secondary">{t('settings.smtpDescription')}</p>
-        <div className="grid gap-x-4 md:grid-cols-2 xl:grid-cols-3">
-          <Form.Item name="smtpEnabled" valuePropName="checked" label={t('settings.smtpEnabled')}>
-            <Switch />
-          </Form.Item>
-          <Form.Item name="smtpHost" label={t('settings.smtpHost')} rules={[{ required: true, whitespace: true, message: t('settings.required') }]}>
-            <Input placeholder="smtp.example.com" autoComplete="off" />
-          </Form.Item>
-          <Form.Item name="smtpPort" label={t('settings.smtpPort')} rules={[{ required: true, message: t('settings.required') }]}>
-            <InputNumber min={1} max={65535} precision={0} className="w-full" />
-          </Form.Item>
-          <Form.Item name="smtpUsername" label={t('settings.smtpUsername')} extra={t('settings.usernameHelp')}>
-            <Input autoComplete="off" />
-          </Form.Item>
-          <Form.Item name="smtpPassword" label={t('settings.smtpPassword')} extra={t('settings.secretHelp')}>
-            <Input.Password
-              autoComplete="new-password"
-              disabled={clearSmtpPassword}
-              placeholder={settings.hasSmtpPassword ? t('settings.savedSecret') : t('settings.newSecret')}
-            />
-          </Form.Item>
-          <Form.Item name="clearSmtpPassword" valuePropName="checked">
-            <Switch checkedChildren={t('settings.clear')} unCheckedChildren={t('settings.keep')} />
-          </Form.Item>
-          <Form.Item name="smtpFrom" label={t('settings.smtpFrom')} rules={[{ required: true, whitespace: true, message: t('settings.required') }]}>
-            <Input placeholder="noreply@example.com" autoComplete="off" />
-          </Form.Item>
-          <Form.Item name="smtpFromName" label={t('settings.smtpFromName')}>
-            <Input placeholder="ModelHarbor" autoComplete="off" />
-          </Form.Item>
-          <Form.Item name="smtpUseTls" valuePropName="checked" label={t('settings.smtpUseTls')} extra={t('settings.tlsHelp')}>
-            <Switch />
-          </Form.Item>
-        </div>
-        <Flex wrap gap="small">
-          <Button type="primary" htmlType="submit" icon={<SettingOutlined />} loading={save.isPending}>
-            {t('common:action.save')}
-          </Button>
-          <Button
-            icon={<SendOutlined />}
-            loading={test.isPending}
-            onClick={() => test.mutate()}
-            className="ml-auto"
-          >
-            {t('settings.testSmtp')}
-          </Button>
-          <Button icon={<ReloadOutlined />} onClick={() => void settingsQuery.refetch()} aria-label={t('common:action.refresh')} />
-        </Flex>
-        <p className="mh-dp-secondary mt-2">{t('settings.testHint')}</p>
-      </section>
-    </Form>
-  );
-}
 
 function DrawsTab() {
   const { t, i18n } = useTranslation(['lottery', 'common']);
@@ -416,14 +219,20 @@ function CommandsTab() {
 export default function LotteryPage() {
   const { t } = useTranslation(['lottery', 'common']);
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab = parseLotteryTab(searchParams.get('tab'));
+  const navigate = useNavigate();
+  const rawTab = searchParams.get('tab');
+  // Old ?tab=settings bookmarks move to the Global Settings lottery tab; the ledger
+  // tabs remain addressable here.
+  useEffect(() => {
+    if (rawTab === 'settings') navigate('/settings?tab=lottery', { replace: true });
+  }, [navigate, rawTab]);
+  const activeTab = parseLotteryTab(rawTab);
   const changeTab = (tab: string) => {
     const next = new URLSearchParams(searchParams);
     next.set('tab', parseLotteryTab(tab));
     setSearchParams(next, { replace: true });
   };
   const tabs: Array<{ key: LotteryTab; label: string; content: ReactNode }> = [
-    { key: 'settings', label: t('tabs.settings'), content: <LotterySettingsForm /> },
     { key: 'draws', label: t('tabs.draws'), content: <DrawsTab /> },
     { key: 'bindings', label: t('tabs.bindings'), content: <BindingsTab /> },
     { key: 'commands', label: t('tabs.commands'), content: <CommandsTab /> },
@@ -434,6 +243,13 @@ export default function LotteryPage() {
         <div className="flex flex-wrap items-center gap-2">
           <GiftOutlined aria-hidden="true" />
           <h1 className="text-sm font-semibold text-foreground">{t('page.title')}</h1>
+          <Button
+            size="small"
+            icon={<SettingOutlined aria-hidden="true" />}
+            onClick={() => navigate('/settings?tab=lottery')}
+          >
+            {t('tabs.settings')}
+          </Button>
         </div>
         <p className="mh-dp-secondary">{t('page.description')}</p>
         <Flex wrap gap="small">

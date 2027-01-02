@@ -1,7 +1,9 @@
 // FR-LOTTERY-001~008: admin form normalization. Money stays a decimal string end-to-end.
 import type { LotteryDraw, LotterySettings, LotterySettingsInput } from '@/api/types';
 
-export const LOTTERY_TABS = ['settings', 'draws', 'bindings', 'commands'] as const;
+// FR-UI-020: the activity settings form moved to Global Settings (tab=lottery); this
+// page keeps only the operational ledgers. The old `settings` tab is no longer one.
+export const LOTTERY_TABS = ['draws', 'bindings', 'commands'] as const;
 export type LotteryTab = (typeof LOTTERY_TABS)[number];
 
 export interface LotteryDraft {
@@ -27,7 +29,10 @@ export interface LotteryDraft {
 }
 
 export function parseLotteryTab(raw: string | null): LotteryTab {
-  return (LOTTERY_TABS as readonly string[]).includes(raw ?? '') ? (raw as LotteryTab) : 'settings';
+  if (raw === 'bindings' || raw === 'commands') return raw;
+  // Legacy ?tab=settings bookmarks land on the default ledger; LotteryPage also
+  // redirects that exact URL to /settings?tab=lottery.
+  return 'draws';
 }
 
 export function lotterySettingsDraft(settings: LotterySettings): LotteryDraft {
@@ -63,7 +68,9 @@ export function buildLotterySettingsInput(draft: LotteryDraft): LotterySettingsI
     clearSub2apiAdminKey: draft.clearSub2apiAdminKey,
     smtpEnabled: draft.smtpEnabled,
     smtpHost: trimmed(draft.smtpHost),
-    smtpPort: Number(draft.smtpPort.trim()),
+    // InputNumber yields a number after user input while the saved draft is a string;
+    // normalize both without turning the amount into a float.
+    smtpPort: Number(String(draft.smtpPort ?? '').trim()),
     smtpUsername: trimmed(draft.smtpUsername),
     clearSmtpPassword: draft.clearSmtpPassword,
     smtpFrom: trimmed(draft.smtpFrom),

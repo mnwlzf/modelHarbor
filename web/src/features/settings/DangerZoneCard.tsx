@@ -1,28 +1,24 @@
 import { useState } from 'react';
-import { Alert, Button, Flex } from 'antd';
+import { Button } from 'antd';
 import { useTranslation } from 'react-i18next';
-import { SettingsCard } from './SettingsCard';
+import { SettingsSection } from './SettingsUi';
 
 // FR-UI-020 / FR-UX-017: the danger zone is isolated, collapsed by default and needs a
 // second, explicit expansion before anything inside it is reachable. M0 has no
 // clear-data, budget-reset or uninstall endpoint, so no destructive button is rendered.
-// FR-UX-019: the container follows the shared data-page card.
+// FR-UX-019: the container follows the shared data-page status vocabulary.
 export function DangerZoneCard() {
   const { t } = useTranslation(['settings', 'common']);
   const [expanded, setExpanded] = useState(false);
 
   return (
-    <SettingsCard
-      title={t('danger.title')}
-      description={
-        <>
-          {t('danger.description')}
-          <span className="mh-dp-secondary">{t('danger.isolatedHint')}</span>
-        </>
-      }
-    >
-      <Flex vertical gap="small">
-        <Flex>
+    <SettingsSection title={t('danger.title')} description={t('danger.description')}>
+      <div className="mh-st-danger-zone">
+        <div className="mh-st-danger-zone-copy">
+          <h3>{t('danger.unavailableTitle')}</h3>
+          <p>{expanded ? t('danger.unavailableDescription') : t('danger.isolatedHint')}</p>
+        </div>
+        <div className="mh-st-section-actions">
           <Button
             size="small"
             danger
@@ -33,16 +29,8 @@ export function DangerZoneCard() {
           >
             {expanded ? t('danger.collapse') : t('danger.expand')}
           </Button>
-        </Flex>
-        {expanded ? (
-          <Alert
-            type="error"
-            showIcon
-            message={t('danger.unavailableTitle')}
-            description={t('danger.unavailableDescription')}
-          />
-        ) : null}
-      </Flex>
-    </SettingsCard>
+        </div>
+      </div>
+    </SettingsSection>
   );
 }

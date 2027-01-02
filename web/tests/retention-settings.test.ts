@@ -28,7 +28,6 @@ test('retention setting has both locales with the same keys', () => {
     'requestLogRetentionDays',
     'help',
     'irreversible',
-    'save',
     'saveSuccess',
     'saveFailed',
   ]) {
@@ -47,8 +46,8 @@ test('frontend wires the retention settings API and the settings card', () => {
   assert.ok(endpoints.includes('/settings/retention'));
 
   const page = read('features/settings/SettingsPage.tsx');
-  assert.match(page, /import \{ RetentionSettingsCard \} from '\.\/RetentionSettingsCard';/);
-  assert.ok(page.includes('<RetentionSettingsCard />'));
+  assert.match(page, /import \{ RetentionSettingsPanel \} from '\.\/RetentionSettingsCard';/);
+  assert.ok(page.includes('<RetentionSettingsPanel />'));
 
   const card = read('features/settings/RetentionSettingsCard.tsx');
   assert.ok(card.includes('api.retentionSettings'));
@@ -56,4 +55,6 @@ test('frontend wires the retention settings API and the settings card', () => {
   assert.ok(card.includes('min={1}'));
   assert.ok(card.includes('max={3650}'));
   assert.ok(card.includes('requestLogRetentionDays'));
+  assert.ok(card.includes('SettingsSaveDock'));
+  assert.ok(card.includes("useSettingsDirtyReporter('retention'"));
 });

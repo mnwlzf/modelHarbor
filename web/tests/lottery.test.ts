@@ -64,10 +64,11 @@ test('lottery money and percent render with bounded decimals and unknown stays a
 });
 
 test('lottery tabs are URL-backed and failed draws alone are retryable', () => {
-  assert.deepEqual([...LOTTERY_TABS], ['settings', 'draws', 'bindings', 'commands']);
+  assert.deepEqual([...LOTTERY_TABS], ['draws', 'bindings', 'commands']);
   for (const tab of LOTTERY_TABS) assert.equal(parseLotteryTab(tab), tab);
-  assert.equal(parseLotteryTab('bad'), 'settings');
-  assert.equal(parseLotteryTab(null), 'settings');
+  assert.equal(parseLotteryTab('bad'), 'draws');
+  assert.equal(parseLotteryTab(null), 'draws');
+  assert.equal(parseLotteryTab('settings'), 'draws', 'legacy settings tab falls back while the page redirects');
   assert.equal(canRetryLotteryDraw({ status: 'failed' }), true);
   for (const status of ['pending', 'unknown', 'credited', 'no_prize'] as const) {
     assert.equal(canRetryLotteryDraw({ status }), false);
@@ -100,19 +101,34 @@ test('lottery routes and bilingual namespaces are registered', () => {
   }
 });
 
-test('lottery settings form calls every hook before loading/error early returns', () => {
+test('lottery settings panel calls every hook before loading/error early returns', () => {
   // Regression: Form.useWatch used to sit inside JSX after the loading return. The
   // first render had fewer hooks than the data-arrival render, so React crashed with
   // "Rendered more hooks than during the previous render" and blanked the page.
-  const page = readFileSync(join(srcRoot, 'features', 'lottery', 'LotteryPage.tsx'), 'utf8');
+  const page = readFileSync(join(srcRoot, 'features', 'lottery', 'LotterySettingsPanel.tsx'), 'utf8');
   const loadingReturn = page.indexOf('if (settingsQuery.isLoading)');
   const firstHook = page.indexOf('Form.useWatch(');
   assert.ok(loadingReturn > 0, 'loading branch should exist');
   assert.ok(firstHook > 0 && firstHook < loadingReturn, 'Form.useWatch must be before the loading return');
   assert.equal((page.match(/Form\.useWatch\(/g) ?? []).length, 2);
   assert.equal(page.includes('disabled={Form.useWatch'), false, 'do not call hooks inline inside JSX');
-  assert.match(page, /const clearSub2apiAdminKey = Form\.useWatch\('clearSub2apiAdminKey', form\)/);
-  assert.match(page, /const clearSmtpPassword = Form\.useWatch\('clearSmtpPassword', form\)/);
+  assert.match(page, /const clearSub2apiAdminKey = Form\.useWatch\('clearSub2apiAdminKey', form\) === true/);
+  assert.match(page, /const clearSmtpPassword = Form\.useWatch\('clearSmtpPassword', form\) === true/);
   assert.match(page, /disabled=\{clearSub2apiAdminKey\}/);
   assert.match(page, /disabled=\{clearSmtpPassword\}/);
+});
+
+test('lottery page keeps only operational ledgers and links activity settings to Global Settings', () => {
+  const page = readFileSync(join(srcRoot, 'features', 'lottery', 'LotteryPage.tsx'), 'utf8');
+  assert.equal(page.includes('LotterySettingsForm'), false, 'the activity form must not be duplicated on /lottery');
+  assert.equal(page.includes("key: 'settings'"), false, 'the four-tab settings page is retired');
+  assert.ok(page.includes("navigate('/settings?tab=lottery')"), 'the page links to the Global Settings lottery tab');
+  assert.ok(page.includes("rawTab === 'settings'"), 'old ?tab=settings bookmarks are redirected');
+  for (const tab of ['draws', 'bindings', 'commands']) {
+    assert.ok(page.includes(`key: '${tab}'`), `lottery page keeps the ${tab} tab`);
+  }
+  const panel = readFileSync(join(srcRoot, 'features', 'lottery', 'LotterySettingsPanel.tsx'), 'utf8');
+  assert.equal((panel.match(/id="lottery\./g) ?? []).length, 19, 'lottery settings keeps all 19 fields');
+  assert.ok(panel.includes('SettingsSaveDock scope="lottery"'));
+  assert.ok(panel.includes("useSettingsDirtyReporter('lottery', dirty)"));
 });

@@ -1,75 +1,129 @@
 {
   "page": {
-    "title": "Global settings",
-    "eyebrow": "Runtime control",
-    "description": "Manage gateway policy, log retention, background tasks, robot credentials and interface preferences in one place. Theme and language are stored only in this browser.",
-    "stats": {
-      "issues": "Open issues"
-    }
+    "title": "Global settings"
   },
   "tabs": {
-    "general": "General",
-    "probe": "Probe strategy",
-    "profit": "Project profit",
-    "robot": "Robot"
+    "entry": {
+      "label": "Entry & cache",
+      "kicker": "ENTRY & CACHE",
+      "description": "Controls how permissive capability caching is and applies to later planning after saving. The current API reads and writes only gatePolicy and capabilitySoftTtl."
+    },
+    "first": {
+      "label": "First-probe queue",
+      "kicker": "FIRST PROBE",
+      "description": "First probes use an independent queue, concurrency, lease and retry settings; they share the account budget, lending, account backoff and site gate with active probing."
+    },
+    "active": {
+      "label": "Active probing",
+      "kicker": "ACTIVE PROBE",
+      "description": "Cadence, concurrency, timeout, evidence lifetime and retry deferral for active probes. Traffic delay only defers failed retries and never delays due renewals."
+    },
+    "budget": {
+      "label": "Account budget",
+      "kicker": "ACCOUNT BUDGET",
+      "description": "Per-account base quota, first-probe reserve and same-site short-term lending; turning it off falls back to the legacy shared site rate."
+    },
+    "schedule": {
+      "label": "Scheduling",
+      "kicker": "SCHEDULING",
+      "description": "Staggered start times, early review, adaptive retry backoff and priority targets."
+    },
+    "media": {
+      "label": "Image & text",
+      "kicker": "IMAGE & TEXT",
+      "description": "Image probes are independent from text probes; text hotness is for display only and does not change due review."
+    },
+    "tasks": {
+      "label": "Workers & retention",
+      "kicker": "WORKERS & RETENTION",
+      "description": "Read-only status of the six background loops and the request log retention setting."
+    },
+    "profit": {
+      "label": "Profit source",
+      "kicker": "PROFIT SOURCE",
+      "description": "Configure the read-only downstream Sub2API PostgreSQL connection used for attributed revenue and the full group, user and receiving-account directory. Only the connection is saved here."
+    },
+    "robot": {
+      "label": "Robot",
+      "kicker": "QQ ROBOT & LLM",
+      "description": "Maintain QQ bot credentials, the callback display URL and LLM passive replies; targets, inbound events and delivery records remain on the QQ bot page."
+    },
+    "lottery": {
+      "label": "Daily lottery",
+      "kicker": "DAILY LOTTERY",
+      "description": "Configure daily lottery rules, the Sub2API admin API and SMTP email verification. Draws, email bindings and the command queue stay on the Daily Lottery page."
+    },
+    "system": {
+      "label": "Appearance & system",
+      "kicker": "APPEARANCE & SYSTEM",
+      "description": "Changes only the presentation in this browser, plus runtime information and dangerous operations; server policies are unchanged."
+    }
   },
-  "robot": {
-    "previewLabel": "Robot",
-    "cardTitle": "QQ bot credentials and callback",
-    "cardDescription": "Maintain AppID, AppSecret and the callback display URL here. Targets, inbound events and individual delivery records stay on the QQ bot page."
-  },
-  "runtime": {
-    "label": "Storage status",
-    "timezone": "Business time zone {{timeZone}}"
-  },
-  "index": {
-    "label": "Settings contents",
-    "gateway": "Gateway",
-    "gatewayHint": "Gate policy and capability cache",
-    "retention": "Log retention",
-    "retentionHint": "Only request details are pruned",
-    "scheduler": "Background tasks",
-    "schedulerHint": "Runtime state and next run",
-    "appearance": "Appearance",
-    "appearanceHint": "Light/dark mode and language",
-    "about": "About",
-    "aboutHint": "Runtime, version and capabilities",
-    "danger": "Danger zone",
-    "dangerHint": "Destructive actions, collapsed by default",
-    "browserOnly": "Appearance preferences live only in this browser",
-    "workerScope": "Background task enablement is controlled by server configuration"
-  },
-  "sections": {
-    "gateway": "Ingress policy",
-    "gatewayHint": "Controls how strict the capability cache is; a save applies to later planning.",
-    "retention": "Data retention",
-    "retentionHint": "Only request and attempt details are pruned; billing facts and distribution quotas stay intact.",
-    "scheduler": "Background tasks",
-    "schedulerHint": "Inspect whether background loops run, plus their latest run, error and next estimated run.",
-    "appearance": "Display and language",
-    "appearanceHint": "Only changes what this browser shows, not server data or the business time zone.",
-    "about": "Runtime information",
-    "aboutHint": "Version, database and capability state of this process; no build time or data directory is exposed.",
-    "danger": "Dangerous operations",
-    "dangerHint": "No fake destructive buttons are shown without an endpoint; the area starts collapsed and requires confirmation."
+  "layout": {
+    "search": "Search settings",
+    "searchAria": "Search all settings",
+    "searchTitle": "Search settings",
+    "searchPlaceholder": "Search settings, e.g. robot, logs, probe…",
+    "searchEmpty": "No matching settings",
+    "closeSearch": "Close search",
+    "searchShortcut": "Ctrl K",
+    "tablistAria": "Global settings sections",
+    "scrollPrev": "Scroll tabs left",
+    "scrollNext": "Scroll tabs right",
+    "fieldCountAria": "{{count}} fields",
+    "tabHint": "Top tab {{index}} · {{count}} fields",
+    "fieldHint": "{{tab}} · setting",
+    "sharedProbe": "Shared probe details",
+    "statusAria": "Runtime status summary",
+    "writable": "{{count}} writable",
+    "mixed": "{{writable}} writable · {{readable}} read-only",
+    "localPrefs": "{{count}} browser preferences · runtime read-only",
+    "saved": "Saved",
+    "dirty": "Unsaved changes",
+    "reset": "Reset changes",
+    "status": {
+      "database": "Database",
+      "gateway": "Gateway",
+      "workers": "Workers",
+      "robot": "QQ bot",
+      "lottery": "Daily lottery",
+      "issues": "Open issues",
+      "timezone": "Business timezone",
+      "available": "Available",
+      "unavailable": "Unavailable",
+      "enabled": "Enabled",
+      "disabled": "Disabled"
+    },
+    "badge": {
+      "independent": "Independent save",
+      "sharedProbe": "Shared probe draft",
+      "readOnly": "Read-only status",
+      "browser": "This browser"
+    },
+    "save": {
+      "gateway": "Save gateway settings",
+      "probe": "Save probe strategy",
+      "retention": "Save retention settings",
+      "profit": "Save connection",
+      "qqbot": "Save bot settings",
+      "lottery": "Save lottery settings"
+    },
+    "saveNote": {
+      "gateway": "Gateway settings save independently",
+      "probe": "Probe strategy saves as one draft",
+      "retention": "Retention saves independently",
+      "profit": "Database connection saves independently",
+      "qqbot": "Bot settings save independently",
+      "lottery": "Lottery settings save independently"
+    }
   },
   "probe": {
     "active": {
-      "title": "Follow-up active probe queue",
       "description": "Traffic delay only postpones retries of failed checks; due renewals are not postponed and real successful traffic still renews passed evidence as usual. Active cadence, concurrency and timeout are configured below; text and image evidence validity are configured separately; account budgets/lending, stagger and adaptive retry are also independent groups below. Saved values apply from the next round."
     },
-    "first": {
-      "title": "First-probe queue",
-      "description": "First probes use their own queue, concurrency, leases and retry parameters; in v2 they share the account budget, same-site lending, account backoff and site gate with active probing, and firstSiteRate* only applies as the legacy rule when account budgets are off; first probes also keep firstKeyDailyLimit and the first-probe reserve. Changes apply on the next read."
-    },
-    "imagePolicy": {
-      "title": "Image model probe policy",
-      "description": "Image models are configured independently from text: evidence defaults to 7 days and automatic probing can be disabled. Disabling stops outbound image probes without deleting evidence; manual targeted retests remain available. Automatic coverage keeps at most K healthy targets per site × model."
-    },
-    "textHot": {
-      "title": "Hot text models (display statistics only)",
-      "description": "When enabled, hot text targets are classified from real successful traffic: targets meeting the 24-hour and 7-day success thresholds with a fresh latest success are marked hot for display and observation only — they no longer skip due reviews. Leaving the state uses hysteresis. Passed evidence is still renewed by real successful traffic for its validity window and is reviewed when due. Off by default."
-    },
+    "first": {},
+    "imagePolicy": {},
+    "textHot": {},
     "fields": {
       "accountBudgetEnabled": {
         "label": "Enable account budgets (v2)",
@@ -264,8 +318,6 @@
       "days": "days"
     },
     "hourlyBelowMinute": "The hourly limit cannot be below the per-minute limit",
-    "save": "Save probe strategy",
-    "reset": "Reset to saved",
     "saveSuccess": "Probe strategy saved",
     "saveFailed": "Saving the probe strategy failed",
     "activeHourlyBelowMinute": "The hourly limit cannot be lower than the per-minute limit",
@@ -364,31 +416,48 @@
         }
       }
     },
-    "accountBudget": {
-      "title": "Account budgets & same-site lending",
-      "description": "Each enabled account owns a base budget; it first reserves for due renewals and first probes, then lends to peers on the same site (this round only). Turning the account budget off falls back to the legacy shared-site rules (only activeSiteRate*/firstSiteRate* apply); lending and account budgets are disabled."
-    },
-    "scheduling": {
-      "title": "Stagger, early review & adaptive retry",
-      "description": "Stagger spreads check start times stably across the validity window; upcoming overload can trigger an early review; failed retries back off adaptively and pause automatic retry after the longest wait."
-    },
+    "accountBudget": {},
+    "scheduling": {},
     "accountBudgetPerHourBelowMinute": "The per-account hourly base budget must be at least the per-minute base budget.",
     "siteCapHourBelowMinute": "The site hourly cap must be at least the site per-minute cap when both are above 0.",
     "priorityTargetsTooManyLines": "priorityTargets allows at most 100 lines (currently {{count}}).",
     "priorityTargetsLineTooLong": "priorityTargets line {{line}} exceeds 512 characters.",
-    "priorityTargetsBadFormat": "priorityTargets line {{line}} is invalid: use tokenId|model|protocol with a positive integer tokenId and non-empty model and protocol."
+    "priorityTargetsBadFormat": "priorityTargets line {{line}} is invalid: use tokenId|model|protocol with a positive integer tokenId and non-empty model and protocol.",
+    "sections": {
+      "firstRun": "Runtime and retries",
+      "firstRunDesc": "Queue switch, cadence, retry count and text first-probe evidence lifetime. Applied on the next read after saving.",
+      "legacyRate": "Legacy site rates · compatibility fallback",
+      "legacyRateDesc": "Only used for first probes while the account budget is off (accountBudget.enabled=false); ignored when the account budget is enabled.",
+      "activeRun": "Runtime parameters",
+      "activeRunDesc": "Queue switch and cadence of the active probing worker. Manual targeted retests are exempt from legacy site rates.",
+      "activeEvidence": "Evidence and failed retries",
+      "activeEvidenceDesc": "Text active-probe evidence lifetime, and deferral of failed retries after real successful traffic.",
+      "activeLegacy": "Legacy site rates · compatibility fallback",
+      "activeLegacyDesc": "Only used for active probing while the account budget is off; ignored when the account budget is enabled.",
+      "budgetBase": "Account base quota",
+      "budgetBaseDesc": "Each enabled account has its own probe budget. The hourly quota must be at least the per-minute quota.",
+      "budgetSiteCap": "Site protection cap",
+      "budgetSiteCapDesc": "v2 site-wide protection caps. When both are 0 they are derived automatically from the sum of enabled account base quotas.",
+      "budgetLending": "Lending and reserves",
+      "budgetLendingDesc": "First probes and renewals can borrow from other enabled accounts on the same site; each account also reserves quota for its own first-probe targets.",
+      "scheduleStagger": "Stagger and lookahead",
+      "scheduleStaggerDesc": "Spreads start times deterministically by (Key, model, call protocol); turning it off restores the legacy rule.",
+      "scheduleRetry": "Adaptive retry and priority targets",
+      "scheduleRetryDesc": "Failure backoff steps, pause and wake-up conditions, plus targets preferred when choosing renewals.",
+      "mediaImage": "Image probe policy",
+      "mediaImageDesc": "Image evidence defaults to 7 days and automatic probing can be turned off; turning it off stops requests without deleting evidence, and manual retests remain available. Automatic review keeps at most K healthy targets per site × model.",
+      "mediaText": "Hot text models · display only",
+      "mediaTextDesc": "Targets meeting the 24-hour and 7-day success thresholds with a recent success are marked hot; display only, due reviews are no longer skipped, with a 24-hour hysteresis for exit."
+    }
   },
   "gateway": {
-    "title": "Gateway settings",
-    "description": "Global gate policy and capability cache lifetime from GET /settings/gateway.",
-    "scopeNoteTitle": "Only two writable fields are available",
-    "scopeNote": "The M0 backend returns and writes only gatePolicy and capabilitySoftTtl. Retention values for probes, decisions and observability documented for later milestones, plus workersDisabled, are not returned by the current API, so this page does not show fabricated read-only values.",
+    "title": "Gateway policy",
+    "description": "Global ingress policy. Balanced and strict only change how permissive capability caching is; upstream configuration is unchanged.",
     "gatePolicy": "Gate policy",
     "gatePolicyBalanced": "Balanced (balanced)",
     "gatePolicyStrict": "Strict (strict)",
     "capabilitySoftTtl": "Capability cache lifetime",
     "capabilitySoftTtlHelp": "Integer seconds; the backend accepts 60–86400.",
-    "save": "Save gateway settings",
     "saveSuccess": "Gateway settings saved",
     "saveFailed": "Saving gateway settings failed"
   },
@@ -400,7 +469,6 @@
     "requestLogRetentionDays": "Request log retention (days)",
     "help": "Default 30 days; allowed 1–3650. Expired logs are pruned hourly in batches; a saved change applies from the next cleanup cycle.",
     "irreversible": "Shortening the period increases what is deleted and cannot be undone; lengthening it does not restore logs already deleted.",
-    "save": "Save retention settings",
     "saveSuccess": "Log retention settings saved",
     "saveFailed": "Saving log retention settings failed"
   },

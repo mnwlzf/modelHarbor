@@ -63,21 +63,21 @@ test('30-minute traffic delay copy says failed-retry-only and same Key + model +
 test('textHot copy is display/statistics only and never claims due reviews are skipped', () => {
   const zh = locale('zh-CN', 'settings');
   const en = locale('en-US', 'settings');
-  for (const text of [zh.probe.textHot.description, zh.probe.fields.textHotEnabled.help]) {
+  for (const text of [zh.probe.sections.mediaTextDesc, zh.probe.fields.textHotEnabled.help]) {
     assert.ok(text.includes('不再跳过到期复核'), 'zh hot-text copy must say due reviews are no longer skipped');
     assert.ok(text.includes('仅用于展示与观测') || text.includes('仅展示'), 'zh hot-text copy must say display-only');
     assert.equal(text.includes('跳过到期复验'), false);
     assert.equal(text.includes('暂缓定时复验'), false);
     assert.equal(text.includes('跳过到期复验'), false);
   }
-  assert.ok(zh.probe.textHot.title.includes('仅展示'));
-  for (const text of [en.probe.textHot.description, en.probe.fields.textHotEnabled.help]) {
+  assert.ok(zh.probe.sections.mediaText.includes('仅展示'));
+  for (const text of [en.probe.sections.mediaTextDesc, en.probe.fields.textHotEnabled.help]) {
     assert.ok(text.includes('display'), 'en hot-text copy must say display-only');
     assert.ok(text.includes('no longer skip due reviews') || text.includes('no longer skips due reviews') || text.includes('due reviews are no longer skipped'));
     assert.equal(text.includes('due revalidation is skipped'), false);
     assert.equal(text.includes('skip timed revalidation'), false);
   }
-  assert.ok(en.probe.textHot.title.includes('display'));
+  assert.ok(en.probe.sections.mediaText.toLowerCase().includes('display'));
 
   const simulation = source('features/settings/probe-simulation.ts');
   assert.equal(simulation.includes('isTextHotByDraft'), false, 'textHot must not block the what-if projection');

@@ -333,7 +333,7 @@
     "saveError": "Could not save profit rules; please retry"
   },
   "settings": {
-    "title": "Profit data source · database connection",
+    "connectionTitle": "Database connection",
     "description": "Configure the read-only downstream Sub2API PostgreSQL connection used for attributed revenue and the full group, user and receiving-account directory.",
     "loadError": "Could not load profit database settings",
     "configured": "Database connection saved",

@@ -717,7 +717,7 @@ try {
       '/runtime/log-probe',
       'runtime-log-probe',
       true,
-      ['采集作用域', '待回写队列'],
+      ['采集作用域', '正常待回写'],
       {
         waitApi: ['/api/v1/admin/billing/overview'],
         forbidApi: [
@@ -729,10 +729,10 @@ try {
     ],
     ['/settings', 'settings', true, [], {}],
     [
-      '/settings?tab=probe',
+      '/settings?tab=first',
       'settings-probe',
       true,
-      ['首次探测队列', '主动探测'],
+      ['首探队列', '主动探测'],
       { waitApi: ['/api/v1/admin/settings/probe'] },
     ],
     [
@@ -857,7 +857,7 @@ try {
   }
   runtimeChecks.push('probe-sidebar-model-log-direct');
   const zhProfitSettings = await openPage('zh-settings-profit', '/settings?tab=profit', {
-    mustContain: ['收益数据源与统计范围', '主机', '端口', '数据库名', '用户名', '密码', 'SSL 模式', '连接超时（秒）'],
+    mustContain: ['数据库连接', '主机', '端口', '数据库名', '用户名', '密码', 'SSL 模式', '连接超时（秒）'],
     waitApi: ['/api/v1/admin/profit/settings'],
     screenshot: 'zh-settings-profit.png',
   });
@@ -2681,7 +2681,7 @@ try {
       '/runtime/log-probe',
       'runtime-log-probe',
       true,
-      ['Collection scopes', 'Pending writebacks'],
+      ['Collection scopes', 'Normal pending writebacks'],
       {
         waitApi: ['/api/v1/admin/billing/overview'],
         forbidApi: [
@@ -2693,7 +2693,7 @@ try {
     ],
     ['/settings', 'settings', true, [], {}],
     [
-      '/settings?tab=probe',
+      '/settings?tab=first',
       'settings-probe',
       true,
       ['First-probe queue', 'Active probing'],
@@ -2825,7 +2825,7 @@ try {
   const enProfitSettings = await openPage('en-settings-profit', '/settings?tab=profit', {
     lang: 'en-US',
     mustContain: [
-      'Revenue source and scope', 'Host', 'Port', 'Database', 'Username', 'Password', 'SSL mode',
+      'Database connection', 'Host', 'Port', 'Database', 'Username', 'Password', 'SSL mode',
       'Connection timeout (seconds)',
     ],
     waitApi: ['/api/v1/admin/profit/settings'],

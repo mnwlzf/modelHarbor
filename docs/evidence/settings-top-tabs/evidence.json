@@ -1,0 +1,194 @@
+{
+  "generatedAt": "2027-01-02T17:58:57.352Z",
+  "base": "http://127.0.0.1:57324",
+  "checks": [
+    {
+      "ok": true,
+      "message": "real login stores the admin token"
+    },
+    {
+      "ok": true,
+      "message": "eleven top tabs are rendered"
+    },
+    {
+      "ok": true,
+      "message": "tabs follow the designed order"
+    },
+    {
+      "ok": true,
+      "message": "tab counts sum to 86 fields"
+    },
+    {
+      "ok": true,
+      "message": "the page title is 全局设置"
+    },
+    {
+      "ok": true,
+      "message": "seven runtime status chips are present"
+    },
+    {
+      "ok": true,
+      "message": "status chips cover database, lottery and open issues"
+    },
+    {
+      "ok": true,
+      "message": "the search trigger is labelled 搜索设置"
+    },
+    {
+      "ok": true,
+      "message": "no left index or secondary navigation remains"
+    },
+    {
+      "ok": true,
+      "message": "the page header has no explanatory description"
+    },
+    {
+      "ok": true,
+      "message": "entry renders 2 visible fields"
+    },
+    {
+      "ok": true,
+      "message": "first renders 12 visible fields"
+    },
+    {
+      "ok": true,
+      "message": "active renders 8 visible fields"
+    },
+    {
+      "ok": true,
+      "message": "budget renders 8 visible fields"
+    },
+    {
+      "ok": true,
+      "message": "schedule renders 7 visible fields"
+    },
+    {
+      "ok": true,
+      "message": "media renders 10 visible fields"
+    },
+    {
+      "ok": true,
+      "message": "tasks renders 1 visible fields"
+    },
+    {
+      "ok": true,
+      "message": "profit renders 7 visible fields"
+    },
+    {
+      "ok": true,
+      "message": "robot renders 10 visible fields"
+    },
+    {
+      "ok": true,
+      "message": "lottery renders 19 visible fields"
+    },
+    {
+      "ok": true,
+      "message": "system renders 2 visible fields"
+    },
+    {
+      "ok": true,
+      "message": "86 searchable field anchors exist in the mounted panels"
+    },
+    {
+      "ok": true,
+      "message": "the probe panel exposes the 共享探测详情 action"
+    },
+    {
+      "ok": true,
+      "message": "editing the gateway does not dirty probe tabs"
+    },
+    {
+      "ok": true,
+      "message": "entry draft survives switching to a probe tab"
+    },
+    {
+      "ok": true,
+      "message": "shared probe draft survives switching probe tabs"
+    },
+    {
+      "ok": true,
+      "message": "entry keeps its own dirty state while probe is dirty"
+    },
+    {
+      "ok": true,
+      "message": "gateway reset restores the saved value without touching probe"
+    },
+    {
+      "ok": true,
+      "message": "resetting gateway leaves the shared probe draft dirty"
+    },
+    {
+      "ok": true,
+      "message": "probe reset restores the saved 45-field draft"
+    },
+    {
+      "ok": true,
+      "message": "the field search result is grouped under its top tab"
+    },
+    {
+      "ok": true,
+      "message": "search updates the canonical URL"
+    },
+    {
+      "ok": true,
+      "message": "budget deep link renders its 8 fields"
+    },
+    {
+      "ok": true,
+      "message": "the hash is removed after canonicalization"
+    },
+    {
+      "ok": true,
+      "message": "/lottery no longer mounts the settings form"
+    },
+    {
+      "ok": true,
+      "message": "the lottery page keeps exactly three operational tabs"
+    },
+    {
+      "ok": true,
+      "message": "the lottery page exposes the 活动设置 link"
+    },
+    {
+      "ok": true,
+      "message": "all eleven tabs fit at 1600px without arrows"
+    },
+    {
+      "ok": true,
+      "message": "the 1600px settings page has no page-level horizontal overflow"
+    },
+    {
+      "ok": true,
+      "message": "the tab rail scrolls with arrows at 1280px"
+    },
+    {
+      "ok": true,
+      "message": "the 1280px settings page has no page-level horizontal overflow"
+    },
+    {
+      "ok": true,
+      "message": "no API failures ()"
+    },
+    {
+      "ok": true,
+      "message": "no external requests ()"
+    },
+    {
+      "ok": true,
+      "message": "no console errors ()"
+    }
+  ],
+  "apiFailures": [],
+  "externalRequests": [],
+  "consoleErrors": [],
+  "screenshots": [
+    "01-entry-1440-light.png",
+    "02-lottery-1440-light.png",
+    "03-entry-1600-light.png",
+    "04-entry-1280-light.png",
+    "05-robot-1440-dark.png",
+    "06-probe-drawer-1440-light.png",
+    "07-search-palette-1440-light.png"
+  ]
+}
