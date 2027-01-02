@@ -33,9 +33,25 @@ type Store struct {
 	path                   string
 	vault                  *secure.Vault
 	billingFirstReadJitter time.Duration // set at startup before workers start
+	// businessLocation 是业务时区（NFR-COMPAT-001）：只用于生成面向人的通知文本，
+	// 存储仍为 UTC。启动时由 app.Build 注入；未注入时回落 UTC。
+	businessLocation *time.Location
 	// budgetMu 串行化 FR-POOL-050/051 的"读计数→算自留→选来源→插入 reserved 行"。
 	// SQLite 单写连接本身串行写，但读-算-写跨多条语句仍需进程内互斥才能避免超发。
 	budgetMu sync.Mutex
+}
+
+// SetBusinessLocation 注入业务时区（NFR-COMPAT-001）：余额通知里的快照时间按业务时区展示。
+// 必须在 worker 启动前调用；nil 视为 UTC。
+func (s *Store) SetBusinessLocation(loc *time.Location) {
+	s.businessLocation = loc
+}
+
+func (s *Store) businessLoc() *time.Location {
+	if s.businessLocation == nil {
+		return time.UTC
+	}
+	return s.businessLocation
 }
 
 // SetBillingFirstReadJitter configures the startup fallback before work begins.

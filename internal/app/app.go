@@ -99,6 +99,8 @@ func Build(cfg config.Config, version string, logger *slog.Logger) (*App, error)
 	}
 	// M4：会话 Refresh Token 托管、快照导入与凭证轮换需要在持久层内加解密（FR-UP-021）。
 	store.SetVault(vault)
+	// NFR-COMPAT-001：通知消息里的快照时间按业务时区展示（存储仍为 UTC）。
+	store.SetBusinessLocation(cfg.Location)
 	clock := bizclock.New(cfg.Location)
 	core := httpapi.NewCore(cfg, store, vault, clock, logger, adminToken, version)
 

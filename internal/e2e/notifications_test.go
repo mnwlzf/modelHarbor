@@ -165,9 +165,11 @@ func TestBalanceNotificationEndToEnd(t *testing.T) {
 		t.Fatalf("notifications=%s err=%v", raw, err)
 	}
 	delivery := listOut.Notifications[0]
+	wantSnapshot := now.In(application.Clock.Location).Format("2006/01/02 15:04:05 (UTC-07:00)")
 	if delivery.Status != domain.NotificationDeliverySent || delivery.MessageID != "msg-e2e" ||
 		delivery.Kind != domain.NotificationNoticeLow || delivery.Cycle != 0 ||
-		!strings.Contains(delivery.Content, "$9.500000") || !strings.Contains(delivery.Content, "gpt-notify") ||
+		!strings.Contains(delivery.Content, "$9.500000") || strings.Contains(delivery.Content, "gpt-notify") ||
+		!strings.Contains(delivery.Content, wantSnapshot) || !strings.Contains(delivery.Content, "(UTC+08:00)") ||
 		strings.Contains(delivery.Content, "notify-access") || strings.Contains(delivery.Content, "sk-notify-e2e") {
 		t.Fatalf("delivery=%+v", delivery)
 	}

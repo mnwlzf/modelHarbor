@@ -77,7 +77,8 @@
 - [plan-m4.md](plan-m4.md)：M4 Wave C（管理快照同步 + 会话托管与续期 + 上游 Key 有限写回 + 计费核验 + 管理代次隔离 + 快照驱动的倍率/状态准入）范围、契约、任务所有权、验收与差距（不是需求；冲突时以分册为准）。
 - [plan-b.md](plan-b.md)：方案 B 价格核查落地记录（FR-BILL-043/FR-UI-033）：后端下游倒挂接口与真实数据回归、前端四页签生产页面、验证证据与已知偏差（不是需求；冲突时以分册为准）。
 - [plan-routing-cockpit.md](plan-routing-cockpit.md)：`/routing` 路由塔台 + 池谱改版落地记录（FR-UI-034、DEC-038，原 DEC-034 重编号）：只读快照端点与口径、前端文件地图、塔台/池谱功能落点、保留的 `RouteDrawer` 管理入口、合并 origin/main 后的验证证据与已知差距（不是需求；冲突时以分册为准）。
-- [decisions/README.md](decisions/README.md)：DEC-001~060 决策记录（完整索引见该文件；最新为 [每日消费抽奖与 QQ 邮箱验证绑定](decisions/DEC-060-每日消费抽奖与QQ邮箱验证绑定.md)，此前为 [QQ 机器人发送统一接入 Markdown](decisions/DEC-059-QQ机器人发送统一接入Markdown.md)、[QQ 机器人被动 AI 回复与大模型接入](decisions/DEC-058-QQ机器人被动AI回复与大模型接入.md) 等）。
+- [decisions/README.md](decisions/README.md)：DEC-001~061 决策记录（完整索引见该文件；最新为 [余额通知消息不展示模型并按业务时区展示快照时间](decisions/DEC-061-余额通知消息不展示模型并按业务时区展示快照时间.md)，此前为 [每日消费抽奖与 QQ 邮箱验证绑定](decisions/DEC-060-每日消费抽奖与QQ邮箱验证绑定.md)、[QQ 机器人发送统一接入 Markdown](decisions/DEC-059-QQ机器人发送统一接入Markdown.md) 等）。
+- [DEC-061 余额通知消息不展示模型并按业务时区展示快照时间](decisions/DEC-061-余额通知消息不展示模型并按业务时区展示快照时间.md)（FR-NTF-002/006 修订、NFR-COMPAT-001）：余额告警低余额/恢复/重复提醒不再展示匹配模型（模型仅保留为规则范围与管理面事件数据）；消息里的快照时间不再直接拼接存储的 UTC 字符串，改按启动配置的业务时区渲染 `YYYY/MM/DD HH:mm:ss (UTC±HH:MM)`（默认 UTC+8），存储/事实/API 仍为 UTC；`Store.SetBusinessLocation` 由 `app.Build` 注入；历史已生成通知不回写。同步 MH-SPEC-08 2.33、11 2.31、README 2.05。
 - [DEC-047 倒挂自动禁用保护](decisions/DEC-047-倒挂自动禁用保护.md)（FR-DK-038、FR-RT-049、FR-BILL-049、FR-UI-041）：后台每分钟复用倒挂页行级口径自动判定，命中即按（下游 Key、上游 Key、实际路由模型）写入策略内 `inversionBlocks` 禁用 30min；到期无条件恢复放行并进入 observing，禁用期内不提前续禁；之后只认恢复后新流量产生的已对账报价（请求开始时间严格晚于恢复/放行水位），新证据仍倒挂才重新禁用 30min，已恢复/无新证据/未知继续放行；手动禁用/解除各 30min，解除窗口内不自动重禁，窗口结束按放行期间新证据判断；规划硬过滤 `inversion_blocked`（全冷却不提升）、可见性/预览同口径、尝试前重读命中不出站换候选、已发出不追回；倒挂页保留 pair 并标「已禁用该上游 Key」；分发 Key 编辑/详情页管理展示，`PUT` 不得清空服务端记录。
 
 ### 2.1 推荐阅读路径
@@ -276,3 +277,4 @@ NFR-<域>-<三位序号>     非功能需求（Non-Functional Requirement）
 
 | 2.03 | 2027-01-02 | 新增 [DEC-059](decisions/DEC-059-QQ机器人发送统一接入Markdown.md)：QQ 机器人所有发送统一改为官方自定义 Markdown（`msg_type=2`、`markdown.content`）；手动发送、渠道测试、余额不足/恢复通知及重复提醒、被动 AI 回复与固定提示共用，被动回复保留 `msg_id`/`msg_seq`，通知动态标签转义，未知不重放语义不变。同步 MH-SPEC-08 2.31、09 1.21、10 1.68、11 2.29。 | 实现同步 |
 | 2.04 | 2027-01-02 | 新增 [DEC-060](decisions/DEC-060-每日消费抽奖与QQ邮箱验证绑定.md) 与 FR-LOTTERY-001~008：按前一完整业务日钱包消费（Sub2API `usage/stats`，`billing_type=0`）精确计算随机奖励并向下截到美分，固定幂等键经管理员接口以 `balance_type=reward`、`source=bot_lottery` 入账奖励余额；邮箱绑定 6 位验证码 5 分钟/60 秒冷却/每小时 5 次/最多错 5 次，SMTP 与 Sub2API Admin Key 只写并用既有 Vault 加密（无新环境变量）；QQ 受控命令异步队列、未知不重放；新增 `/lottery` 四页签管理台。同步 MH-SPEC-08 2.32、09 1.22、10 1.69、11 2.30。 | 实现同步 |
+| 2.05 | 2027-01-02 | 新增 [DEC-061](decisions/DEC-061-余额通知消息不展示模型并按业务时区展示快照时间.md)：余额告警通知不再展示匹配模型，快照时间由原始 UTC 改为按业务时区渲染（默认 `Asia/Shanghai` → `UTC+08:00`），存储仍为 UTC；`Store.SetBusinessLocation` 注入业务时区，历史通知不回写。同步 MH-SPEC-08 2.33、11 2.31。 | 实现同步 |

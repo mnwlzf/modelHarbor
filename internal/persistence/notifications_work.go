@@ -285,7 +285,7 @@ func notificationTargetPolicy(kind, repeatMode string, interval int) (bool, stri
 }
 
 func (s *Store) scheduleNotificationTx(ctx context.Context, tx *sql.Tx, rule domain.NotificationRule, issue notificationIssueRow, account notificationAccount, recipient notificationRecipientState, binding notificationBindingState, kind, repeatMode string, interval int, now time.Time, policyEnabled bool) error {
-	content := buildNotificationContent(rule, issue, account, kind)
+	content := buildNotificationContent(rule, issue, account, kind, s.businessLoc())
 	at := notificationTime(now)
 	// Initial notification: one stable cycle 0 for this rule/binding/issue/kind.
 	var existingID int64
