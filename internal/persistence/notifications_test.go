@@ -111,12 +111,15 @@ func TestNotificationLowOnceAndIndependentRepeatAnchors(t *testing.T) {
 		if d.Cycle != 0 || d.Status != domain.NotificationDeliveryPending || d.Kind != domain.NotificationNoticeLow {
 			t.Fatalf("unexpected initial notification: %+v", d)
 		}
-		if !strings.Contains(d.Content, "$10.000000") || !strings.Contains(d.Content, "gpt-x") || strings.Contains(d.Content, "other-model") {
-			t.Fatalf("content should carry fact and scoped models only: %s", d.Content)
+		if !strings.Contains(d.Content, "$10.000000") || strings.Contains(d.Content, "gpt-x") || strings.Contains(d.Content, "other-model") {
+			t.Fatalf("content should carry the account balance fact and no model names: %s", d.Content)
 		}
 		if !strings.Contains(d.Content, "**[ModelHarbor] 上游账号余额不足**") ||
 			!strings.Contains(d.Content, "- 告警阈值：$20.000000") {
 			t.Fatalf("notification should be a structured QQ Markdown message: %s", d.Content)
+		}
+		if strings.Contains(d.Content, "- 模型：") || strings.Contains(d.Content, "全部模型") {
+			t.Fatalf("notification must not show a model line: %s", d.Content)
 		}
 	}
 	// A succeeds at 01:00; B explicitly fails at 01:00.
@@ -190,14 +193,68 @@ func TestNotificationMarkdownEscapesDynamicLabels(t *testing.T) {
 		LastSnapshotAt: "2027-01-01T01:00:00Z",
 	}
 	account := notificationAccount{id: 7, siteName: "prod_site", name: "ops_[a]"}
-	content := buildNotificationContent(rule, issue, account, domain.NotificationNoticeLow)
-	for _, want := range []string{`prod\_site`, `ops\_\[a\]`, `gpt\_x`, `model\*star`, `$20.000000`} {
+	content := buildNotificationContent(rule, issue, account, domain.NotificationNoticeLow, time.UTC)
+	for _, want := range []string{`prod\_site`, `ops\_\[a\]`, `$20.000000`} {
 		if !strings.Contains(content, want) {
 			t.Fatalf("escaped Markdown missing %q in %s", want, content)
 		}
 	}
-	if strings.Contains(content, "prod_site") || strings.Contains(content, "model*star") {
+	if strings.Contains(content, "prod_site") {
 		t.Fatalf("dynamic labels must not remain raw Markdown: %s", content)
+	}
+	for _, model := range issue.ModelNames {
+		if strings.Contains(content, model) || strings.Contains(content, strings.ReplaceAll(model, "_", `\_`)) || strings.Contains(content, strings.ReplaceAll(model, "*", `\*`)) {
+			t.Fatalf("model scope must not leak into the message (%q): %s", model, content)
+		}
+	}
+}
+
+func TestNotificationSnapshotTimeUsesBusinessZone(t *testing.T) {
+	balance := "10.000000"
+	rule := domain.NotificationRule{NotificationRuleInput: domain.NotificationRuleInput{
+		NotificationRuleConfig: domain.NotificationRuleConfig{ThresholdUSD: "20.000000", RecoveryThresholdUSD: "25.000000"},
+	}}
+	issue := notificationIssueRow{
+		ModelNames: []string{"gpt-x"}, LastBalanceUSD: &balance,
+		LastSnapshotAt: "2027-01-01T01:00:00Z",
+	}
+	account := notificationAccount{id: 7, siteName: "prod", name: "ops"}
+	loc, err := time.LoadLocation("Asia/Shanghai")
+	if err != nil {
+		t.Fatal(err)
+	}
+	content := buildNotificationContent(rule, issue, account, domain.NotificationNoticeLow, loc)
+	if !strings.Contains(content, "2027/01/01 09:00:00 (UTC+08:00)") {
+		t.Fatalf("snapshot time must render in the business zone: %s", content)
+	}
+	if strings.Contains(content, "2027-01-01T01:00:00Z") {
+		t.Fatalf("raw UTC snapshot time must not be shown: %s", content)
+	}
+	fallback := buildNotificationContent(rule, issue, account, domain.NotificationNoticeLow, time.UTC)
+	if !strings.Contains(fallback, "2027/01/01 01:00:00 (UTC+00:00)") {
+		t.Fatalf("UTC business zone must still be honoured: %s", fallback)
+	}
+}
+
+func TestNotificationSnapshotTimeUsesStoreBusinessLocation(t *testing.T) {
+	n := newNotificationFixture(t)
+	loc, err := time.LoadLocation("Asia/Shanghai")
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.f.store.SetBusinessLocation(loc)
+	balance := 10.0
+	n.snapshot(&balance, n.f.now, 61)
+	if _, err := n.f.store.CreateNotificationRule(n.f.ctx, notificationRule(n, []int64{n.recipient.ID}, 3600, false), n.f.now); err != nil {
+		t.Fatal(err)
+	}
+	list := mustListNotifications(t, n)
+	if len(list) != 1 {
+		t.Fatalf("notifications=%d want 1", len(list))
+	}
+	if !strings.Contains(list[0].Content, "2026/12/15 18:00:00 (UTC+08:00)") ||
+		strings.Contains(list[0].Content, "2026-12-15T10:00:00Z") {
+		t.Fatalf("stored snapshot time must render in the injected business zone: %s", list[0].Content)
 	}
 }
 

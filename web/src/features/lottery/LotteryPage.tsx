@@ -72,6 +72,10 @@ function LotterySettingsForm() {
     refetchOnWindowFocus: false,
   });
   const settings = settingsQuery.data;
+  // Hooks must run on every render before the loading/error early returns below;
+  // otherwise the data-arrival render has two more hooks than the first one.
+  const clearSub2apiAdminKey = Form.useWatch('clearSub2apiAdminKey', form);
+  const clearSmtpPassword = Form.useWatch('clearSmtpPassword', form);
 
   useEffect(() => {
     if (settings) form.setFieldsValue(lotterySettingsDraft(settings));
@@ -154,7 +158,7 @@ function LotterySettingsForm() {
           <Form.Item name="sub2apiAdminKey" label={t('settings.sub2apiAdminKey')} extra={t('settings.secretHelp')}>
             <Input.Password
               autoComplete="new-password"
-              disabled={Form.useWatch('clearSub2apiAdminKey', form)}
+              disabled={clearSub2apiAdminKey}
               placeholder={settings.hasSub2apiAdminKey ? t('settings.savedSecret') : t('settings.newSecret')}
             />
           </Form.Item>
@@ -201,7 +205,7 @@ function LotterySettingsForm() {
           <Form.Item name="smtpPassword" label={t('settings.smtpPassword')} extra={t('settings.secretHelp')}>
             <Input.Password
               autoComplete="new-password"
-              disabled={Form.useWatch('clearSmtpPassword', form)}
+              disabled={clearSmtpPassword}
               placeholder={settings.hasSmtpPassword ? t('settings.savedSecret') : t('settings.newSecret')}
             />
           </Form.Item>

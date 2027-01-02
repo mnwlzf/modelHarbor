@@ -626,20 +626,14 @@ func issueByOnboardingTx(ctx context.Context, tx *sql.Tx, onboardingID int64) (n
 }
 
 // buildNotificationContent snapshots a QQ Markdown message when the notification is created.
-// Dynamic labels are escaped so a site/account/model name cannot change the Markdown structure;
+// Dynamic labels are escaped so a site/account name cannot change the Markdown structure;
 // if the rich layout would exceed the transport bound, fall back to one plain (still Markdown) line.
-func buildNotificationContent(rule domain.NotificationRule, issue notificationIssueRow, account notificationAccount, kind string) string {
-	escapedModels := make([]string, 0, len(issue.ModelNames))
-	for _, name := range issue.ModelNames {
-		escapedModels = append(escapedModels, domain.EscapeMarkdownText(name))
-	}
-	models := strings.Join(escapedModels, "、")
-	if models == "" {
-		models = "全部模型"
-	}
+// DEC-061：余额是账号级事实，消息不展示匹配模型；快照时间按业务时区展示（存储仍为 UTC）。
+func buildNotificationContent(rule domain.NotificationRule, issue notificationIssueRow, account notificationAccount, kind string, loc *time.Location) string {
 	site := domain.EscapeMarkdownText(account.siteName)
 	accountName := domain.EscapeMarkdownText(account.name)
 	accountRef := "（#" + strconv.FormatInt(account.id, 10) + "）"
+	snapshotAt := notificationDisplayTime(issue.LastSnapshotAt, loc)
 	balance := "—"
 	if issue.LastBalanceUSD != nil && *issue.LastBalanceUSD != "" {
 		balance = *issue.LastBalanceUSD
@@ -659,21 +653,34 @@ func buildNotificationContent(rule domain.NotificationRule, issue notificationIs
 	rich := title + "\n\n" +
 		"- 站点：" + site + "\n" +
 		"- 账号：" + accountName + accountRef + "\n" +
-		"- 模型：" + models + "\n" +
 		"- 当前余额：$" + balance + "\n" +
 		"- " + thresholdLabel + "：$" + threshold + "\n" +
-		"- 快照时间：" + issue.LastSnapshotAt + "\n\n" + tail
+		"- 快照时间：" + snapshotAt + "\n\n" + tail
 	if utf8.RuneCountInString(rich) <= domain.NotificationMaxTextRunes {
 		return rich
 	}
 	// Compact fallback still contains the same facts and remains valid Markdown text.
 	base := "[ModelHarbor] 上游账号余额" + statusWord +
-		"：" + site + " / " + accountName + accountRef + "；模型：" + models + "；当前余额 $" + balance +
-		"；" + thresholdLabel + " $" + threshold + "；快照时间 " + issue.LastSnapshotAt + "。" + tail
+		"：" + site + " / " + accountName + accountRef + "；当前余额 $" + balance +
+		"；" + thresholdLabel + " $" + threshold + "；快照时间 " + snapshotAt + "。" + tail
 	if utf8.RuneCountInString(base) <= domain.NotificationMaxTextRunes {
 		return base
 	}
 	// Keep the bounded transport contract. Do not truncate a half rune or invent facts.
 	runes := []rune(base)
 	return string(runes[:domain.NotificationMaxTextRunes-1]) + "…"
+}
+
+// notificationDisplayTime renders the stored UTC snapshot time in the business timezone
+// (NFR-COMPAT-001). Unparseable or empty values are shown as stored instead of inventing a time.
+func notificationDisplayTime(raw string, loc *time.Location) string {
+	raw = strings.TrimSpace(raw)
+	t, ok := parseNotificationTime(raw)
+	if !ok {
+		return raw
+	}
+	if loc == nil {
+		loc = time.UTC
+	}
+	return t.In(loc).Format("2006/01/02 15:04:05 (UTC-07:00)")
 }
