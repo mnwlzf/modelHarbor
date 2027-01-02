@@ -41,6 +41,10 @@
   分页扫描（预算、检查点、退避、暂停/恢复、页大小）并按精确 ID 匹配；金额/价格/缓存三类报表
   （`/consumption`、`/pricing`、`/cache`、`/billing-sync` 等 11 个管理端点）全部只读本地库；
   未知保持 `null`、金额十进制精确求和；
+- 账单采集默认按账号 × 业务日合并模型，只用普通用户 usage 接口，单页 ≤100。新请求先查头部，积压按最老待办时间深扫；多账号分时，每账号每滑动 60 秒最多读 30 次。遇分页数量不一致先短重试，再仅对合法行接受近似页。待回写和未回写探测清零即停止深扫；当前日与日终宽限内的前一日每隔约 10 分钟可做一次低频安全探测。管理台显示「全部模型」，修复入参仍为 `model="*"`。详见 [DEC-061](docs/decisions/DEC-061-账单账号日任务与待回写驱动.md)。
+  - `MODELHARBOR_BILLING_DAY_TASKS` 默认 `true`。设为 `false` 后重启可切回旧模型任务；旧表保留，不自动把新任务迁回旧表。
+  - `MODELHARBOR_BILLING_DAY_CLOSING_GRACE_MINUTES` 控制日终宽限（默认 30，1–120 分钟），`MODELHARBOR_BILLING_STALE_IN_PROGRESS_MINUTES` 控制过期在途回收（默认 60，1–1440 分钟），`MODELHARBOR_BILLING_TASK_RETENTION_DAYS` 控制已完成任务保留期（默认 7，1–365 天）。非法配置拒绝启动；仍有待办的任务不清理。见 [配置表](docs/09-非功能需求.md)。
+  - `billing.backlog_snapshot` 记录积压和读入量，`billing.backlog_alert` 标识持续积压、容量不足或过期在途残留；`billing.seed_gap_repaired` 表示已回拨播种游标，不代表账单已匹配。
 - 管理台：内嵌 React 19 + TypeScript + Vite；登录/应用壳/业务时区、10 个功能页
   （概览、上游、路由、Key、请求、探测、设置，以及 `/cost` `/pricing` `/cache` 三页）、
   8 套主题、zh-CN/en-US/pseudo、URL 筛选、全局搜索与旧地址跳转；`web/embed.go` 单二进制内嵌；
@@ -76,6 +80,7 @@ ent 迁移（GAP-28）、11 维能力矩阵（GAP-04）、账号级并发/RPM �
 跨协议转换不承载服务端工具/结构化输出、转换链证据仅 `basic` 等边界见 GAP-39~45；
 管理面剩余边界（Key 改分组/IP/滚动窗口、New API 管理同步、自动核验成本、快照 usage 不并入本地账等）见 GAP-46~55。
 QQ 机器人其余业务规则（联系人绑定、抽奖/发奖、群管理动作、聊天页面/命令/工具调用/流式对话）尚未实现；通用通知与余额不足提醒（DEC-056）和被动 AI 回复（DEC-058）已落地。
+账单账号日任务（DEC-061）保留旧表以便回滚；真实上游全模型深页压测与生产迁移演练仍需现场验证。持续过载时不承诺 5 分钟时效，上游已清理的日志无法从旧缓存恢复。
 
 > **数据访问层现状**：M0 持久层是 SQLite + `schema_migrations` + 手写 SQL，暂时偏离
 > [DEC-002](docs/decisions/DEC-002-数据访问层选型.md) 的 ent + 迁移工具方案；

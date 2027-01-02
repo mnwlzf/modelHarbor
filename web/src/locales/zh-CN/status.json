@@ -5,6 +5,11 @@
     "blocked": "受阻",
     "disabled": "停用"
   },
+  "billingTask": {
+    "roundReset": "本轮已重置",
+    "deepScan": "已转深扫",
+    "paging": "翻页中"
+  },
   "sessionStatus": {
     "ready": "就绪",
     "refresh_due": "待续期",

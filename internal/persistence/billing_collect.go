@@ -81,6 +81,11 @@ var (
 	billingLocation       = defaultBillingLocation()
 	billingFirstReadDelay = defaultBillingFirstReadDelay
 	billingSeedLimit      = billingMaxSeedPerRound
+	// billingDayTasks 是 v5 账号日任务调度开关（Worker 通过配置切换；默认关闭以兼容旧库/旧测试）。
+	billingDayTasks = false
+	// billingTaskRetentionDays / billingStaleInProgress 是任务生命周期默认值（FR-BILL-003）。
+	billingTaskRetentionDays = 7
+	billingStaleInProgress   = time.Hour
 )
 
 // defaultBillingLocation 取业务时区（NFR-COMPAT-001）：默认 MODELHARBOR_BUSINESS_ZONE，
@@ -144,6 +149,41 @@ func currentBillingSeedLimit() int {
 	billingConfigMu.RLock()
 	defer billingConfigMu.RUnlock()
 	return billingSeedLimit
+}
+
+// SetBillingDayTasksEnabled 切换 v5 账号日任务（billing_day_tasks）调度。
+// 关闭时保持旧模型级任务路径（billing_tasks），便于升级回滚与既有测试。
+func SetBillingDayTasksEnabled(enabled bool) {
+	billingConfigMu.Lock()
+	billingDayTasks = enabled
+	billingConfigMu.Unlock()
+}
+
+// BillingDayTasksEnabled 返回当前是否启用账号日任务调度。
+func BillingDayTasksEnabled() bool {
+	billingConfigMu.RLock()
+	defer billingConfigMu.RUnlock()
+	return billingDayTasks
+}
+
+// SetBillingLifecycle 设置账号日任务保留期与在途僵尸回收阈值（由 billing.Worker 注入）。
+func SetBillingLifecycle(retentionDays int, staleInProgress time.Duration) {
+	if retentionDays <= 0 {
+		retentionDays = 7
+	}
+	if staleInProgress <= 0 {
+		staleInProgress = time.Hour
+	}
+	billingConfigMu.Lock()
+	billingTaskRetentionDays = retentionDays
+	billingStaleInProgress = staleInProgress
+	billingConfigMu.Unlock()
+}
+
+func currentBillingLifecycle() (int, time.Duration) {
+	billingConfigMu.RLock()
+	defer billingConfigMu.RUnlock()
+	return billingTaskRetentionDays, billingStaleInProgress
 }
 
 // billingTime 把时间格式化为账单表使用的固定宽度 UTC 字符串。
@@ -246,6 +286,39 @@ func (s *Store) SeedBillingPending(ctx context.Context, now time.Time) error {
 	if err != nil {
 		return err
 	}
+	// FR-BILL-001 / DEC-061：游标自愈。若历史竞态/崩溃留下“id 不大于游标但尚未播种”的
+	// 合格尝试，先回拨到最早缺口前一位再继续；本条件与候选查询同口径，不会把运行中或
+	// 未真正发往上游的尝试当成缺口。最多每 5 分钟巡检一次（见 billingSeedGapCheckDue），
+	// 发现缺口即回拨并在同一次播种中补上。
+	if cursor > 0 && s.billingSeedGapCheckDue(ctx, now) {
+		var gapID int64
+		if err := s.db.QueryRowContext(ctx, `
+			SELECT COALESCE(MIN(a.id), 0)
+			FROM proxy_attempts a
+			JOIN proxy_requests r ON r.id = a.request_id
+			LEFT JOIN billing_pending p ON p.request_id = a.request_id AND p.sequence = a.sequence
+			LEFT JOIN account_tokens t ON t.id = a.token_id
+			LEFT JOIN accounts ac ON ac.id = COALESCE(t.account_id, CAST(json_extract(a.data, '$.accountId') AS INTEGER))
+			LEFT JOIN sites s ON s.id = COALESCE(ac.site_id, CAST(json_extract(a.data, '$.siteId') AS INTEGER))
+			WHERE p.request_id IS NULL AND a.id <= ?
+			  AND r.status <> 'running' AND a.status <> 'running'
+			  AND s.platform = 'sub2api'
+			  AND COALESCE(CAST(json_extract(a.data, '$.upstreamSent') AS INTEGER), 0) = 1
+			  AND (ac.id IS NULL OR COALESCE(CAST(json_extract(a.data, '$.managementEpoch') AS INTEGER), 0) = ac.management_epoch)`,
+			cursor).Scan(&gapID); err != nil {
+			return wrap("inspect billing seed gap", err)
+		}
+		if gapID > 0 && gapID-1 < cursor {
+			cursor = gapID - 1
+			if err := s.markBillingSeedGapRepaired(ctx, gapID); err != nil {
+				return err
+			}
+		}
+		// 5 分钟一次的巡检节奏：记录本次检查时间，避免每 tick 对历史 attempt 做反连接。
+		if err := s.markBillingSeedGapChecked(ctx, now); err != nil {
+			return err
+		}
+	}
 	// 游标不能越过仍在 running 的尝试/请求，否则当时不能播种、完成后却再也
 	// 扫不到。没有活动请求时只检查新增 attempt，避免每轮从历史起点全表反连接。
 	var activeFloor int64
@@ -263,6 +336,16 @@ func (s *Store) SeedBillingPending(ctx context.Context, now time.Time) error {
 		cursorCeiling = activeFloor - 1
 	}
 	limit := currentBillingSeedLimit()
+	// FR-BILL-001 / DEC-061：以候选查询前的 attempt 最大 ID 作为快照水位。少于一页时
+	// 只推进到该水位；提交后不再重新 SELECT MAX(id)，因此候选查询之后插入的新 attempt
+	// 不会被跳过（旧实现回写时重新取 MAX(id) 会跳过并发插入）。
+	var snapshotHigh int64
+	if err := s.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(id), 0) FROM proxy_attempts`).Scan(&snapshotHigh); err != nil {
+		return wrap("read billing seed snapshot high", err)
+	}
+	if cursorCeiling > 0 && snapshotHigh > cursorCeiling {
+		snapshotHigh = cursorCeiling
+	}
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT a.id, a.request_id, a.sequence, a.token_id, a.status, a.data, r.started_at,
 		       COALESCE(t.account_id, 0), COALESCE(ac.site_id, 0),
@@ -318,12 +401,10 @@ func (s *Store) SeedBillingPending(ctx context.Context, now time.Time) error {
 	}
 	rows.Close()
 	if len(pending) == 0 {
-		var scannedTo int64
-		if err := s.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(id), 0) FROM proxy_attempts`).Scan(&scannedTo); err != nil {
-			return wrap("read billing seed max attempt", err)
-		}
-		if cursorCeiling > 0 && scannedTo > cursorCeiling {
-			scannedTo = cursorCeiling
+		scannedTo := snapshotHigh
+		if scannedTo < cursor {
+			// 旧游标大于当前快照（例如数据清理后）：不倒退，避免反复重扫历史。
+			scannedTo = cursor
 		}
 		if err := s.setBillingSeedCursor(ctx, scannedTo); err != nil {
 			return err
@@ -446,6 +527,10 @@ func (s *Store) SeedBillingPending(ctx context.Context, now time.Time) error {
 			return wrap("encode billing pending", err)
 		}
 		day := billingDay(started)
+		finishedDay := day
+		if row.data.FinishedAt != nil && !row.data.FinishedAt.IsZero() {
+			finishedDay = billingDay(*row.data.FinishedAt)
+		}
 		// 播种时写入账号当前管理代次（账号已删时保留尝试自带的代次）。
 		accountEpoch := row.data.ManagementEpoch
 		if st.alive {
@@ -453,11 +538,11 @@ func (s *Store) SeedBillingPending(ctx context.Context, now time.Time) error {
 		}
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO billing_pending(request_id, sequence, key_id, account_id, site_id, token_id, origin,
-				upstream_id, model, day, queued_at, started_at, status, billing, account_epoch)
-			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+				upstream_id, model, day, finished_day, queued_at, started_at, status, billing, account_epoch)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 			ON CONFLICT(request_id, sequence) DO NOTHING`,
 			row.requestID, row.sequence, row.keyID, row.accountID, row.siteID, row.tokenID,
-			originOf(row.siteBaseURL), billingID, model, day, queuedAt, billingTime(started),
+			originOf(row.siteBaseURL), billingID, model, day, finishedDay, queuedAt, billingTime(started),
 			status, string(rawBilling), accountEpoch); err != nil {
 			return wrap("insert billing pending", err)
 		}
@@ -465,12 +550,22 @@ func (s *Store) SeedBillingPending(ctx context.Context, now time.Time) error {
 		if status != domain.BillingStatusPending {
 			continue
 		}
-		// 任务按 (账号, 上游原始拼写, 业务日) 建/续；跨两个业务日的尝试各建一条（FR-BILL-001）。
-		if err := ensureBillingTaskTx(ctx, tx, row.accountID, taskModel, day, firstReadAt(), activeUntil); err != nil {
-			return err
-		}
-		if row.data.FinishedAt != nil && !row.data.FinishedAt.IsZero() {
-			if finishedDay := billingDay(*row.data.FinishedAt); finishedDay != day {
+		if BillingDayTasksEnabled() {
+			// FR-BILL-003 / DEC-061：账号日任务按开始日 + 结束日关联，扫描时不带 model。
+			if err := ensureBillingDayTaskTx(ctx, tx, row.accountID, day, firstReadAt(), activeUntil); err != nil {
+				return err
+			}
+			if finishedDay != day {
+				if err := ensureBillingDayTaskTx(ctx, tx, row.accountID, finishedDay, firstReadAt(), activeUntil); err != nil {
+					return err
+				}
+			}
+		} else {
+			// 兼容/回滚路径：任务按 (账号, 上游原始拼写, 业务日) 建/续；跨日各建一条。
+			if err := ensureBillingTaskTx(ctx, tx, row.accountID, taskModel, day, firstReadAt(), activeUntil); err != nil {
+				return err
+			}
+			if finishedDay != day {
 				if err := ensureBillingTaskTx(ctx, tx, row.accountID, taskModel, finishedDay, firstReadAt(), activeUntil); err != nil {
 					return err
 				}
@@ -480,20 +575,18 @@ func (s *Store) SeedBillingPending(ctx context.Context, now time.Time) error {
 	if err := tx.Commit(); err != nil {
 		return wrap("commit billing seed", err)
 	}
-	var scannedTo int64
+	scannedTo := snapshotHigh
 	if len(pending) < limit {
-		if err := s.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(id), 0) FROM proxy_attempts`).Scan(&scannedTo); err != nil {
-			return wrap("read billing seed max attempt", err)
+		if scannedTo < cursor {
+			scannedTo = cursor
 		}
 	} else {
+		scannedTo = 0
 		for _, row := range pending {
 			if row.attemptID > scannedTo {
 				scannedTo = row.attemptID
 			}
 		}
-	}
-	if cursorCeiling > 0 && scannedTo > cursorCeiling {
-		scannedTo = cursorCeiling
 	}
 	return s.setBillingSeedCursor(ctx, scannedTo)
 }
@@ -523,6 +616,51 @@ func (s *Store) setBillingSeedCursor(ctx context.Context, to int64) error {
 		WHERE CAST(gateway_settings.value AS INTEGER) <> CAST(excluded.value AS INTEGER)`,
 		strconv.FormatInt(to, 10))
 	return wrap("advance billing seed cursor", err)
+}
+
+// billingSeedGapCheckDue 判断漏播种巡检是否到期（FR-BILL-001 / DEC-061）。
+// 巡检节奏固定 5 分钟；缺少设置/非法值视为到期。
+func (s *Store) billingSeedGapCheckDue(ctx context.Context, now time.Time) bool {
+	var raw string
+	err := s.db.QueryRowContext(ctx, `SELECT value FROM gateway_settings WHERE name='billing.seed_gap_checked_at'`).Scan(&raw)
+	if err != nil {
+		return true
+	}
+	at := parseBillingTime(raw)
+	return at.IsZero() || !now.Before(at.Add(5*time.Minute))
+}
+
+func (s *Store) markBillingSeedGapChecked(ctx context.Context, now time.Time) error {
+	_, err := s.db.ExecContext(ctx, `
+		INSERT INTO gateway_settings(name, value) VALUES('billing.seed_gap_checked_at', ?)
+		ON CONFLICT(name) DO UPDATE SET value=excluded.value`,
+		billingTime(now))
+	return wrap("record billing seed gap check", err)
+}
+
+func (s *Store) markBillingSeedGapRepaired(ctx context.Context, gapID int64) error {
+	_, err := s.db.ExecContext(ctx, `
+		INSERT INTO gateway_settings(name, value) VALUES('billing.seed_gap_last_repaired_id', ?)
+		ON CONFLICT(name) DO UPDATE SET value=excluded.value`,
+		strconv.FormatInt(gapID, 10))
+	return wrap("record billing seed gap repair", err)
+}
+
+// BillingSeedGapLastRepaired 返回最近一次漏播种自愈发现的最小缺口 attempt id（0 表示无）。
+func (s *Store) BillingSeedGapLastRepaired(ctx context.Context) (int64, error) {
+	var raw string
+	err := s.db.QueryRowContext(ctx, `SELECT value FROM gateway_settings WHERE name='billing.seed_gap_last_repaired_id'`).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, wrap("read billing seed gap repair", err)
+	}
+	var id int64
+	if _, err := fmt.Sscan(raw, &id); err != nil || id < 0 {
+		return 0, nil
+	}
+	return id, nil
 }
 
 // ensureBillingTaskTx 建/续一个对账任务：model 是网关实际发往上游的原始拼写（区分大小写），
@@ -572,6 +710,9 @@ func ensureBillingTaskTx(ctx context.Context, tx *sql.Tx, accountID int64, model
 // BillingTask 是一个 (账号, 模型, 业务日) 扫描任务及其游标（docs/plan-m2.md §2）。
 type BillingTask struct {
 	AccountID int64
+	// AccountDay 为 true 表示 v5 账号级任务（billing_day_tasks，Model 为空，一次扫描当天
+	// 全部模型）；false 表示旧模型级任务（billing_tasks，兼容/回滚路径）。
+	AccountDay bool
 	// AccountEpoch 是任务建立时账号的管理代次（FR-UP-012）：写入前必须与当前代次一致，
 	// 否则返回 ErrManagementChanged（旧身份的迟到扫描不得写入新代次账目）。
 	AccountEpoch int64
@@ -773,6 +914,19 @@ func billingAccountScope(accountID int64) string {
 // 成功时把 origin/account 两个门的 next_at 设为 now + pageGap + jitter（相邻分页最小间隔）。
 func (s *Store) ReserveBillingRead(ctx context.Context, t BillingTask, now time.Time,
 	pageGap, jitter time.Duration, accountBudget, originBudget int) (bool, error) {
+	return s.reserveBillingRead(ctx, t, now, pageGap, jitter, accountBudget, originBudget, false)
+}
+
+// ReserveBillingHeadRead 为账号级头部探测扣一次读取预算（DEC-061）：仍检查暂停/冷却与
+// 账号/同源小时预算并写入 billing_reads，但忽略“相邻分页最小间隔”门，使 page 1..H
+// 可在同一 tick 内连续读取；每次读取都真实计数，深扫仍受普通门与预算约束。
+func (s *Store) ReserveBillingHeadRead(ctx context.Context, t BillingTask, now time.Time,
+	pageGap, jitter time.Duration, accountBudget, originBudget int) (bool, error) {
+	return s.reserveBillingRead(ctx, t, now, pageGap, jitter, accountBudget, originBudget, true)
+}
+
+func (s *Store) reserveBillingRead(ctx context.Context, t BillingTask, now time.Time,
+	pageGap, jitter time.Duration, accountBudget, originBudget int, ignorePageGate bool) (bool, error) {
 
 	if pageGap < 0 {
 		pageGap = 0
@@ -813,12 +967,24 @@ func (s *Store) ReserveBillingRead(ctx context.Context, t BillingTask, now time.
 		}
 		next := parseBillingTime(nextAt)
 		cool := parseBillingTime(cooldown)
-		if paused != 0 || next.After(now) || cool.After(now) {
+		if paused != 0 || cool.After(now) || (!ignorePageGate && next.After(now)) {
 			// 门在生效：不联网、不扣预算、不记错误（billing.page_waiting）。
 			return false, wrap("commit billing gate check", tx.Commit())
 		}
 	}
 
+	// FR-BILL-003：连续头部页和短重试可以豁免页间隔，但不能打满上游 Heavy 60/min。
+	// 同一账号的所有读取共用滑动窗口，重启后仍以实际审计行为准。
+	if t.AccountDay {
+		var recent int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM billing_reads WHERE account_id=? AND at > ?`,
+			t.AccountID, billingTime(now.Add(-time.Minute))).Scan(&recent); err != nil {
+			return false, wrap("count minute billing reads", err)
+		}
+		if recent >= 30 {
+			return false, wrap("commit billing minute wait", tx.Commit())
+		}
+	}
 	hourAgo := billingTime(now.Add(-time.Hour))
 	var accountReads, originReads int
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM billing_reads WHERE account_id=? AND at > ?`, t.AccountID, hourAgo).Scan(&accountReads); err != nil {
@@ -912,6 +1078,14 @@ func pushBillingGateTx(ctx context.Context, tx *sql.Tx, scope string, push time.
 }
 
 func pushBillingTaskNextAtTx(ctx context.Context, tx *sql.Tx, t BillingTask, nextAt string) error {
+	if t.AccountDay {
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE billing_day_tasks SET next_at=MAX(next_at, ?)
+			WHERE account_id=? AND day=?`, nextAt, t.AccountID, t.Day); err != nil {
+			return wrap("push billing day task", err)
+		}
+		return nil
+	}
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE billing_tasks SET next_at=MAX(next_at, ?)
 		WHERE account_id=? AND model=? AND day=?`, nextAt, t.AccountID, t.Model, t.Day); err != nil {
@@ -975,11 +1149,20 @@ func (s *Store) BillingReadFailed(ctx context.Context, t BillingTask, now time.T
 		scope, billingTime(cooldown), paused, code); err != nil {
 		return wrap("upsert billing failure gate", err)
 	}
-	if _, err := tx.ExecContext(ctx, `
-		UPDATE billing_tasks SET next_at=?, last_at=?, last_error=?
-		WHERE account_id=? AND model=? AND day=?`,
-		billingTime(cooldown), billingTime(now), code, t.AccountID, t.Model, t.Day); err != nil {
-		return wrap("mark billing task failed", err)
+	if t.AccountDay {
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE billing_day_tasks SET next_at=?, last_at=?, last_error=?
+			WHERE account_id=? AND day=?`,
+			billingTime(cooldown), billingTime(now), code, t.AccountID, t.Day); err != nil {
+			return wrap("mark billing day task failed", err)
+		}
+	} else {
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE billing_tasks SET next_at=?, last_at=?, last_error=?
+			WHERE account_id=? AND model=? AND day=?`,
+			billingTime(cooldown), billingTime(now), code, t.AccountID, t.Model, t.Day); err != nil {
+			return wrap("mark billing task failed", err)
+		}
 	}
 	return wrap("commit billing read failure", tx.Commit())
 }
@@ -1049,6 +1232,9 @@ func billingScheduleJitter(max time.Duration) time.Duration {
 // BillingPageInput 携带扫描节奏；页间进展通过 billing_tasks 的持久化 tail 判定。
 type BillingPageInput struct {
 	Timing BillingTiming
+	// Approximate 表示本次页来自宽松分页：上游 COUNT 与列表不是同一快照。仅账号日任务
+	// 允许；此时不按 total 校验/截断，行级校验仍严格，满页继续向更旧页读取（DEC-061）。
+	Approximate bool
 }
 
 // BillingMatch 是一条业务尝试的对账成功记录（事务提交后由 worker 记
@@ -1116,8 +1302,11 @@ func (s *Store) ApplyBillingPage(ctx context.Context, t BillingTask, records []d
 
 	out := BillingPageOutcome{}
 	// 分页几何（FR-BILL-004）：与上游适配层同一套规则，持久层再做一次防御校验。
-	if t.Page < 1 || t.PageSize < 1 || t.PageSize > 100 || total < 0 || len(records) > t.PageSize ||
-		len(records) != min(t.PageSize, max(0, total-(t.Page-1)*t.PageSize)) {
+	approx := t.AccountDay && in.Approximate
+	if t.Page < 1 || t.PageSize < 1 || t.PageSize > 100 || total < 0 || len(records) > t.PageSize {
+		return out, fmt.Errorf("%w: page geometry", ErrBillingInvalidPage)
+	}
+	if !approx && len(records) != min(t.PageSize, max(0, total-(t.Page-1)*t.PageSize)) {
 		return out, fmt.Errorf("%w: page geometry", ErrBillingInvalidPage)
 	}
 	timing := in.Timing.normalized()
@@ -1138,7 +1327,14 @@ func (s *Store) ApplyBillingPage(ctx context.Context, t BillingTask, records []d
 		if err != nil || at.Year() < 2000 || at.Year() > 2200 {
 			return out, fmt.Errorf("%w: invalid usage created_at", ErrBillingInvalidPage)
 		}
-		if !strings.EqualFold(strings.TrimSpace(rec.Model), t.Model) {
+		if t.AccountDay {
+			// FR-BILL-002 / DEC-061：账号级页可含多模型；模型非空、长度合理并归一化为小写。
+			model := strings.ToLower(strings.TrimSpace(rec.Model))
+			if model == "" || len([]rune(model)) > 200 {
+				return out, fmt.Errorf("%w: invalid usage model", ErrBillingInvalidPage)
+			}
+			rec.Model = model
+		} else if !strings.EqualFold(strings.TrimSpace(rec.Model), t.Model) {
 			return out, fmt.Errorf("%w: usage model mismatch", ErrBillingInvalidPage)
 		}
 		if billingDay(at) != t.Day {
@@ -1214,6 +1410,17 @@ func (s *Store) ApplyBillingPage(ctx context.Context, t BillingTask, records []d
 	if err != nil {
 		return out, err
 	}
+	// FR-BILL-003 / DEC-061：账号日任务在本次提交后若已无任何 pending/未回写探测，
+	// 立即把仍在途的轮次暂停回第 1 页基线（保留 checkpoint/scan_count），不等到 janitor。
+	var window billingDayWindow
+	paused := false
+	if t.AccountDay {
+		window, err = billingDayWindowTx(ctx, tx, t.AccountID, t.Day, now)
+		if err != nil {
+			return out, err
+		}
+		paused = window.pending == 0 && window.probes == 0
+	}
 	// 游标推进（FR-BILL-005）。先把本轮状态归结为几个互斥事实，再按优先级决定转换：
 	//   - progressed：本页出现比本轮持久化 tail 更旧的行，页面确实向旧方向推进；
 	//   - end：按本次返回的 total，本页已经是最后一页（越过末尾的空页也属于 end）；
@@ -1237,10 +1444,19 @@ func (s *Store) ApplyBillingPage(ctx context.Context, t BillingTask, records []d
 	noProgressReads := 0
 	checkpointMissingReads := t.CheckpointMissingReads
 	nextAt := now.Add(timing.PageInterval + timing.Jitter)
-	approximate := t.Approximate
+	approximate := t.Approximate || approx
 	lastError := ""
+	// 头部窗口耗尽标记跨深扫页保留，避免深扫每提交一页就重新触发无效头部探测；
+	// 本轮扫描完成（complete）后清除，下一轮再按需要重试头部。
+	if t.AccountDay && t.LastError == domain.BillingErrorHeadWindowExhausted {
+		lastError = domain.BillingErrorHeadWindowExhausted
+	}
 	end := t.Page*t.PageSize >= total
-	drift := t.Page > 1 && total < t.Total && !hit && !t.Lookback
+	if t.AccountDay && approximate {
+		// total 在并发分页/近似页下不可信：只有不满一页才视为到达末尾。
+		end = len(items) < t.PageSize
+	}
+	drift := t.Page > 1 && total < t.Total && !hit && !t.Lookback && !(t.AccountDay && approximate)
 	stalled := t.Page > 1 && !progressed && len(items) > 0
 	if stalled {
 		approximate = true
@@ -1248,13 +1464,27 @@ func (s *Store) ApplyBillingPage(ctx context.Context, t BillingTask, records []d
 	lookbackDone := t.Lookback && (progressed || end)
 	hitAtEnd := hit && progressed && !t.Lookback && end
 	complete := lookbackDone || hitAtEnd || (end && t.CheckpointID == 0 && !drift)
+	if t.AccountDay {
+		// FR-BILL-005 / DEC-061：旧检查点可能比晚播种的目标更新，命中也不能截断
+		// 目标窗口。休眠超一小时可把过旧检查点快进至实读首行，但不虚构 hit 或完成。
+		if t.Page == 1 && head.ID != 0 && !t.LastAt.IsZero() && now.Sub(t.LastAt) > time.Hour &&
+			checkpointID != 0 && !checkpointTime.IsZero() && checkpointTime.Before(window.lower) &&
+			(BillingPosition{At: checkpointTime, ID: checkpointID}).before(head) {
+			checkpointTime, checkpointID = head.At, head.ID
+		}
+		// 严格越过下界才能收轮，同时间更小 ID 可能还在下一页。仍未匹配的待办
+		// 原样保留，下一轮重新从最新页读取；未知下界只认末页。整页重叠不算越界。
+		lookback, checkpointMissingReads = false, 0
+		crossed := !approx && progressed && tail.At.Before(window.lower)
+		complete = !drift && (end || crossed)
+	}
 
 	switch {
-	case t.Lookback && !progressed && !end:
+	case !t.AccountDay && t.Lookback && !progressed && !end:
 		// lookback 页整页被新数据顶回（本页没有更旧行，但后面还有页）：保持 lookback
 		// 继续向更旧页翻，不重开本轮、不丢失已命中的旧边界。
 		page, nextTotal = t.Page+1, total
-	case hit && progressed && !t.Lookback && !end:
+	case !t.AccountDay && hit && progressed && !t.Lookback && !end:
 		// 命中旧检查点且命中页不是末页：仍先保留游标，安排一页更旧位置作为 lookback。
 		page, nextTotal = t.Page+1, total
 		lookback = true
@@ -1273,6 +1503,7 @@ func (s *Store) ApplyBillingPage(ctx context.Context, t BillingTask, records []d
 		tail = BillingPosition{}
 		lookback = false
 		checkpointMissingReads = 0
+		lastError = ""
 		nextAt = now.Add(timing.RoundInterval + timing.Jitter)
 	case drift:
 		// 总数变少且未命中：重开本轮并标 approximate（FR-BILL-005）。
@@ -1310,16 +1541,37 @@ func (s *Store) ApplyBillingPage(ctx context.Context, t BillingTask, records []d
 		nextAt = now.Add(timing.RoundGap + timing.Jitter)
 	default:
 	}
+	if paused {
+		nextAt = time.Time{}
+		if page > 1 || head.ID != 0 {
+			page, nextTotal = 1, -1
+			head, tail = BillingPosition{}, BillingPosition{}
+			lookback, noProgressReads, checkpointMissingReads = false, 0, 0
+		}
+	}
 
-	res, err := tx.ExecContext(ctx, `
-		UPDATE billing_tasks SET page=?, page_size=?, total=?, head_time=?, head_id=?, tail_time=?, tail_id=?, lookback=?,
-			no_progress_reads=?, checkpoint_missing_reads=?, scan_count=?, next_at=?, last_at=?, last_error=?, checkpoint_time=?, checkpoint_id=?,
-			checkpoint_hit=?, approximate=?, cursor_version=cursor_version+1
-		WHERE account_id=? AND model=? AND day=? AND page=? AND page_size=? AND cursor_version=?`,
-		page, t.PageSize, nextTotal, billingTime(head.At), head.ID, billingTime(tail.At), tail.ID, boolInt(lookback),
-		noProgressReads, checkpointMissingReads, scans, billingTime(nextAt), billingTime(now), lastError, billingTime(checkpointTime), checkpointID,
-		boolInt(hit), boolInt(approximate),
-		t.AccountID, t.Model, t.Day, t.Page, t.PageSize, t.CursorVersion)
+	var res sql.Result
+	if t.AccountDay {
+		res, err = tx.ExecContext(ctx, `
+			UPDATE billing_day_tasks SET page=?, page_size=?, total=?, head_time=?, head_id=?, tail_time=?, tail_id=?, lookback=?,
+				no_progress_reads=?, checkpoint_missing_reads=?, scan_count=?, next_at=?, last_at=?, last_error=?, checkpoint_time=?, checkpoint_id=?,
+				checkpoint_hit=?, approximate=?, cursor_version=cursor_version+1
+			WHERE account_id=? AND day=? AND page=? AND page_size=? AND cursor_version=?`,
+			page, t.PageSize, nextTotal, billingTime(head.At), head.ID, billingTime(tail.At), tail.ID, boolInt(lookback),
+			noProgressReads, checkpointMissingReads, scans, billingTime(nextAt), billingTime(now), lastError, billingTime(checkpointTime), checkpointID,
+			boolInt(hit), boolInt(approximate),
+			t.AccountID, t.Day, t.Page, t.PageSize, t.CursorVersion)
+	} else {
+		res, err = tx.ExecContext(ctx, `
+			UPDATE billing_tasks SET page=?, page_size=?, total=?, head_time=?, head_id=?, tail_time=?, tail_id=?, lookback=?,
+				no_progress_reads=?, checkpoint_missing_reads=?, scan_count=?, next_at=?, last_at=?, last_error=?, checkpoint_time=?, checkpoint_id=?,
+				checkpoint_hit=?, approximate=?, cursor_version=cursor_version+1
+			WHERE account_id=? AND model=? AND day=? AND page=? AND page_size=? AND cursor_version=?`,
+			page, t.PageSize, nextTotal, billingTime(head.At), head.ID, billingTime(tail.At), tail.ID, boolInt(lookback),
+			noProgressReads, checkpointMissingReads, scans, billingTime(nextAt), billingTime(now), lastError, billingTime(checkpointTime), checkpointID,
+			boolInt(hit), boolInt(approximate),
+			t.AccountID, t.Model, t.Day, t.Page, t.PageSize, t.CursorVersion)
+	}
 	if err != nil {
 		return out, wrap("update billing task cursor", err)
 	}
@@ -1634,20 +1886,43 @@ func (s *Store) MatchCachedBilling(ctx context.Context, now time.Time) (BillingM
 	return out, nil
 }
 
+// BillingCleanupReport 是一次 CleanupBilling 的生命周期处理计数（worker 日志/验收用）。
+type BillingCleanupReport struct {
+	StaleInProgressReset int
+	TasksDeleted         int
+}
+
 // CleanupBilling 清理过期账本、缓存上限外行与 48 小时前的读取审计（FR-BILL-003/007）。
 func (s *Store) CleanupBilling(ctx context.Context, now time.Time) error {
+	_, err := s.CleanupBillingReport(ctx, now)
+	return err
+}
+
+// CleanupBillingReport 与 CleanupBilling 相同，并返回账号日任务被重置/删除的数量。
+func (s *Store) CleanupBillingReport(ctx context.Context, now time.Time) (BillingCleanupReport, error) {
+	report := BillingCleanupReport{}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return wrap("begin billing cleanup", err)
+		return report, wrap("begin billing cleanup", err)
 	}
 	defer tx.Rollback()
 	if err := pruneBillingLedgerTx(ctx, tx, now); err != nil {
-		return err
+		return report, err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM billing_reads WHERE at < ?`, billingTime(now.Add(-billingReadsTTL))); err != nil {
-		return wrap("prune billing reads", err)
+		return report, wrap("prune billing reads", err)
 	}
-	return wrap("commit billing cleanup", tx.Commit())
+	// FR-BILL-003 / DEC-061：账号日任务生命周期（僵尸回收 + 保留期清理）。
+	var counts billingCleanupCounts
+	if err := cleanupBillingDayTasksTx(ctx, tx, now, &counts); err != nil {
+		return report, err
+	}
+	if err := tx.Commit(); err != nil {
+		return report, wrap("commit billing cleanup", err)
+	}
+	report.StaleInProgressReset = counts.StaleReset
+	report.TasksDeleted = counts.Deleted
+	return report, nil
 }
 
 // pruneBillingLedgerTx 清理账本缓存（FR-BILL-003 §7 / FR-BILL-006）：
@@ -1760,6 +2035,13 @@ func (s *Store) SetBillingOptions(ctx context.Context, accountID int64, pageSize
 			cursor_version=cursor_version+1
 		WHERE account_id=? AND page_size<>?`, pageSize, accountID, pageSize); err != nil {
 		return wrap("reset billing tasks for page size", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE billing_day_tasks SET page=1, total=-1, head_time='', head_id=0, tail_time='', tail_id=0, lookback=0,
+			no_progress_reads=0, checkpoint_missing_reads=0, checkpoint_time='', checkpoint_id=0, checkpoint_hit=0, page_size=?,
+			cursor_version=cursor_version+1
+		WHERE account_id=? AND page_size<>?`, pageSize, accountID, pageSize); err != nil {
+		return wrap("reset billing day tasks for page size", err)
 	}
 	return wrap("commit billing options", tx.Commit())
 }

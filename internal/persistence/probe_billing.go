@@ -149,9 +149,16 @@ func (s *Store) AddProbeBillingEvent(ctx context.Context, ev ProbeBillingEvent) 
 				if scheduleErr != nil {
 					return 0, scheduleErr
 				}
-				if err := ensureBillingTaskTx(ctx, tx, ev.AccountID, model, day,
-					at.Add(s.billingFirstReadWait(schedule)), at.Add(billingCacheTTL)); err != nil {
-					return 0, err
+				if BillingDayTasksEnabled() {
+					if err := ensureBillingDayTaskTx(ctx, tx, ev.AccountID, day,
+						at.Add(s.billingFirstReadWait(schedule)), at.Add(billingCacheTTL)); err != nil {
+						return 0, err
+					}
+				} else {
+					if err := ensureBillingTaskTx(ctx, tx, ev.AccountID, model, day,
+						at.Add(s.billingFirstReadWait(schedule)), at.Add(billingCacheTTL)); err != nil {
+						return 0, err
+					}
 				}
 			case err == nil, errors.Is(err, sql.ErrNoRows):
 				// 非 sub2api 或账号已删：只记事件，不建任务。

@@ -491,7 +491,12 @@ func (s *Store) reportFreshness(ctx context.Context, now time.Time, loc *time.Lo
 	v.LastMatchedAt = reportTimePtr(lastMatched.String, loc)
 
 	var lastHeartbeat sql.NullString
-	if err := s.db.QueryRowContext(ctx, `SELECT MAX(last_at) FROM billing_tasks WHERE last_at <> ''`).Scan(&lastHeartbeat); err != nil {
+	if err := s.db.QueryRowContext(ctx, `
+		SELECT MAX(last_at) FROM (
+			SELECT last_at FROM billing_tasks WHERE last_at <> ''
+			UNION ALL
+			SELECT last_at FROM billing_day_tasks WHERE last_at <> ''
+		)`).Scan(&lastHeartbeat); err != nil {
 		return v, wrap("read last heartbeat", err)
 	}
 	v.LastHeartbeatAt = reportTimePtr(lastHeartbeat.String, loc)
@@ -567,6 +572,9 @@ func (s *Store) reportFreshness(ctx context.Context, now time.Time, loc *time.Lo
 // reportNextQueryAt 返回最近一次计划中的上游查询时间：
 // 任务有未到期的 next_at，且处于活动窗口 / 有扫描头 / 仍有待补账行（FR-BILL-018）。
 func (s *Store) reportNextQueryAt(ctx context.Context, now time.Time, loc *time.Location) (*time.Time, error) {
+	if BillingDayTasksEnabled() {
+		return s.reportNextDayQueryAt(ctx, now, loc)
+	}
 	type taskKey struct {
 		accountID  int64
 		model, day string
@@ -630,6 +638,40 @@ func (s *Store) reportNextQueryAt(ctx context.Context, now time.Time, loc *time.
 	}
 	local := best.In(loc)
 	return &local, nil
+}
+
+// reportNextDayQueryAt 返回 v5 账号日任务的最近计划查询时间（FR-BILL-018/003）：
+// 该账号日仍有 pending 或未回写探测、next_at 在未来时，取最早者。只读，不改变调度。
+func (s *Store) reportNextDayQueryAt(ctx context.Context, now time.Time, loc *time.Location) (*time.Time, error) {
+	work, err := s.billingDayWorkload(ctx, now)
+	if err != nil || len(work) == 0 {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT t.account_id, t.day, t.next_at FROM billing_day_tasks t
+		JOIN accounts a ON a.id=t.account_id JOIN sites s ON s.id=a.site_id
+		WHERE t.next_at>? AND s.platform='sub2api' AND s.enabled=1 AND a.enabled=1
+		ORDER BY t.next_at`, billingTime(now))
+	if err != nil {
+		return nil, wrap("read billing day task schedule", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var accountID int64
+		var day, nextAtRaw string
+		if err := rows.Scan(&accountID, &day, &nextAtRaw); err != nil {
+			return nil, wrap("scan billing day task schedule", err)
+		}
+		nextAt := reportParseTime(nextAtRaw)
+		if nextAt.IsZero() || !nextAt.After(now) {
+			continue
+		}
+		if _, ok := work[billingDayKey{accountID, day}]; ok {
+			local := nextAt.In(loc)
+			return &local, nil
+		}
+	}
+	return nil, wrap("iterate billing day task schedule", rows.Err())
 }
 
 // ----------------------------- 报表入口 -----------------------------

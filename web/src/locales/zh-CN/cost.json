@@ -1,6 +1,7 @@
 {
   "subtitle": "上游账单级实际消费：业务与探测分列，待补账不按 0 计，未知显示 —。",
   "updatedAt": "更新于 {{time}}",
+  "allModels": "全部模型",
   "scope": {
     "label": "账单查询范围",
     "singleDay": "{{date}} · {{timeZone}}",
@@ -187,7 +188,7 @@
       "scanCount": "已扫描轮次",
       "nextAt": "下次查询",
       "lastAt": "最近查询",
-      "lastError": "最近错误",
+      "lastError": "最近提示或错误",
       "paused": "状态",
       "pausedYes": "已暂停",
       "pausedNo": "运行中",

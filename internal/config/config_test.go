@@ -31,6 +31,10 @@ var configEnvNames = []string{
 	"MODELHARBOR_BILLING_ROUND_INTERVAL_SECONDS",
 	"MODELHARBOR_BILLING_ACCOUNT_BUDGET_PER_HOUR",
 	"MODELHARBOR_BILLING_ORIGIN_BUDGET_PER_HOUR",
+	"MODELHARBOR_BILLING_DAY_TASKS",
+	"MODELHARBOR_BILLING_TASK_RETENTION_DAYS",
+	"MODELHARBOR_BILLING_STALE_IN_PROGRESS_MINUTES",
+	"MODELHARBOR_BILLING_DAY_CLOSING_GRACE_MINUTES",
 	"MODELHARBOR_QQBOT_ADDRESS",
 	"MODELHARBOR_QQBOT_API_BASE",
 	"MODELHARBOR_QQBOT_RETENTION_DAYS",
@@ -198,18 +202,24 @@ func TestBillingConfig(t *testing.T) {
 	if cfg.BillingTickInterval != 10*time.Second || cfg.BillingFirstReadDelay != 90*time.Second ||
 		cfg.BillingPageInterval != 2*time.Second || cfg.BillingPageJitter != time.Second ||
 		cfg.BillingRoundInterval != 300*time.Second || cfg.BillingAccountBudgetPerHour != 1200 ||
-		cfg.BillingOriginBudgetPerHour != 1800 {
+		cfg.BillingOriginBudgetPerHour != 1800 || !cfg.BillingDayTasks ||
+		cfg.BillingTaskRetentionDays != 7 || cfg.BillingStaleInProgressMinutes != 60 ||
+		cfg.BillingDayClosingGraceMinutes != 30 {
 		t.Fatalf("billing defaults = %+v", cfg)
 	}
 	resetEnv(t)
 	for k, v := range map[string]string{
-		"MODELHARBOR_BILLING_TICK_SECONDS":             "2",
-		"MODELHARBOR_BILLING_FIRST_READ_DELAY_SECONDS": "0",
-		"MODELHARBOR_BILLING_PAGE_INTERVAL_SECONDS":    "0",
-		"MODELHARBOR_BILLING_PAGE_JITTER_SECONDS":      "0",
-		"MODELHARBOR_BILLING_ROUND_INTERVAL_SECONDS":   "1",
-		"MODELHARBOR_BILLING_ACCOUNT_BUDGET_PER_HOUR":  "5",
-		"MODELHARBOR_BILLING_ORIGIN_BUDGET_PER_HOUR":   "9",
+		"MODELHARBOR_BILLING_TICK_SECONDS":              "2",
+		"MODELHARBOR_BILLING_FIRST_READ_DELAY_SECONDS":  "0",
+		"MODELHARBOR_BILLING_PAGE_INTERVAL_SECONDS":     "0",
+		"MODELHARBOR_BILLING_PAGE_JITTER_SECONDS":       "0",
+		"MODELHARBOR_BILLING_ROUND_INTERVAL_SECONDS":    "1",
+		"MODELHARBOR_BILLING_ACCOUNT_BUDGET_PER_HOUR":   "5",
+		"MODELHARBOR_BILLING_ORIGIN_BUDGET_PER_HOUR":    "9",
+		"MODELHARBOR_BILLING_DAY_TASKS":                 "false",
+		"MODELHARBOR_BILLING_TASK_RETENTION_DAYS":       "14",
+		"MODELHARBOR_BILLING_STALE_IN_PROGRESS_MINUTES": "30",
+		"MODELHARBOR_BILLING_DAY_CLOSING_GRACE_MINUTES": "20",
 	} {
 		t.Setenv(k, v)
 	}
@@ -219,7 +229,11 @@ func TestBillingConfig(t *testing.T) {
 	}
 	if cfg.BillingTickInterval != 2*time.Second || cfg.BillingFirstReadDelay != 0 ||
 		cfg.BillingPageInterval != 0 || cfg.BillingPageJitter != 0 || cfg.BillingRoundInterval != time.Second ||
-		cfg.BillingAccountBudgetPerHour != 5 || cfg.BillingOriginBudgetPerHour != 9 {
+		cfg.BillingAccountBudgetPerHour != 5 || cfg.BillingOriginBudgetPerHour != 9 ||
+		cfg.BillingDayTasks || cfg.BillingTaskRetentionDays != 14 || cfg.BillingStaleInProgressMinutes != 30 {
+		t.Fatalf("billing overrides = %+v", cfg)
+	}
+	if cfg.BillingDayClosingGraceMinutes != 20 {
 		t.Fatalf("billing overrides = %+v", cfg)
 	}
 	// 非法值必须拒绝启动（NFR-REL-008）。
@@ -234,6 +248,10 @@ func TestBillingConfig(t *testing.T) {
 		{"轮间隔为 0", map[string]string{"MODELHARBOR_BILLING_ROUND_INTERVAL_SECONDS": "0"}},
 		{"账号预算为 0", map[string]string{"MODELHARBOR_BILLING_ACCOUNT_BUDGET_PER_HOUR": "0"}},
 		{"同源预算非法", map[string]string{"MODELHARBOR_BILLING_ORIGIN_BUDGET_PER_HOUR": "x"}},
+		{"账号日任务开关非法", map[string]string{"MODELHARBOR_BILLING_DAY_TASKS": "maybe"}},
+		{"任务保留期非法", map[string]string{"MODELHARBOR_BILLING_TASK_RETENTION_DAYS": "0"}},
+		{"僵尸回收阈值非法", map[string]string{"MODELHARBOR_BILLING_STALE_IN_PROGRESS_MINUTES": "0"}},
+		{"日终宽限期非法", map[string]string{"MODELHARBOR_BILLING_DAY_CLOSING_GRACE_MINUTES": "0"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			resetEnv(t)

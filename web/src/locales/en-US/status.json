@@ -5,6 +5,11 @@
     "blocked": "Blocked",
     "disabled": "Disabled"
   },
+  "billingTask": {
+    "roundReset": "Round reset",
+    "deepScan": "Deep scan",
+    "paging": "Paging"
+  },
   "sessionStatus": {
     "ready": "Ready",
     "refresh_due": "Renewal due",

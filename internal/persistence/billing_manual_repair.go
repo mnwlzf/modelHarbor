@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"time"
 
 	"modelharbor/internal/domain"
@@ -56,6 +57,15 @@ func (s *Store) RepairBillingTaskCursor(ctx context.Context, in BillingTaskRepai
 	if in.AccountID <= 0 || in.Model == "" || in.Day == "" || in.ExpectedCursorVersion <= 0 {
 		return out, domain.Invalid(domain.CodeInvalidBillingRepair, "游标修复目标不完整")
 	}
+	// FR-BILL-046 / DEC-061：账号日模式下只允许修复 billing_day_tasks，并统一以 "*"
+	// 作为「全部模型」的 API/展示标识；旧模型级任务在该模式下不再暴露给管理面。
+	dayMode := BillingDayTasksEnabled()
+	if dayMode && in.Model != domain.BillingAllModelsLabel {
+		return out, ErrBillingTaskNotFound
+	}
+	if !dayMode && in.Model == domain.BillingAllModelsLabel {
+		return out, ErrBillingTaskNotFound
+	}
 
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -65,23 +75,29 @@ func (s *Store) RepairBillingTaskCursor(ctx context.Context, in BillingTaskRepai
 
 	now = now.UTC()
 	var res sql.Result
+	table, where, args := "billing_tasks", "account_id=? AND model=? AND day=?", []any{in.AccountID, in.Model, in.Day}
+	if dayMode {
+		table, where, args = "billing_day_tasks", "account_id=? AND day=?", []any{in.AccountID, in.Day}
+	}
+	execArgs := make([]any, 0, len(args)+2)
+	execArgs = append(execArgs, billingTime(now))
+	execArgs = append(execArgs, args...)
+	execArgs = append(execArgs, in.ExpectedCursorVersion)
 	if clearCheckpoint {
-		res, err = tx.ExecContext(ctx, `
-			UPDATE billing_tasks SET
+		res, err = tx.ExecContext(ctx, fmt.Sprintf(`
+			UPDATE %s SET
 				page=1, total=-1, head_time='', head_id=0, tail_time='', tail_id=0, lookback=0,
 				no_progress_reads=0, checkpoint_missing_reads=0, checkpoint_hit=0,
 				checkpoint_time='', checkpoint_id=0,
 				approximate=1, last_error='', next_at=?, cursor_version=cursor_version+1
-			WHERE account_id=? AND model=? AND day=? AND cursor_version=?`,
-			billingTime(now), in.AccountID, in.Model, in.Day, in.ExpectedCursorVersion)
+			WHERE %s AND cursor_version=?`, table, where), execArgs...)
 	} else {
-		res, err = tx.ExecContext(ctx, `
-			UPDATE billing_tasks SET
+		res, err = tx.ExecContext(ctx, fmt.Sprintf(`
+			UPDATE %s SET
 				page=1, total=-1, head_time='', head_id=0, tail_time='', tail_id=0, lookback=0,
 				no_progress_reads=0, checkpoint_missing_reads=0, checkpoint_hit=0,
 				approximate=1, last_error='', next_at=?, cursor_version=cursor_version+1
-			WHERE account_id=? AND model=? AND day=? AND cursor_version=?`,
-			billingTime(now), in.AccountID, in.Model, in.Day, in.ExpectedCursorVersion)
+			WHERE %s AND cursor_version=?`, table, where), execArgs...)
 	}
 	if err != nil {
 		return out, wrap("repair billing task cursor", err)
@@ -92,9 +108,8 @@ func (s *Store) RepairBillingTaskCursor(ctx context.Context, in BillingTaskRepai
 	}
 	if affected != 1 {
 		var exists int
-		if qerr := tx.QueryRowContext(ctx, `
-			SELECT COUNT(*) FROM billing_tasks WHERE account_id=? AND model=? AND day=?`,
-			in.AccountID, in.Model, in.Day).Scan(&exists); qerr != nil {
+		if qerr := tx.QueryRowContext(ctx, fmt.Sprintf(`SELECT COUNT(*) FROM %s WHERE %s`, table, where),
+			args...).Scan(&exists); qerr != nil {
 			return out, wrap("check billing task for repair", qerr)
 		}
 		if exists == 0 {
@@ -105,10 +120,9 @@ func (s *Store) RepairBillingTaskCursor(ctx context.Context, in BillingTaskRepai
 
 	var scanCount int
 	var checkpointID int64
-	if err := tx.QueryRowContext(ctx, `
-		SELECT scan_count, checkpoint_id FROM billing_tasks
-		WHERE account_id=? AND model=? AND day=?`,
-		in.AccountID, in.Model, in.Day).Scan(&scanCount, &checkpointID); err != nil {
+	if err := tx.QueryRowContext(ctx, fmt.Sprintf(`
+		SELECT scan_count, checkpoint_id FROM %s WHERE %s`, table, where),
+		args...).Scan(&scanCount, &checkpointID); err != nil {
 		return out, wrap("read repaired billing task", err)
 	}
 	if err := tx.Commit(); err != nil {

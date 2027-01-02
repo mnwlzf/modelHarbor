@@ -51,6 +51,9 @@ type reportBillingTaskRow struct {
 
 // reportBillingTasks 读取采集任务；accountID>0 时只读该账号。
 func (s *Store) reportBillingTasks(ctx context.Context, accountID int64) ([]reportBillingTaskRow, error) {
+	if BillingDayTasksEnabled() {
+		return s.reportBillingDayTasks(ctx, accountID)
+	}
 	query := `SELECT account_id, model, day, page, page_size, total, scan_count, next_at, last_at, last_error, approximate, head_id,
 		head_time, tail_time, tail_id, lookback, checkpoint_time, checkpoint_id, checkpoint_hit, cursor_version, active_until,
 		no_progress_reads, checkpoint_missing_reads
@@ -82,6 +85,45 @@ func (s *Store) reportBillingTasks(ctx context.Context, accountID int64) ([]repo
 		out = append(out, t)
 	}
 	return out, wrap("iterate billing tasks", rows.Err())
+}
+
+// reportBillingDayTasks 读取 v5 账号日任务（billing_day_tasks）并投影为只读任务行。
+//
+// 对 API 兼容：账号日任务没有 model 维度，展示字段用 "*"（全部模型）表示，不改变
+// BillingScope 的 JSON 结构；前端将其本地化为「全部模型」。只读、不写任务或预算。
+func (s *Store) reportBillingDayTasks(ctx context.Context, accountID int64) ([]reportBillingTaskRow, error) {
+	query := `SELECT account_id, day, page, page_size, total, scan_count, next_at, last_at, last_error, approximate, head_id,
+		head_time, tail_time, tail_id, lookback, checkpoint_time, checkpoint_id, checkpoint_hit, cursor_version, active_until,
+		no_progress_reads, checkpoint_missing_reads
+		FROM billing_day_tasks`
+	args := []any{}
+	if accountID > 0 {
+		query += ` WHERE account_id = ?`
+		args = append(args, accountID)
+	}
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, wrap("load billing day tasks", err)
+	}
+	defer rows.Close()
+	out := make([]reportBillingTaskRow, 0, 8)
+	for rows.Next() {
+		var t reportBillingTaskRow
+		var approximate, lookback, checkpointHit int
+		if err := rows.Scan(&t.accountID, &t.day, &t.page, &t.pageSize, &t.total, &t.scanCount,
+			&t.nextAt, &t.lastAt, &t.lastError, &approximate, &t.headID,
+			&t.headTime, &t.tailTime, &t.tailID, &lookback, &t.checkpointTime, &t.checkpointID,
+			&checkpointHit, &t.cursorVersion, &t.activeUntil, &t.noProgress, &t.checkpointMissing); err != nil {
+			return nil, wrap("scan billing day task", err)
+		}
+		t.model = domain.BillingAllModelsLabel
+		t.rawModel = domain.BillingAllModelsLabel
+		t.approximate = approximate != 0
+		t.lookback = lookback != 0
+		t.checkpointHit = checkpointHit != 0
+		out = append(out, t)
+	}
+	return out, wrap("iterate billing day tasks", rows.Err())
 }
 
 // buildBillingScopes 把任务行投影为对外 BillingScope（带账号/站点名与暂停状态）。

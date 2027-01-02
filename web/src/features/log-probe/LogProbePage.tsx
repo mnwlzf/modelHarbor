@@ -39,6 +39,8 @@ import { DASH, formatDateTime, formatNumber, formatShortTime } from '@/lib/forma
 import BillingScheduleModal from '@/features/cost/BillingScheduleModal';
 import {
   classifyScope,
+  dayTaskNotice,
+  hasScopeError,
   isNormalWritebackStalled,
   parseUpstreamFailedDismissedRows,
   reconcileUpstreamFailedDismissedRows,
@@ -57,18 +59,25 @@ type TKey = (key: string, options?: Record<string, unknown>) => string;
 interface Row extends BillingScope {
   siteLabel: string;
   accountLabel: string;
+  /** FR-UI-029: localized display for account-day "*" scopes; `model` stays the raw API value. */
+  modelLabel: string;
   status: ScopeStatus;
   tone: string;
   rank: number;
 }
 
 const PAGE_SIZE = 8;
+const ALL_MODELS = '*';
 const ALERT_KEYS = {
   error: { kicker: 'alert.error.kicker', title: 'alert.error.title', badge: 'alert.error.badge', desc: 'alert.error.desc' },
   warn: { kicker: 'alert.warn.kicker', title: 'alert.warn.title', badge: 'alert.warn.badge', desc: 'alert.warn.desc', pausedDesc: 'alert.warn.pausedDesc', disabledDesc: 'alert.warn.disabledDesc' },
   ok: { kicker: 'alert.ok.kicker', title: 'alert.ok.title', badge: 'alert.ok.badge', desc: 'alert.ok.desc' },
 } as const;
-const STATUS_KEYS = { stalled: 'status.stalled', checkpoint: 'status.checkpoint', never: 'status.never', lookback: 'status.lookback', scanning: 'status.scanning', queued: 'status.queued' } as const;
+const STATUS_KEYS = {
+  stalled: 'status.stalled', checkpoint: 'status.checkpoint', never: 'status.never',
+  lookback: 'status.lookback', scanning: 'status.scanning', queued: 'status.queued',
+  roundReset: 'status:billingTask.roundReset', deepScan: 'status:billingTask.deepScan',
+} as const;
 
 function humanDuration(ms: number, t: TKey, locale: string): string {
   const total = Math.max(0, Math.abs(ms));
@@ -237,7 +246,7 @@ export default function LogProbePage() {
   const columns: TableColumnsType<Row> = [
     {
       title: t('table.scope'), key: 'scope', width: 230,
-      render: (_, s) => <div><div className="mh-lp-model">{s.model}</div><div className="mh-lp-scope-sub">{s.accountLabel} · {s.siteLabel}</div></div>,
+      render: (_, s) => <div><div className="mh-lp-model">{s.modelLabel}</div><div className="mh-lp-scope-sub">{s.accountLabel} · {s.siteLabel}</div></div>,
     },
     { title: t('table.day'), dataIndex: 'day', width: 108, render: (v: string) => <span className="mh-lp-mono mh-lp-day">{v}</span> },
     {
@@ -339,7 +348,7 @@ export default function LogProbePage() {
         </>
       )}
 
-      <Drawer open={selected !== null} onClose={() => setSelected(null)} width={490} title={selected ? <div><div className="mh-lp-drawer-kicker">{t('drawer.kicker')}</div><div className="mh-lp-drawer-title">{selected.model}</div><div className="mh-lp-drawer-sub">{selected.accountLabel} · {selected.siteLabel} · {t('drawer.day', { day: selected.day })}</div></div> : null} className="mh-lp-drawer" extra={selected ? <Button size="small" icon={<CopyOutlined />} onClick={() => void copySelected(selected)}>{t('drawer.copy')}</Button> : null}>
+      <Drawer open={selected !== null} onClose={() => setSelected(null)} width={490} title={selected ? <div><div className="mh-lp-drawer-kicker">{t('drawer.kicker')}</div><div className="mh-lp-drawer-title">{selected.modelLabel}</div><div className="mh-lp-drawer-sub">{selected.accountLabel} · {selected.siteLabel} · {t('drawer.day', { day: selected.day })}</div></div> : null} className="mh-lp-drawer" extra={selected ? <Button size="small" icon={<CopyOutlined />} onClick={() => void copySelected(selected)}>{t('drawer.copy')}</Button> : null}>
         {selected && model ? <ScopeDetail scope={selected} model={model} locale={locale} timeZone={timeZone} /> : null}
       </Drawer>
 
@@ -348,7 +357,7 @@ export default function LogProbePage() {
   );
 
   async function copySelected(s: Row) {
-    const text = t('drawer.copyText', { model: s.model, account: s.accountLabel, site: s.siteLabel, day: s.day, page: s.page, scans: s.scanCount, status: t(STATUS_KEYS[s.status]) });
+    const text = t('drawer.copyText', { model: s.modelLabel, account: s.accountLabel, site: s.siteLabel, day: s.day, page: s.page, scans: s.scanCount, status: t(STATUS_KEYS[s.status]) });
     if (await copyText(text)) {
       message.success(t('drawer.copied'));
     } else {
@@ -360,7 +369,8 @@ export default function LogProbePage() {
 function ScopeDetail({ scope, model, locale, timeZone }: { scope: Row; model: NonNullable<ReturnType<typeof buildModel>>; locale: string; timeZone: string }) {
   const { t } = useTranslation('logProbe');
   const tr = t as unknown as TKey;
-  const noteTone = scope.stalled || scope.lastError ? 'red' : scope.lookback || !scope.lastAt ? 'blue' : '';
+  const notice = dayTaskNotice(scope.lastError);
+  const noteTone = scope.stalled || hasScopeError(scope) ? 'red' : notice || scope.lookback || !scope.lastAt ? 'blue' : '';
   let noteTitle = '';
   let noteBody = '';
   if (scope.stalled) {
@@ -372,6 +382,9 @@ function ScopeDetail({ scope, model, locale, timeZone }: { scope: Row; model: No
   } else if (scope.lastError === 'checkpoint_abandoned') {
     noteTitle = t('drawer.noteAbandoned');
     noteBody = t('drawer.noteAbandonedBody');
+  } else if (notice) {
+    noteTitle = t(STATUS_KEYS[notice]);
+    noteBody = t(notice === 'deepScan' ? 'errors:head_window_exhausted' : 'errors:stale_in_progress_reset');
   } else if (scope.lookback) {
     noteTitle = t('drawer.noteLookback');
     noteBody = t('drawer.noteLookbackBody', { rounds: formatNumber(scope.scanCount, locale), page: scope.page });
@@ -418,7 +431,7 @@ function buildModel(data: BillingOverview | undefined, t: TKey, locale: string, 
   const now = new Date(data.generatedAt).getTime();
   const scopes: Row[] = data.scopes.map((s) => {
     const { status, tone, rank } = classifyScope(s);
-    return { ...s, key: `${s.accountId}|${s.model}|${s.day}`, siteLabel: s.siteName || t('fallback.site', { id: s.siteId }), accountLabel: s.accountName || t('fallback.account', { id: s.accountId }), status, tone, rank };
+    return { ...s, key: `${s.accountId}|${s.model}|${s.day}`, siteLabel: s.siteName || t('fallback.site', { id: s.siteId }), accountLabel: s.accountName || t('fallback.account', { id: s.accountId }), modelLabel: s.model === ALL_MODELS ? t('allModels') : s.model, status, tone, rank };
   }).sort((a, b) => {
     return a.rank - b.rank || b.scanCount - a.scanCount || (a.lastAt ?? '').localeCompare(b.lastAt ?? '') || a.key.localeCompare(b.key);
   });
@@ -426,17 +439,18 @@ function buildModel(data: BillingOverview | undefined, t: TKey, locale: string, 
     stalled: scopes.filter((s) => s.status === 'stalled').length,
     lookback: scopes.filter((s) => s.status === 'lookback').length,
     never: scopes.filter((s) => s.status === 'never').length,
-    error: scopes.filter((s) => s.lastError !== '').length,
+    error: scopes.filter(hasScopeError).length,
     overdue: scopes.filter((s) => s.nextAt && new Date(s.nextAt).getTime() <= now).length,
   };
   const filtered = scopes.filter((s) => {
     if (filter === 'stalled' && s.status !== 'stalled') return false;
     if (filter === 'never' && s.status !== 'never') return false;
-    if (filter === 'error' && !s.lastError) return false;
+    if (filter === 'error' && !hasScopeError(s)) return false;
     if (filter === 'overdue' && !(s.nextAt && new Date(s.nextAt).getTime() <= now)) return false;
     if (account !== 'all' && s.accountId !== account) return false;
     const q = search.trim().toLowerCase();
-    if (q && !`${s.model} ${s.accountLabel} ${s.siteLabel} ${s.day}`.toLowerCase().includes(q)) return false;
+    // Keep the raw "*" searchable and add the localized wording so typing either finds a "*" scope.
+    if (q && !`${s.model} ${s.modelLabel} ${s.accountLabel} ${s.siteLabel} ${s.day}`.toLowerCase().includes(q)) return false;
     return true;
   });
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));

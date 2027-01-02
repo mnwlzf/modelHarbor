@@ -52,6 +52,8 @@ func testWorkerOptions() WorkerOptions {
 	o.PageJitter = 0
 	o.RoundInterval = 0
 	o.HTTPTimeout = 5 * time.Second
+	o.PaginationDelay = 0
+	o.DaySafetyInterval = -1 // 默认关闭，安全探测用例显式开启
 	return o
 }
 
@@ -844,7 +846,10 @@ func TestWorkerOptionsDefaultsAndConfigMapping(t *testing.T) {
 		def.PageInterval != 2*time.Second || def.PageJitter != time.Second ||
 		def.RoundInterval != 5*time.Minute || def.RoundGap != 30*time.Minute ||
 		def.AccountBudget != 1200 || def.OriginBudget != 1800 || def.HTTPTimeout != 20*time.Second ||
-		def.MaxTasksPerTick != 30 || def.MaxSeedPerRound != 500 {
+		def.MaxTasksPerTick != 30 || def.MaxSeedPerRound != 500 ||
+		def.DayTasks || def.HeadMaxPages != 10 || def.TaskRetentionDays != 7 || def.StaleInProgress != time.Hour ||
+		def.PaginationDelay != 1500*time.Millisecond || def.DaySafetyInterval != 10*time.Minute ||
+		def.DayClosingGrace != 30*time.Minute {
 		t.Fatalf("DefaultWorkerOptions = %+v", def)
 	}
 
@@ -858,12 +863,15 @@ func TestWorkerOptionsDefaultsAndConfigMapping(t *testing.T) {
 	if zero.FirstReadDelay != 0 || zero.PageInterval != 0 || zero.PageJitter != 0 || zero.RoundInterval != 0 {
 		t.Fatalf("delay fields must honor explicit zero: %+v", zero)
 	}
+	if zero.PaginationDelay != 0 || zero.DaySafetyInterval != 10*time.Minute || zero.DayClosingGrace != 30*time.Minute {
+		t.Fatalf("zero options retry/safety = %+v", zero)
+	}
 
 	// 负值：延迟按 0；RoundGap 负值表示关闭缺失重扫等待。
 	neg := WorkerOptions{
 		FirstReadDelay: -time.Second, PageInterval: -time.Second, PageJitter: -time.Second,
 		RoundInterval: -time.Second, RoundGap: -time.Second,
-		MaxSeedPerRound: 900,
+		MaxSeedPerRound: 900, PaginationDelay: -time.Second, DaySafetyInterval: -time.Second, DayClosingGrace: -time.Second,
 	}.normalized()
 	if neg.FirstReadDelay != 0 || neg.PageInterval != 0 || neg.PageJitter != 0 ||
 		neg.RoundInterval != 0 || neg.RoundGap != 0 {
@@ -872,6 +880,9 @@ func TestWorkerOptionsDefaultsAndConfigMapping(t *testing.T) {
 	if neg.MaxSeedPerRound != 500 {
 		t.Fatalf("seed limit must be capped at 500, got %d", neg.MaxSeedPerRound)
 	}
+	if neg.PaginationDelay != 0 || neg.DaySafetyInterval != 0 || neg.DayClosingGrace != 0 {
+		t.Fatalf("negative retry/safety must disable or clamp: %+v", neg)
+	}
 
 	// 手工构造的零值 config（e2e）：延迟 0、其余规格默认。
 	fromEmpty := OptionsFromConfig(config.Config{})
@@ -879,24 +890,34 @@ func TestWorkerOptionsDefaultsAndConfigMapping(t *testing.T) {
 		fromEmpty.PageInterval != 0 || fromEmpty.PageJitter != 0 || fromEmpty.RoundInterval != 0 ||
 		fromEmpty.AccountBudget != 1200 || fromEmpty.OriginBudget != 1800 ||
 		fromEmpty.RoundGap != 30*time.Minute || fromEmpty.HTTPTimeout != 20*time.Second ||
-		fromEmpty.MaxTasksPerTick != 30 || fromEmpty.MaxSeedPerRound != 500 {
+		fromEmpty.MaxTasksPerTick != 30 || fromEmpty.MaxSeedPerRound != 500 ||
+		fromEmpty.DayTasks || fromEmpty.HeadMaxPages != 10 ||
+		fromEmpty.TaskRetentionDays != 7 || fromEmpty.StaleInProgress != time.Hour ||
+		fromEmpty.PaginationDelay != 1500*time.Millisecond || fromEmpty.DaySafetyInterval != 10*time.Minute ||
+		fromEmpty.DayClosingGrace != 30*time.Minute {
 		t.Fatalf("OptionsFromConfig(zero) = %+v", fromEmpty)
 	}
 
 	// 显式配置值原样映射（含 0 延迟，供验收把间隔设小）。
 	cfg := config.Config{
-		BillingTickInterval:         3 * time.Second,
-		BillingFirstReadDelay:       0,
-		BillingPageInterval:         2 * time.Second,
-		BillingPageJitter:           1 * time.Second,
-		BillingRoundInterval:        4 * time.Second,
-		BillingAccountBudgetPerHour: 5,
-		BillingOriginBudgetPerHour:  7,
+		BillingTickInterval:           3 * time.Second,
+		BillingFirstReadDelay:         0,
+		BillingPageInterval:           2 * time.Second,
+		BillingPageJitter:             1 * time.Second,
+		BillingRoundInterval:          4 * time.Second,
+		BillingAccountBudgetPerHour:   5,
+		BillingOriginBudgetPerHour:    7,
+		BillingDayTasks:               true,
+		BillingTaskRetentionDays:      14,
+		BillingStaleInProgressMinutes: 30,
+		BillingDayClosingGraceMinutes: 20,
 	}
 	fromCfg := OptionsFromConfig(cfg)
 	if fromCfg.Interval != 3*time.Second || fromCfg.FirstReadDelay != 0 ||
 		fromCfg.PageInterval != 2*time.Second || fromCfg.PageJitter != time.Second ||
-		fromCfg.RoundInterval != 4*time.Second || fromCfg.AccountBudget != 5 || fromCfg.OriginBudget != 7 {
+		fromCfg.RoundInterval != 4*time.Second || fromCfg.AccountBudget != 5 || fromCfg.OriginBudget != 7 ||
+		!fromCfg.DayTasks || fromCfg.TaskRetentionDays != 14 || fromCfg.StaleInProgress != 30*time.Minute ||
+		fromCfg.DayClosingGrace != 20*time.Minute {
 		t.Fatalf("OptionsFromConfig(cfg) = %+v", fromCfg)
 	}
 

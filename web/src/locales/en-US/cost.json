@@ -1,6 +1,7 @@
 {
   "subtitle": "Upstream-ledger actual spend: business and probe spend are reported separately, pending rows are never counted as 0, and unknown values show —.",
   "updatedAt": "Updated at {{time}}",
+  "allModels": "All models",
   "scope": {
     "label": "Billing scope",
     "singleDay": "{{date}} · {{timeZone}}",
@@ -187,7 +188,7 @@
       "scanCount": "Scans",
       "nextAt": "Next query",
       "lastAt": "Last query",
-      "lastError": "Last error",
+      "lastError": "Latest notice or error",
       "paused": "State",
       "pausedYes": "Paused",
       "pausedNo": "Running",

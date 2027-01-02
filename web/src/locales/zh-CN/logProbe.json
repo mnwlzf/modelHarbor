@@ -34,6 +34,7 @@
     "site": "站点 #{{id}}",
     "account": "账号 #{{id}}"
   },
+  "allModels": "全部模型",
   "alert": {
     "error": {
       "kicker": "P0 · WRITEBACK STALLED",
@@ -103,7 +104,7 @@
       "title": "游标无进展：读取仍越不过旧 tail",
       "body": "有 {{count}} 个作用域连续多次读取后，即使页码向前追赶，scan_count、检查点与 tail 仍未推进，读取仍在消耗预算。另有 {{lookback}} 个作用域正在正常回看，不计入问题。",
       "okTitle": "未发现无进展的读取",
-      "okBody": "当前 {{count}} 个作用域都在正常排队或推进；其中 {{lookback}} 个处于正常的回看补偿阶段，完成后会回到第 1 页并递增 scanCount。"
+      "okBody": "当前 {{count}} 个作用域中，未发现连续读取无进展的情况；其中 {{lookback}} 个处于正常的回看补偿阶段。"
     },
     "key": {
       "mismatchTitle": "关联不上：有账单，没命中",
@@ -127,7 +128,7 @@
     "all": "全部",
       "stalled": "读取无进展",
     "never": "从未首读",
-    "error": "检查点缺失",
+    "error": "采集异常",
     "overdue": "已超期",
     "allAccounts": "全部账号（{{count}}）",
     "accountOption": "{{account}} · {{site}}",
@@ -180,7 +181,7 @@
     "noProgressReads": "连续无进展重读",
     "noProgressUnit": "次",
     "paused": "已暂停 paused",
-    "lastError": "最近错误码",
+    "lastError": "最近原因码",
     "noError": "无",
     "cooldown": "冷却至",
     "noteStalled": "游标无进展：连续 {{retries}} 次读取仍未越过旧 tail",

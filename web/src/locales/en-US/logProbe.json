@@ -34,6 +34,7 @@
     "site": "Site #{{id}}",
     "account": "Account #{{id}}"
   },
+  "allModels": "All models",
   "alert": {
     "error": {
       "kicker": "P0 · WRITEBACK STALLED",
@@ -103,7 +104,7 @@
       "title": "Cursor not advancing: reads still cannot pass the old tail",
       "body": "{{count}} scopes have committed repeated reads with no change to scan_count, checkpoint or tail (even if the page moves forward to catch up); those reads still consume budget. Another {{lookback}} scopes are in normal lookback and are not counted as an issue.",
       "okTitle": "No no-progress reads detected",
-      "okBody": "All {{count}} scopes are queued or advancing normally; {{lookback}} are in the normal lookback confirmation stage and will return to page 1 with scanCount incremented when finished."
+      "okBody": "None of the {{count}} scopes show repeated reads without progress. {{lookback}} are in normal lookback."
     },
     "key": {
       "mismatchTitle": "Unmatched: bills arrived but hit nothing",
@@ -127,7 +128,7 @@
     "all": "All",
     "stalled": "No-progress reads",
     "never": "Never started",
-    "error": "Checkpoint missing",
+    "error": "Collection issues",
     "overdue": "Overdue",
     "allAccounts": "All accounts ({{count}})",
     "accountOption": "{{account}} · {{site}}",
@@ -180,7 +181,7 @@
     "noProgressReads": "Consecutive no-progress reads",
     "noProgressUnit": "reads",
     "paused": "Paused",
-    "lastError": "Latest error code",
+    "lastError": "Latest reason code",
     "noError": "None",
     "cooldown": "Cooling down until",
     "noteStalled": "Cursor not advancing: {{retries}} consecutive reads have not passed the old tail",

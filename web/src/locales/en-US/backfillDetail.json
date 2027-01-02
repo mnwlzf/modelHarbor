@@ -23,6 +23,7 @@
     "site": "Site #{{id}}",
     "account": "Account #{{id}}"
   },
+  "allModels": "All models",
   "status": {
     "replay": "P{{page}} repeated read",
     "overdue": "Overdue",
@@ -64,7 +65,7 @@
     },
     "errors": {
       "title": "{{count}} scopes recorded a read error.",
-      "body": "These scopes have a non-empty lastError; fix the underlying read problem before expecting backfill."
+      "body": "Select a scope to review its read or checkpoint issue and the recommended next step."
     },
     "backlog": {
       "title": "No repeated reads, but {{backlog}} scopes are still waiting for a slot.",
@@ -72,7 +73,7 @@
     },
     "ok": {
       "title": "Nothing in the backfill pipeline needs attention right now.",
-      "body": "All {{scopes}} scopes are scheduled; {{pending}} rows are pending writeback and reads failed {{failures}} times."
+      "body": "{{scopes}} scopes in total, {{pending}} rows pending writeback and {{failures}} failed reads."
     }
   },
   "kpi": {
@@ -129,6 +130,12 @@
   },
   "cause": {
     "aria": "Cause explanation",
+    "dayTask": {
+      "kicker": "Account day · Scan progress",
+      "paging": "The cursor is on page {{page}}. Usage for all models can span multiple pages, so a page number above 1 does not indicate repeated reads.",
+      "reset": "New pending writebacks or probes wake the task automatically. No manual reset is needed.",
+      "scan": "Compare the page numbers and oldest records across recent reads to check progress."
+    },
     "paused": {
       "kicker": "Direct cause · collection paused",
       "title": "Collection was paused first, so this scope will not continue by itself.",

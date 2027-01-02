@@ -161,6 +161,7 @@ func (s *Store) migrate(ctx context.Context) error {
 	if err := ensureColumns(ctx, tx, "billing_pending", []columnDef{
 		{"account_epoch", "INTEGER NOT NULL DEFAULT 0"},
 		{"key_id", "INTEGER NOT NULL DEFAULT 0"},
+		{"finished_day", "TEXT NOT NULL DEFAULT ''"},
 	}); err != nil {
 		return fmt.Errorf("migrate billing pending epoch: %w", err)
 	}
@@ -209,6 +210,10 @@ func (s *Store) migrate(ctx context.Context) error {
 	// 包括历史尝试的 upstreamModel 与大小写 probe 事件；守卫幂等。
 	if err := migrateBillingQuerySpellingTasksV1(ctx, tx); err != nil {
 		return fmt.Errorf("migrate billing query spelling tasks: %w", err)
+	}
+	// FR-BILL-003：v5 账号日任务基线；只新建 billing_day_tasks，旧模型任务保留回滚。
+	if err := migrateBillingDayTasksV1(ctx, tx); err != nil {
+		return fmt.Errorf("migrate billing day tasks: %w", err)
 	}
 	// FR-UI-028: 请求日志可被人工清理，账单必须独立保留 Key 归属；旧行从仍存在的请求回填。
 	if err := ensureColumns(ctx, tx, "downstream_keys", []columnDef{

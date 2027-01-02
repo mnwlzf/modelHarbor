@@ -42,6 +42,8 @@ const (
 	usageMaxCount = 10_000_000_000
 	// usageMaxRequestIDLen 是上游行 request_id 的长度上限。
 	usageMaxRequestIDLen = 512
+	// usageMaxModelLen 是账号级全模型页中行 model 归一化前的长度上限。
+	usageMaxModelLen = 200
 	// usageMaxTextLen 是 service_tier/billing_mode 等文本上下文的长度上限。
 	usageMaxTextLen = 64
 	// usageMaxTimezoneLen 是 timezone 查询参数的长度上限。
@@ -165,11 +167,55 @@ func ValidCorrelationID(id string) bool {
 func FetchSub2APIUsage(ctx context.Context, client *http.Client, baseURL, managementCredential, model, day string,
 	page, pageSize int) (Sub2APIUsagePage, error) {
 
+	return fetchSub2APIUsage(ctx, client, baseURL, managementCredential, usageReadOptions{
+		model: model, day: day, page: page, pageSize: pageSize,
+	})
+}
+
+// FetchSub2APIUsageDay 读取一个账号某个业务日的全模型 usage 页（FR-BILL-002/004）：
+//
+//	GET {base}/api/v1/usage?page&page_size&sort_by=created_at&sort_order=desc
+//	    &start_date&end_date&timezone=<业务时区>
+//
+// 与单模型读取的差异只在两处：
+//   - 查询不带 model，上游返回该账号该日的全部模型行；行内 model 必须非空、
+//     trim 后长度不超过 200、归一化为小写后保存，不再要求与某个任务模型一致；
+//   - lenientPagination=true 时仅放宽 total/items/pages 的一致性：page/page_size
+//     仍须回显请求、total 须非负、行数不得超过 page_size；几何不一致时返回已通过
+//     行级校验的记录并置 Approximate=true，total 原样返回（不伪造、不截断）。
+//     lenientPagination=false 时几何不一致仍返回 UsageCodeInvalidPagination。
+//
+// 其余读取行为（超时、鉴权、状态码分类、响应上限）与 FetchSub2APIUsage 相同；
+// 行级任何非法仍拒绝整页（id>0、created_at 可解析且业务日一致、页内 ID 唯一、
+// 严格 (created_at,id) 倒序、金额/计数/文本上下文校验）。
+func FetchSub2APIUsageDay(ctx context.Context, client *http.Client, baseURL, managementCredential, day string,
+	page, pageSize int, lenientPagination bool) (Sub2APIUsagePage, error) {
+
+	return fetchSub2APIUsage(ctx, client, baseURL, managementCredential, usageReadOptions{
+		day: day, page: page, pageSize: pageSize,
+		allModels: true, lenientPagination: lenientPagination,
+	})
+}
+
+// usageReadOptions 是一次 usage 分页读取的查询与校验口径。
+type usageReadOptions struct {
+	day               string
+	page              int
+	pageSize          int
+	model             string
+	allModels         bool
+	lenientPagination bool
+}
+
+// fetchSub2APIUsage 是单模型与账号级全模型读取共用的 HTTP 读取路径。
+func fetchSub2APIUsage(ctx context.Context, client *http.Client, baseURL, managementCredential string,
+	opts usageReadOptions) (Sub2APIUsagePage, error) {
+
 	result := Sub2APIUsagePage{}
-	if page < 1 || page > 1_000_000 || pageSize < 1 || pageSize > 100 {
+	if opts.page < 1 || opts.page > 1_000_000 || opts.pageSize < 1 || opts.pageSize > 100 {
 		return result, fmt.Errorf("invalid billing pagination arguments")
 	}
-	if !validDayKey(day) {
+	if !validDayKey(opts.day) {
 		return result, fmt.Errorf("invalid billing day")
 	}
 	base, err := ValidateSiteURL(baseURL)
@@ -182,13 +228,16 @@ func FetchSub2APIUsage(ctx context.Context, client *http.Client, baseURL, manage
 	}
 	u.Path = strings.TrimRight(u.Path, "/") + usagePath
 	q := url.Values{}
-	q.Set("page", strconv.Itoa(page))
-	q.Set("page_size", strconv.Itoa(pageSize))
+	q.Set("page", strconv.Itoa(opts.page))
+	q.Set("page_size", strconv.Itoa(opts.pageSize))
 	q.Set("sort_by", "created_at")
 	q.Set("sort_order", "desc")
-	q.Set("model", model)
-	q.Set("start_date", day)
-	q.Set("end_date", day)
+	if !opts.allModels {
+		// FR-BILL-002：单模型任务按 model 过滤；账号级全模型读取不传 model。
+		q.Set("model", opts.model)
+	}
+	q.Set("start_date", opts.day)
+	q.Set("end_date", opts.day)
 	q.Set("timezone", UsageTimezone())
 	u.RawQuery = q.Encode()
 
@@ -234,7 +283,7 @@ func FetchSub2APIUsage(ctx context.Context, client *http.Client, baseURL, manage
 	if len(raw) > usageResponseLimit {
 		return result, &UsageFetchError{Code: UsageCodeResponseTooLarge, Retry: 15 * time.Minute}
 	}
-	return parseSub2APIUsagePage(raw, model, day, page, pageSize)
+	return parseUsagePage(raw, opts)
 }
 
 // usageHTTPClient 返回本次调用的客户端：保留调用方的传输层与超时，
@@ -327,9 +376,17 @@ type usageData struct {
 	Pages    json.RawMessage   `json:"pages"`
 }
 
-// parseSub2APIUsagePage 解析并校验一页 usage 响应（FR-BILL-004）。
-// 校验失败一律拒绝整页：可疑数据不入账本，不做"尽力而为"的截断。
+// parseSub2APIUsagePage 解析并校验一页单模型 usage 响应（FR-BILL-004）。
+// 保留旧签名供既有调用与测试使用；账号级全模型读取走 parseUsagePage。
 func parseSub2APIUsagePage(raw []byte, model, day string, wantPage, wantSize int) (Sub2APIUsagePage, error) {
+	return parseUsagePage(raw, usageReadOptions{model: model, day: day, page: wantPage, pageSize: wantSize})
+}
+
+// parseUsagePage 解析并校验一页 usage 响应（FR-BILL-004）。
+// 校验失败一律拒绝整页：可疑数据不入账本，不做"尽力而为"的截断。
+// 账号级全模型读取只在 opts.lenientPagination 时放宽分页几何并要求行 model
+// 非空、≤200 且归一化为小写；行级校验与单模型读取同样严格。
+func parseUsagePage(raw []byte, opts usageReadOptions) (Sub2APIUsagePage, error) {
 	result := Sub2APIUsagePage{}
 	var env usageEnvelope
 	if err := json.Unmarshal(raw, &env); err != nil {
@@ -347,32 +404,46 @@ func parseSub2APIUsagePage(raw []byte, model, day string, wantPage, wantSize int
 	if d.Items == nil || d.Total == nil || d.Page == nil || d.PageSize == nil {
 		return result, invalidPayload()
 	}
-	if *d.Page != wantPage || *d.PageSize != wantSize || *d.Total < 0 {
+	// page/page_size 回显与 total 非负是任何模式都不能放宽的分页底线。
+	if *d.Page != opts.page || *d.PageSize != opts.pageSize || *d.Total < 0 {
 		return result, invalidPagination()
 	}
-	if len(d.Items) > wantSize || len(d.Items) != min(wantSize, max(0, *d.Total-(wantPage-1)*wantSize)) {
+	if len(d.Items) > opts.pageSize {
 		return result, invalidPagination()
 	}
+	expectedItems := min(opts.pageSize, max(0, *d.Total-(opts.page-1)*opts.pageSize))
+	approximate := len(d.Items) != expectedItems
 	// pages 是可选冗余字段；出现时校验它等于 ceil(total/size)（空页算 1 页）。
 	if len(d.Pages) > 0 && string(d.Pages) != "null" {
 		var pages *int
-		expected := *d.Total / wantSize
-		if *d.Total%wantSize != 0 {
+		expected := *d.Total / opts.pageSize
+		if *d.Total%opts.pageSize != 0 {
 			expected++
 		}
 		if expected == 0 {
 			expected = 1
 		}
-		if json.Unmarshal(d.Pages, &pages) != nil || pages == nil || *pages != expected {
+		// 类型非法不是"并发近似"，任何模式都拒绝；数值不一致才是几何不一致。
+		if json.Unmarshal(d.Pages, &pages) != nil || pages == nil {
+			return result, invalidPagination()
+		}
+		if *pages != expected {
+			approximate = true
+		}
+	}
+	if approximate {
+		// 仅账号级宽松读取允许返回近似页；strict 模式几何不一致仍拒绝整页。
+		if !opts.lenientPagination {
 			return result, invalidPagination()
 		}
 	}
 
 	result = Sub2APIUsagePage{
-		Records:  make([]domain.Sub2APIUsageRecord, 0, len(d.Items)),
-		Total:    *d.Total,
-		Page:     *d.Page,
-		PageSize: *d.PageSize,
+		Records:     make([]domain.Sub2APIUsageRecord, 0, len(d.Items)),
+		Total:       *d.Total,
+		Page:        *d.Page,
+		PageSize:    *d.PageSize,
+		Approximate: approximate,
 	}
 
 	var (
@@ -380,13 +451,12 @@ func parseSub2APIUsagePage(raw []byte, model, day string, wantPage, wantSize int
 		prevID   int64
 		seen     = make(map[int64]struct{}, len(d.Items))
 	)
-	wantModel := strings.TrimSpace(model)
 	for i, rawItem := range d.Items {
 		var row map[string]json.RawMessage
 		if err := json.Unmarshal(rawItem, &row); err != nil || row == nil {
 			return Sub2APIUsagePage{}, invalidPayload()
 		}
-		rec, at, err := parseUsageRecord(row, wantModel, day)
+		rec, at, err := parseUsageRecord(row, opts)
 		if err != nil {
 			return Sub2APIUsagePage{}, err
 		}
@@ -416,7 +486,7 @@ func positionOlder(at time.Time, id int64, otherAt time.Time, otherID int64) boo
 }
 
 // parseUsageRecord 解析并校验一行 usage 记录。
-func parseUsageRecord(row map[string]json.RawMessage, wantModel, day string) (domain.Sub2APIUsageRecord, time.Time, error) {
+func parseUsageRecord(row map[string]json.RawMessage, opts usageReadOptions) (domain.Sub2APIUsageRecord, time.Time, error) {
 	var rec domain.Sub2APIUsageRecord
 	if raw, ok := row["id"]; !ok || json.Unmarshal(raw, &rec.ID) != nil || rec.ID <= 0 {
 		return rec, time.Time{}, invalidRecord()
@@ -435,9 +505,18 @@ func parseUsageRecord(row map[string]json.RawMessage, wantModel, day string) (do
 		}
 	}
 	rec.Model = strings.TrimSpace(rec.Model)
-	// 模型必须与查询一致（大小写不敏感）：上游忽略 model 过滤时拒绝整页。
-	if !strings.EqualFold(rec.Model, wantModel) {
-		return rec, time.Time{}, invalidRecord()
+	if opts.allModels {
+		// FR-BILL-004：全模型页不再要求 model 等于任务模型；每行 model 必须
+		// 非空、trim 后≤200，并统一归一化为小写作为后续匹配/缓存的规范键。
+		if rec.Model == "" || len([]rune(rec.Model)) > usageMaxModelLen {
+			return rec, time.Time{}, invalidRecord()
+		}
+		rec.Model = strings.ToLower(rec.Model)
+	} else {
+		// 模型必须与查询一致（大小写不敏感）：上游忽略 model 过滤时拒绝整页。
+		if !strings.EqualFold(rec.Model, strings.TrimSpace(opts.model)) {
+			return rec, time.Time{}, invalidRecord()
+		}
 	}
 	if raw, ok := row["created_at"]; ok {
 		if json.Unmarshal(raw, &rec.CreatedAt) != nil {
@@ -449,7 +528,7 @@ func parseUsageRecord(row map[string]json.RawMessage, wantModel, day string) (do
 		return rec, time.Time{}, invalidRecord()
 	}
 	// 业务日必须等于查询日：上游若忽略日期过滤，行会落在别的业务日（FR-BILL-002）。
-	if billingDay(at) != day {
+	if billingDay(at) != opts.day {
 		return rec, time.Time{}, &UsageFetchError{Code: UsageCodeIgnoredDateFilter, Pause: true}
 	}
 
