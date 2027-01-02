@@ -3093,6 +3093,86 @@ export interface QQBotSettingsInput {
   llmHistoryTurns?: number;
 }
 
+// FR-LOTTERY-001~008: lottery admin configuration, audit views, and command jobs.
+export interface LotterySettings {
+  enabled: boolean;
+  sub2apiBaseUrl: string;
+  hasSub2apiAdminKey: boolean;
+  smtpEnabled: boolean;
+  smtpHost: string;
+  smtpPort: number;
+  smtpUsername: string;
+  smtpFrom: string;
+  smtpFromName: string;
+  smtpUseTls: boolean;
+  hasSmtpPassword: boolean;
+  minUsageDaily: string;
+  payoutRatioPercent: string;
+  multiplierMin: string;
+  multiplierMax: string;
+  maxReward: string;
+  dailyBudget: string;
+  updatedAt?: string;
+}
+
+export type LotterySettingsInput = Omit<LotterySettings, 'hasSub2apiAdminKey' | 'hasSmtpPassword' | 'updatedAt'> & {
+  sub2apiAdminKey?: string;
+  clearSub2apiAdminKey?: boolean;
+  smtpPassword?: string;
+  clearSmtpPassword?: boolean;
+};
+
+export interface LotteryDraw {
+  id: number;
+  channel: string;
+  externalUserId: string;
+  email: string;
+  platformUserId: number;
+  drawDate: string;
+  usageWindowStart: string;
+  usageWindowEnd: string;
+  eligibleUsageUsd: string;
+  payoutRatio: string;
+  multiplier: string;
+  rewardUsd: string;
+  status: 'pending' | 'credited' | 'failed' | 'unknown' | 'no_prize';
+  idempotencyKey: string;
+  failureReason?: string;
+  createdAt: string;
+  creditedAt?: string;
+  updatedAt: string;
+}
+
+export interface LotteryBinding {
+  id: number;
+  channel: string;
+  externalUserId: string;
+  email: string;
+  verifiedAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LotteryCommandJob {
+  id: number;
+  eventId: string;
+  targetType: string;
+  openid: string;
+  inboundMessageId: string;
+  userOpenid: string;
+  content: string;
+  status: 'pending' | 'sending' | 'done' | 'failed' | 'unknown';
+  responseText?: string;
+  resultCode?: string;
+  errorMessage?: string;
+  createdAt: string;
+  finishedAt?: string;
+}
+
+export interface LotteryDrawListResponse { draws: LotteryDraw[]; total: number; }
+export interface LotteryBindingListResponse { bindings: LotteryBinding[]; total: number; }
+export interface LotteryCommandListResponse { commands: LotteryCommandJob[]; total: number; }
+
 export interface QQBotOverview {
   configured: boolean;
   enabled: boolean;

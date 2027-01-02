@@ -30,6 +30,7 @@ import {
   DollarOutlined,
   DeploymentUnitOutlined,
   FileSearchOutlined,
+  GiftOutlined,
   KeyOutlined,
   LogoutOutlined,
   MenuFoldOutlined,
@@ -82,6 +83,7 @@ const pageLabelKeys: Record<string, string> = {
   '/runtime/log-probe': 'nav.logProbe',
   '/runtime/log-probe/backfill': 'nav.logProbeBackfill',
   '/qqbot': 'nav.qqbot',
+  '/lottery': 'nav.lottery',
   '/notifications': 'nav.notifications',
   '/settings': 'nav.settings',
   '/404': 'notFound.title',
@@ -209,6 +211,7 @@ export default function AppShell() {
         label: t('nav.group.qqbot'),
         children: [
           { key: '/qqbot', icon: <RobotOutlined />, label: menuLabel('/qqbot', t('nav.qqbot')) },
+          { key: '/lottery', icon: <GiftOutlined />, label: menuLabel('/lottery', t('nav.lottery')) },
         ],
       },
       {

@@ -24,6 +24,7 @@ var (
 	ErrStorage           = errors.New("storage error")
 	ErrKeyStateConflict  = errors.New("key state conflict")
 	ErrSecretUnavailable = errors.New("secret unavailable")
+	ErrRateLimited       = errors.New("rate limited")
 )
 
 // Store 是唯一的持久化入口。同一数据目录只允许单进程（NFR-REL-005）。

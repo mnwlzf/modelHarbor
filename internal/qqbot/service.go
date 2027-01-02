@@ -58,6 +58,8 @@ type Service struct {
 	cache tokenCache
 
 	aiWake chan struct{}
+	// commandHandler is injected by app wiring; qqbot owns transport, business module owns state.
+	commandHandler CommandHandler
 }
 
 type tokenCache struct {
@@ -353,7 +355,8 @@ func (s *Service) HandleCallback(ctx context.Context, headers http.Header, body 
 		if err != nil {
 			return 0, nil, errorf(http.StatusBadRequest, domain.CodeInvalidJSON, "回调事件数据非法")
 		}
-		inserted, err := s.store.RecordQQBotEventWithAIReply(ctx, event, target, creds.LLMEnabled)
+		_, isCommand := domain.ParseQQBotCommand(event.Content)
+		inserted, err := s.store.RecordQQBotEventWithAIReply(ctx, event, target, creds.LLMEnabled && !isCommand)
 		if err != nil {
 			return 0, nil, errorf(http.StatusInternalServerError, domain.CodeStorageError, "保存 QQ 回调事件失败")
 		}

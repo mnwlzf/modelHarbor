@@ -981,4 +981,113 @@ CREATE TABLE IF NOT EXISTS notification_attempts (
 );
 CREATE INDEX IF NOT EXISTS idx_notification_attempts_notification
 	ON notification_attempts(notification_id, attempt_no DESC);
+
+-- FR-LOTTERY-001~008 / DEC-060：QQ 用户邮箱验证绑定、每日消费抽奖、Sub2API 奖励发放与 SMTP。
+CREATE TABLE IF NOT EXISTS lottery_settings (
+	id                     INTEGER PRIMARY KEY CHECK (id = 1),
+	enabled                INTEGER NOT NULL DEFAULT 0,
+	sub2api_base_url       TEXT NOT NULL DEFAULT '',
+	sub2api_admin_key      TEXT NOT NULL DEFAULT '',
+	smtp_enabled           INTEGER NOT NULL DEFAULT 0,
+	smtp_host              TEXT NOT NULL DEFAULT '',
+	smtp_port              INTEGER NOT NULL DEFAULT 465,
+	smtp_username          TEXT NOT NULL DEFAULT '',
+	smtp_password          TEXT NOT NULL DEFAULT '',
+	smtp_from              TEXT NOT NULL DEFAULT '',
+	smtp_from_name         TEXT NOT NULL DEFAULT '',
+	smtp_use_tls           INTEGER NOT NULL DEFAULT 1,
+	min_usage_daily        TEXT NOT NULL DEFAULT '10.0000000000',
+	payout_ratio           TEXT NOT NULL DEFAULT '0.03000000',
+	payout_ratio_percent   TEXT NOT NULL DEFAULT '3.0000',
+	multiplier_min         TEXT NOT NULL DEFAULT '0.8000',
+	multiplier_max         TEXT NOT NULL DEFAULT '1.2000',
+	max_reward             TEXT NOT NULL DEFAULT '5.0000',
+	daily_budget           TEXT NOT NULL DEFAULT '50.0000',
+	updated_at             TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS lottery_email_bindings (
+	id               INTEGER PRIMARY KEY AUTOINCREMENT,
+	channel          TEXT NOT NULL DEFAULT 'qq' CHECK (channel IN ('qq')),
+	external_user_id TEXT NOT NULL,
+	email            TEXT NOT NULL,
+	verified_at      TEXT NOT NULL,
+	created_at       TEXT NOT NULL,
+	updated_at       TEXT NOT NULL,
+	UNIQUE (channel, external_user_id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_lottery_bindings_email
+	ON lottery_email_bindings(channel, lower(email));
+
+CREATE TABLE IF NOT EXISTS lottery_email_verifications (
+	id               INTEGER PRIMARY KEY AUTOINCREMENT,
+	channel          TEXT NOT NULL DEFAULT 'qq' CHECK (channel IN ('qq')),
+	external_user_id TEXT NOT NULL,
+	email            TEXT NOT NULL,
+	code_salt        TEXT NOT NULL,
+	code_hash        TEXT NOT NULL,
+	attempts         INTEGER NOT NULL DEFAULT 0,
+	expires_at       TEXT NOT NULL,
+	created_at       TEXT NOT NULL,
+	updated_at       TEXT NOT NULL,
+	UNIQUE (channel, external_user_id)
+);
+
+CREATE TABLE IF NOT EXISTS lottery_verification_sends (
+	id               INTEGER PRIMARY KEY AUTOINCREMENT,
+	channel          TEXT NOT NULL DEFAULT 'qq',
+	external_user_id TEXT NOT NULL,
+	email            TEXT NOT NULL,
+	sent_at          TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_lottery_verification_sends_user
+	ON lottery_verification_sends(channel, external_user_id, sent_at);
+CREATE INDEX IF NOT EXISTS idx_lottery_verification_sends_email
+	ON lottery_verification_sends(channel, email, sent_at);
+
+CREATE TABLE IF NOT EXISTS qqbot_command_jobs (
+	id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+	event_id           TEXT NOT NULL UNIQUE,
+	target_type        TEXT NOT NULL CHECK (target_type IN ('c2c','group')),
+	openid             TEXT NOT NULL,
+	inbound_message_id TEXT NOT NULL,
+	user_openid        TEXT NOT NULL,
+	content            TEXT NOT NULL,
+	status             TEXT NOT NULL DEFAULT 'pending'
+		CHECK (status IN ('pending','sending','done','failed','unknown')),
+	response_text      TEXT NOT NULL DEFAULT '',
+	result_code        TEXT NOT NULL DEFAULT '',
+	error_message      TEXT NOT NULL DEFAULT '',
+	created_at         TEXT NOT NULL,
+	finished_at        TEXT NOT NULL DEFAULT '',
+	updated_at         TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_qqbot_command_jobs_status
+	ON qqbot_command_jobs(status, id);
+
+CREATE TABLE IF NOT EXISTS lottery_draws (
+	id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+	channel              TEXT NOT NULL DEFAULT 'qq' CHECK (channel IN ('qq')),
+	external_user_id     TEXT NOT NULL,
+	email                TEXT NOT NULL,
+	platform_user_id     INTEGER NOT NULL,
+	draw_date            TEXT NOT NULL,
+	usage_window_start   TEXT NOT NULL,
+	usage_window_end     TEXT NOT NULL,
+	eligible_usage       TEXT NOT NULL,
+	payout_ratio         TEXT NOT NULL,
+	multiplier           TEXT NOT NULL,
+	reward_amount        TEXT NOT NULL,
+	status               TEXT NOT NULL CHECK (status IN ('pending','credited','failed','unknown','no_prize')),
+	idempotency_key      TEXT NOT NULL UNIQUE,
+	failure_reason       TEXT NOT NULL DEFAULT '',
+	created_at           TEXT NOT NULL,
+	credited_at          TEXT NOT NULL DEFAULT '',
+	updated_at           TEXT NOT NULL,
+	UNIQUE (channel, external_user_id, draw_date)
+);
+CREATE INDEX IF NOT EXISTS idx_lottery_draws_date_status
+	ON lottery_draws(draw_date, status);
+CREATE INDEX IF NOT EXISTS idx_lottery_draws_recent
+	ON lottery_draws(created_at DESC, id DESC);
 `

@@ -254,6 +254,8 @@
   "qqbot_llm_not_configured": "QQ 机器人大模型回复尚未配置完整（Base URL、Key 与默认模型）",
   "qqbot_llm_credentials_invalid": "大模型凭证无效，请检查 Base URL 与 Key",
   "qqbot_llm_upstream_unavailable": "大模型接口暂不可用或返回异常，请稍后重试",
+  "invalid_lottery_settings": "抽奖设置非法，请检查 Sub2API、SMTP 与奖励参数",
+  "lottery_not_configured": "抽奖尚未配置完整或尚未配置 SMTP",
   "invalid_notification_rule": "通知规则不合法，请检查名称、阈值、快照年龄与提醒间隔",
   "invalid_notification_recipient": "通知接收人不合法，请检查名称、备注与 QQ 目标",
   "notification_rule_not_found": "通知规则不存在，可能已被删除；请刷新列表",

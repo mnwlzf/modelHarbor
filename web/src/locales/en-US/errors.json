@@ -268,6 +268,8 @@
   "snapshot_stale": "The balance snapshot is stale.",
   "account_disabled": "The account is disabled.",
   "out_of_scope": "The account or model is outside the rule scope.",
+  "invalid_lottery_settings": "Invalid lottery settings. Check Sub2API, SMTP and reward parameters.",
+  "lottery_not_configured": "Lottery or SMTP is not configured yet.",
   "rule_disabled": "The rule is disabled.",
   "recovered": "The balance has recovered.",
   "no_recipient": "The rule has no eligible recipient.",

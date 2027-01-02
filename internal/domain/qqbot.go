@@ -19,6 +19,7 @@ const (
 	// FR-QQ-011：被动 AI 回复与失败固定提示各自留一条发送记录。
 	QQBotDeliveryKindAIReply    = "ai_reply"
 	QQBotDeliveryKindAIFallback = "ai_fallback"
+	QQBotDeliveryKindLottery    = "lottery_reply"
 
 	// FR-QQ-009：大模型设置。Base URL 指向 OpenAI 兼容的 API 根地址；
 	// 路径为空时运行期按 /v1 处理。

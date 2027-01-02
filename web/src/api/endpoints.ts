@@ -37,6 +37,11 @@ import type {
   KeyPreview,
   KeyScopeKeyPage,
   KeySources,
+  LotteryBindingListResponse,
+  LotteryCommandListResponse,
+  LotteryDrawListResponse,
+  LotterySettings,
+  LotterySettingsInput,
   ManagementSettings,
   ManagementState,
   ModelCatalog,
@@ -375,6 +380,17 @@ export const api = {
   // QQ official bot platform (FR-QQ-001~008). Secrets are write-only: the settings
   // response only reports hasAppSecret, and access tokens never reach the browser.
   qqbotOverview: () => get<QQBotOverview>(`${ADMIN}/qqbot/overview`),
+  // FR-LOTTERY-001~008: secrets are write-only; list views are bounded audit snapshots.
+  lotterySettings: () => get<LotterySettings>(`${ADMIN}/lottery/settings`),
+  updateLotterySettings: (input: LotterySettingsInput) =>
+    put<LotterySettings>(`${ADMIN}/lottery/settings`, input),
+  testLotterySmtp: () => post<{ ok: boolean }>(`${ADMIN}/lottery/smtp/test`),
+  lotteryDraws: (limit = 50) =>
+    get<LotteryDrawListResponse>(withQuery(`${ADMIN}/lottery/draws`, { limit })),
+  lotteryBindings: (limit = 50) =>
+    get<LotteryBindingListResponse>(withQuery(`${ADMIN}/lottery/bindings`, { limit })),
+  lotteryCommands: (limit = 50) =>
+    get<LotteryCommandListResponse>(withQuery(`${ADMIN}/lottery/commands`, { limit })),
   qqbotSettings: () => get<QQBotSettings>(`${ADMIN}/qqbot/settings`),
   updateQqbotSettings: (input: QQBotSettingsInput) =>
     put<QQBotSettings>(`${ADMIN}/qqbot/settings`, input),

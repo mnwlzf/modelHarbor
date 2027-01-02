@@ -359,6 +359,9 @@ func (s *Store) RecordQQBotEventWithAIReply(ctx context.Context, event domain.QQ
 			return false, wrap("enqueue qqbot ai reply", err)
 		}
 	}
+	if err := enqueueQQBotCommandTx(ctx, tx, event, target); err != nil {
+		return false, err
+	}
 	if err := tx.Commit(); err != nil {
 		return false, wrap("commit qqbot event", err)
 	}
@@ -376,6 +379,34 @@ func aiReplyEligible(event domain.QQBotEvent, target *domain.QQBotTargetCandidat
 		return false
 	}
 	return event.EventType == "C2C_MESSAGE_CREATE" || event.EventType == "GROUP_AT_MESSAGE_CREATE"
+}
+
+// enqueueQQBotCommandTx records a parsed email/lottery command in the same transaction
+// as the authenticated event. Callback never performs SMTP/Sub2API work synchronously.
+func enqueueQQBotCommandTx(ctx context.Context, tx *sql.Tx, event domain.QQBotEvent, target *domain.QQBotTargetCandidate) error {
+	if target == nil || target.OpenID == "" || strings.TrimSpace(event.MessageID) == "" || strings.TrimSpace(event.UserOpenID) == "" {
+		return nil
+	}
+	if target.Type != domain.QQBotTargetC2C && target.Type != domain.QQBotTargetGroup {
+		return nil
+	}
+	if event.EventType != "C2C_MESSAGE_CREATE" && event.EventType != "GROUP_AT_MESSAGE_CREATE" {
+		return nil
+	}
+	if _, ok := domain.ParseQQBotCommand(event.Content); !ok {
+		return nil
+	}
+	at := event.ReceivedAt
+	if at == "" {
+		at = nowString()
+	}
+	_, err := tx.ExecContext(ctx, `
+		INSERT INTO qqbot_command_jobs(event_id, target_type, openid, inbound_message_id, user_openid, content, status, created_at, updated_at)
+		VALUES(?,?,?,?,?,?,?,?,?)
+		ON CONFLICT(event_id) DO NOTHING`,
+		event.EventID, target.Type, target.OpenID, event.MessageID, event.UserOpenID, event.Content,
+		domain.LotteryCommandPending, at, at)
+	return wrap("enqueue qqbot command", err)
 }
 
 // ListQQBotEvents 返回最近事件元数据（不含 payload），按 id 倒序。

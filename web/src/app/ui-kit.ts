@@ -38,6 +38,7 @@ export const ROUTE_KITS: UiKitEntry[] = [
   { route: '/runtime/log-probe', file: 'features/log-probe/LogProbePage', kit: 'antd', reason: 'Log probe on-call overview: cards, SVG trends and a paginated scope table.' },
   { route: '/runtime/log-probe/backfill', file: 'features/log-probe/BackfillDetailPage', kit: 'antd', reason: 'Backfill detail workbench: searchable scope selector, cause cards, cursor lane and expandable read table.' },
   { route: '/qqbot', file: 'features/qqbot/QqbotPage', kit: 'antd', reason: 'QQ bot settings, target table, event log and delivery records use antd forms, tables and modals.' },
+  { route: '/lottery', file: 'features/lottery/LotteryPage', kit: 'antd', reason: 'Lottery settings, draw ledger, bindings and command audit use antd forms and tables.' },
   { route: '/notifications', file: 'features/notifications/NotificationsPage', kit: 'antd', reason: 'Notification overview, rule editor with live preview, recipients, issue events and delivery retry use antd forms, drawers and tables.' },
   { route: '/settings', file: 'features/settings/SettingsPage', kit: 'antd', reason: 'Global settings and appearance forms.' },
   { route: '/404', file: 'features/not-found/NotFoundPage', kit: 'antd', reason: 'Simple result page.' },

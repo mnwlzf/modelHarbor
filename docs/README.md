@@ -56,7 +56,7 @@
 | 编号 | 提案 | 状态 | 通过后落地为 |
 |---|---|---|---|
 | PROP-001 | [协议处理方案](PROP-001-协议处理方案.md) | 已定稿 | 已落地 [DEC-001](decisions/DEC-001-协议内核-原生直通与成对桥接.md) + MH-SPEC-06 修订 |
-| PROP-002 | [QQ 官方机器人接入与余额通知设计](PROP-002-QQ官方机器人.md) | **部分采纳（能力接入已落地；余额通知/联系人绑定/抽奖待定）** | 能力接入部分已落地为 [DEC-055](decisions/DEC-055-QQ官方机器人能力接入与回调隔离.md) + FR-QQ-001~008，并同步 08/09/10/11；其余设计仍待评审，不进入基线 |
+| PROP-002 | [QQ 官方机器人接入与余额通知设计](PROP-002-QQ官方机器人.md) | **部分采纳（能力接入、通知、每日抽奖已落地；联系人绑定/其余待定）** | 能力接入为 [DEC-055](decisions/DEC-055-QQ官方机器人能力接入与回调隔离.md) + FR-QQ-001~008；通知为 DEC-056 + FR-NTF；抽奖为 [DEC-060](decisions/DEC-060-每日消费抽奖与QQ邮箱验证绑定.md) + FR-LOTTERY-001~008（均同步 08/09/10/11）；联系人绑定等其它设计仍待评审，不进入基线 |
 | PROP-003 | [通用通知与模型余额不足规则](PROP-003-通用通知与模型余额不足规则.md) | **已实施首版（通用通知 + 余额不足；DEC-056）** | 已落地 [DEC-056](decisions/DEC-056-通用通知与余额不足提醒.md) + FR-NTF-001~006，同步 08/09/10/11；PROP-003 中多渠道回退、更多事件类型和可配置留存仍为后续评审范围 |
 
 ### 2.3 实施计划与决策记录
@@ -77,7 +77,7 @@
 - [plan-m4.md](plan-m4.md)：M4 Wave C（管理快照同步 + 会话托管与续期 + 上游 Key 有限写回 + 计费核验 + 管理代次隔离 + 快照驱动的倍率/状态准入）范围、契约、任务所有权、验收与差距（不是需求；冲突时以分册为准）。
 - [plan-b.md](plan-b.md)：方案 B 价格核查落地记录（FR-BILL-043/FR-UI-033）：后端下游倒挂接口与真实数据回归、前端四页签生产页面、验证证据与已知偏差（不是需求；冲突时以分册为准）。
 - [plan-routing-cockpit.md](plan-routing-cockpit.md)：`/routing` 路由塔台 + 池谱改版落地记录（FR-UI-034、DEC-038，原 DEC-034 重编号）：只读快照端点与口径、前端文件地图、塔台/池谱功能落点、保留的 `RouteDrawer` 管理入口、合并 origin/main 后的验证证据与已知差距（不是需求；冲突时以分册为准）。
-- [decisions/README.md](decisions/README.md)：DEC-001~058 决策记录（完整索引见该文件；最新为 [QQ 机器人被动 AI 回复与大模型接入](decisions/DEC-058-QQ机器人被动AI回复与大模型接入.md)，此前为 [缓存页改为缓存总览与层级折线标签](decisions/DEC-057-缓存页改为缓存总览与层级折线标签.md)、[通用通知与余额不足提醒](decisions/DEC-056-通用通知与余额不足提醒.md)、[QQ 官方机器人能力接入与回调隔离](decisions/DEC-055-QQ官方机器人能力接入与回调隔离.md) 等）。
+- [decisions/README.md](decisions/README.md)：DEC-001~060 决策记录（完整索引见该文件；最新为 [每日消费抽奖与 QQ 邮箱验证绑定](decisions/DEC-060-每日消费抽奖与QQ邮箱验证绑定.md)，此前为 [QQ 机器人发送统一接入 Markdown](decisions/DEC-059-QQ机器人发送统一接入Markdown.md)、[QQ 机器人被动 AI 回复与大模型接入](decisions/DEC-058-QQ机器人被动AI回复与大模型接入.md) 等）。
 - [DEC-047 倒挂自动禁用保护](decisions/DEC-047-倒挂自动禁用保护.md)（FR-DK-038、FR-RT-049、FR-BILL-049、FR-UI-041）：后台每分钟复用倒挂页行级口径自动判定，命中即按（下游 Key、上游 Key、实际路由模型）写入策略内 `inversionBlocks` 禁用 30min；到期无条件恢复放行并进入 observing，禁用期内不提前续禁；之后只认恢复后新流量产生的已对账报价（请求开始时间严格晚于恢复/放行水位），新证据仍倒挂才重新禁用 30min，已恢复/无新证据/未知继续放行；手动禁用/解除各 30min，解除窗口内不自动重禁，窗口结束按放行期间新证据判断；规划硬过滤 `inversion_blocked`（全冷却不提升）、可见性/预览同口径、尝试前重读命中不出站换候选、已发出不追回；倒挂页保留 pair 并标「已禁用该上游 Key」；分发 Key 编辑/详情页管理展示，`PUT` 不得清空服务端记录。
 
 ### 2.1 推荐阅读路径
@@ -111,6 +111,7 @@ NFR-<域>-<三位序号>     非功能需求（Non-Functional Requirement）
 | `BILL` | 账单采集、对账、金额、价格、缓存 | MH-SPEC-07 |
 | `UI` | 管理台页面与交互 | MH-SPEC-08 |
 | `QQ` | QQ 官方机器人接入、回调与消息 | MH-SPEC-08 / MH-SPEC-10 |
+| `LOTTERY` | QQ 邮箱验证绑定、每日消费抽奖与 SMTP | MH-SPEC-08 / MH-SPEC-10 |
 | `JOB` | 后台任务与调度器 | MH-SPEC-02 / 07 交叉，见 09 |
 | `SEC` / `PERF` / `REL` / `OPS` / `COMPAT` | 非功能 | MH-SPEC-09 |
 | `FE` | 前端实现红线（组件库、样式、封装） | MH-SPEC-13 |
@@ -274,3 +275,4 @@ NFR-<域>-<三位序号>     非功能需求（Non-Functional Requirement）
 | 2.02 | 2027-01-01 | 新增 [DEC-058](decisions/DEC-058-QQ机器人被动AI回复与大模型接入.md) 与 FR-QQ-009~011：QQ 机器人设置新增 LLM 字段（`llmEnabled`/`llmBaseUrl`/`llmKeySource`/`llmDownstreamKeyId`/`hasLLMApiKey`/`llmDefaultModel`/`llmHistoryTurns`；`llmApiKey` 只写、Vault 加密、永不回显；下游 Key 仅内部解密）；`POST /qqbot/llm/models` 拉取 OpenAI 兼容 `/models`；`C2C_MESSAGE_CREATE`/`GROUP_AT_MESSAGE_CREATE` 入站同事务写 `qqbot_ai_replies(pending)` 并立即 ACK，后台 worker 调 `/chat/completions` 以 `msg_id`+`msg_seq=1` 被动回复，保留最近 N 轮（1–20 默认 6）、2000 截断，失败发固定提示且不自动重试/`unknown` 不重放，`sending` 启动恢复 `unknown`，`MODELHARBOR_DISABLE_WORKERS` 不启动 worker；新增 `qqbot_ai_replies`/`qqbot_ai_messages` 与 4 个管理面错误码（另 2 个任务内码不返回 HTTP）。同步 MH-SPEC-01 1.5、08 2.30、09 1.20、10 1.67、11 2.28。验证：全仓 `go test ./... -count=1` 全部包通过、定向 Go 测试 29/29（含入队条件正反向 `TestQQBotAIReplyEligibility`）、`go vet` 6 包 exit 0、前端 check 564/564、`qqbot.test.ts` 17/17、构建 exit 0、`check-spec --strict` 497/497（`--code internal`/`--code web/src` 通过）；真实 QQ 被动回复、真实大模型端点与 `/qqbot` 真实浏览器走查为人工验收项。 | 实现同步 |
 
 | 2.03 | 2027-01-02 | 新增 [DEC-059](decisions/DEC-059-QQ机器人发送统一接入Markdown.md)：QQ 机器人所有发送统一改为官方自定义 Markdown（`msg_type=2`、`markdown.content`）；手动发送、渠道测试、余额不足/恢复通知及重复提醒、被动 AI 回复与固定提示共用，被动回复保留 `msg_id`/`msg_seq`，通知动态标签转义，未知不重放语义不变。同步 MH-SPEC-08 2.31、09 1.21、10 1.68、11 2.29。 | 实现同步 |
+| 2.04 | 2027-01-02 | 新增 [DEC-060](decisions/DEC-060-每日消费抽奖与QQ邮箱验证绑定.md) 与 FR-LOTTERY-001~008：按前一完整业务日钱包消费（Sub2API `usage/stats`，`billing_type=0`）精确计算随机奖励并向下截到美分，固定幂等键经管理员接口以 `balance_type=reward`、`source=bot_lottery` 入账奖励余额；邮箱绑定 6 位验证码 5 分钟/60 秒冷却/每小时 5 次/最多错 5 次，SMTP 与 Sub2API Admin Key 只写并用既有 Vault 加密（无新环境变量）；QQ 受控命令异步队列、未知不重放；新增 `/lottery` 四页签管理台。同步 MH-SPEC-08 2.32、09 1.22、10 1.69、11 2.30。 | 实现同步 |

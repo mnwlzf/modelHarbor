@@ -1,0 +1,110 @@
+{
+  "page": {
+    "title": "每日抽奖",
+    "description": "QQ 用户绑定并验证平台邮箱后，可按前一日钱包消费参与每日抽奖。奖励由管理员密钥直接计入 Sub2API 奖励余额，不占用普通余额。",
+    "ruleWindow": "资格：前一完整自然日 00:00–24:00",
+    "ruleWallet": "口径：仅钱包 actual_cost（billing_type=0）",
+    "ruleReward": "入账：奖励余额 · 来源 bot_lottery"
+  },
+  "tabs": {
+    "settings": "活动设置",
+    "draws": "抽奖记录",
+    "bindings": "邮箱绑定",
+    "commands": "命令队列"
+  },
+  "settings": {
+    "loadFailed": "抽奖设置加载失败",
+    "saveSuccess": "抽奖设置已保存",
+    "saveFailed": "抽奖设置保存失败",
+    "activityTitle": "Sub2API 与奖励参数",
+    "activityDescription": "Admin Key 仅用于服务端查询平台用户、读取前日钱包用量并发放奖励余额；固定使用管理 API，不回退普通余额。",
+    "enabled": "启用每日抽奖",
+    "enabledHelp": "启用前需保存 SMTP、已配置的 Sub2API 地址和 Admin Key。",
+    "sub2apiBaseUrl": "Sub2API 基础地址",
+    "sub2apiBaseUrlHelp": "填写 http/https 根地址；可包含 /api/v1，保存时自动归一化。",
+    "sub2apiAdminKey": "Sub2API Admin Key",
+    "baseUrlRequired": "请填写 Sub2API 基础地址",
+    "secretHelp": "只写不回显；留空保持现有值。勾选清除并保存时不可编辑。",
+    "savedSecret": "已保存，留空保持原值",
+    "newSecret": "输入新值（只写不回显）",
+    "clear": "清除",
+    "keep": "保留",
+    "minUsageDaily": "前一日最低消费（USD）",
+    "payoutRatioPercent": "中奖比例（%）",
+    "multiplierMin": "随机系数下限",
+    "multiplierMax": "随机系数上限",
+    "maxReward": "单人单次最高奖励（USD）",
+    "dailyBudget": "每日总预算（USD）",
+    "required": "请填写该项",
+    "moneyHint": "金额以十进制字符串保存，不使用浮点运算；实际奖励向下截到 $0.01，不设最低奖励。中奖比例填 3 表示 3%。",
+    "smtpTitle": "SMTP 邮箱验证",
+    "smtpDescription": "验证码为 6 位数字、5 分钟内有效。同一 QQ 60 秒内不能重发，每小时最多发送 5 次，输错 5 次后验证码失效。",
+    "smtpEnabled": "启用 SMTP 发送",
+    "smtpHost": "SMTP 主机",
+    "smtpPort": "SMTP 端口",
+    "smtpUsername": "SMTP 登录用户",
+    "usernameHelp": "可留空表示无需认证；发件地址优先使用下方 From。",
+    "smtpPassword": "SMTP 密码",
+    "smtpFrom": "发件地址（From）",
+    "smtpFromName": "发件人名称",
+    "smtpUseTls": "使用隐式 TLS",
+    "tlsHelp": "开启：465 端口隐式 TLS；关闭：机会式 STARTTLS（587/25）。",
+    "testSmtp": "发送测试邮件",
+    "testHint": "测试邮件发送到已保存的发件地址（或 SMTP 用户名），不会保存当前未保存的表单草稿。",
+    "testSuccess": "测试邮件已发送",
+    "testFailed": "测试邮件发送失败"
+  },
+  "draws": {
+    "description": "每个 QQ 账号每天最多一次；同一幂等键不会重复入账。发放失败可再次发送「/抽奖」重试；结果未知时不会自动重放，请核对 Sub2API 余额变动。",
+    "loadFailed": "抽奖记录加载失败",
+    "emptyText": "还没有抽奖记录",
+    "columns": {
+      "date": "抽奖日期",
+      "user": "QQ 与邮箱",
+      "usage": "前日钱包消费",
+      "ratio": "比例",
+      "multiplier": "随机系数",
+      "reward": "奖励金额",
+      "status": "状态",
+      "createdAt": "创建时间",
+      "key": "幂等键"
+    },
+    "status": {
+      "pending": "处理中",
+      "credited": "已发放",
+      "failed": "发放失败",
+      "unknown": "结果未知",
+      "no_prize": "未中奖"
+    }
+  },
+  "bindings": {
+    "description": "绑定需通过邮箱验证码；每个 QQ 仅绑定一个平台注册邮箱，每个邮箱也只能绑定一个 QQ。邮箱在管理员列表中部分脱敏。",
+    "loadFailed": "邮箱绑定加载失败",
+    "emptyText": "还没有已验证的邮箱绑定",
+    "columns": {
+      "email": "邮箱",
+      "qq": "QQ OpenID",
+      "verifiedAt": "验证时间",
+      "updatedAt": "更新时间"
+    }
+  },
+  "commands": {
+    "description": "QQ 回调验签后同步入队并立即 ACK，SMTP 与 Sub2API 调用在后台串行执行。回复发送状态未知时不会自动重放。",
+    "loadFailed": "命令队列加载失败",
+    "emptyText": "还没有邮箱或抽奖命令",
+    "columns": {
+      "createdAt": "接收时间",
+      "user": "发言 QQ",
+      "content": "命令内容",
+      "status": "状态",
+      "response": "结果 / 回复"
+    },
+    "status": {
+      "pending": "待处理",
+      "sending": "处理中",
+      "done": "已完成",
+      "failed": "失败",
+      "unknown": "结果未知"
+    }
+  }
+}

@@ -1,0 +1,110 @@
+{
+  "page": {
+    "title": "Daily lottery",
+    "description": "QQ users link and verify their platform email, then draw daily from their previous-day wallet spending. Rewards are credited directly to the Sub2API reward balance by the admin key, not the normal balance.",
+    "ruleWindow": "Eligibility: previous full local day 00:00–24:00",
+    "ruleWallet": "Basis: wallet actual_cost only (billing_type=0)",
+    "ruleReward": "Credit: reward balance · source bot_lottery"
+  },
+  "tabs": {
+    "settings": "Settings",
+    "draws": "Draw records",
+    "bindings": "Email bindings",
+    "commands": "Command queue"
+  },
+  "settings": {
+    "loadFailed": "Failed to load lottery settings",
+    "saveSuccess": "Lottery settings saved",
+    "saveFailed": "Failed to save lottery settings",
+    "activityTitle": "Sub2API and reward parameters",
+    "activityDescription": "The Admin Key is used only server-side to look up platform users, read previous-day wallet usage and credit rewards. The admin API is required; there is no normal-balance fallback.",
+    "enabled": "Enable daily lottery",
+    "enabledHelp": "Requires SMTP and a saved Sub2API base URL and Admin Key.",
+    "sub2apiBaseUrl": "Sub2API base URL",
+    "sub2apiBaseUrlHelp": "Enter an http or https origin. A trailing /api/v1 is normalized on save.",
+    "sub2apiAdminKey": "Sub2API Admin Key",
+    "baseUrlRequired": "Enter the Sub2API base URL",
+    "secretHelp": "Write-only, never echoed. Leave blank to keep the saved value. Clear it using the toggle and save.",
+    "savedSecret": "Saved; leave blank to keep",
+    "newSecret": "Enter a new value (never echoed)",
+    "clear": "Clear",
+    "keep": "Keep",
+    "minUsageDaily": "Minimum previous-day spending (USD)",
+    "payoutRatioPercent": "Payout ratio (%)",
+    "multiplierMin": "Minimum random multiplier",
+    "multiplierMax": "Maximum random multiplier",
+    "maxReward": "Maximum reward per draw (USD)",
+    "dailyBudget": "Daily total budget (USD)",
+    "required": "This field is required",
+    "moneyHint": "Amounts are stored as decimal strings, not floating point. Rewards round down to $0.01 with no minimum. Enter 3 for a 3% ratio.",
+    "smtpTitle": "SMTP email verification",
+    "smtpDescription": "The 6-digit code is valid for 5 minutes. Each QQ user can resend after 60 seconds and receives at most 5 codes per hour; 5 wrong attempts invalidate the code.",
+    "smtpEnabled": "Enable SMTP delivery",
+    "smtpHost": "SMTP host",
+    "smtpPort": "SMTP port",
+    "smtpUsername": "SMTP username",
+    "usernameHelp": "Optional when the server allows unauthenticated mail; the From address is used for sending.",
+    "smtpPassword": "SMTP password",
+    "smtpFrom": "From address",
+    "smtpFromName": "From name",
+    "smtpUseTls": "Use implicit TLS",
+    "tlsHelp": "On: implicit TLS (e.g. port 465). Off: opportunistic STARTTLS (587/25).",
+    "testSmtp": "Send test email",
+    "testHint": "The test goes to the saved From address or SMTP username. It does not save unsaved form edits.",
+    "testSuccess": "Test email sent",
+    "testFailed": "Failed to send the test email"
+  },
+  "draws": {
+    "description": "Each QQ user gets at most one draw per day; an idempotency key prevents double credit. Failed credits can retry by resending /lottery. Unknown outcomes are never replayed automatically; verify Sub2API balance history.",
+    "loadFailed": "Failed to load draw records",
+    "emptyText": "No draw records yet",
+    "columns": {
+      "date": "Draw date",
+      "user": "QQ and email",
+      "usage": "Prior-day wallet usage",
+      "ratio": "Ratio",
+      "multiplier": "Multiplier",
+      "reward": "Reward",
+      "status": "Status",
+      "createdAt": "Created",
+      "key": "Idempotency key"
+    },
+    "status": {
+      "pending": "Pending",
+      "credited": "Credited",
+      "failed": "Failed",
+      "unknown": "Unknown",
+      "no_prize": "No prize"
+    }
+  },
+  "bindings": {
+    "description": "Linking requires an email verification code. Each QQ user links one registered platform email, and each email belongs to one QQ user. Emails are partially masked in the admin list.",
+    "loadFailed": "Failed to load email bindings",
+    "emptyText": "No verified email bindings yet",
+    "columns": {
+      "email": "Email",
+      "qq": "QQ OpenID",
+      "verifiedAt": "Verified",
+      "updatedAt": "Updated"
+    }
+  },
+  "commands": {
+    "description": "Signed QQ callbacks are enqueued and acknowledged immediately; SMTP and Sub2API calls run in a background worker. Replies with unknown delivery status are never replayed automatically.",
+    "loadFailed": "Failed to load the command queue",
+    "emptyText": "No email or lottery commands yet",
+    "columns": {
+      "createdAt": "Received",
+      "user": "QQ sender",
+      "content": "Command",
+      "status": "Status",
+      "response": "Outcome / reply"
+    },
+    "status": {
+      "pending": "Pending",
+      "sending": "Processing",
+      "done": "Done",
+      "failed": "Failed",
+      "unknown": "Unknown"
+    }
+  }
+}

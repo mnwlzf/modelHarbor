@@ -22,6 +22,7 @@ import (
 	"modelharbor/internal/httpapi/billingapi"
 	"modelharbor/internal/httpapi/keyapi"
 	"modelharbor/internal/httpapi/keymappingapi"
+	"modelharbor/internal/httpapi/lotteryapi"
 	"modelharbor/internal/httpapi/notificationapi"
 	"modelharbor/internal/httpapi/qqbotapi"
 	"modelharbor/internal/httpapi/requestapi"
@@ -29,6 +30,7 @@ import (
 	"modelharbor/internal/httpapi/standardapi"
 	"modelharbor/internal/httpapi/upstreamapi"
 	"modelharbor/internal/inversionguard"
+	"modelharbor/internal/lottery"
 	"modelharbor/internal/managementauth"
 	"modelharbor/internal/modelpool"
 	"modelharbor/internal/modelsdev"
@@ -70,6 +72,8 @@ type App struct {
 	QQBotHandler http.Handler
 	// Notifications 是通用通知规则与余额不足投递（PROP-003 / DEC-056）。
 	Notifications *notifications.Service
+	// Lottery 是 QQ 邮箱绑定与每日消费抽奖（FR-LOTTERY / DEC-060）。
+	Lottery *lottery.Service
 	// InversionGuard 是倒挂自动禁用巡检（FR-BILL-049）；无状态、复用本地倒挂判定。
 	InversionGuard *inversionguard.Service
 }
@@ -134,6 +138,12 @@ func Build(cfg config.Config, version string, logger *slog.Logger) (*App, error)
 	)
 	qqbotService := qqbot.NewService(store, clock, logger, qqbot.Options{APIBase: cfg.QQBotAPIBase, Vault: vault})
 	notificationService := notifications.NewService(store, qqbotService, clock, logger)
+	location := clock.Location
+	if location == nil {
+		location = time.UTC
+	}
+	lotteryService := lottery.NewService(store, location, logger)
+	qqbotService.SetCommandHandler(lotteryService)
 
 	root, adminMux := buildRootMux(core, adminToken, gw)
 	upstreamapi.Mount(adminMux, upstreamapi.Deps{
@@ -164,6 +174,7 @@ func Build(cfg config.Config, version string, logger *slog.Logger) (*App, error)
 		Store: store, Service: qqbotService, Logger: logger, ListenerEnabled: cfg.QQBotAddress != "",
 	})
 	notificationapi.Mount(adminMux, notificationapi.Deps{Service: notificationService, Logger: logger})
+	lotteryapi.Mount(adminMux, lotteryapi.Deps{Service: lotteryService, Logger: logger})
 	inversionGuard := &inversionguard.Service{Store: store, Catalog: cat, Clock: clock, Logger: logger}
 
 	return &App{
@@ -172,7 +183,7 @@ func Build(cfg config.Config, version string, logger *slog.Logger) (*App, error)
 		Billing: billingWorker, Sync: syncService, Standards: standardsWorker, Auth: authManager, Management: managementService,
 		Gateway: gw, Handler: httpapi.WithMiddleware(root, logger), QQBot: qqbotService,
 		QQBotHandler: qqbot.NewCallbackHandler(qqbotService, logger), InversionGuard: inversionGuard,
-		Notifications: notificationService,
+		Notifications: notificationService, Lottery: lotteryService,
 	}, nil
 }
 
@@ -198,6 +209,7 @@ func (a *App) StartWorkers(ctx context.Context) {
 	// FR-QQ-011：被动 AI 回复 worker；只在后台处理，不进入网关请求路径。
 	if a.QQBot != nil {
 		go a.QQBot.RunAIReply(ctx)
+		go a.QQBot.RunCommands(ctx)
 	}
 	if a.Billing != nil {
 		a.Billing.Start(ctx)
